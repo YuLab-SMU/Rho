@@ -42,6 +42,7 @@
 .finding-changes table td:last-child { font-weight: 630; color: var(--color-accent-strong); }
 .finding-changes table button { display: inline-grid; justify-items: end; border: 0; background: none; border-radius: 0; color: var(--color-accent-strong); font-size: 12.5px; padding: 0; font-weight: 550; }
 .finding-changes table small { display: block; margin-top: 1px; color: var(--color-muted); font-size: 11px; font-weight: 400; }
+.finding-changes table .finding-delta { color: var(--color-meta); font-variant-numeric: tabular-nums; }
 .finding-changes .finding-more { margin-top: 5px; }
 .finding-image { background: white; display: block; width: 100%; border-radius: 8px; border: 1px solid var(--color-hairline); padding: 4px; color: #223e37; cursor: zoom-in; }
 .finding-image img { width: 100%; max-height: 300px; object-fit: contain; display: block; }

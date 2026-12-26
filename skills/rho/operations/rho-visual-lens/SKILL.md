@@ -42,3 +42,14 @@ Choose the lightest layer that answers the question:
   - Warm headless Chromium pool: `1` reusable page, auto-closed after `120 s` idle (`0 MB` RAM when idle), max `2` concurrent queued renders.
   - Image budget: `<= 1.5 MiB` raw (default WebP `maxWidth: 1280`, `dpr: 1`); oversized PNGs automatically step down to WebP; if still over budget or Chromium is unavailable/busy, `partial: true` preserves the structured `tree` with an explicit `imageOmittedReason`.
   - Visual tree budget: `<= 8 KiB` (`truncated: true`, `omittedNodes` reported honestly); sandboxed iframes probe read-only with a `150 ms` timeout (`state: "ok" | "timeout" | "unbridged"`).
+
+## Interactive `*.rho.html` panels & visual closed loop
+
+Follow the native-first ladder before generating custom HTML UI:
+
+1. **80% native Rho views first**: Write ordinary data tables (`.csv`/`.tsv`), R/Python figures (`.png`/`.svg`), scripts, Markdown reports, and diffs directly as project files. Native views carry version snapshots, WorkGraph provenance, and contextual `ReviewDrawer` automatically at zero extra token cost.
+2. **20% `*.rho.html` escape hatch**: Create a self-contained offline `*.rho.html` panel only when the person needs interactive controls (parameter sliders, multi-column linked filters, interactive sample/cohort explorers) that send selections back to the conversation via `window.rho.select(items, filter)`.
+3. **Host theme tokens & Anti-Slop rules**: Rho injects live Light/Dark CSS tokens (`--color-surface`, `--color-well`, `--color-ink`, `--color-muted`, `--color-meta`, `--color-hairline`, `--color-control-border`, `--color-accent`, `--color-accent-soft`, `--color-verified`, `--color-amber`, `--color-failed`, `--font-ui`, `--font-mono`) and `:where(...)` control resets into every `*.rho.html` panel, syncing Light/Dark switches live without reloading or losing state.
+   - Always style panels with `var(--color-*)` and `font-variant-numeric: tabular-nums`.
+   - Never hardcode `#ffffff`/`#000000` page backgrounds, purple-blue gradients, filler 3-card hero sections, placeholder copy, or external CDN URLs.
+4. **1-pass integrity check**: After generating or revising a `*.rho.html` panel or multi-panel figure, run one `rho_visual_read({ mode: "scan", preset: "integrity" })` (or `rho_visual_read({ page: "studio", view: "<viewId>", mode: "both" })`) check to verify there is no clipping, zero-height container, overlap, or dark/light contrast defect before finishing.

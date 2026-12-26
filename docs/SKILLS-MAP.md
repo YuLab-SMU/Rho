@@ -44,6 +44,7 @@ loader's target and explicit native/install routes.
 | `rho.capture` | `skills/rho/operations/rho-capture/SKILL.md` | Capturing verified WebUI screenshots, motion recordings or read-only ProcessStudio replays |
 | `rho.work-graph` | `skills/rho/operations/rho-work-graph/SKILL.md` | Orienting on a project's work lines, talks, claims and file provenance via `graph.read` / `rho graph` |
 | `rho.visual-lens` | `skills/rho/operations/rho-visual-lens/SKILL.md` | Inspecting the live browser tab or deep-linked WebUI visual tree and multimodal screenshots via `rho_visual_read` / `visual.read` / `rho visual` |
+| `rho.clear-writing` | `skills/rho/operations/rho-clear-writing/SKILL.md` | Writing or tightening `project-notes.md` entries, summaries, and scientific drafts without AI filler while locking numbers, paths, and causal boundaries |
 
 Plugin Skills follow the same id-to-file convention. `documents.workspace`,
 `files.workspace`, `r.workspace`, `requirements.workspace`,

@@ -49,8 +49,20 @@ function versionsOf(nodes: GraphNode[]): StudioVersion[] {
 // Agent mid-way is still a result, as the work went on to show. Within a role a result an answer
 // led with comes first, then files in the order the work first had them, so views keep their
 // places while the work goes on.
-export function studioFiles(graph: WorkGraph): StudioFile[] {
+export function studioFiles(
+  graph: WorkGraph,
+  preferredPathsByConversation?: ReadonlyMap<string, readonly string[]>,
+): StudioFile[] {
   const found = new Map<string, StudioFile>();
+  const preferredRank = new Map<string, number>();
+  if (preferredPathsByConversation) {
+    for (const paths of preferredPathsByConversation.values()) {
+      paths.forEach((p, idx) => {
+        const prev = preferredRank.get(p);
+        if (prev === undefined || idx < prev) preferredRank.set(p, idx);
+      });
+    }
+  }
   const byPath = new Map<string, GraphNode[]>();
   for (const node of graph.nodes) if (node.kind === 'file' && node.path) {
     const list = byPath.get(node.path) ?? [];
@@ -68,13 +80,14 @@ export function studioFiles(graph: WorkGraph): StudioFile[] {
     found.set(node.path, { path: node.path, title: node.title, role, category: node.category ?? null, lead, first, versions: versionsOf(nodes) });
   };
   for (const turn of [...graph.turns].sort((a, b) => a.start - b.start)) {
-    const board = answerBoard(graph, turn.id, unlimited);
+    const board = answerBoard(graph, turn.id, unlimited, preferredPathsByConversation?.get(turn.conversationId));
     for (const item of board?.items ?? []) {
       const role: StudioRole | null = item.role === 'method' ? 'code' : item.role === 'primary' || item.role === 'supporting' ? 'result' : item.role === 'report' ? 'report' : item.role === 'input' ? 'input' : null;
       if (role) take(item.node, role, item.role === 'primary');
     }
   }
-  return [...found.values()].sort((a, b) => rank[a.role] - rank[b.role] || (a.role === 'input' && b.role === 'input' ? Number(b.category === 'data') - Number(a.category === 'data') : 0) || Number(b.lead) - Number(a.lead) || a.first - b.first || a.path.localeCompare(b.path));
+  const notesOrder = (p: string) => preferredRank.get(p) ?? Infinity;
+  return [...found.values()].sort((a, b) => rank[a.role] - rank[b.role] || (a.role === 'input' && b.role === 'input' ? Number(b.category === 'data') - Number(a.category === 'data') : 0) || Number(b.lead) - Number(a.lead) || notesOrder(a.path) - notesOrder(b.path) || a.first - b.first || a.path.localeCompare(b.path));
 }
 
 // The files as they stood at a moment: those the work had by then, each with the versions kept

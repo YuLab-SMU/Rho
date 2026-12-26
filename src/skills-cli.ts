@@ -184,7 +184,7 @@ Do not rely on stale copies. Fetch exact docs for your installed Rho binary on d
 rho skills list
 rho skills get rho
 rho skills get rho --reference <install|connect|tools|analysis|capture|screen-check|needs|troubleshooting>
-rho skills get <rho.work-graph|rho.visual-lens|rho.analysis-run|rho.capture|rho.studio-layout|rho.workspace|rho.person-files|rho.task-map|rho.screen-check>
+rho skills get <rho.work-graph|rho.visual-lens|rho.analysis-run|rho.capture|rho.studio-layout|rho.clear-writing|rho.workspace|rho.person-files|rho.task-map|rho.screen-check>
 \`\`\`
 `;
   if (Buffer.byteLength(stub, 'utf8') > THIN_SKILL_STUB_MAX_BYTES) {

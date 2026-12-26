@@ -52,6 +52,7 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
   - `rho.workspace`: application-wide discovery, schemas and request identity rules.
   - `rho.analysis-run`: live Notebook R/Python session practice and checkpoints.
   - `rho.studio-layout`: `composition.*` and `view.close` layout rules.
+  - `rho.clear-writing`: writing/tightening `project-notes.md` entries, summaries, and scientific drafts without AI filler while locking numbers, paths, and causal boundaries.
   - `rho.capture`: Paint-Settled screenshots, storyboards, CDP motion and read-only replays (`rho capture`).
   - `rho.person-files`: inspecting project paths (`project.paths`), listing folders (`project.entries`) and opening files from the person's project folder.
   - `rho.task-map`: declaring and updating task-map progress.

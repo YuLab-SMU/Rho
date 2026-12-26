@@ -491,11 +491,6 @@
   filter: saturate(0.92) brightness(0.92);
 }
 
-/* Crisp dark ink on luminous pastel project avatars in dark mode */
-:root[data-rho-scheme="dark"] .project-avatar {
-  color: var(--color-on-accent);
-}
-
 /* ---------------------------------------------------------------------------
  * Theme Switcher UI inside Settings & tools popover
  * --------------------------------------------------------------------------- */

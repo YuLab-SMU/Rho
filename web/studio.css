@@ -1,7 +1,26 @@
 /* One conversation's Studio: the views fill the stage, time runs down its right edge, beside the
    Agent panel when it is open. */
 .process-studio { flex: 1; min-height: 0; display: flex; }
-.process-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.process-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* Quiet non-focus-stealing arrival pill when the Agent finishes a new output while the user is reading elsewhere. */
+.studio-arrival-pill {
+  position: absolute; right: 14px; bottom: 14px; z-index: 24;
+  display: inline-flex; align-items: center; gap: 7px; max-width: min(440px, calc(100% - 28px));
+  padding: 5px 7px 5px 11px; border: 1px solid var(--color-hairline-strong); border-radius: 999px;
+  background: var(--color-surface); box-shadow: 0 8px 22px rgb(15 24 20 / 16%);
+  font-size: 12px; color: var(--color-ink);
+}
+.studio-arrival-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--color-accent); }
+.studio-arrival-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); }
+.studio-arrival-text strong { color: var(--color-ink); font-weight: 600; }
+.studio-arrival-btn {
+  flex: none; min-height: 22px; padding: 1px 9px; border-radius: 999px;
+  border: 1px solid var(--color-control-border); background: var(--color-well);
+  color: var(--color-ink); font-size: 11.5px; font-weight: 550; cursor: pointer;
+}
+.studio-arrival-btn:hover { border-color: var(--color-accent); color: var(--color-accent-strong); }
+.studio-arrival-pill .icon-button { width: 22px; height: 22px; min-height: 22px; }
 
 /* A file's view says which version it shows. */
 .process-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }

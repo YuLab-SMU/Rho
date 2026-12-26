@@ -34,6 +34,19 @@ const caution = (claim: Claim) => {
   return '';
 };
 
+function numericDelta(earlier: string, later: string): string | null {
+  const numPattern = /^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i;
+  if (!numPattern.test(earlier.trim()) || !numPattern.test(later.trim())) return null;
+  const a = Number(earlier), b = Number(later);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null;
+  const diff = b - a;
+  const fmt = (n: number) => Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(3)));
+  const sign = diff > 0 ? '+' : '−';
+  const pct = a !== 0 ? Math.round((diff / Math.abs(a)) * 1000) / 10 : null;
+  const pctText = pct !== null && Number.isFinite(pct) && Math.abs(pct) < 10000 ? ` (${diff > 0 ? '+' : '−'}${Math.abs(pct)}%)` : '';
+  return `${sign}${fmt(Math.abs(diff))}${pctText}`;
+}
+
 function FileChanges({ client, snapshot, pair, open, text }: Project & {
   pair: [Entry, Entry]; open: Open; text: string;
 }) {
@@ -65,9 +78,11 @@ function FileChanges({ client, snapshot, pair, open, text }: Project & {
         <button title={date(item)} onClick={() => open(item)}>{i ? 'Later' : 'Earlier'}
           <small>{item.version.slice(0, 8)}</small></button>
       </th>)}</tr></thead>
-      <tbody>{(expanded ? sorted : sorted?.slice(0, 4))?.map(row =>
-        <tr key={row.field} className={Math.max(row.earlier.length, row.later.length) > 22 ? 'long-values' : ''}>
-          <th>{row.field}</th><td>{row.earlier}</td><td>{row.later}</td></tr>)}</tbody>
+      <tbody>{(expanded ? sorted : sorted?.slice(0, 4))?.map(row => {
+        const delta = numericDelta(row.earlier, row.later);
+        return <tr key={row.field} className={Math.max(row.earlier.length, row.later.length) > 22 ? 'long-values' : ''}>
+          <th>{row.field}</th><td>{row.earlier}</td><td>{row.later}{delta && <small className="finding-delta">{delta}</small>}</td></tr>;
+      })}</tbody>
     </table>
     {sorted?.length ? sorted.length > 4 && <button className="finding-more" aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer fields' : 'Show all ' + sorted.length + ' changed fields'}</button>
@@ -227,7 +242,7 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
           </details>
         </div>)}
         {!!result.comparisons?.length && <RunChanges path={path} comparisons={result.comparisons} groups={groups} open={open} />}
-        {result.truncated && <p data-status="unknown">Partial history. Some records or files could not be checked.</p>}
+        {result.truncated && <p data-status="unknown">Partial history: Rho skipped some records or files past its scan limit.</p>}
         {!!result.matches.length && <p>Matching bytes cannot identify who wrote this copy.</p>}
       </>}
   </div>;

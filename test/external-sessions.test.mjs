@@ -60,7 +60,10 @@ test('WorkBuddy previews the input, script, observed table and original cell in 
     await preview('clinical.csv').getByText('2 rows · 2 cols').waitFor();
     await preview('clinical.csv').click();
     await page.locator('.ag-row').filter({ hasText: '72' }).first().waitFor();
-    const back = () => page.getByRole('button', { name: 'By time', exact: true }).click();
+    const back = async () => {
+      await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+      await page.getByRole('menuitemradio', { name: /^Timeline/ }).click();
+    };
     await back();
     await preview('analysis.py').scrollIntoViewIfNeeded();
     await preview('analysis.py').getByText('# Group ages').waitFor();
@@ -232,13 +235,14 @@ test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens
       JSON.stringify({ cwd: project.root, sessionId, timestamp: eventAt += 2000, ...row }) + '\n').join(''));
     const page = await launched.browser.newPage({ viewport: { width: 1320, height: 860 }, reducedMotion: 'reduce' });
     await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
-    const sidebar = page.getByRole('region', { name: 'Conversations', exact: true });
-    await sidebar.getByText('No conversations yet').waitFor({ timeout: 15000 });
+    const sidebar = page.getByRole('region', { name: 'Workspaces', exact: true });
+    await sidebar.getByRole('button', { name: 'Untitled workspace', exact: true }).waitFor({ timeout: 15000 });
+    assert.equal(await sidebar.locator('.nav-session').count(), 0);
     const prompt = '画张分布图。', answer = '直方图已生成。';
     await append({ type: 'message', id: 'u1', role: 'user', content: [
       { type: 'input_text', text: '<system-reminder>private injection</system-reminder>' },
       { type: 'input_text', text: '<user_query>' + prompt + '</user_query>' }] });
-    const link = sidebar.getByRole('button', { name: prompt });
+    const link = sidebar.locator('.nav-row.nav-session', { hasText: prompt });
     const [s] = (await person.call('agent.sessions.list', { projectId })).sessions;
     assert.equal(s.producer, 'workbuddy');
     assert.equal(s.inputOwner, 'external');
@@ -291,13 +295,15 @@ test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens
     await page.getByRole('button', { name: 'Open Commands in Studio' }).click({ timeout: 5000 });
     await page.getByRole('tab', { name: 'Commands', exact: true }).waitFor({ timeout: 5000 });
     assert.equal(await flow.count(), 0);
-    await page.getByRole('button', { name: 'By time', exact: true }).click();
+    await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: /^Timeline/ }).click();
     await reply.waitFor({ timeout: 5000 });
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('conversation'), s.id);
     await page.reload();
     await reply.waitFor({ timeout: 15000 });
     assert.equal(await link.count(), 1);
-    await page.getByRole('combobox', { name: 'Open a window in Studio' }).selectOption({ label: 'Plots' }, { timeout: 5000 });
+    await page.getByRole('button', { name: 'Find window', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('option', { name: 'Plots', exact: true }).click({ timeout: 5000 });
     const address = new URLSearchParams(new URL(page.url()).hash.slice(1));
     assert.equal(address.get('workspace'), 'workspace');
     assert.equal(address.get('view'), 'plots');
@@ -309,7 +315,8 @@ test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('dialog', { name: 'Agent panel' }).waitFor({ timeout: 5000 });
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'By time', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Studio layout', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('menuitemradio', { name: /^Timeline/ }).click({ timeout: 5000 });
     await page.getByRole('button', { name: 'Oldest first', exact: true }).click({ timeout: 5000 });
     assert.match(await flow.locator('.flow-title').first().innerText(), /Plots/);
     await page.getByRole('button', { name: 'Open Files in Studio' }).click({ timeout: 5000 });

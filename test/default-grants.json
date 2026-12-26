@@ -233,6 +233,7 @@
     "project.pick",
     "project.remove",
     "project.restore",
+    "project.reveal",
     "project.runs",
     "project.source.add",
     "project.source.pick",

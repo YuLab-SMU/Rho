@@ -10,7 +10,8 @@ import { capturable } from './sources.js';
 // The person and the Agent share one workspace: what the Agent opens lands beside what the
 // person has open, in the same saved layout either of them can arrange.
 export const defaultWorkspace = 'workspace';
-const names: Record<string, string> = { workspace: 'Workspace', 'agent-canvas': 'Agent canvas', 'observed-outputs': 'Observed outputs', 'external-results': 'External results' };
+export const draftAgentWorkspace = '__new_agent_workspace__';
+const names: Record<string, string> = { workspace: 'Untitled workspace', 'agent-canvas': 'Agent canvas', 'observed-outputs': 'Observed outputs', 'external-results': 'External results' };
 const namesEvent = 'rho:names-changed';
 const workspaceNames = (projectId: string) => 'rho.workspace.names.v1:' + projectId;
 const conversationNames = (projectId: string) => 'rho.conversation.names.v1:' + projectId;
@@ -40,7 +41,10 @@ export function subscribeCustomNames(projectId: string | undefined, onChange: ()
   return () => { window.removeEventListener(namesEvent, onChange); window.removeEventListener('storage', peer); };
 }
 export function defaultCompositionName(id: string) {
-  return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? 'Workspace ' + id.slice('workspace-'.length) : id);
+  return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? 'Untitled workspace ' + id.slice('workspace-'.length) : id);
+}
+export function hasCustomCompositionName(id: string, projectId?: string | null) {
+  return !!(projectId && readNameMap(workspaceNames(projectId))[id]);
 }
 // The person's own pages after the first are numbered (see createWorkspace), unless renamed in place.
 export function compositionName(id: string, projectId?: string | null) {

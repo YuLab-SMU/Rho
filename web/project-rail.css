@@ -1,0 +1,609 @@
+/* Far-left Project Rail: compact 52px icon strip by default, smoothly expandable to full project names. */
+.project-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 54px;
+  width: 54px;
+  min-width: 0;
+  padding: 8px 0 8px;
+  background: color-mix(in srgb, var(--color-chrome) 93%, var(--color-ink) 4%);
+  border-right: 1px solid var(--color-hairline);
+  transition: width 180ms var(--ease-out-expo), flex-basis 180ms var(--ease-out-expo);
+  user-select: none;
+}
+.project-rail.expanded {
+  flex: 0 0 210px;
+  width: 210px;
+}
+
+.rail-top,
+.rail-create-actions,
+.rail-footer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding-inline: 6px;
+  gap: 3px;
+}
+
+.rail-sep {
+  height: 1px;
+  margin: 7px 12px;
+  background: var(--color-hairline);
+  flex: none;
+}
+.rail-sep.inner {
+  margin: 6px 14px;
+  opacity: 0.7;
+}
+.project-rail.expanded .rail-sep {
+  margin-inline: 10px;
+}
+
+/* Brand tile at top of rail */
+.rail-brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-ink);
+}
+.project-rail.expanded .rail-brand {
+  justify-content: flex-start;
+  padding: 0 8px;
+}
+.rail-brand:hover {
+  background: var(--color-chrome-hover);
+}
+.rail-brand .brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex: none;
+}
+.rail-brand-title {
+  font-size: 16.5px;
+  font-weight: 680;
+  letter-spacing: -0.55px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.project-rail:not(.expanded) .rail-brand-title,
+.project-rail:not(.expanded) .rail-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.project-rail.expanded .rail-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13px;
+}
+
+/* Active left indicator pill on brand & project tiles */
+.rail-brand::before,
+.rail-project-row::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-accent);
+  transform: translateY(-50%) scaleY(0);
+  opacity: 0;
+  transition: transform var(--dur-fast) var(--ease-out-expo), opacity var(--dur-fast) var(--ease-out-expo), height var(--dur-fast) var(--ease-out-expo);
+  pointer-events: none;
+}
+.rail-brand.active::before,
+.rail-project-row.active::before {
+  transform: translateY(-50%) scaleY(1);
+  opacity: 1;
+}
+.rail-project-row:not(.active):hover::before {
+  height: 10px;
+  transform: translateY(-50%) scaleY(1);
+  opacity: 0.45;
+}
+
+/* Scrollable project list in middle of rail */
+.rail-projects-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  padding: 4px 6px 6px;
+}
+.rail-projects-scroll::-webkit-scrollbar { display: none; }
+.project-rail.expanded .rail-projects-scroll {
+  scrollbar-width: thin;
+}
+
+.rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.project-rail.expanded .rail-list {
+  gap: 2px;
+}
+
+.rail-project-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.rail-project {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-muted);
+  font-weight: 450;
+  text-align: left;
+}
+.project-rail.expanded .rail-project {
+  justify-content: flex-start;
+  height: 34px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+.rail-project:hover:not(.active) {
+  background: var(--color-chrome-hover);
+  color: var(--color-ink);
+}
+.project-rail.expanded .rail-project.active {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm);
+}
+.rail-project.missing .rail-label {
+  color: var(--color-meta);
+}
+
+/* Project avatar tile */
+.rail-avatar {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  transition: border-radius var(--dur-fast) var(--ease-out-expo), box-shadow var(--dur-fast) var(--ease-out-expo), transform var(--dur-fast) var(--ease-out-expo);
+}
+.project-rail:not(.expanded) .rail-project:hover .rail-avatar {
+  border-radius: 10px;
+}
+.project-rail:not(.expanded) .rail-project.active .rail-avatar {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1.5px var(--color-chrome), 0 0 0 3px var(--color-accent);
+}
+.project-rail.expanded .rail-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 9.5px;
+}
+
+/* Corner badges on compact avatar tiles */
+.rail-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--color-chrome);
+  pointer-events: none;
+}
+.rail-badge.working {
+  background: var(--color-verified);
+}
+.rail-badge.waiting {
+  background: var(--color-amber);
+}
+.rail-badge.pin {
+  top: auto;
+  bottom: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  background: var(--color-accent);
+}
+.rail-badge.missing {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+  font-weight: 800;
+  background: var(--color-amber);
+  color: #161410;
+}
+.rail-badge.copied {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  background: var(--color-verified);
+  color: #ffffff;
+}
+
+/* Expanded row quick-actions trigger */
+.rail-row-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-meta);
+  transform: translateY(-50%) scale(0.9);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out-expo), transform var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo);
+}
+.rail-project-row:is(:hover, :focus-within, .menu-open) > .rail-row-more,
+.rail-row-more:focus-visible {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+.rail-row-more:hover,
+.rail-project-row.menu-open > .rail-row-more {
+  background: var(--color-chrome-pressed);
+  color: var(--color-ink);
+}
+.project-rail.expanded .rail-project-row:is(:hover, :focus-within, .menu-open) > .rail-project {
+  padding-right: 30px;
+}
+.project-rail.expanded .rail-project-row:is(:hover, :focus-within, .menu-open) > .rail-project :is(.state-dot, .pulse-dot, .nav-missing-dot, .nav-pin-mark, .nav-copied-mark) {
+  visibility: hidden;
+}
+
+.rail-more-projects {
+  margin-top: 6px;
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.rail-more-projects:hover {
+  background: var(--color-chrome-hover);
+}
+
+/* Create / Open folder / Footer action buttons */
+.rail-create-actions {
+  margin-top: 4px;
+}
+.rail-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 13px;
+  font-weight: 450;
+}
+.project-rail.expanded .rail-action-btn {
+  justify-content: flex-start;
+  padding: 0 8px;
+}
+.rail-action-btn:hover:not(:disabled) {
+  background: var(--color-chrome-hover);
+  color: var(--color-ink);
+}
+.rail-add-btn {
+  border: 1px dashed var(--color-control-border);
+  color: var(--color-muted);
+}
+.rail-add-btn:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+.project-rail.expanded .rail-add-btn {
+  border-style: solid;
+  border-color: var(--color-hairline);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.project-rail.expanded .rail-add-btn:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+}
+
+.rail-action-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.rail-attn-dot {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.rail-attn-dot.warn { background: var(--color-amber); }
+.rail-attn-dot.alert { background: var(--color-failed); }
+
+.rail-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-meta);
+}
+.rail-status-dot.live { background: var(--color-verified); }
+.rail-status-dot.offline { background: var(--color-failed); }
+.rail-status-dot.connecting { background: var(--color-amber); }
+
+.rail-kbd {
+  flex: none;
+  font: 11px/16px var(--font-ui);
+  padding-inline: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--color-hairline);
+  color: var(--color-meta);
+}
+
+.rail-tools-wrap {
+  position: relative;
+}
+
+.rail-expand-toggle {
+  color: var(--color-meta);
+}
+
+/* Instant floating tooltip for compact icon rail */
+.rail-tooltip {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-width: 240px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--color-shadow-md);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.rail-tooltip > strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-tooltip > small {
+  font-size: 11px;
+  color: var(--color-meta);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Active project header & quick command bar inside .project-nav beside the rail */
+.project-panel-top {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 6px;
+  padding: 0 2px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+.project-panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 0 0 2px;
+}
+.project-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 630;
+  letter-spacing: -0.15px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.project-panel-title:hover {
+  background: var(--color-chrome-hover);
+}
+.project-panel-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.project-panel-actions .icon-button {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 7px;
+  color: var(--color-meta);
+}
+.project-panel-actions .icon-button:hover,
+.project-panel-actions .icon-button[aria-expanded=true] {
+  background: var(--color-chrome-hover);
+  color: var(--color-ink);
+}
+.project-panel-actions .icon-button:focus-visible {
+  outline-offset: 1px;
+}
+
+/* Starline / Criterion style sidebar Command pill */
+.project-command-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 7px 0 9px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-surface) 72%, var(--color-well));
+  color: var(--color-meta);
+  font-size: 12.5px;
+  font-weight: 450;
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo);
+}
+.project-command-pill > svg { flex: none; color: var(--color-meta); }
+.project-command-pill > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-command-pill kbd {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font: 10.5px/14px var(--font-ui);
+}
+.project-command-pill:hover {
+  border-color: var(--color-hairline-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.project-command-pill:hover > svg { color: var(--color-ink); }
+
+/* Atrium-inspired contextual review micro-card anchored at bottom of inner sidebar (only when open notes exist) */
+.nav-review-dock {
+  flex: none;
+  padding-top: 8px;
+  margin-top: 4px;
+  border-top: 1px solid var(--color-hairline);
+}
+.nav-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 9px;
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo);
+}
+.nav-review-card:hover {
+  border-color: var(--color-hairline-strong);
+  background: var(--color-hover);
+}
+.nav-review-card-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.nav-review-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-amber);
+  flex: none;
+}
+.nav-review-card-top strong {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.nav-review-card-top span:last-child {
+  margin-left: auto;
+  color: var(--color-meta);
+  font-variant-numeric: tabular-nums;
+}
+.nav-review-card-sub {
+  font-size: 11.5px;
+  color: var(--color-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1150px) {
+  .project-rail { flex-basis: 52px; width: 52px; }
+  .project-rail.expanded { flex-basis: 200px; width: 200px; }
+}
+@media (max-width: 767px) {
+  .app-body > .project-rail { display: none; }
+}

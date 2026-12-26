@@ -104,16 +104,7 @@ export async function conversationStart(this: ServicePorts, { principal, b, p }:
             ? 'Antigravity'
             : 'another window';
     if (mode === 'context-fork') {
-      const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
-      const read = nativeSessions.isNativeProducer(listed.producer)
-        ? await nativeSessions.readNativeSession(p.root, { session: listed.id, limit: 40 }).catch(() => null)
-        : (() => {
-            try {
-              return this.plugins.need('agent').readExternalSession(p.root, { session: listed.id, limit: 40 });
-            } catch {
-              return null;
-            }
-          })();
+      const read = await this.readAgentSession(p, listed, { session: listed.id, limit: 40 }).catch(() => null);
       const contextSeed = packExternalContinuation(
         read ? { session: { ...read.session, ...listed }, turns: read.turns } : { session: listed, turns: [] },
         this.conversations.limits,

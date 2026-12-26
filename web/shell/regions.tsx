@@ -97,6 +97,24 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
   return overflowing;
 }
 
+function armLayoutDrag(event: PointerEvent<HTMLElement>) {
+  if (event.button !== 0 || typeof document === 'undefined') return;
+  if (document.body.dataset.draggingLayout !== 'active') {
+    document.body.dataset.draggingLayout = 'arming';
+  }
+  const clear = () => {
+    if (document.body.dataset.draggingLayout === 'arming') {
+      delete document.body.dataset.draggingLayout;
+    }
+    window.removeEventListener('pointerup', clear, true);
+    window.removeEventListener('pointercancel', clear, true);
+    window.removeEventListener('blur', clear);
+  };
+  window.addEventListener('pointerup', clear, true);
+  window.addEventListener('pointercancel', clear, true);
+  window.addEventListener('blur', clear);
+}
+
 function DraggableTab({
   id,
   groupId,
@@ -147,17 +165,26 @@ function DraggableTab({
   tabMenu: (event: MouseEvent<HTMLButtonElement>, id: string) => void;
 }) {
   const renameIme = useImeGuard();
+  const draggable = canDrag && !editing;
   const { setNodeRef, listeners } = useDraggable({
     id: 'view:' + id,
     data: { kind: 'view', id } satisfies Dragged,
-    disabled: !canDrag || editing,
+    disabled: !draggable,
   });
+  const dragListeners = draggable && listeners ? {
+    ...listeners,
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      armLayoutDrag(event);
+      (listeners.onPointerDown as ((e: PointerEvent<HTMLButtonElement>) => void) | undefined)?.(event);
+    },
+  } : {};
 
   return (
     <div
       ref={setNodeRef}
       className={'shell-tab' + (makeRoom ? ' is-making-room' : '')}
       data-view-id={id}
+      data-draggable={draggable ? '' : undefined}
       data-dragging={dragging ? '' : undefined}
       data-drop={dropBefore ? 'before' : undefined}
       data-closable={tools?.close && !editing ? '' : undefined}
@@ -192,7 +219,7 @@ function DraggableTab({
             aria-selected={selected}
             aria-controls={base + '-panel'}
             tabIndex={selected ? 0 : -1}
-            title={render.label(id) + (renamable ? ' · Double-click to rename' : '')}
+            title={render.label(id) + (draggable ? ' · Drag to move or split' : '') + (renamable ? ' · Double-click to rename' : '')}
             aria-label={render.name?.(id)}
             onClick={() => onSelect(id)}
             onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); onSelect(id); startRename(id); } : undefined}
@@ -201,7 +228,7 @@ function DraggableTab({
             aria-keyshortcuts={tools?.close ? 'Delete' : undefined}
             onMouseDown={event => { if (event.button === 1 && tools?.close) event.preventDefault(); }}
             onAuxClick={event => { if (event.button === 1 && tools?.close) { event.preventDefault(); tools.close(id); } }}
-            {...(canDrag ? listeners : {})}
+            {...dragListeners}
           >
             {render.title(id)}
           </button>
@@ -248,6 +275,13 @@ function DraggableGroupFill({
     data: { kind: 'group', id: groupId } satisfies Dragged,
     disabled: !movable,
   });
+  const dragListeners = movable && listeners ? {
+    ...listeners,
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      armLayoutDrag(event);
+      (listeners.onPointerDown as ((e: PointerEvent<HTMLDivElement>) => void) | undefined)?.(event);
+    },
+  } : {};
   return (
     <div
       ref={setNodeRef}
@@ -256,7 +290,7 @@ function DraggableGroupFill({
       data-movable={movable ? '' : undefined}
       title={movable ? 'Drag to move these views together. Double-click to maximize.' : maximized ? 'Double-click to show every group' : undefined}
       onDoubleClick={() => (movable || maximized) && onMaximize?.()}
-      {...(movable ? listeners : {})}
+      {...dragListeners}
     />
   );
 }
@@ -314,6 +348,7 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
   // The strip beside the tabs carries the whole group: drag it to move the group, double-click
   // it to maximize the group or bring the others back.
   const movable = !!drag && !!tools?.movable;
+  const tabDraggable = !!drag && (group.views.length > 1 || movable || !!tools?.popOut || !!tools?.dockBack);
   return <section className="shell-group" data-group={group.id} data-focused={render.focused === selected || undefined} data-dragging={self ? '' : undefined} data-maximized={tools?.maximized ? '' : undefined}>
     <div className="shell-tabbar">
       <div className="shell-tabstrip" data-tabstrip-group={group.id} style={{ '--tabs': group.views.length } as CSSProperties} data-drop={here?.zone === 'tab' && here.before === null ? 'end' : undefined}>
@@ -348,7 +383,7 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
               dragging={draggingView === id}
               dropBefore={here?.zone === 'tab' && here.before === id}
               makeRoom={dropBeforeIdx >= 0 && i >= dropBeforeIdx && draggingView !== id}
-              canDrag={!!drag}
+              canDrag={tabDraggable}
               render={render}
               tools={tools}
               onSelect={onSelect}
@@ -433,10 +468,21 @@ export function Split({ region, weights, onResize, label, children }: { region: 
   function drag(i: number, event: PointerEvent<HTMLDivElement>) {
     const element = box.current; if (!element) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    document.body.dataset.resizing = row ? 'col' : 'row';
     const size = row ? element.clientWidth : element.clientHeight, start = row ? event.clientX : event.clientY, from = normalized;
     const moveTo = (e: globalThis.PointerEvent) => onResize(resize(from, i, ((row ? e.clientX : e.clientY) - start) / size));
-    const target = event.currentTarget, stop = () => { target.removeEventListener('pointermove', moveTo); target.removeEventListener('pointerup', stop); target.removeEventListener('pointercancel', stop); };
-    target.addEventListener('pointermove', moveTo); target.addEventListener('pointerup', stop); target.addEventListener('pointercancel', stop);
+    const target = event.currentTarget;
+    const stop = () => {
+      target.removeEventListener('pointermove', moveTo);
+      target.removeEventListener('pointerup', stop);
+      target.removeEventListener('pointercancel', stop);
+      window.removeEventListener('blur', stop);
+      delete document.body.dataset.resizing;
+    };
+    target.addEventListener('pointermove', moveTo);
+    target.addEventListener('pointerup', stop);
+    target.addEventListener('pointercancel', stop);
+    window.addEventListener('blur', stop);
   }
   const parts: ReactNode[] = [];
   children.forEach((child, i) => {

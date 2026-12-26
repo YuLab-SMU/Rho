@@ -1219,6 +1219,40 @@ const _s_8110329d3a: unknown = {
   "type": "object"
 };
 const _s_5c73af5841: unknown = { "anyOf": [_s_8110329d3a, { "type": "null" }] };
+const _s_5f99a3b830: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "agents": { "items": { "type": "string" }, "maxItems": 16, "type": "array" },
+    "brandColor": { "type": "string" },
+    "bytes": { "minimum": 0, "type": "integer" },
+    "defaultPrompt": { "type": "string" },
+    "description": { "type": "string" },
+    "displayPath": { "type": "string" },
+    "iconDataUrl": { "type": "string" },
+    "id": { "maxLength": 200, "minLength": 1, "type": "string" },
+    "modifiedAt": { "type": "string" },
+    "name": { "type": "string" },
+    "scope": { "enum": ["project", "user"] },
+    "sources": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": { "type": "string" },
+          "displayPath": { "type": "string" },
+          "scope": { "enum": ["project", "user"] },
+          "system": { "type": "boolean" }
+        },
+        "required": ["scope", "agent", "displayPath"],
+        "type": "object"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
+    "system": { "type": "boolean" }
+  },
+  "required": ["id", "name", "description", "scope", "agents", "displayPath", "sources", "bytes", "modifiedAt"],
+  "type": "object"
+};
 const _s_6359516787: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -1780,37 +1814,6 @@ const _s_c24cddfb2c: unknown = {
     "status": { "enum": ["connected", "disconnected"] }
   },
   "required": ["id", "projectId", "principal", "externalSessionId", "adapter", "status", "at"],
-  "type": "object"
-};
-const _s_d2b552b20b: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "agents": { "items": { "type": "string" }, "maxItems": 16, "type": "array" },
-    "bytes": { "minimum": 0, "type": "integer" },
-    "description": { "type": "string" },
-    "displayPath": { "type": "string" },
-    "id": { "maxLength": 200, "minLength": 1, "type": "string" },
-    "modifiedAt": { "type": "string" },
-    "name": { "type": "string" },
-    "scope": { "enum": ["project", "user"] },
-    "sources": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": { "type": "string" },
-          "displayPath": { "type": "string" },
-          "scope": { "enum": ["project", "user"] },
-          "system": { "type": "boolean" }
-        },
-        "required": ["scope", "agent", "displayPath"],
-        "type": "object"
-      },
-      "maxItems": 16,
-      "type": "array"
-    },
-    "system": { "type": "boolean" }
-  },
-  "required": ["id", "name", "description", "scope", "agents", "displayPath", "sources", "bytes", "modifiedAt"],
   "type": "object"
 };
 const _s_d3e1a15b47: unknown = [
@@ -3229,7 +3232,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "maxItems": 16,
                 "type": "array"
               },
-              "skills": { "items": _s_d2b552b20b, "maxItems": 500, "type": "array" }
+              "skills": { "items": _s_5f99a3b830, "maxItems": 500, "type": "array" }
             },
             "required": ["skills", "omitted", "scannedDirs"],
             "type": "object"
@@ -3240,19 +3243,40 @@ export const ownerContracts: OwnerContractSnapshot = {
           "effect": "read",
           "inputSchema": {
             "additionalProperties": false,
-            "properties": { "id": { "maxLength": 200, "minLength": 1, "type": "string" } },
+            "properties": {
+              "file": { "maxLength": 512, "minLength": 1, "type": "string" },
+              "id": { "maxLength": 200, "minLength": 1, "type": "string" }
+            },
             "required": ["id"],
             "type": "object"
           },
           "outputSchema": {
             "additionalProperties": false,
             "properties": {
+              "activeFile": { "type": "string" },
+              "binary": { "type": "boolean" },
               "bytes": { "minimum": 0, "type": "integer" },
               "content": { "type": "string" },
-              "skill": _s_d2b552b20b,
+              "dataUrl": { "type": "string" },
+              "files": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": { "minimum": 0, "type": "integer" },
+                    "kind": { "enum": ["markdown", "code", "image", "text", "other"] },
+                    "path": { "type": "string" }
+                  },
+                  "required": ["path", "bytes", "kind"],
+                  "type": "object"
+                },
+                "maxItems": 128,
+                "type": "array"
+              },
+              "omittedFiles": { "minimum": 0, "type": "integer" },
+              "skill": _s_5f99a3b830,
               "truncated": { "type": "boolean" }
             },
-            "required": ["skill", "content", "bytes", "truncated"],
+            "required": ["skill", "activeFile", "content", "bytes", "truncated", "files", "omittedFiles"],
             "type": "object"
           },
           "requires": []
@@ -5313,7 +5337,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "entryPath": "@rho-workspace/plugin-agent/dist/operations.js",
       "entrySha256": "fd3c8281e25202ecfece2ec3503b0cb8aa00ceef0b1e33dc679f193286b454ef",
       "exports": {
-        "operationContracts": "74ff0b863eb12b890cea74a2e56dcf94a065154a71ba3f41535686cdb6ae3c44"
+        "operationContracts": "f82aab12483a993c5ce1ed5b2a208e879cfe4c5f8c53f8267c075aba9ac6651a"
       }
     },
     "agent-feedback": {

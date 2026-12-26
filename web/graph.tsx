@@ -23,12 +23,13 @@ import { ObservationWarning, Inspector } from './graph-inspector.js';
 import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, WorkRow, MiniMap } from './graph-canvas.js';
 import { Icon } from './icons.js';
 import { Findings } from './graph-findings.js';
-import { UpdateStrip } from './graph-updates.js';
+import { ReplayUpdateInspector } from './graph-updates.js';
 import { AgentLensDrawer } from './agent-lens-drawer.js';
+import { clock } from './timeline-kinds.js';
 export { WorkStrip } from './graph-filters.js';
 
-export function WorkGraph({ initialResource, onReview, client, snapshot, files, agentNow, following, principalId, notesText = '', onFollow, onStopFollowing, onStudio, workspace, onAgent }: {
-  initialResource?: {id:string;version:string}|null; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; agentNow: AgentNow | null; following: boolean; principalId?: string;
+export function WorkGraph({ initialResource, initialPath, onReview, client, snapshot, files, agentNow, following, principalId, notesText = '', onFollow, onStopFollowing, onStudio, workspace, onAgent }: {
+  initialResource?: {id:string;version:string}|null; initialPath?: string | null; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; agentNow: AgentNow | null; following: boolean; principalId?: string;
   onReview?: (id: string) => void;
   // The project notes as they stand: what each line of work concludes.
   notesText?: string;
@@ -136,7 +137,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return built;
   }, [turns, process, graphFiles, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.claimsById]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
-  const [showMap, setShowMap] = useState(!!initialResource || following || !!agentNow?.running);
+  const [showMap, setShowMap] = useState(!!initialResource || !!initialPath || following || !!agentNow?.running);
   const updates = useMemo(() => graphUpdates(layers), [layers]);
   const [readLine, setReadLine] = useState('');
   const [readClaim, setReadClaim] = useState('');
@@ -287,6 +288,8 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   }, [drawer, client, snapshot.project.id, serverProj.graphReadSupported, serverProj.revision]);
 
   // Replay: the graph as it stood at a moment of the work. Null is now.
+  const [replayReaderHidden, setReplayReaderHidden] = useState(false);
+  const [liveReaderHidden, setLiveReaderHidden] = useState(false);
   const preReplayOpenRef = useRef<Set<string> | null>(null);
   const lastReplayLineRef = useRef<string | null>(null);
   const [detail, setDetail] = useState<boolean | null>(null);
@@ -299,8 +302,10 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   const updateIndex = cursor === null ? (liveIndex >= 0 ? liveIndex : updates.length - 1) : exact >= 0 ? exact : updates.findLastIndex(u => u.at <= cursor);
   const update = updates[updateIndex];
   const stop = update && update.at === cursor && (useUpdates || exact >= 0) ? update : null;
+  const updateTimes = useMemo(() => updates.map(u => u.at), [updates]);
   function jumpTo(u: GraphUpdate | null) {
     setPlaying(false); setSelected(null); setJumpId(u?.id ?? null); setCursor(u?.at ?? null);
+    if (u) setReplayReaderHidden(false);
     if (u && layers.nodes.get(u.line)?.quiet) setShowQuiet(true);
     touched.current = !!u;
   }
@@ -357,14 +362,44 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   // Save pre-replay open state on enter; cleanly restore it when exiting Replay back to Now.
   useEffect(() => {
     if (cursor !== null) {
+      setReplayReaderHidden(false);
       if (preReplayOpenRef.current === null) preReplayOpenRef.current = new Set(open);
     } else if (preReplayOpenRef.current !== null) {
       const restore = preReplayOpenRef.current;
       preReplayOpenRef.current = null;
       lastReplayLineRef.current = null;
+      setReplayReaderHidden(false);
       setOpen(restore);
     }
   }, [cursor !== null]);
+  useEffect(() => { setLiveReaderHidden(false); }, [!!agentNow?.running]);
+
+  const replayTarget = useMemo(
+    () => (cursor !== null && !stop && replayInfo?.workId ? targetOf(layers, replayInfo.workId) : null),
+    [cursor, stop, replayInfo?.workId, layers],
+  );
+  const liveUpdate = cursor === null && !!agentNow?.running && !!update && !!layers.nodes.get('a:' + update.turn)?.running ? update : null;
+  const showReplayUpdate = !target && cursor !== null && !!stop && !replayReaderHidden;
+  const showReplayStep = !target && cursor !== null && !stop && !!replayTarget && !replayReaderHidden;
+  const showLiveUpdate = !target && cursor === null && !!liveUpdate && !liveReaderHidden;
+  const inspectorOpen = !!target || showReplayUpdate || showReplayStep || showLiveUpdate;
+  const actionKindLabel = (action: string | undefined): string | null => {
+    if (!action) return null;
+    if (action === 'ask') return 'Question';
+    if (action === 'answer' || action === 'say') return 'Reply';
+    if (action === 'read') return 'Read';
+    if (action === 'edit') return 'Edit';
+    if (action === 'write') return 'Write';
+    if (action === 'run' || action === 'execute') return 'Run';
+    if (action === 'changed') return 'File changed';
+    if (action === 'capture') return 'Snapshot';
+    return action.charAt(0).toUpperCase() + action.slice(1);
+  };
+  const allTimelineTimes = useMemo(() => [...process.events.map(e => e.at), ...marks.map(m => m.at)], [process.events, marks]);
+  const replayKindLabel = stop?.kind ?? actionKindLabel(current?.action);
+  const replayCounterLabel = cursor === null ? ''
+    : stop && useUpdates ? `${updateIndex + 1} / ${updates.length}`
+    : `${allTimelineTimes.filter(at => at <= cursor).length} / ${allTimelineTimes.length}`;
 
   // When Follow Steps is ON during Replay, auto-open the active Line/Activity so the person watches
   // each real step & edge fire in place instead of staring at frozen collapsed cards.
@@ -389,7 +424,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     if (useUpdates) {
       if (cursor === null && dir === 1) return;
       const prev = update && cursor !== null && update.at < cursor ? updateIndex : updateIndex - 1;
-      const index = cursor === null ? updates.length - 1 : dir === 1 ? updateIndex + 1 : prev;
+      const index = cursor === null ? (liveUpdate ? updateIndex - 1 : updates.length - 1) : dir === 1 ? updateIndex + 1 : prev;
       if (index >= 0) jumpTo(updates[index] ?? null);
       return;
     }
@@ -617,7 +652,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
         y: box.height / 2 - (p.y + p.height / 2) * targetK,
       });
     }
-  }, [cursor, followReplay, replayInfo?.activeItemId, replayInfo?.lineId, showQuiet, scene, stop?.id]);
+  }, [cursor, followReplay, replayInfo?.activeItemId, replayInfo?.lineId, showQuiet, scene, stop?.id, inspectorOpen]);
   // Every node under one opens: its complete record, step by step.
   function openAll(id: string) {
     const all: string[] = [];
@@ -627,6 +662,16 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     setOpen(prev => new Set([...prev, ...ancestors(layers, id).filter(a => a !== layers.root), ...all]));
   }
   useEffect(() => { if (initialResource) { const hit = [...layers.artifacts.values()].find(a => a.nodes.some(n => (n.versions ?? (n.resource ? [{ resource: n.resource }] : [])).some(v => v.resource.id === initialResource.id && v.resource.version === initialResource.version))); const line = hit && lines.find(l => lineFiles(layers, l.id).made.some(f => f.path === hit.path)); if (hit && line) reveal(line.id + '|' + hit.path); } }, [initialResource?.id, initialResource?.version, layers.artifacts.size]);
+  useEffect(() => {
+    if (!initialPath || !lines.length) return;
+    const madeLine = lines.find(l => lineFiles(layers, l.id).made.some(f => f.path === initialPath));
+    const touchedLine = !madeLine ? lines.find(l => layers.touches.some(t => t.path === initialPath && ancestors(layers, t.work).includes(l.id))) : undefined;
+    const targetLine = madeLine ?? touchedLine ?? lines[0];
+    if (targetLine) {
+      setShowMap(true);
+      reveal(targetLine.id + '|' + initialPath);
+    }
+  }, [initialPath, lines.length, layers.artifacts.size]);
   // Following keeps the Agent in view: its line and message open, and the node it is on stays on screen.
   useEffect(() => {
     // A note is about the selected work. Keep its anchor in sight while the side Agent answers.
@@ -761,8 +806,8 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
       {partialFolders.map(dir => <div key={dir}>{dir === '.' ? 'Project folder' : dir}</div>)}
     </details> : <>Graph may omit files. Check <strong>{partialFolders[0] && partialFolders[0] !== '.' ? partialFolders[0] : 'the project folder'}</strong> directly.</>}
   </div>}</>;
-  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : issues.length ? 'Some history could not be read' : 'Nothing to draw yet'}</h2>
-    <p>{graphProblem ? 'Earlier records are kept. This page will retry.' : issues.length ? 'Check the original records before repeating any work.' : 'Work recorded in this project appears here, including sessions observed from your Agent’s own window.'}</p>
+  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? "Rho couldn't load work history" : issues.length ? 'Some history is unreadable' : 'Nothing recorded yet'}</h2>
+    <p>{graphProblem ? 'Earlier records stay on disk; Rho will retry.' : issues.length ? 'Check the original records before repeating any work.' : 'Recorded sessions and file changes appear here once work starts.'}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>Ask Agent</span></button></div></div></section>;
   const modes = hasFindings && <div className="graph-modes" role="group" aria-label="Graph view">
@@ -888,10 +933,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     </GraphHead>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
-    <UpdateStrip updates={updates} index={updateIndex} live={cursor === null && !!update && !!layers.nodes.get('a:' + update.turn)?.running}
-      allActions={!useUpdates} onActions={all => { setPlaying(false); setDetail(all); }} onJump={jumpTo}
-      onReveal={id => { setPlaying(false); reveal(id); }} />
-    <div className={'graph-body' + (target ? ' inspecting' : '')}>
+    <div className={'graph-body' + (inspectorOpen ? ' inspecting' : '')}>
       <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan} onKeyDown={keys}
         onScroll={e => { const el = e.currentTarget, dx = el.scrollLeft, dy = el.scrollTop; if (!dx && !dy) return; el.scrollLeft = 0; el.scrollTop = 0; const v = viewNow.current; setView({ ...v, x: v.x - dx, y: v.y - dy }); }}>
         {drawer === 'agent' && <div className="graph-popover agent-popover" style={{ top: 12, right: 12, zIndex: 35 }} role="dialog" aria-label="Agent graph overview" onPointerDown={e => e.stopPropagation()}>
@@ -955,7 +997,9 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
               if (item.kind === 'claim') return <ClaimCard key={item.id} {...common} claim={layers.claims.find(c => c.id === item.ref)!} />;
               const node = layers.nodes.get(item.ref)!;
               if (item.kind === 'line') return <LineCard key={item.id} {...common} node={node} layers={layers} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replay={replayInfo?.lineId === item.id ? replayInfo : null} replaySoft={replayDim(item.id)} figure={item.figure ? newest(lineFiles(layers, node.id).made.map(f => f.path).reverse().find(p => isPicture(p) && newest(p)?.resource) ?? '') : undefined} client={client} snapshot={snapshot} near={near} flag={flag(item.id)} waiting={!!waitingWork && liveItem === item.id} onToggle={() => toggle(item.id)} />;
-              return <WorkRow key={item.id} {...common} node={node} current={!!replayInfo?.activeItemId && replayInfo.activeItemId === item.id} flag={flag(item.id)} waiting={!!waitingWork && shownAs(layers, waitingWork, open) === item.id} onToggle={() => toggle(item.id)} />;
+              const parentNode = node.parent ? layers.nodes.get(node.parent) : undefined;
+              const repeatOfParent = node.level === 'step' && node.action === 'say' && parentNode?.level === 'activity' && !!parentNode.said;
+              return <WorkRow key={item.id} {...common} node={node} current={!!replayInfo?.activeItemId && replayInfo.activeItemId === item.id} flag={flag(item.id)} waiting={!!waitingWork && shownAs(layers, waitingWork, open) === item.id} repeatOfParent={repeatOfParent} parentTitle={parentNode?.title} onToggle={() => toggle(item.id)} />;
             })}
           </div>
           {focus && target && <div className="graph-overlay"><span>{target.kind === 'claim' ? 'What this statement rests on, and the work that made it' : target.kind === 'talk' ? 'What this conversation used and made' : target.kind === 'file' ? <>The work that touched <strong>{target.path.split('/').at(-1)}</strong> and what is concluded from it</> : target.node.level === 'step' ? 'The files in this step' : target.node.terminal ? 'What these commands used and made' : 'What this ' + levelLabel[target.node.level].toLowerCase() + ' used and made'}</span><button className="small-button" onClick={() => setSelected(null)}>Show everything</button></div>}
@@ -988,13 +1032,69 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
           </div>
         </>}
       </div>
-      {target && <Inspector key={selected} target={target} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
-        cursor={cursor} agentOf={agentOf} onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onToggleLine={toggle} onOpenAll={openAll} onClose={() => setSelected(null)} />}
+      {target ? (
+        <Inspector key={selected} target={target} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
+          cursor={cursor} agentOf={agentOf}
+          replayBanner={cursor !== null ? {
+            label: 'Replay',
+            time: clock(cursor, true),
+            counter: replayCounterLabel.replace(/\s+/g, ''),
+            failed: !!replayInfo?.isFailed,
+            isLiveReplay: false,
+            onBack: () => { setSelected(null); setReplayReaderHidden(false); },
+          } : null}
+          onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onToggleLine={toggle} onOpenAll={openAll}
+          onClose={() => { setSelected(null); if (cursor !== null) setReplayReaderHidden(true); }} />
+      ) : (showReplayUpdate || showLiveUpdate) ? (
+        <ReplayUpdateInspector
+          updates={updates}
+          index={updateIndex}
+          live={showLiveUpdate}
+          layers={layers}
+          onJump={jumpTo}
+          onReveal={id => { setPlaying(false); reveal(id); }}
+          onAgent={onAgent}
+          onClose={() => { if (showLiveUpdate) setLiveReaderHidden(true); else setReplayReaderHidden(true); }}
+        />
+      ) : showReplayStep && replayTarget ? (
+        <Inspector key={'replay:' + (replayInfo?.workId ?? cursor)} target={replayTarget} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
+          cursor={cursor} agentOf={agentOf}
+          replayBanner={{
+            label: replayKindLabel ? `Replay · ${replayKindLabel}` : 'Replay',
+            time: clock(cursor!, true),
+            counter: replayCounterLabel,
+            failed: !!replayInfo?.isFailed,
+            isLiveReplay: true,
+          }}
+          onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onToggleLine={toggle} onOpenAll={openAll}
+          onClose={() => setReplayReaderHidden(true)} />
+      ) : null}
     </div>
     {(process.events.length > 0 || marks.length > 0) && <Timeline graph={process} marks={marks} cursor={cursor} playing={playing} running={!!agentNow?.running} speed={speed} onSpeed={setSpeed}
       collapsed={!timelineOpen} onToggleCollapsed={toggleTimeline}
       followSteps={followReplay} onToggleFollowSteps={() => setFollowReplay(f => !f)}
-      onStep={stepReplay} currentCaption={replayInfo?.caption} currentFailed={!!replayInfo?.isFailed}
-      chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
+      onStep={stepReplay} currentCaption={replayInfo?.caption} currentKind={replayKindLabel} currentFailed={!!replayInfo?.isFailed}
+      replayMode={updates.length > 0 ? {
+        mode: useUpdates ? 'updates' : 'actions',
+        onMode: m => { setPlaying(false); setDetail(m === 'actions'); },
+        updateIndex: Math.max(0, updateIndex),
+        updateCount: updates.length,
+        updateTimes,
+        onUpdateStop: !!stop,
+        onJumpUpdate: i => jumpTo(updates[i] ?? null),
+      } : undefined}
+      readerOpen={inspectorOpen}
+      onToggleReader={() => {
+        if (target) { setSelected(null); setReplayReaderHidden(false); }
+        else setReplayReaderHidden(h => !h);
+      }}
+      liveReader={liveUpdate ? {
+        open: showLiveUpdate,
+        onToggle: () => {
+          if (target) { setSelected(null); setLiveReaderHidden(false); }
+          else setLiveReaderHidden(h => !h);
+        },
+      } : null}
+      chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); setReplayReaderHidden(false); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
   </section></MapNotes.Provider>;
 }

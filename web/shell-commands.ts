@@ -50,8 +50,11 @@ export function buildShellCommandGroups(opts: {
   showOverview: () => void;
   showSection: (section: Section) => void;
   showAgentPage: (tab: AgentTab) => void;
+  openReviewDrawer: () => void;
   plugins: () => void;
   chooseProject: (next: ProjectSummary) => void;
+  createProject: () => void;
+  openProjectFolder?: () => void;
   openAnotherProject: () => void;
   setNavigation: (next: boolean | ((v: boolean) => boolean)) => void;
   toggleContext: () => void;
@@ -87,14 +90,16 @@ export function buildShellCommandGroups(opts: {
           { id: 'settings', label: 'Project settings', icon: 'context', run: () => opts.showSection('settings') },
           { id: 'agents', label: 'Manage Agents', icon: 'spark', meta: 'Agents & connections', run: () => opts.showAgentPage('agents') },
           { id: 'conversations', label: 'Conversations', icon: 'chat', meta: name(project), run: () => opts.showAgentPage('conversations') },
-          ...(canReview ? [{ id: 'review', label: 'Review results', icon: 'question', run: () => opts.showSection('review') }] satisfies Command[] : []),
+          ...(canReview ? [{ id: 'review', label: 'Open review notes', icon: 'sticky', meta: 'Contextual drawer', run: () => opts.openReviewDrawer() }] satisfies Command[] : []),
           { id: 'plugins', label: 'Plugins', icon: 'plugins', run: opts.plugins },
           { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', run: () => opts.showSection('rho-skills') },
         ] satisfies Command[] : projects.length > 0 ? [
           { id: 'plugins', label: 'Plugins', icon: 'plugins', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.plugins(); } },
           { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.showSection('rho-skills'); } },
         ] satisfies Command[] : []),
-        { id: 'open', label: project ? 'Open another project…' : 'Open a project…', icon: 'folder', run: opts.openAnotherProject },
+        { id: 'create-project', label: 'New project…', icon: 'plus', run: opts.createProject },
+        ...(opts.openProjectFolder ? [{ id: 'open-folder', label: 'Open folder…', icon: 'folder-plus', run: opts.openProjectFolder }] satisfies Command[] : []),
+        { id: 'open', label: project ? 'All projects…' : 'Open a project…', icon: 'folder', run: opts.openAnotherProject },
       ],
     },
     {

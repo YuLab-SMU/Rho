@@ -110,10 +110,14 @@ for (const [mode, description] of Object.entries({
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(10000);
   await page.goto(url);
-  const card = page.locator('.overview-stale-card');
-  await card.waitFor();
+  const trigger = page.locator('.overview-history-trigger');
+  await trigger.waitFor();
+  assert.equal(await page.locator('.overview-stale-card').count(), 0);
+  await trigger.click();
+  const pop = page.locator('.overview-history-pop');
+  await pop.waitFor();
   if (mode === 'retained') {
-    await card.getByText('Compare changes').click();
+    await pop.getByText('Compare changes').click();
     const diff = page.locator('.rho-comparison');
     await diff.locator('tbody tr').first().waitFor();
     const shown = await diff.innerText();
@@ -125,10 +129,10 @@ for (const [mode, description] of Object.entries({
     await page.getByRole('button', { name: 'Graph', exact: true }).click();
     await page.getByText('Open matching version', { exact: false }).first().waitFor();
   } else {
-    assert.match(await card.innerText(), /No matching earlier table/);
-    await card.getByText('Open notes').click();
+    assert.match(await pop.innerText(), /No matching earlier table/);
+    await pop.getByText('Open notes').click();
     await page.locator('.rho-md-stale-btn').click();
-    await page.getByText(/No matching earlier table/).nth(1).waitFor();
+    await page.getByText(/No matching earlier table/).first().waitFor();
     assert.equal(await page.locator('.rho-comparison').count(), 0);
   }
   const { resources } = await call('resource.list');
@@ -181,7 +185,8 @@ test('a second write between reading a note and opening the comparison fails clo
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(url);
-  const compare = page.getByRole('button', { name: 'Compare changes' });
+  await page.locator('.overview-history-trigger').click();
+  const compare = page.locator('.overview-history-pop').getByRole('button', { name: 'Compare changes' });
   await compare.waitFor();
   const third = current.replace('26,23.', '27,23.');
   await page.route('**/api/v2/agent.activity.capture', async route => {
@@ -193,6 +198,7 @@ test('a second write between reading a note and opening the comparison fails clo
   assert.equal(await page.locator('.rho-comparison').count(), 0);
   assert.equal((await call('resource.list')).resources.some(r => r.version === hash(third)), false);
   await page.reload();
+  await page.locator('.overview-history-trigger').click();
   await compare.click();
   await page.locator('.rho-comparison').getByText(new RegExp(hash(third).slice(0, 8))).waitFor();
 });
@@ -237,7 +243,8 @@ test('a confirmed finding update only changes matched numbers and refuses stale 
   const review = () => button('Review note update').click();
   const apply = () => button('Apply to notes').click();
   const panel = page.locator('.note-update');
-  await button('Compare changes').click();
+  await page.locator('.overview-history-trigger').click();
+  await page.locator('.overview-history-pop').getByRole('button', { name: 'Compare changes', exact: true }).click();
   await review();
   await panel.getByText(/August 26 and 59.961538/).waitFor();
   assert.equal(await panel.locator('li').count(), 4);

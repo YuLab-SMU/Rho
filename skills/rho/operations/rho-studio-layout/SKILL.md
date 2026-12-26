@@ -36,3 +36,18 @@ The Graph is a derived read-only projection of recorded work. To inspect work
 lines, multi-session history, stale claims or file provenance, use `rho_graph_read`
 or `graph.read` (governed by `rho.work-graph`), not Studio layout operations;
 Studio layout operations never mutate graph history.
+
+## Native-first & focus-safe curation
+
+- **Prefer `project-notes.md` over manual tree rewrites**: Leading `keyResults` in
+  `notes.append` with the primary deliverable `[path](path)` automatically sets the
+  lead artifact in both Overview and Conversation Studio without replacing the
+  person's saved split tree. Reserve `composition.apply` for cases where the person
+  explicitly asks to arrange or compare specific panes.
+- **Respect human focus and reversibility**: Never assume a layout write should yank
+  the person away from an unsaved editor buffer or reading selection; every
+  `composition.apply` write remains reversible in one click via `composition.undo`.
+- **Native views before `*.rho.html`**: Keep tables, plots, scripts, and Markdown
+  reports as ordinary project files; only generate a self-contained `*.rho.html`
+  panel when interactive sliders, linked filters, or custom exploration controls are
+  genuinely needed (see `rho.visual-lens` for host theme tokens and visual checks).

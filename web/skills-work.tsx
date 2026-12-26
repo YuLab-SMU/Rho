@@ -12,7 +12,7 @@ export type SkillList = RhoOutput<'skills.list'>;
 type Change = Pick<RhoOutput<'skills.read'>['changes'][number], 'kind' | 'reason'>;
 export const skillsWorkLimits = { changes: 3 };
 const browser = 'browser:local';
-export const failure = (error: unknown) => error instanceof Error ? error.message : 'It could not be read.';
+export const failure = (error: unknown) => error instanceof Error ? error.message : "Rho couldn't read project skills.";
 export const skillTitle = (name: string) => { const words = name.replace(/-/g, ' '); return words.charAt(0).toUpperCase() + words.slice(1); };
 export const skillPath = (name: string) => `.claude/skills/${name}/SKILL.md`;
 
@@ -48,7 +48,7 @@ export function SkillsWorkSection({ list, problem, snapshot, onOpen }: { list: S
   const count = list?.skills.length ?? 0;
   return <section className="project-section skills-work" aria-labelledby="skills-work-title">
     <div className="section-heading"><h2 id="skills-work-title">Skills{count > 0 && <span className="section-count">{count}</span>}</h2><button className="text-button" onClick={onOpen}>View all</button></div>
-    {problem && <p role="alert">The skills could not be read. {problem}</p>}
+    {problem && <p role="alert">Rho couldn't load project skills. {problem}</p>}
     <div className="activity-list">{changed.slice(0, skillsWorkLimits.changes).map(skill => { const last = skill.last!; return <button className="activity-row" key={skill.name} onClick={() => { askSkill(skill.name); onOpen(); }}>
       <span className="activity-symbol"><Icon name="book" size={16} /></span>
       <span className="activity-name"><strong>{last.kind === 'outside' ? 'Changed outside Rho' : headline(last)}</strong>

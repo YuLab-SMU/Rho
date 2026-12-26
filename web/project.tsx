@@ -1,10 +1,30 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSummary } from '../src/browser.js';
-import { compositionName, processConversation } from './canvas.js';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { BrowserClient, ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSummary } from '../src/browser.js';
+import type { KernelPlaceListOutput } from '../src/contracts/contract.generated.js';
+import type { StudioAgentItem } from '../src/studio-agents.js';
+import {
+  classifyManualWorkspace,
+  savedConversationViewCount,
+  sortManualWorkspaces,
+  type WorkspaceFilter,
+} from '../src/workspace-kinds.js';
+import {
+  filterSidebarFiles,
+  groupSidebarFilesByFolder,
+  planSidebarFiles,
+  sidebarFileLimits,
+} from '../src/sidebar-files.js';
+import { reviewPath } from '../src/recorded-files.js';
+import { compositionName, draftAgentWorkspace, hasCustomCompositionName, processConversation, type ServerFileTarget } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
 import { when } from './home.js';
 import { useImeGuard } from './platform.js';
-import { ProviderMark } from './brand-marks.js';
+import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
+import { kindOf, sourceRowOrder, type SourceItem, type SourceRow } from './sources.js';
+import { notebookName, type LiveSession, type LiveValues, type ValueLanguage } from '@rho-workspace/plugin-kernel/ui-light';
+import { notebookNames } from './explore.js';
+import { AnchoredPopover, stepFocus } from './ui/index.js';
+import './project-workspaces.css';
 
 export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
 export interface Entry { path: string; name: string; kind: 'file' | 'folder'; bytes: number; hidden: boolean; modifiedAt?: string }
@@ -21,19 +41,13 @@ export function availability(resource: ResourceSummary) {
 }
 export function views(composition: CompositionSummary) { return composition.views.length + (composition.views.length === 1 ? ' view' : ' views'); }
 
-import { baseRows, sourceRowOrder, type SourceItem, type SourceRow } from './sources.js';
-import { notebookName, type LiveSession, type LiveValues, type ValueLanguage } from '@rho-workspace/plugin-kernel/ui-light';
-import { notebookNames } from './explore.js';
 export type { SourceRow } from './sources.js';
 // One of the project's places: a page of its own, shown as a tab above the work, or as a row
 // in the drawer where the window has no room for tabs.
 export interface PlaceRow { key: string; label: string; icon: IconName; current: boolean; run: () => void; count?: number }
-// The sidebar under the projects: the open project's tasks, each an Agent session with its
-// own Studio, then the person's workspaces, then its contents by the kind of file a person
-// looks for. Counts come from one bounded walk of the project folders; a partial walk says so
-// instead of claiming totals.
-export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string }
-// How many sessions the sidebar lists before the rest are reached from the Agent's place.
+// Each Agent session with its derived/saved Studio workspace.
+export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string; canTrash?: boolean }
+// How many conversation workspaces the sidebar lists before the rest are reached from the Agent page.
 export const sessionRows = 8;
 // How long ago a task last moved, short enough to sit beside its title: 11m, 3h, 2d, then the
 // date. The row's tooltip has the time whole.
@@ -44,34 +58,163 @@ export function shortWhen(iso: string, now = new Date()) {
   return minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 24 * 60 ? Math.round(minutes / 60) + 'h' : minutes < 7 * 24 * 60 ? Math.round(minutes / 1440) + 'd'
     : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }) });
 }
-export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, servers, onServer, filesCount = null, filesFilter = 'all', partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
-  project: ProjectSummary; snapshot: WorkspaceSnapshot | null; current: string; sessions: SessionRow[];
-  // The task whose conversation the Agent panel shows beside the page, by its row's id.
+
+const filterKeyOf = (projectId: string) => 'rho.workspaces.filter.v1:' + projectId;
+function readFilter(projectId: string): WorkspaceFilter {
+  try {
+    const raw = sessionStorage.getItem(filterKeyOf(projectId));
+    return raw === 'agent' || raw === 'personal' ? raw : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+const filterLabels: Record<WorkspaceFilter, string> = { all: 'All', agent: 'Agent', personal: 'Personal' };
+
+type FoldPrefs = { open: string[]; closed: string[] };
+function readFoldPrefs(key: string): FoldPrefs {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (raw && typeof raw === 'object' && Array.isArray(raw.open) && Array.isArray(raw.closed)) {
+      return { open: raw.open.filter((v: unknown): v is string => typeof v === 'string'), closed: raw.closed.filter((v: unknown): v is string => typeof v === 'string') };
+    }
+  } catch {}
+  return { open: [], closed: [] };
+}
+
+export interface ServerPlace {
+  placeId: string;
+  label: string;
+  folder: string;
+  destination: string;
+  via: 'ssh' | 'hoploom' | 'serverctl';
+}
+
+export function ProjectNavigation({
+  client,
+  project,
+  snapshot,
+  current,
+  talking = null,
+  agentState = '',
+  studioAgents = [],
+  onAgents,
+  sources,
+  servers,
+  activeServerPlaceId = null,
+  readyServerPlaceId = null,
+  onServer,
+  onServerFile,
+  filesCount = null,
+  filesFilter = 'all',
+  partial,
+  sessions,
+  places,
+  values,
+  onLayout,
+  onOpenChatOnly,
+  onAskInWorkspace,
+  onNewLayout,
+  onCloseLayout,
+  onBatchRemove,
+  onRenameLayout,
+  onRenameSession,
+  onNewTask,
+  onSection,
+  onSources,
+  onFile,
+  onValue,
+  onVariables,
+  onAddSource,
+  adding,
+}: {
+  client?: BrowserClient;
+  project: ProjectSummary;
+  snapshot: WorkspaceSnapshot | null;
+  current: string;
+  sessions: SessionRow[];
   talking?: string | null;
-  // The Agent's row: what it is doing now, for a screen reader, and its page.
-  agentState?: string; onAgents: () => void;
-  // The project's places as rows, where they are not tabs above the work.
+  agentState?: string;
+  studioAgents?: readonly StudioAgentItem[];
+  onAgents: () => void;
   places?: PlaceRow[];
-  servers?: ReadonlyArray<{ placeId: string; label: string; folder: string }>;
-  onServer?: (placeId: string) => void;
-  sources: Record<SourceRow, SourceItem[]> | null; filesCount?: number | null; filesFilter?: 'all' | SourceRow; partial: boolean; adding: boolean;
-  // The live sessions' values, or null where this tab cannot read the sessions.
+  servers?: ReadonlyArray<ServerPlace>;
+  activeServerPlaceId?: string | null;
+  readyServerPlaceId?: string | null;
+  onServer?: (placeId: string, file?: string) => void;
+  onServerFile?: (target: ServerFileTarget) => Promise<void>;
+  sources: Record<SourceRow, SourceItem[]> | null;
+  filesCount?: number | null;
+  filesFilter?: 'all' | SourceRow;
+  partial: boolean;
+  adding: boolean;
   values: LiveValues | null;
-  // A workspace of the person's is closed from its row: its views go with it, and Undo brings it back.
-  onLayout: (id: string) => void; onNewLayout?: () => void; onCloseLayout?: (id: string) => void; onRenameLayout?: (id: string, title: string) => void; onRenameSession?: (conversationId: string, title: string) => void; onNewTask: () => void; onSection: (section: Section) => void;
-  onSources: (row: SourceRow) => void; onFile: (row: SourceRow, item: SourceItem) => void; onValue: (language: ValueLanguage, name: string, notebook?: string) => void; onVariables: () => void; onAddSource: () => void;
+  onLayout: (id: string) => void;
+  onOpenChatOnly?: (conversationId: string) => void;
+  onAskInWorkspace?: (compositionId: string) => void;
+  onNewLayout?: () => void;
+  onCloseLayout?: (id: string) => void;
+  onBatchRemove?: (batch: { workspaceIds: string[]; conversations: Array<{ id: string; title: string }> }) => Promise<void> | void;
+  onRenameLayout?: (id: string, title: string) => void;
+  onRenameSession?: (conversationId: string, title: string) => void;
+  onNewTask: () => void;
+  onSection: (section: Section) => void;
+  onSources: (row: SourceRow) => void;
+  onFile: (row: SourceRow, item: SourceItem) => void;
+  onValue: (language: ValueLanguage, name: string, notebook?: string) => void;
+  onVariables: () => void;
+  onAddSource: () => void;
 }) {
-  // Which kinds are unfolded is remembered per project for this tab; the kind of the file on
-  // screen is always unfolded, so the person sees where they are.
-  const openKey = 'rho.sources.open.v1:' + project.id;
-  const [unfolded, setUnfolded] = useState<string[]>(() => { try { return JSON.parse(sessionStorage.getItem(openKey) ?? '[]'); } catch { return []; } });
+  const openKey = 'rho.sources.fold.v2:' + project.id;
+  const [foldPrefs, setFoldPrefs] = useState<FoldPrefs>(() => readFoldPrefs(openKey));
+  const [wsFilter, setWsFilterState] = useState<WorkspaceFilter>(() => readFilter(project.id));
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [rowMenu, setRowMenu] = useState<{ kind: 'session' | 'manual'; id: string } | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const lastPickedKey = useRef<string | null>(null);
   const [editing, setEditing] = useState<{ kind: 'workspace' | 'session'; id: string; draft: string } | null>(null);
+
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const rowMenuAnchors = useRef(new Map<string, HTMLElement | null>());
   const editRef = useRef<HTMLInputElement | null>(null), editCancelled = useRef(false);
   const editIme = useImeGuard();
-  useEffect(() => { try { setUnfolded(JSON.parse(sessionStorage.getItem(openKey) ?? '[]')); } catch { setUnfolded([]); } }, [openKey]);
+
+  useEffect(() => { setFoldPrefs(readFoldPrefs(openKey)); }, [openKey]);
+  useEffect(() => {
+    setWsFilterState(readFilter(project.id));
+    setFilterMenuOpen(false);
+    setAddMenuOpen(false);
+    setRowMenu(null);
+    setSelecting(false);
+    setSelectedKeys([]);
+    lastPickedKey.current = null;
+  }, [project.id]);
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setSelecting(false);
+        setSelectedKeys([]);
+        lastPickedKey.current = null;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selecting]);
+
+  function setWsFilter(next: WorkspaceFilter) {
+    setWsFilterState(next);
+    try { sessionStorage.setItem(filterKeyOf(project.id), next); } catch {}
+  }
+
   function startEdit(kind: 'workspace' | 'session', id: string, currentTitle: string) {
     editCancelled.current = false;
     editRef.current = null;
+    setRowMenu(null);
     setEditing({ kind, id, draft: currentTitle });
   }
   function commitEdit() {
@@ -84,42 +227,193 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
     if (kind === 'workspace') onRenameLayout?.(id, trimmed);
     else onRenameSession?.(id, trimmed);
   }
+
   const shownRow = current.startsWith('file:') ? current.split(':')[1] as SourceRow : current.startsWith('sources:') ? current.split(':')[1] as SourceRow : null;
-  const filesOpen = unfolded.includes('files') || !!shownRow;
-  const visibleGroups = sourceRowOrder.filter(kind => {
-    const items = sources?.[kind] ?? null;
-    return baseRows.includes(kind) || !!items?.length;
-  });
-  function fold(row: string) {
-    const next = unfolded.includes(row) ? unfolded.filter(r => r !== row) : [...unfolded, row];
-    setUnfolded(next);
-    try { sessionStorage.setItem(openKey, JSON.stringify(next)); } catch { /* the choice lasts for this page only */ }
+  const sourceCounts = useMemo(() => {
+    const counts: Partial<Record<SourceRow, number>> = {};
+    for (const kind of sourceRowOrder) counts[kind] = sources?.[kind]?.length ?? 0;
+    return counts;
+  }, [sources]);
+  const filePlan = useMemo(
+    () => planSidebarFiles(sourceRowOrder, sourceCounts, { partial, activeKind: shownRow }),
+    [sourceCounts, partial, shownRow],
+  );
+  // Kept version counts per project path for subtle `v2`/`v3` provenance badges in Sources -> Files.
+  const versionCounts = useMemo(() => {
+    const byPath = new Map<string, Set<string>>();
+    for (const r of snapshot?.resources ?? []) {
+      const p = reviewPath(r);
+      if (!p) continue;
+      let set = byPath.get(p);
+      if (!set) { set = new Set(); byPath.set(p, set); }
+      set.add(r.version);
+    }
+    const counts = new Map<string, number>();
+    for (const [p, set] of byPath) if (set.size > 1) counts.set(p, set.size);
+    return counts;
+  }, [snapshot?.resources]);
+  const hasAnyFiles = filePlan.totalGrouped > 0 || (filesCount !== null && filesCount > 0);
+  function isRowOpen(row: string, defaultOpen: boolean) {
+    if (foldPrefs.open.includes(row)) return true;
+    if (foldPrefs.closed.includes(row)) return false;
+    return defaultOpen;
   }
-  // Tasks: each session, newest first and named by its section of the notes, with its Agent's
-  // mark and when it last moved. Then the workspaces the person arranged, in the order they
-  // were made: the first, then by number.
-  const made = (id: string) => id === 'workspace' ? 1 : /^workspace-(\d+)$/.test(id) ? Number(id.slice('workspace-'.length)) : Infinity;
-  const layouts = (snapshot?.compositions ?? []).filter(c => !processConversation(c.compositionId)).sort((a, b) => made(a.compositionId) - made(b.compositionId) || a.compositionId.localeCompare(b.compositionId));
+  function toggleRow(row: string, currentlyOpen: boolean) {
+    const next: FoldPrefs = currentlyOpen
+      ? { open: foldPrefs.open.filter(r => r !== row), closed: [...new Set([...foldPrefs.closed, row])] }
+      : { open: [...new Set([...foldPrefs.open, row])], closed: foldPrefs.closed.filter(r => r !== row) };
+    setFoldPrefs(next);
+    try { sessionStorage.setItem(openKey, JSON.stringify(next)); } catch {}
+  }
+  const filesOpen = isRowOpen('files', hasAnyFiles) || !!shownRow;
+  const variablesOpen = isRowOpen('variables', false);
+
+  const { agentManual, personalManual } = useMemo(() => {
+    const resolver = { name: agentDisplayName, key: brandOf };
+    const classified = (snapshot?.compositions ?? [])
+      .filter(c => !processConversation(c.compositionId))
+      .map(c => classifyManualWorkspace(c, snapshot, studioAgents, resolver));
+    return {
+      agentManual: sortManualWorkspaces(classified.filter(w => w.ownership === 'agent')),
+      personalManual: sortManualWorkspaces(classified.filter(w => w.ownership === 'personal')),
+    };
+  }, [snapshot, studioAgents]);
+
   const shownSessions = sessions.filter((s, i) => i < sessionRows || current === 'studio:' + s.id || talking === s.id);
-  // A row is named by its place; the count beside it is a glance, repeated in its tooltip.
+  const agentTotal = agentManual.length + sessions.length;
+  const personalTotal = personalManual.length;
+  const allTotal = agentTotal + personalTotal;
+
+  const showAgent = wsFilter !== 'personal';
+  const showPersonal = wsFilter !== 'agent';
+
+  const hasProtectedView = (c: CompositionSummary) =>
+    c.views.some(v => v.protected) || (c.nodes ?? []).some(n => n.kind === 'view' && (n as { protected?: boolean }).protected);
+  const canCloseManual = (c: CompositionSummary) => !!onBatchRemove && !!onCloseLayout && !hasProtectedView(c);
+  const canTrashSession = (s: SessionRow) => !!onBatchRemove && !!s.canTrash && !s.running;
+
+  const visibleOrderKeys = [
+    ...(showAgent ? agentManual.map(w => 'manual:' + w.composition.compositionId) : []),
+    ...(showAgent ? shownSessions.map(s => 'session:' + s.id) : []),
+    ...(showPersonal ? personalManual.map(w => 'manual:' + w.composition.compositionId) : []),
+  ];
+  const selectableSet = new Set<string>([
+    ...(showAgent ? agentManual.filter(w => canCloseManual(w.composition)).map(w => 'manual:' + w.composition.compositionId) : []),
+    ...(showAgent ? shownSessions.filter(canTrashSession).map(s => 'session:' + s.id) : []),
+    ...(showPersonal ? personalManual.filter(w => canCloseManual(w.composition)).map(w => 'manual:' + w.composition.compositionId) : []),
+  ]);
+  const emptyCloseableManualIds = [...agentManual, ...personalManual]
+    .filter(w => w.composition.views.length === 0 && canCloseManual(w.composition))
+    .map(w => w.composition.compositionId);
+  const visibleEmptyKeys = visibleOrderKeys.filter(key => {
+    if (!key.startsWith('manual:') || !selectableSet.has(key)) return false;
+    return emptyCloseableManualIds.includes(key.slice('manual:'.length));
+  });
+
+  const activeSelectedKeys = selectedKeys.filter(k => selectableSet.has(k));
+  const selectedSet = new Set(activeSelectedKeys);
+  const allSelectablePicked = selectableSet.size > 0 && activeSelectedKeys.length === selectableSet.size;
+
+  function enterSelectMode(initialKey?: string) {
+    setRowMenu(null);
+    setFilterMenuOpen(false);
+    setAddMenuOpen(false);
+    setEditing(null);
+    setSelecting(true);
+    if (initialKey && selectableSet.has(initialKey)) {
+      setSelectedKeys([initialKey]);
+      lastPickedKey.current = initialKey;
+    } else {
+      setSelectedKeys([]);
+      lastPickedKey.current = null;
+    }
+  }
+  function exitSelectMode() {
+    setSelecting(false);
+    setSelectedKeys([]);
+    lastPickedKey.current = null;
+  }
+  function toggleSelectKey(key: string, shiftKey: boolean) {
+    if (!selectableSet.has(key)) return;
+    if (shiftKey && lastPickedKey.current && visibleOrderKeys.includes(lastPickedKey.current)) {
+      const from = visibleOrderKeys.indexOf(lastPickedKey.current);
+      const to = visibleOrderKeys.indexOf(key);
+      const range = visibleOrderKeys.slice(Math.min(from, to), Math.max(from, to) + 1).filter(k => selectableSet.has(k));
+      setSelectedKeys(prev => [...new Set([...prev, ...range])]);
+      lastPickedKey.current = key;
+      return;
+    }
+    setSelectedKeys(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
+    lastPickedKey.current = key;
+  }
+  async function runBatchRemove(keys: readonly string[]) {
+    if (!onBatchRemove || batchBusy || !keys.length) return;
+    const workspaceIds: string[] = [];
+    const conversations: Array<{ id: string; title: string }> = [];
+    for (const key of keys) {
+      if (key.startsWith('manual:')) {
+        workspaceIds.push(key.slice('manual:'.length));
+      } else if (key.startsWith('session:')) {
+        const sid = key.slice('session:'.length);
+        const session = shownSessions.find(s => s.id === sid);
+        const cid = processConversation(sid) ?? sid;
+        if (session && canTrashSession(session)) conversations.push({ id: cid, title: session.title });
+      }
+    }
+    if (!workspaceIds.length && !conversations.length) return;
+    setBatchBusy(true);
+    try {
+      await onBatchRemove({ workspaceIds, conversations });
+      exitSelectMode();
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
   const count = (value: number | null | undefined, noun: string) => value === null || value === undefined ? undefined
     : { title: `${value}${partial && noun !== 'run' ? ' or more' : ''} ${noun}${value === 1 ? '' : 's'}`, node: <span className="nav-row-count" aria-hidden="true">{value}{partial && noun !== 'run' ? '+' : ''}</span> };
   const filesExtra = count(filesCount, 'file');
-  return <nav aria-label="Project" className="project-sections">
-    {places && <div className="nav-group nav-places">
-      {places.map(p => <button key={p.key} className="nav-row" aria-current={p.current ? 'page' : undefined} onClick={p.run}><Icon name={p.icon} size={17} /><span className="nav-row-name">{p.label}</span>{p.count ? <span className="nav-row-count" aria-hidden="true">{p.count}</span> : null}</button>)}
-    </div>}
-    <section className="nav-section nav-tasks" aria-label="Conversations">
-      <div className="nav-heading">
-        <button className="section-label-button" aria-label={'Conversations & Agents' + agentState} aria-current={current === 'agents' ? 'page' : undefined} title="Manage Agents and all conversations" onClick={onAgents}>Conversations</button>
-        <button className="icon-button nav-add" aria-label="New conversation" title="Start a new Agent conversation" onClick={onNewTask}><Icon name="plus" size={15} /></button>
-      </div>
-      {sessions.length > 0 ? <div role="group" aria-label="Conversations" className="nav-group">
-        {shownSessions.map(s => {
-          const at = when(s.when), cid = processConversation(s.id) ?? s.id, isEditing = editing?.kind === 'session' && editing.id === cid;
-          if (isEditing) return <div key={s.id} className={'nav-row nav-session nav-editing' + (talking === s.id ? ' talking' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined}>
-            <ProviderMark name={s.agent} size={15} />
-            <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={80} aria-label={'Rename ' + s.title}
+
+  function menuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'ArrowDown') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, 1); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, -1); }
+  }
+
+  function renderManualRow(item: typeof agentManual[number]) {
+    const c = item.composition;
+    const wsName = compositionName(c.compositionId, project.id);
+    const unnamed = !hasCustomCompositionName(c.compositionId, project.id) && (c.compositionId === 'workspace' || /^workspace-\d+$/.test(c.compositionId));
+    const isEditing = editing?.kind === 'workspace' && editing.id === c.compositionId;
+    const isAgent = item.ownership === 'agent';
+    const leadCollab = item.collaborators[0];
+    const collabNames = item.collaborators.map(x => x.name).join(', ');
+    const menuKey = 'manual:' + c.compositionId;
+    const menuOpen = rowMenu?.kind === 'manual' && rowMenu.id === c.compositionId;
+    const canSelect = canCloseManual(c);
+    const isSelected = selecting && selectedSet.has(menuKey);
+    const hasMenu = !!(onRenameLayout || onAskInWorkspace || onCloseLayout);
+    const actionCount = selecting ? 0 : (onRenameLayout ? 1 : 0) + (hasMenu ? 1 : 0);
+    const rowClass = 'nav-closing nav-ws-row ' + item.ownership
+      + (menuOpen ? ' menu-open' : '')
+      + (isSelected ? ' selected' : '')
+      + (selecting && !canSelect ? ' unselectable' : '')
+      + (!isEditing && actionCount === 1 ? ' has-one-action' : !isEditing && actionCount === 2 ? ' has-two-actions' : '');
+
+    return (
+      <div
+        key={c.compositionId}
+        className={rowClass}
+        onContextMenu={!selecting && hasMenu && !isEditing ? event => { event.preventDefault(); setRowMenu({ kind: 'manual', id: c.compositionId }); } : undefined}
+      >
+        {isEditing ? (
+          <div className="nav-row nav-workspace nav-editing" aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined}>
+            <Icon name="layout" size={16} />
+            <input
+              ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }}
+              className="nav-rename-input"
+              value={editing.draft}
+              maxLength={60}
+              aria-label={'Rename ' + wsName}
               onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
               onCompositionStart={editIme.onCompositionStart}
               onCompositionEnd={editIme.onCompositionEnd}
@@ -129,90 +423,688 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
                 if (editIme.isBlocked(e)) return;
                 if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
                 else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
-              }} />
-          </div>;
-          const crossOrigin = s.originAgent && s.originAgent !== s.agent ? s.originAgent : null;
-          return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + (crossOrigin ? `Continued in ${s.agent} from ${crossOrigin}` : s.agent) + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
-            onDoubleClick={onRenameSession ? e => { e.preventDefault(); e.stopPropagation(); startEdit('session', cid, s.title); } : undefined}
-            onKeyDown={onRenameSession ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('session', cid, s.title); } } : undefined}>
+              }}
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={'nav-row nav-workspace ' + item.ownership + (unnamed ? ' unnamed' : '')}
+            disabled={selecting && !canSelect}
+            aria-pressed={selecting ? isSelected : undefined}
+            title={
+              selecting
+                ? (canSelect ? `Select ${wsName} · Shift-click for range` : `${wsName} holds a protected view and cannot be closed`)
+                : wsName + ' · ' + views(c)
+                  + (isAgent ? ` · Agent (${collabNames || 'Agent'})` : ' · Personal workspace')
+                  + (onRenameLayout ? '\nClick pencil or double-click to rename' : '')
+            }
+            aria-current={!selecting && current === 'studio:' + c.compositionId ? 'page' : undefined}
+            onClick={event => {
+              if (selecting) { toggleSelectKey(menuKey, event.shiftKey); return; }
+              onLayout(c.compositionId);
+            }}
+            onDoubleClick={!selecting && onRenameLayout ? e => { e.preventDefault(); e.stopPropagation(); startEdit('workspace', c.compositionId, wsName); } : undefined}
+            onKeyDown={!selecting && onRenameLayout ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('workspace', c.compositionId, wsName); } } : undefined}
+          >
+            {selecting ? (
+              <span className="nav-ws-check" aria-hidden="true">
+                {isSelected && <Icon name="check" size={11} stroke={2.6} />}
+              </span>
+            ) : (
+              <span className="nav-ws-mark" aria-hidden="true">
+                <Icon name="layout" size={16} />
+                {isAgent && leadCollab && (
+                  <span className="nav-ws-collab">
+                    <ProviderMark name={leadCollab.markName} size={10} />
+                  </span>
+                )}
+              </span>
+            )}
+            <span className="nav-row-name">{wsName}</span>
+            {!selecting && isAgent && !item.live && <span className="nav-ws-role-pill">Agent</span>}
+            {!selecting && item.live ? (
+              <span className="pulse-dot" aria-label="Agent active" />
+            ) : (
+              <span className="nav-row-count" aria-hidden="true">{c.views.length}</span>
+            )}
+          </button>
+        )}
+        {!isEditing && actionCount > 0 && (
+          <div className="nav-ws-actions">
+            {onRenameLayout && (
+              <button
+                type="button"
+                className="icon-button nav-ws-action-btn"
+                aria-label={'Rename ' + wsName}
+                title="Rename workspace"
+                onClick={event => {
+                  event.stopPropagation();
+                  startEdit('workspace', c.compositionId, wsName);
+                }}
+              >
+                <Icon name="pencil" size={13} />
+              </button>
+            )}
+            {hasMenu && (
+              <button
+                ref={el => { rowMenuAnchors.current.set(menuKey, el); }}
+                type="button"
+                className="icon-button nav-ws-action-btn"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={'Actions for ' + wsName}
+                title="Workspace actions"
+                onClick={event => {
+                  event.stopPropagation();
+                  setRowMenu(prev => (prev?.kind === 'manual' && prev.id === c.compositionId ? null : { kind: 'manual', id: c.compositionId }));
+                }}
+              >
+                <Icon name="more-vertical" size={14} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderSessionRow(s: SessionRow) {
+    const at = when(s.when);
+    const cid = processConversation(s.id) ?? s.id;
+    const isEditing = editing?.kind === 'session' && editing.id === cid;
+    const savedViews = savedConversationViewCount(snapshot, s.id);
+    const menuKey = 'session:' + s.id;
+    const menuOpen = rowMenu?.kind === 'session' && rowMenu.id === s.id;
+    if (isEditing) {
+      return (
+        <div key={s.id} className={'nav-row nav-session nav-editing' + (talking === s.id ? ' talking' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined}>
+          <ProviderMark name={s.agent} size={15} />
+          <input
+            ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }}
+            className="nav-rename-input"
+            value={editing.draft}
+            maxLength={80}
+            aria-label={'Rename ' + s.title}
+            onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
+            onCompositionStart={editIme.onCompositionStart}
+            onCompositionEnd={editIme.onCompositionEnd}
+            onBlur={() => { editIme.onBlur(); if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
+            onKeyDown={e => {
+              e.stopPropagation();
+              if (editIme.isBlocked(e)) return;
+              if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+              else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
+            }}
+          />
+        </div>
+      );
+    }
+
+    const crossOrigin = s.originAgent && s.originAgent !== s.agent ? s.originAgent : null;
+    const canSelect = canTrashSession(s);
+    const isSelected = selecting && selectedSet.has(menuKey);
+    const hasMenu = !selecting;
+    const actionCount = selecting ? 0 : (onRenameSession ? 1 : 0) + 1;
+    const rowClass = 'nav-ws-row conversation'
+      + (menuOpen ? ' menu-open' : '')
+      + (isSelected ? ' selected' : '')
+      + (selecting && !canSelect ? ' unselectable' : '')
+      + (actionCount === 1 ? ' has-one-action' : actionCount === 2 ? ' has-two-actions' : '');
+
+    return (
+      <div
+        key={s.id}
+        className={rowClass}
+        onContextMenu={!selecting ? event => { event.preventDefault(); setRowMenu({ kind: 'session', id: s.id }); } : undefined}
+      >
+        <button
+          type="button"
+          className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')}
+          disabled={selecting && !canSelect}
+          aria-pressed={selecting ? isSelected : undefined}
+          title={
+            selecting
+              ? (canSelect ? `Select ${s.title} to move to trash · Shift-click for range` : s.running ? 'Running conversations cannot be trashed' : 'External sessions are managed outside Rho')
+              : s.title
+                + '\nAgent workspace · ' + (crossOrigin ? `Continued in ${s.agent} from ${crossOrigin}` : s.agent)
+                + (savedViews !== null && savedViews > 0 ? ` · ${savedViews} saved ${savedViews === 1 ? 'view' : 'views'}` : '')
+                + (at.full ? ' · ' + at.full : '')
+                + (talking === s.id ? '\nOpen in the Agent panel' : '')
+                + (onRenameSession ? '\nClick pencil or double-click to rename' : '')
+          }
+          aria-current={!selecting && current === 'studio:' + s.id ? 'page' : !selecting && talking === s.id ? 'true' : undefined}
+          onClick={event => {
+            if (selecting) { toggleSelectKey(menuKey, event.shiftKey); return; }
+            onLayout(s.id);
+          }}
+          onDoubleClick={!selecting && onRenameSession ? e => { e.preventDefault(); e.stopPropagation(); startEdit('session', cid, s.title); } : undefined}
+          onKeyDown={!selecting && onRenameSession ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('session', cid, s.title); } } : undefined}
+        >
+          {selecting ? (
+            <span className="nav-ws-check" aria-hidden="true">
+              {isSelected && <Icon name="check" size={11} stroke={2.6} />}
+            </span>
+          ) : (
             <span className="nav-session-mark" aria-hidden="true">
               <ProviderMark name={s.agent} size={15} />
               {crossOrigin && <span className="nav-session-origin"><ProviderMark name={crossOrigin} size={9} /></span>}
             </span>
-            <span className="nav-row-name">{s.title}</span>
-            {s.waiting ? <span className="nav-badge waiting">Needs you</span> : s.running ? <span className="pulse-dot" aria-label="Working" /> : <span className="nav-when" aria-hidden="true">{shortWhen(s.when)}</span>}
-          </button>;
-        })}
-        {sessions.length > shownSessions.length && <button className="nav-more" aria-label={'All ' + sessions.length + ' conversations'} title="Every conversation: search, usage and the trash" onClick={() => onSection('agent')}>All {sessions.length}<Icon name="chevron" size={11} stroke={2} /></button>}
-      </div> : <p className="nav-files-note nav-none">No conversations yet</p>}
-    </section>
-    {(layouts.length > 0 || onNewLayout) && <section className="nav-section nav-workspaces-section" aria-label="Workspaces">
-      <div className="nav-heading">
-        <span className="section-label">Workspaces</span>
-        {onNewLayout && <button className="icon-button nav-add" aria-label="New workspace" title="Create a new workspace" onClick={onNewLayout}><Icon name="plus" size={15} /></button>}
-      </div>
-      <div role="group" aria-label="Workspaces" className="nav-group">
-        {layouts.map(c => {
-          const wsName = compositionName(c.compositionId, project.id), isEditing = editing?.kind === 'workspace' && editing.id === c.compositionId;
-          return <div key={c.compositionId} className={'nav-closing' + (onCloseLayout && !isEditing ? ' closable' : '')}>
-            {isEditing ? <div className="nav-row nav-workspace nav-editing" aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined}>
-              <Icon name="layout" size={16} />
-              <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={60} aria-label={'Rename ' + wsName}
-                onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
-                onCompositionStart={editIme.onCompositionStart}
-                onCompositionEnd={editIme.onCompositionEnd}
-                onBlur={() => { editIme.onBlur(); if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
-                onKeyDown={e => {
-                  e.stopPropagation();
-                  if (editIme.isBlocked(e)) return;
-                  if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
-                  else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
-                }} />
-            </div> : <button className="nav-row nav-workspace" title={wsName + ' · ' + views(c) + (onRenameLayout ? ' · Double-click to rename' : '')} aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined} onClick={() => onLayout(c.compositionId)}
-              onDoubleClick={onRenameLayout ? e => { e.preventDefault(); e.stopPropagation(); startEdit('workspace', c.compositionId, wsName); } : undefined}
-              onKeyDown={onRenameLayout ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('workspace', c.compositionId, wsName); } } : undefined}><Icon name="layout" size={16} /><span className="nav-row-name">{wsName}</span><span className="nav-row-count" aria-hidden="true">{c.views.length}</span></button>}
-            {onCloseLayout && !isEditing && <button className="icon-button nav-close" aria-label={'Close ' + wsName} title={'Close ' + wsName + '. Its files, sessions and conversations stay.'} onClick={() => onCloseLayout(c.compositionId)}><Icon name="close" size={13} stroke={2} /></button>}
-          </div>;
-        })}
-      </div>
-    </section>}
-    <div className="nav-section nav-sources">
-      <div className="nav-heading"><span className="section-label" id="nav-sources">Sources</span><button className="icon-button nav-add" aria-label="Add source folder" title="Add source folder" disabled={adding} onClick={onAddSource}><Icon name="plus" size={15} /></button></div>
-      <div role="group" aria-labelledby="nav-sources" className="nav-group">
-        <div className={'nav-source' + (filesOpen ? ' open' : '')}>
-          <div className="nav-folding">
-            <button className="nav-row" title={(filesExtra ? filesExtra.title + ' · ' : '') + 'Open Files in workspace'} aria-current={current === 'files' ? 'page' : undefined} onClick={() => onSection('files')}>
-              <Icon name="folder" size={17} /><span className="nav-row-name">Files</span>{filesExtra?.node}
-            </button>
-            <button className="icon-button nav-fold" aria-label={filesOpen ? 'Hide file groups' : 'Show file groups'} title={filesOpen ? 'Hide auto-grouped files' : 'Browse files by type'} aria-expanded={filesOpen} aria-controls="nav-file-groups" onClick={() => fold('files')}>
-              <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span>
+          )}
+          <span className="nav-row-name">{s.title}</span>
+          {s.waiting ? (
+            <span className="nav-badge waiting">Needs you</span>
+          ) : s.running ? (
+            <span className="pulse-dot" aria-label="Working" />
+          ) : (
+            <span className="nav-ws-meta" aria-hidden="true">
+              {savedViews !== null && savedViews > 0 && <span className="nav-ws-views-pill">{savedViews}</span>}
+              <span className="nav-when">{shortWhen(s.when)}</span>
+            </span>
+          )}
+        </button>
+        {hasMenu && (
+          <div className="nav-ws-actions">
+            {onRenameSession && (
+              <button
+                type="button"
+                className="icon-button nav-ws-action-btn"
+                aria-label={'Rename ' + s.title}
+                title="Rename workspace"
+                onClick={event => {
+                  event.stopPropagation();
+                  startEdit('session', cid, s.title);
+                }}
+              >
+                <Icon name="pencil" size={13} />
+              </button>
+            )}
+            <button
+              ref={el => { rowMenuAnchors.current.set(menuKey, el); }}
+              type="button"
+              className="icon-button nav-ws-action-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={'Actions for ' + s.title}
+              title="Workspace actions"
+              onClick={event => {
+                event.stopPropagation();
+                setRowMenu(prev => (prev?.kind === 'session' && prev.id === s.id ? null : { kind: 'session', id: s.id }));
+              }}
+            >
+              <Icon name="more-vertical" size={14} />
             </button>
           </div>
-          {filesOpen && <div id="nav-file-groups" className="nav-subgroups" role="group" aria-label="File groups">
-            {visibleGroups.map(kind => {
-              const [label, icon, noun] = sourceRows[kind];
-              const items = sources?.[kind] ?? null, open = unfolded.includes(kind) || shownRow === kind, extra = count(items?.length, noun);
-              const active = current === 'sources:' + kind || (current === 'files' && filesFilter === kind);
-              return <div key={kind} className={'nav-source nav-subgroup' + (open ? ' open' : '')}>
-                <div className="nav-folding">
-                  <button className="nav-row nav-subrow" title={(extra ? extra.title + ' · ' : '') + 'Filter Files by ' + label} aria-current={active ? 'page' : undefined} onClick={() => onSources(kind)}>
-                    <Icon name={icon} size={15} /><span className="nav-row-name">{label}</span>{extra?.node}
-                  </button>
-                  <button className="icon-button nav-fold" aria-label={(open ? 'Hide the ' : 'List the ') + noun + 's here'} title={(open ? 'Hide the ' : 'List the ') + noun + 's here'} aria-expanded={open} aria-controls={'nav-files-' + kind} onClick={() => fold(kind)}><span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span></button>
-                </div>
-                {open && <SourceFiles id={'nav-files-' + kind} kind={kind} label={label} items={items} partial={partial} current={current} onFile={item => onFile(kind, item)} onAll={() => onSources(kind)} />}
-              </div>;
-            })}
-          </div>}
-        </div>
-        {servers?.map(server => <button className="nav-row" key={server.placeId} title={'Open in Files · ' + server.folder}
-          aria-label={'Files on ' + server.label} onClick={() => onServer?.(server.placeId)}>
-          <Icon name="server" size={17} /><span className="nav-row-name">{server.label}</span>
-        </button>)}
-        {values && <ValuesRow key="variables" values={values} names={snapshot ? notebookNames(snapshot.compositions) : {}} open={unfolded.includes('variables')} onFold={() => fold('variables')} onValue={onValue} onOpen={onVariables} onNotebook={() => onSection('notebook')} />}
+        )}
       </div>
-    </div>
-  </nav>;
+    );
+  }
+
+  const activeManualMenu = rowMenu?.kind === 'manual'
+    ? [...agentManual, ...personalManual].find(w => w.composition.compositionId === rowMenu.id) ?? null
+    : null;
+  const activeSessionMenu = rowMenu?.kind === 'session'
+    ? shownSessions.find(s => s.id === rowMenu.id) ?? null
+    : null;
+
+  const draftActive = current === 'studio:' + draftAgentWorkspace;
+  const visibleCount = (draftActive ? 1 : 0) + (showAgent ? agentManual.length + shownSessions.length : 0) + (showPersonal ? personalManual.length : 0);
+
+  return (
+    <nav aria-label="Project" className="project-sections">
+      {places && (
+        <div className="nav-group nav-places">
+          {places.map(p => (
+            <button key={p.key} className="nav-row" aria-current={p.current ? 'page' : undefined} onClick={p.run}>
+              <Icon name={p.icon} size={17} />
+              <span className="nav-row-name">{p.label}</span>
+              {p.count ? <span className="nav-row-count" aria-hidden="true">{p.count}</span> : null}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <section className="nav-section nav-workspaces-unified" aria-label="Workspaces">
+        {selecting ? (
+          <div className="nav-ws-batch-bar" role="toolbar" aria-label="Batch workspace selection">
+            <span className="nav-ws-batch-count">{activeSelectedKeys.length} selected</span>
+            <div className="nav-ws-batch-quick">
+              {visibleEmptyKeys.length > 0 && (
+                <button
+                  type="button"
+                  className="nav-ws-batch-link"
+                  title={`Select ${visibleEmptyKeys.length} empty ${visibleEmptyKeys.length === 1 ? 'workspace' : 'workspaces'}`}
+                  onClick={() => setSelectedKeys(visibleEmptyKeys)}
+                >
+                  Empty
+                </button>
+              )}
+              <button
+                type="button"
+                className="nav-ws-batch-link"
+                onClick={() => setSelectedKeys(allSelectablePicked ? [] : [...selectableSet])}
+              >
+                {allSelectablePicked ? 'None' : 'All'}
+              </button>
+              <button type="button" className="nav-ws-batch-link done" onClick={exitSelectMode}>Done</button>
+            </div>
+          </div>
+        ) : (
+          <div className="nav-heading nav-ws-head">
+            <span className="section-label">Workspaces</span>
+            <div className="nav-heading-actions">
+              {allTotal > 0 && (
+                <button
+                  ref={filterBtnRef}
+                  type="button"
+                  className={'icon-button nav-add nav-ws-manage-btn' + (wsFilter !== 'all' && !(agentTotal > 0 && personalTotal > 0) ? ' filtered' : '')}
+                  aria-haspopup="menu"
+                  aria-expanded={filterMenuOpen}
+                  aria-label="Manage workspaces"
+                  title="Manage & batch-select workspaces"
+                  onClick={() => { setAddMenuOpen(false); setFilterMenuOpen(v => !v); }}
+                >
+                  <Icon name="more-vertical" size={14} />
+                </button>
+              )}
+              <button
+                ref={addBtnRef}
+                type="button"
+                className="icon-button nav-add"
+                aria-haspopup={onNewLayout ? 'menu' : undefined}
+                aria-expanded={onNewLayout ? addMenuOpen : undefined}
+                aria-label={onNewLayout ? 'New workspace or conversation' : 'New conversation' + agentState}
+                title={onNewLayout ? 'New Agent or personal workspace' : 'New Agent workspace'}
+                onClick={() => {
+                  if (!onNewLayout) { if (wsFilter === 'personal') setWsFilter('all'); onNewTask(); return; }
+                  setFilterMenuOpen(false);
+                  setAddMenuOpen(v => !v);
+                }}
+              >
+                <Icon name="plus" size={15} />
+              </button>
+            </div>
+          </div>
+        )}
+        {!selecting && agentTotal > 0 && personalTotal > 0 && (
+          <div className="nav-ws-tabs" role="tablist" aria-label="Filter workspaces">
+            {([
+              ['all', 'All'],
+              ['agent', 'Agent'],
+              ['personal', 'Mine'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={wsFilter === key}
+                className={'nav-ws-tab' + (wsFilter === key ? ' active' : '')}
+                onClick={() => setWsFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <AnchoredPopover
+          open={filterMenuOpen}
+          anchor={filterBtnRef.current}
+          placement="bottom-end"
+          role="menu"
+          label="Filter workspaces"
+          className="nav-ws-pop"
+          autoFocusFirst
+          onClose={refocus => { setFilterMenuOpen(false); if (refocus) filterBtnRef.current?.focus({ preventScroll: true }); }}
+          onKeyDown={menuKeyDown}
+        >
+          {(['all', 'agent', 'personal'] as const).map(choice => {
+            const c = choice === 'all' ? allTotal : choice === 'agent' ? agentTotal : personalTotal;
+            return (
+              <button
+                key={choice}
+                type="button"
+                role="menuitemradio"
+                aria-checked={wsFilter === choice}
+                data-item
+                className={'nav-ws-pop-item' + (wsFilter === choice ? ' active' : '')}
+                onClick={() => { setWsFilter(choice); setFilterMenuOpen(false); }}
+              >
+                <Icon name={choice === 'agent' ? 'spark' : choice === 'personal' ? 'layout' : 'grid'} size={14} />
+                <span>{filterLabels[choice]}</span>
+                <span className="nav-ws-pop-count">{c}</span>
+              </button>
+            );
+          })}
+          {(selectableSet.size > 0 || emptyCloseableManualIds.length > 0) && (
+            <>
+              <div className="nav-ws-pop-sep" role="separator" />
+              {selectableSet.size > 0 && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-item
+                  className="nav-ws-pop-item"
+                  onClick={() => enterSelectMode()}
+                >
+                  <Icon name="check" size={14} />
+                  <span>Select workspaces…</span>
+                </button>
+              )}
+              {emptyCloseableManualIds.length > 0 && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-item
+                  className="nav-ws-pop-item danger"
+                  onClick={() => {
+                    setFilterMenuOpen(false);
+                    void runBatchRemove(emptyCloseableManualIds.map(id => 'manual:' + id));
+                  }}
+                >
+                  <Icon name="trash" size={14} />
+                  <span>Close empty workspaces</span>
+                  <span className="nav-ws-pop-count">{emptyCloseableManualIds.length}</span>
+                </button>
+              )}
+            </>
+          )}
+          <div className="nav-ws-pop-sep" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            data-item
+            className="nav-ws-pop-item"
+            aria-label={'Conversations & Agents' + agentState}
+            onClick={() => { setFilterMenuOpen(false); onAgents(); }}
+          >
+            <Icon name="chat" size={14} />
+            <span>Agents &amp; history</span>
+          </button>
+        </AnchoredPopover>
+
+        {onNewLayout && (
+          <AnchoredPopover
+            open={addMenuOpen}
+            anchor={addBtnRef.current}
+            placement="bottom-end"
+            role="menu"
+            label="Create workspace"
+            className="nav-ws-pop"
+            autoFocusFirst
+            onClose={refocus => { setAddMenuOpen(false); if (refocus) addBtnRef.current?.focus({ preventScroll: true }); }}
+            onKeyDown={menuKeyDown}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              data-item
+              className="nav-ws-pop-item"
+              onClick={() => { setAddMenuOpen(false); if (wsFilter === 'personal') setWsFilter('all'); onNewTask(); }}
+            >
+              <Icon name="spark" size={14} />
+              <span>New Agent workspace</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-item
+              className="nav-ws-pop-item"
+              onClick={() => { setAddMenuOpen(false); if (wsFilter === 'agent') setWsFilter('all'); onNewLayout(); }}
+            >
+              <Icon name="layout" size={14} />
+              <span>New personal workspace</span>
+            </button>
+          </AnchoredPopover>
+        )}
+
+        <div className="nav-ws-list" role="group" aria-label="Workspaces">
+          {visibleCount > 0 ? (
+            <>
+              {draftActive && (
+                <div className="nav-ws-row draft">
+                  <button
+                    type="button"
+                    className="nav-row nav-session draft"
+                    aria-current="page"
+                    onClick={() => onLayout(draftAgentWorkspace)}
+                  >
+                    <span className="nav-session-mark" aria-hidden="true"><Icon name="spark" size={15} /></span>
+                    <span className="nav-row-name">New Agent workspace</span>
+                  </button>
+                </div>
+              )}
+              {showAgent && agentManual.map(renderManualRow)}
+              {showAgent && shownSessions.map(renderSessionRow)}
+              {showPersonal && personalManual.map(renderManualRow)}
+              {showAgent && sessions.length > shownSessions.length && (
+                <button
+                  type="button"
+                  className="nav-more"
+                  aria-label={'All ' + sessions.length + ' conversations'}
+                  title="Every conversation: search, usage and the trash"
+                  onClick={() => onSection('agent')}
+                >
+                  All {sessions.length} conversations<Icon name="chevron" size={11} stroke={2} />
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="nav-ws-empty">
+              <span>{wsFilter === 'personal' ? 'No personal workspaces yet.' : wsFilter === 'agent' ? 'No Agent workspaces yet.' : 'No workspaces yet.'}</span>
+              {wsFilter === 'personal' && onNewLayout ? (
+                <button type="button" className="nav-more" onClick={onNewLayout}>New personal workspace</button>
+              ) : (
+                <button type="button" className="nav-more" onClick={onNewTask}>Start an Agent conversation</button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {selecting && (() => {
+          const wsPicked = activeSelectedKeys.filter(k => k.startsWith('manual:')).length;
+          const convPicked = activeSelectedKeys.filter(k => k.startsWith('session:')).length;
+          const actionLabel = batchBusy
+            ? 'Removing…'
+            : wsPicked > 0 && convPicked > 0
+              ? `Close ${wsPicked} · Trash ${convPicked}`
+              : wsPicked > 0
+                ? `Close ${wsPicked} ${wsPicked === 1 ? 'workspace' : 'workspaces'}`
+                : convPicked > 0
+                  ? `Trash ${convPicked} ${convPicked === 1 ? 'conversation' : 'conversations'}`
+                  : 'Select items';
+          return (
+            <div className="nav-ws-batch-foot">
+              <button
+                type="button"
+                className="nav-ws-batch-remove"
+                disabled={activeSelectedKeys.length === 0 || batchBusy}
+                onClick={() => void runBatchRemove(activeSelectedKeys)}
+              >
+                {actionLabel}
+              </button>
+              <button type="button" className="nav-ws-batch-cancel" disabled={batchBusy} onClick={exitSelectMode}>Cancel</button>
+            </div>
+          );
+        })()}
+
+        {activeManualMenu && (() => {
+          const c = activeManualMenu.composition;
+          const wsName = compositionName(c.compositionId, project.id);
+          const anchor = rowMenuAnchors.current.get('manual:' + c.compositionId) ?? null;
+          return (
+            <AnchoredPopover
+              open
+              anchor={anchor}
+              placement="bottom-start"
+              role="menu"
+              label={'Actions for ' + wsName}
+              className="nav-ws-pop"
+              autoFocusFirst
+              onClose={refocus => { setRowMenu(null); if (refocus) anchor?.focus({ preventScroll: true }); }}
+              onKeyDown={menuKeyDown}
+            >
+              {onRenameLayout && (
+                <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => startEdit('workspace', c.compositionId, wsName)}>
+                  <Icon name="pencil" size={14} /><span>Rename</span>
+                </button>
+              )}
+              {onAskInWorkspace && (
+                <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => { setRowMenu(null); onAskInWorkspace(c.compositionId); }}>
+                  <Icon name="chat" size={14} /><span>Ask Agent here</span>
+                </button>
+              )}
+              {selectableSet.size > 0 && (
+                <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => enterSelectMode('manual:' + c.compositionId)}>
+                  <Icon name="check" size={14} /><span>Select multiple…</span>
+                </button>
+              )}
+              {onCloseLayout && (
+                <>
+                  {(onRenameLayout || onAskInWorkspace) && <div className="nav-ws-pop-sep" role="separator" />}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-item
+                    className="nav-ws-pop-item danger"
+                    aria-label={'Close ' + wsName}
+                    onClick={() => { setRowMenu(null); onCloseLayout(c.compositionId); }}
+                  >
+                    <Icon name="trash" size={14} /><span>Close workspace</span>
+                  </button>
+                </>
+              )}
+            </AnchoredPopover>
+          );
+        })()}
+
+        {activeSessionMenu && (() => {
+          const s = activeSessionMenu;
+          const cid = processConversation(s.id) ?? s.id;
+          const anchor = rowMenuAnchors.current.get('session:' + s.id) ?? null;
+          return (
+            <AnchoredPopover
+              open
+              anchor={anchor}
+              placement="bottom-start"
+              role="menu"
+              label={'Actions for ' + s.title}
+              className="nav-ws-pop"
+              autoFocusFirst
+              onClose={refocus => { setRowMenu(null); if (refocus) anchor?.focus({ preventScroll: true }); }}
+              onKeyDown={menuKeyDown}
+            >
+              {onOpenChatOnly && (
+                <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => { setRowMenu(null); onOpenChatOnly(cid); }}>
+                  <Icon name="chat" size={14} /><span>Open chat in panel</span>
+                </button>
+              )}
+              {onRenameSession && (
+                <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => startEdit('session', cid, s.title)}>
+                  <Icon name="pencil" size={14} /><span>Rename</span>
+                </button>
+              )}
+              {selectableSet.size > 0 && (
+                <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => enterSelectMode('session:' + s.id)}>
+                  <Icon name="check" size={14} /><span>Select multiple…</span>
+                </button>
+              )}
+              <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => { setRowMenu(null); onAgents(); }}>
+                <Icon name="spark" size={14} /><span>Agents &amp; history</span>
+              </button>
+            </AnchoredPopover>
+          );
+        })()}
+      </section>
+
+      <div className="nav-section nav-sources">
+        <div className="nav-heading">
+          <span className="section-label" id="nav-sources">Sources</span>
+          <button className="icon-button nav-add" aria-label="Add source folder" title="Add source folder" disabled={adding} onClick={onAddSource}><Icon name="plus" size={15} /></button>
+        </div>
+        <div role="group" aria-labelledby="nav-sources" className="nav-group">
+          <div className={'nav-source' + (filesOpen ? ' open' : '')}>
+            <div className="nav-folding">
+              <button className="nav-row" title={(filesExtra ? filesExtra.title + ' · ' : '') + 'Open Files in workspace'} aria-current={current === 'files' ? 'page' : undefined} onClick={() => onSection('files')}>
+                <Icon name="folder" size={17} /><span className="nav-row-name">Files</span>{filesExtra?.node}
+              </button>
+              {(hasAnyFiles || sources === null || !!shownRow) && (
+                <button className="icon-button nav-fold" aria-label={filesOpen ? 'Hide file groups' : 'Show file groups'} title={filesOpen ? 'Collapse files' : 'Expand files'} aria-expanded={filesOpen} aria-controls="nav-file-groups" onClick={() => toggleRow('files', filesOpen)}>
+                  <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span>
+                </button>
+              )}
+            </div>
+            {filesOpen && (
+              sources === null ? (
+                <p id="nav-file-groups" className="nav-files-note" role="status">Reading files…</p>
+              ) : filePlan.flattenSingleGroup ? (
+                <SourceFiles
+                  id="nav-file-groups"
+                  kind={filePlan.flattenSingleGroup}
+                  label={sourceLabels[filePlan.flattenSingleGroup]}
+                  items={sources[filePlan.flattenSingleGroup]}
+                  versionCounts={versionCounts}
+                  partial={partial}
+                  current={current}
+                  rootInline
+                  onFile={item => onFile(filePlan.flattenSingleGroup!, item)}
+                  onAll={() => onSources(filePlan.flattenSingleGroup!)}
+                />
+              ) : filePlan.visibleGroups.length > 0 ? (
+                <div id="nav-file-groups" className="nav-subgroups" role="group" aria-label="File groups">
+                  {filePlan.visibleGroups.map(kind => {
+                    const [label, icon, noun] = sourceRows[kind];
+                    const items = sources?.[kind] ?? null;
+                    const open = isRowOpen(kind, filePlan.autoExpandGroups) || shownRow === kind;
+                    const extra = count(items?.length, noun);
+                    const active = current === 'sources:' + kind || (current === 'files' && filesFilter === kind);
+                    return (
+                      <div key={kind} className={'nav-source nav-subgroup' + (open ? ' open' : '')}>
+                        <div className="nav-folding">
+                          <button className="nav-row nav-subrow" title={(extra ? extra.title + ' · ' : '') + 'Filter Files by ' + label} aria-current={active ? 'page' : undefined} onClick={() => onSources(kind)}>
+                            <Icon name={icon} size={15} /><span className="nav-row-name">{label}</span>{extra?.node}
+                          </button>
+                          <button className="icon-button nav-fold" aria-label={(open ? 'Hide the ' : 'List the ') + noun + 's here'} title={(open ? 'Hide the ' : 'List the ') + noun + 's here'} aria-expanded={open} aria-controls={'nav-files-' + kind} onClick={() => toggleRow(kind, open)}>
+                            <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>
+                          </button>
+                        </div>
+                        {open && <SourceFiles id={'nav-files-' + kind} kind={kind} label={label} items={items} versionCounts={versionCounts} partial={partial} current={current} onFile={item => onFile(kind, item)} onAll={() => onSources(kind)} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : filesCount && filesCount > 0 ? (
+                <div id="nav-file-groups" className="nav-files-note">
+                  <button type="button" className="nav-more" onClick={() => onSection('files')}>Browse all {filesCount} files</button>
+                </div>
+              ) : (
+                <p id="nav-file-groups" className="nav-files-note">No files yet</p>
+              )
+            )}
+          </div>
+          {servers?.map(server => {
+            const warm = server.placeId === activeServerPlaceId || server.placeId === readyServerPlaceId;
+            const serverKey = 'server:' + server.placeId;
+            const serverOpen = isRowOpen(serverKey, warm);
+            return (
+              <ServerFilesRow
+                key={server.placeId}
+                client={client}
+                projectId={project.id}
+                server={server}
+                open={serverOpen}
+                active={server.placeId === activeServerPlaceId}
+                onToggle={() => toggleRow(serverKey, serverOpen)}
+                onOpen={(file) => onServer?.(server.placeId, file)}
+                onOpenFile={onServerFile}
+              />
+            );
+          })}
+          {values && <ValuesRow key="variables" values={values} names={snapshot ? notebookNames(snapshot.compositions) : {}} open={variablesOpen} onFold={() => toggleRow('variables', variablesOpen)} onValue={onValue} onOpen={onVariables} onNotebook={() => onSection('notebook')} />}
+        </div>
+      </div>
+    </nav>
+  );
 }
 
 export const sourceLabels: Record<SourceRow, string> = { data: 'Data', code: 'Code', results: 'Results & figures', notes: 'Notes', workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Environment' };
@@ -224,18 +1116,48 @@ const sourceRows: Record<SourceRow, [string, IconName, string]> = {
 // The sidebar holds this many files of a kind; the rest are on the kind's own page.
 export const sidebarFiles = 40;
 export const fileIcon = (item: SourceItem): IconName => item.category === 'figures' ? 'image' : item.category === 'code' ? 'code' : item.category === 'notes' ? 'document' : item.category ? 'table' : 'file';
-// The files of one kind, by folder. Choosing one shows it in place; Up and Down move along
-// the list and show each file in turn.
-function SourceFiles({ id, kind, label, items, partial, current, onFile, onAll }: {
-  id: string; kind: SourceRow; label: string; items: SourceItem[] | null; partial: boolean; current: string; onFile: (item: SourceItem) => void; onAll: () => void;
+// The files of one kind, adapting cleanly from tiny projects to hundreds of files:
+// small lists open directly; large groups add an inline filter, collapsible folder
+// buckets when multi-folder, and progressive slices with a link to the full Files view.
+function SourceFiles({ id, kind, label, items, versionCounts, partial, current, rootInline = false, onFile, onAll }: {
+  id: string; kind: SourceRow; label: string; items: SourceItem[] | null; versionCounts?: ReadonlyMap<string, number>; partial: boolean; current: string; rootInline?: boolean; onFile: (item: SourceItem) => void; onAll: () => void;
 }) {
   const list = useRef<HTMLUListElement>(null);
+  const [query, setQuery] = useState('');
+  const [flatLimit, setFlatLimit] = useState<number>(sidebarFileLimits.initialFlatSlice);
+  const [openFolders, setOpenFolders] = useState<string[]>([]);
+  const [folderLimits, setFolderLimits] = useState<Record<string, number>>({});
+  const [visibleFolders, setVisibleFolders] = useState<number>(sidebarFileLimits.initialFolderBuckets);
+
+  useEffect(() => {
+    setQuery('');
+    setFlatLimit(sidebarFileLimits.initialFlatSlice);
+    setVisibleFolders(sidebarFileLimits.initialFolderBuckets);
+    setFolderLimits({});
+  }, [kind]);
+
   // Moving with the arrow keys on the page keeps the shown file in sight here.
   useEffect(() => { list.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' }); }, [current]);
+
+  const activeItem = useMemo(
+    () => (items ?? []).find(item => current === 'file:' + kind + ':' + item.key) ?? null,
+    [items, current, kind],
+  );
+  useEffect(() => {
+    if (activeItem) setOpenFolders(prev => (prev.includes(activeItem.folder) ? prev : [...prev, activeItem.folder]));
+  }, [activeItem]);
+
+  const safeItems = items ?? [];
+  const trimmed = query.trim();
+  const filtered = useMemo(() => (trimmed ? filterSidebarFiles(safeItems, trimmed) : safeItems), [safeItems, trimmed]);
+  const buckets = useMemo(() => groupSidebarFilesByFolder(filtered), [filtered]);
+
   if (!items) return <p id={id} className="nav-files-note" role="status">Reading folders…</p>;
   if (!items.length) return <p id={id} className="nav-files-note">{partial ? 'None in the folders read' : 'None yet'}</p>;
-  const shown = items.slice(0, sidebarFiles);
-  const folders = new Set(shown.map(item => item.folder)).size > 1;
+
+  const isLarge = items.length > sidebarFileLimits.largeGroup;
+  const useFolderBuckets = isLarge && !trimmed && buckets.length > 1;
+
   function move(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const buttons = [...event.currentTarget.closest('.nav-files')!.querySelectorAll<HTMLButtonElement>('.nav-file')];
@@ -243,15 +1165,392 @@ function SourceFiles({ id, kind, label, items, partial, current, onFile, onAll }
     if (!to) return;
     event.preventDefault(); to.focus(); to.click();
   }
-  return <ul ref={list} id={id} className="nav-files" aria-label={label}>
-    {shown.map((item, index) => <li key={item.key}>
-      {folders && item.folder !== shown[index - 1]?.folder && <span className="nav-folder" title={item.folder}>{item.folder}</span>}
-      <button className="nav-file" title={item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
-        <Icon name={fileIcon(item)} size={14} stroke={1.7} /><span>{item.name}</span>
-      </button>
-    </li>)}
-    {items.length > shown.length && <li><button className="nav-more" onClick={onAll}>All {items.length} files</button></li>}
-  </ul>;
+
+  function toggleFolder(folder: string) {
+    setOpenFolders(prev => (prev.includes(folder) ? prev.filter(f => f !== folder) : [...prev, folder]));
+  }
+
+  const listClass = 'nav-files' + (rootInline ? ' nav-files-inline' : '') + (isLarge ? ' nav-files-bounded' : '');
+  const cap = Math.min(flatLimit, sidebarFileLimits.maxSidebarSlice);
+  const shown = filtered.slice(0, isLarge ? cap : sidebarFiles);
+  const showInlineFolders = !useFolderBuckets && new Set(shown.map(item => item.folder)).size > 1;
+
+  return (
+    <div id={id} className={'nav-files-wrap' + (rootInline ? ' inline' : '')}>
+      {isLarge && (
+        <div className="nav-files-filter">
+          <Icon name="search" size={12} />
+          <input
+            type="search"
+            value={query}
+            placeholder={`Filter ${items.length} ${label.toLowerCase()}…`}
+            aria-label={`Filter ${label}`}
+            onChange={e => { setQuery(e.target.value); setFlatLimit(sidebarFileLimits.initialFlatSlice); }}
+          />
+          {trimmed && (
+            <button type="button" className="nav-files-filter-clear" aria-label="Clear file filter" onClick={() => setQuery('')}>
+              <Icon name="close" size={11} />
+            </button>
+          )}
+        </div>
+      )}
+      <ul ref={list} className={listClass} aria-label={label}>
+        {useFolderBuckets ? (
+          <>
+            {buckets.slice(0, visibleFolders).map(bucket => {
+              const folderOpen = openFolders.includes(bucket.folder);
+              const limit = folderLimits[bucket.folder] ?? sidebarFileLimits.initialFolderFiles;
+              const folderShown = bucket.items.slice(0, Math.min(limit, sidebarFileLimits.maxSidebarSlice));
+              const remainingInFolder = bucket.items.length - folderShown.length;
+              return (
+                <li key={bucket.folder} className="nav-folder-bucket">
+                  <button
+                    type="button"
+                    className="nav-folder-toggle"
+                    aria-expanded={folderOpen}
+                    title={`${bucket.folder} · ${bucket.items.length} ${bucket.items.length === 1 ? 'file' : 'files'}`}
+                    onClick={() => toggleFolder(bucket.folder)}
+                  >
+                    <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={10} stroke={2.1} /></span>
+                    <Icon name="folder" size={13} stroke={1.7} />
+                    <span className="nav-folder-name">{bucket.folder}</span>
+                    <span className="nav-row-count" aria-hidden="true">{bucket.items.length}</span>
+                  </button>
+                  {folderOpen && (
+                    <ul className="nav-folder-files">
+                      {folderShown.map(item => {
+                        const vers = versionCounts?.get(item.path);
+                        return (
+                          <li key={item.key}>
+                            <button className="nav-file" title={vers ? `${item.path} · ${vers} kept versions` : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
+                              <Icon name={fileIcon(item)} size={14} stroke={1.7} /><span>{item.name}</span>
+                              {vers && <small className="nav-file-ver">v{vers}</small>}
+                            </button>
+                          </li>
+                        );
+                      })}
+                      {remainingInFolder > 0 && (
+                        <li className="nav-files-more-row">
+                          {folderShown.length < sidebarFileLimits.maxSidebarSlice && (
+                            <button
+                              type="button"
+                              className="nav-more"
+                              onClick={() => setFolderLimits(prev => ({ ...prev, [bucket.folder]: Math.min(limit + sidebarFileLimits.sliceStep, sidebarFileLimits.maxSidebarSlice) }))}
+                            >
+                              Show {Math.min(remainingInFolder, sidebarFileLimits.sliceStep)} more
+                            </button>
+                          )}
+                          <button type="button" className="nav-more" onClick={onAll}>Open in Files</button>
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+            {buckets.length > visibleFolders && (
+              <li className="nav-files-more-row">
+                <button type="button" className="nav-more" onClick={() => setVisibleFolders(v => v + sidebarFileLimits.initialFolderBuckets)}>
+                  Show {Math.min(buckets.length - visibleFolders, sidebarFileLimits.initialFolderBuckets)} more folders
+                </button>
+                <button type="button" className="nav-more" onClick={onAll}>All {items.length} in Files</button>
+              </li>
+            )}
+          </>
+        ) : shown.length > 0 ? (
+          <>
+            {shown.map((item, index) => {
+              const vers = versionCounts?.get(item.path);
+              return (
+                <li key={item.key}>
+                  {showInlineFolders && item.folder !== shown[index - 1]?.folder && <span className="nav-folder" title={item.folder}>{item.folder}</span>}
+                  <button className="nav-file" title={vers ? `${item.path} · ${vers} kept versions` : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
+                    <Icon name={fileIcon(item)} size={14} stroke={1.7} /><span>{item.name}</span>
+                    {vers && <small className="nav-file-ver">v{vers}</small>}
+                  </button>
+                </li>
+              );
+            })}
+            {filtered.length > shown.length && (
+              <li className="nav-files-more-row">
+                {isLarge && shown.length < sidebarFileLimits.maxSidebarSlice && (
+                  <button type="button" className="nav-more" onClick={() => setFlatLimit(v => Math.min(v + sidebarFileLimits.sliceStep, sidebarFileLimits.maxSidebarSlice))}>
+                    Show {Math.min(filtered.length - shown.length, sidebarFileLimits.sliceStep)} more
+                  </button>
+                )}
+                <button type="button" className="nav-more" onClick={onAll}>All {items.length} in Files</button>
+              </li>
+            )}
+          </>
+        ) : (
+          <li><span className="nav-files-note">No files match “{trimmed}”.</span></li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+// A remote server location in Sources: stays collapsed when cold so opening a project never
+// triggers unsolicited SSH calls, auto-expands when already active/connected, and lazily lists
+// remote folders with adaptive filtering and pagination for large HPC directories.
+type RemoteListing = { entries: KernelPlaceListOutput['entries']; cut: boolean; omitted: number } | { problem: string } | 'reading';
+const remoteEntryIcon = (name: string): IconName => {
+  const cat = kindOf(name);
+  return cat === 'figures' ? 'image' : cat === 'code' ? 'code' : cat === 'notes' ? 'document' : cat ? 'table' : 'file';
+};
+const remoteCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const binaryRemoteExt = /\.(png|jpe?g|gif|webp|tiff?|pdf|rds|rda|rdata|h5|h5ad|hdf5|bam|sam|gz|bz2|xz|zst|zip|tar|tgz|xlsx|xls|docx|pptx|parquet|feather|arrow|bin|so|dylib|o|pyc)$/i;
+
+function ServerFilesRow({
+  client,
+  projectId,
+  server,
+  open,
+  active,
+  onToggle,
+  onOpen,
+  onOpenFile,
+}: {
+  client?: BrowserClient;
+  projectId: string;
+  server: ServerPlace;
+  open: boolean;
+  active: boolean;
+  onToggle: () => void;
+  onOpen: (file?: string) => void;
+  onOpenFile?: (target: ServerFileTarget) => Promise<void>;
+}) {
+  const [listings, setListings] = useState<Record<string, RemoteListing>>({});
+  const [openDirs, setOpenDirs] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [sliceLimits, setSliceLimits] = useState<Record<string, number>>({});
+  const [openingPath, setOpeningPath] = useState<string | null>(null);
+  const reads = useRef(0);
+
+  useEffect(() => {
+    reads.current++;
+    setListings({});
+    setOpenDirs([]);
+    setQuery('');
+    setSliceLimits({});
+    setOpeningPath(null);
+  }, [projectId, server.placeId]);
+
+  async function readDir(dirPath: string, force = false) {
+    if (!client) return;
+    if (!force && listings[dirPath] && listings[dirPath] !== 'reading') return;
+    const token = reads.current;
+    setListings(prev => ({ ...prev, [dirPath]: 'reading' }));
+    try {
+      const result = await client.call('kernel.place.list', { projectId, placeId: server.placeId, ...(dirPath ? { path: dirPath } : {}) });
+      if (reads.current !== token) return;
+      setListings(prev => ({
+        ...prev,
+        [dirPath]: { entries: result.entries, cut: !!result.cut, omitted: result.omitted ?? 0 },
+      }));
+    } catch (error) {
+      if (reads.current !== token) return;
+      setListings(prev => ({
+        ...prev,
+        [dirPath]: { problem: error instanceof Error ? error.message : 'Cannot read remote folder.' },
+      }));
+    }
+  }
+
+  useEffect(() => {
+    if (open && client && !listings['']) void readDir('');
+  }, [open, client, projectId, server.placeId]);
+
+  function toggleDir(dirPath: string) {
+    if (openDirs.includes(dirPath)) {
+      setOpenDirs(prev => prev.filter(p => p !== dirPath && !p.startsWith(dirPath + '/')));
+      return;
+    }
+    setOpenDirs(prev => [...prev, dirPath]);
+    if (!listings[dirPath]) void readDir(dirPath);
+  }
+
+  async function openRemoteEntry(fullPath: string) {
+    if (!onOpenFile || binaryRemoteExt.test(fullPath)) {
+      onOpen(fullPath);
+      return;
+    }
+    setOpeningPath(fullPath);
+    try {
+      await onOpenFile({
+        path: fullPath,
+        server: {
+          placeId: server.placeId,
+          destination: server.destination,
+          via: server.via,
+          folder: server.folder,
+        },
+      });
+    } catch {
+      onOpen(fullPath);
+    } finally {
+      setOpeningPath(curr => (curr === fullPath ? null : curr));
+    }
+  }
+
+  const rootListing = listings[''];
+  const rootEntries = rootListing && rootListing !== 'reading' && 'entries' in rootListing
+    ? rootListing.entries.filter(e => !e.name.startsWith('.'))
+    : null;
+  const rootCut = !!(rootListing && rootListing !== 'reading' && 'cut' in rootListing && (rootListing.cut || rootListing.omitted > 0));
+  const isLargeRoot = (rootEntries?.length ?? 0) > sidebarFileLimits.largeGroup;
+  const trimmed = query.trim().toLocaleLowerCase();
+
+  function renderDirEntries(dirPath: string, depth: number) {
+    const listing = listings[dirPath];
+    if (!listing || listing === 'reading') {
+      return <li key=":reading"><span className="nav-files-note">Reading remote folder…</span></li>;
+    }
+    if ('problem' in listing) {
+      return (
+        <li key=":problem">
+          <div className="nav-files-note" role="alert">
+            <span>{listing.problem}</span>
+            <button type="button" className="nav-more" onClick={() => void readDir(dirPath, true)}>Try again</button>
+          </div>
+        </li>
+      );
+    }
+    const visible = listing.entries
+      .filter(e => !e.name.startsWith('.'))
+      .filter(e => !trimmed || dirPath !== '' || e.name.toLocaleLowerCase().includes(trimmed))
+      .sort((a, b) => Number(b.kind === 'folder') - Number(a.kind === 'folder') || remoteCollator.compare(a.name, b.name));
+    if (!visible.length) {
+      return (
+        <li key=":empty">
+          <span className="nav-files-note">{trimmed && dirPath === '' ? `No items match “${query.trim()}”.` : 'Empty folder'}</span>
+        </li>
+      );
+    }
+    const defaultCap = depth === 0 ? sidebarFileLimits.initialFlatSlice : sidebarFileLimits.initialFolderFiles;
+    const limit = Math.min(sliceLimits[dirPath] ?? defaultCap, sidebarFileLimits.maxSidebarSlice);
+    const shown = visible.slice(0, limit);
+    const remaining = visible.length - shown.length;
+    const moreOnServer = listing.cut || listing.omitted > 0;
+
+    return (
+      <>
+        {shown.map(entry => {
+          const fullPath = dirPath ? dirPath + '/' + entry.name : entry.name;
+          if (entry.kind === 'folder') {
+            const dirOpen = openDirs.includes(fullPath);
+            const canNest = depth < 3;
+            return (
+              <li key={fullPath} className="nav-folder-bucket">
+                <button
+                  type="button"
+                  className="nav-folder-toggle"
+                  aria-expanded={canNest ? dirOpen : undefined}
+                  title={fullPath}
+                  onClick={() => (canNest ? toggleDir(fullPath) : onOpen(fullPath))}
+                >
+                  <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={10} stroke={2.1} /></span>
+                  <Icon name="folder" size={13} stroke={1.7} />
+                  <span className="nav-folder-name">{entry.name}</span>
+                </button>
+                {canNest && dirOpen && (
+                  <ul className="nav-folder-files">
+                    {renderDirEntries(fullPath, depth + 1)}
+                  </ul>
+                )}
+              </li>
+            );
+          }
+          return (
+            <li key={fullPath}>
+              <button
+                type="button"
+                className="nav-file"
+                disabled={openingPath === fullPath}
+                title={`${server.label}:${fullPath}`}
+                onClick={() => void openRemoteEntry(fullPath)}
+              >
+                <Icon name={remoteEntryIcon(entry.name)} size={14} stroke={1.7} />
+                <span>{entry.name}</span>
+              </button>
+            </li>
+          );
+        })}
+        {(remaining > 0 || moreOnServer) && (
+          <li className="nav-files-more-row">
+            {remaining > 0 && shown.length < sidebarFileLimits.maxSidebarSlice && (
+              <button
+                type="button"
+                className="nav-more"
+                onClick={() => setSliceLimits(prev => ({ ...prev, [dirPath]: Math.min(limit + sidebarFileLimits.sliceStep, sidebarFileLimits.maxSidebarSlice) }))}
+              >
+                Show {Math.min(remaining, sidebarFileLimits.sliceStep)} more
+              </button>
+            )}
+            <button type="button" className="nav-more" onClick={() => onOpen(dirPath || undefined)}>
+              {moreOnServer ? `All ${visible.length}+ in Files` : 'Open in Files'}
+            </button>
+          </li>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className={'nav-source' + (open ? ' open' : '')}>
+      <div className="nav-folding">
+        <button
+          type="button"
+          className="nav-row"
+          title={'Open in Files · ' + server.folder}
+          aria-label={'Files on ' + server.label}
+          aria-current={active ? 'true' : undefined}
+          onClick={() => onOpen()}
+        >
+          <Icon name="server" size={17} />
+          <span className="nav-row-name">{server.label}</span>
+          {rootEntries && <span className="nav-row-count" aria-hidden="true">{rootEntries.length}{rootCut ? '+' : ''}</span>}
+        </button>
+        {client && (
+          <button
+            type="button"
+            className="icon-button nav-fold"
+            aria-label={(open ? 'Hide files on ' : 'List files on ') + server.label}
+            title={(open ? 'Collapse ' : 'Browse files on ') + server.label}
+            aria-expanded={open}
+            aria-controls={'nav-server-' + server.placeId}
+            onClick={onToggle}
+          >
+            <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span>
+          </button>
+        )}
+      </div>
+      {open && client && (
+        <div id={'nav-server-' + server.placeId} className="nav-files-wrap inline">
+          {isLargeRoot && (
+            <div className="nav-files-filter">
+              <Icon name="search" size={12} />
+              <input
+                type="search"
+                value={query}
+                placeholder={`Filter ${rootEntries!.length} items on ${server.label}…`}
+                aria-label={`Filter files on ${server.label}`}
+                onChange={e => { setQuery(e.target.value); setSliceLimits(prev => ({ ...prev, '': sidebarFileLimits.initialFlatSlice })); }}
+              />
+              {trimmed && (
+                <button type="button" className="nav-files-filter-clear" aria-label="Clear filter" onClick={() => setQuery('')}>
+                  <Icon name="close" size={11} />
+                </button>
+              )}
+            </div>
+          )}
+          <ul className={'nav-files nav-files-inline' + (isLargeRoot ? ' nav-files-bounded' : '')} aria-label={'Files on ' + server.label}>
+            {renderDirEntries('', 0)}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // The live sessions' values — or saved checkpoint values ready to restore — as one more place in Sources: each session (by its notebook's name

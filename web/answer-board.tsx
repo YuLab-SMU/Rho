@@ -7,7 +7,8 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { buildWorkGraph, foldVersions, type GraphNode, type WorkGraph } from '../src/work-graph.js';
 import { StackPicker } from './file-stack.js';
 import { fileStacks } from '../src/shell-layout.js';
-import { answerBoard, boardLimits, boardThreads, commandGist, type BoardItem } from '../src/answer-board.js';
+import { answerBoard, boardLimits, boardRegister, boardThreads, commandGist, keyResultPaths, type BoardItem } from '../src/answer-board.js';
+import { withoutPaths } from '../src/notes-meaning.js';
 import { askText, askedAbout, type Asking } from '../src/asking.js';
 import { agentTurnLimit, durationText } from '../src/conversation-presentation.js';
 import { useTurns } from './work-turns.js';
@@ -93,7 +94,7 @@ function Table({ client, snapshot, node, rows, onOpen }: { client: BrowserClient
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, [page]);
   if (page === undefined) return <span className="board-table loading" aria-hidden="true" />;
-  if (!page) return <p className="board-note">This table could not be read.</p>;
+  if (!page) return <p className="board-note">Rho couldn't load this table preview — open the file in Studio to inspect the raw text.</p>;
   const shown = page.rows.slice(0, rows), clipped = page.total > shown.length || page.width > page.columns.length;
   const numericCols = new Set(page.columns.filter(c => isNumericBoardCol(c, shown)));
   return <div className={'board-table-wrap' + (overflowsX ? ' overflows-x' : '')}>
@@ -152,7 +153,7 @@ function Run({ node }: { node: GraphNode }) {
 }
 
 const clip = (text: string, max: number) => text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
-const failure = (error: unknown) => error instanceof Error ? error.message : 'The message could not be sent.';
+const failure = (error: unknown) => error instanceof Error ? error.message : "Rho couldn't reach the Agent session — check connection and retry.";
 
 // The person's question, where they are looking. It goes to the conversation that gave this
 // answer; a failed send keeps its identity, so sending the same words again never sends twice.
@@ -185,21 +186,21 @@ function Said({ text }: { text: string }) {
   return <>{text.split('`').map((part, i) => i % 2 ? <code key={i}>{part}</code> : part)}</>;
 }
 
-function Item({ client, snapshot, item, onPath, onExplore, said, span, ask, holds, stack }: { stack?: React.ReactNode; client: BrowserClient; snapshot: WorkspaceSnapshot; item: BoardItem; onPath: (path: string) => void; onExplore?: (path: string, language: Language) => void; said?: string; span?: number; ask?: { open: boolean; toggle: () => void; box: React.ReactNode };
+function Item({ client, snapshot, item, onPath, onHistory, onExplore, said, span, ask, holds, stack }: { stack?: React.ReactNode; client: BrowserClient; snapshot: WorkspaceSnapshot; item: BoardItem; onPath: (path: string) => void; onHistory?: (path: string) => void; onExplore?: (path: string, language: Language) => void; said?: string; span?: number; ask?: { open: boolean; toggle: () => void; box: React.ReactNode };
   // What the file holds: the notes' words, else a model's sentence, else facts read from it.
   holds?: Holds }) {
   const { node, role } = item;
   const figure = node.category === 'figures', table = /\.(csv|tsv)$/i.test(node.path ?? '');
   const pdf = /\.pdf$/i.test(node.path ?? '');
   const body = role === 'run' || pdf ? null : figure ? <Figure client={client} snapshot={snapshot} node={node} />
-    : table && (role === 'primary' || role === 'supporting') ? <Table client={client} snapshot={snapshot} node={node} rows={role === 'primary' ? 12 : 5} onOpen={node.path ? () => onPath(node.path!) : undefined} />
+    : table && (role === 'primary' || role === 'supporting') ? <Table client={client} snapshot={snapshot} node={node} rows={role === 'primary' ? 14 : 5} onOpen={node.path ? () => onPath(node.path!) : undefined} />
     : role === 'method' ? <Method client={client} snapshot={snapshot} node={node} />
     : (role === 'primary' || role === 'supporting') && /\.(json|txt|md|ya?ml|log)$/i.test(node.path ?? '') ? <Text client={client} snapshot={snapshot} node={node} lines={role === 'primary' ? 16 : 8} /> : null;
   if (role === 'run') return <div className="board-item role-run"><Run node={node} /><small className="board-why"><Said text={item.why} /></small></div>;
   return <article className={'board-item role-' + role + (span ? ' span-' + span : '') + (ask?.open ? ' asking' : '')}>
     <header><div className="board-item-title"><button className="board-name" title={'Show ' + node.path} onClick={() => onPath(node.path!)}><Icon name={pdf ? 'document' : pathIcon(node.path!)} size={15} stroke={1.7} /><strong>{node.title}</strong></button>
       {stack}
-      <span className="board-item-actions">{ask && <button className="text-button board-ask-button" aria-expanded={ask.open} onClick={ask.toggle}>Ask</button>}
+      <span className="board-item-actions">{onHistory && node.path && <button className="text-button board-ask-button" title={'View change history of ' + node.title} onClick={() => onHistory(node.path!)}>{(node.versions?.length ?? 0) > 1 ? `History · v${node.versions!.length}` : 'History'}</button>}{ask && <button className="text-button board-ask-button" aria-expanded={ask.open} onClick={ask.toggle}>Ask</button>}
       {onExplore && explorableTable(node.path) && canExplore(snapshot) && <ExploreIn languages={['r', 'python']} title={l => `Open ${node.title} in Studio with the Notebook beside it, loaded into the ${languageNames[l]} session as a new value`} onExplore={l => onExplore(node.path!, l)} />}</span></div>
       {holds && <HoldsText className="board-holds" holds={holds} />}
       {item.why !== said && <small className="board-why"><Said text={item.why} /></small>}</header>
@@ -212,13 +213,23 @@ type Turn = RhoOutput<'conversation.read'>['turns'][number];
 type DecisionBasis = 'verified' | 'understood';
 type AcceptDetails = { basis?: DecisionBasis; note?: string; falsifier?: string };
 const basisLabel: Record<DecisionBasis, string> = { verified: 'Checks passed', understood: 'Understood' };
-// The person's word on this answer. It holds for the versions the message kept; a result that
-// changed on disk since is named, because the decision does not cover it. Captured files that
-// are not shown on the board or opened here are surfaced honestly before accepting without
-// claiming whether the person read them outside Rho.
-function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, onNeedsChanges }: { record: Turn; graph: WorkGraph; shown: string[]; boardPaths: string[]; opened: ReadonlySet<string>; onPath: (path: string) => void; onDecide: (details?: AcceptDetails) => Promise<void>; onNeedsChanges: (note: string) => Promise<void> }) {
-  const last = record.decisions?.at(-1);
-  const [changing, setChanging] = useState(false);
+// The person's word on this answer, kept quiet in the board footer until asked for.
+// A recorded decision stays visible as a calm inline status pill (with its note, falsifier,
+// or changed-file warning when present); recording or changing a decision opens from a
+// compact popover instead of occupying a permanent approval banner on Overview.
+function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, onNeedsChanges, right }: {
+  record: Turn | undefined;
+  graph: WorkGraph;
+  shown: string[];
+  boardPaths: string[];
+  opened: ReadonlySet<string>;
+  onPath: (path: string) => void;
+  onDecide: (details?: AcceptDetails) => Promise<void>;
+  onNeedsChanges: (note: string) => Promise<void>;
+  right: React.ReactNode;
+}) {
+  const last = record?.decisions?.at(-1);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [writing, setWriting] = useState(false);
   const [detailing, setDetailing] = useState(false);
   const [basis, setBasis] = useState<DecisionBasis | ''>('');
@@ -226,18 +237,30 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
   const [falsifier, setFalsifier] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const ime = useImeGuard();
-  useEffect(() => { setChanging(false); setWriting(false); setDetailing(false); setBasis(''); setRationale(''); setFalsifier(''); setProblem(''); }, [record.id, last?.changeId]);
-  if (record.state === 'running' || (agentTurnLimit(record) && !last)) return null;
+  useEffect(() => {
+    setMenuOpen(false);
+    setWriting(false);
+    setDetailing(false);
+    setBasis('');
+    setRationale('');
+    setFalsifier('');
+    setProblem('');
+  }, [record?.id, last?.changeId]);
+
+  const canDecide = !!record && record.state !== 'running' && !(agentTurnLimit(record) && !last);
   const since = last ? last.results.filter(r => { const node = graph.nodes.find(n => n.kind === 'file' && n.path === r.path); return !!node?.modifiedAt && Date.parse(node.modifiedAt) > Date.parse(last.at) + 1000; }) : [];
   // Results on the board of which this message kept no version: the decision cannot name them.
   const uncovered = last ? shown.filter(path => !last.results.some(r => r.path === path)) : [];
   // Captured files this message kept that are not shown on the board or opened in this view yet.
-  const capturedPaths = [...new Set((record.evidence?.records ?? []).filter(r => r.state === 'captured' && r.snapshots.length).map(r => r.path))];
+  const capturedPaths = record ? [...new Set((record.evidence?.records ?? []).filter(r => r.state === 'captured' && r.snapshots.length).map(r => r.path))] : [];
   const boardSet = new Set(boardPaths);
   const unlisted = capturedPaths.filter(p => !boardSet.has(p) && !opened.has(p));
+
   async function accept(details?: AcceptDetails) {
-    setBusy(true); setProblem('');
+    setBusy(true); setProblem(''); setMenuOpen(false);
     try { await onDecide(details); } catch (error) { setProblem(failure(error)); } finally { setBusy(false); }
   }
   function submitDetails(event: FormEvent) {
@@ -246,26 +269,28 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
     const note = rationale.trim(), changeMind = falsifier.trim();
     void accept({ ...(basis ? { basis } : {}), ...(note ? { note } : {}), ...(changeMind ? { falsifier: changeMind } : {}) });
   }
-  if (writing) return <div className="board-verdict"><AskBox about={{ kind: 'changes' }} onSend={onNeedsChanges} onCancel={() => setWriting(false)} /></div>;
+
   const recordedBasis = last?.basis === 'verified' || last?.basis === 'understood' ? last.basis : null;
-  return <div className={'board-verdict' + (last && !changing ? ' ' + last.decision : '')}>
-    {last && !changing ? <>
-      <p><Icon name={last.decision === 'accepted' ? 'check' : 'pencil'} size={14} stroke={2} /> <strong>{last.decision === 'accepted' ? 'You chose to use this answer' : 'You said this needs changes'}</strong>
-        {recordedBasis && <span className={'board-verdict-basis ' + recordedBasis}>{basisLabel[recordedBasis]}</span>}
-        <span className="board-meta"> · {day(last.at)} · for the {last.results.length} {last.results.length === 1 ? 'file version' : 'file versions'} this message kept</span></p>
-      {last.note && <blockquote>{last.note}</blockquote>}
-      {last.falsifier && <p className="board-verdict-falsifier"><strong>Would reconsider if:</strong> {last.falsifier}</p>}
-      {uncovered.length > 0 && <p className="board-meta">Not covered: no version was kept of {uncovered.map(path => path.split('/').at(-1)).join(', ')}.</p>}
-      {since.length > 0 && <p className="board-verdict-since">Changed since: {since.map(r => r.path.split('/').at(-1)).join(', ')}. The decision does not cover the new {since.length === 1 ? 'version' : 'versions'}.</p>}
-      <button className="text-button" onClick={() => setChanging(true)}>Change</button>
-    </> : <>
-      <p className="board-meta">Will you use this answer?{capturedPaths.length > 0 ? ` Covers ${capturedPaths.length} kept ${capturedPaths.length === 1 ? 'file version' : 'file versions'}.` : ''}</p>
-      {unlisted.length > 0 && <p className="board-verdict-unlisted">
-        Not shown on this board or opened here ({unlisted.length}):{' '}
-        {unlisted.slice(0, 6).map((p, i) => <span key={p}>{i > 0 ? ', ' : ''}<button type="button" className="text-button" title={p} onClick={() => onPath(p)}>{p.split('/').at(-1)}</button></span>)}
-        {unlisted.length > 6 ? `, +${unlisted.length - 6} more` : ''}.
-      </p>}
-      {detailing ? <form className="board-verdict-form" onSubmit={submitDetails} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); if (event.key === 'Enter') event.preventDefault(); return; } if (ime.isEscape(event)) { event.stopPropagation(); setDetailing(false); } }}>
+  const hasDetailsCard = !!(last && (last.note || last.falsifier || uncovered.length > 0 || since.length > 0));
+
+  return <div className="board-verdict-wrap">
+    {writing && (
+      <div className="board-verdict-inline">
+        <AskBox about={{ kind: 'changes' }} onSend={async note => { await onNeedsChanges(note); setWriting(false); }} onCancel={() => setWriting(false)} />
+      </div>
+    )}
+
+    {detailing && (
+      <form className="board-verdict board-verdict-form" onSubmit={submitDetails} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); if (event.key === 'Enter') event.preventDefault(); return; } if (ime.isEscape(event)) { event.stopPropagation(); setDetailing(false); } }}>
+        <p className="board-verdict-form-head">
+          <strong>Accept with note</strong>
+          {capturedPaths.length > 0 && <span className="board-meta"> · covers {capturedPaths.length} kept {capturedPaths.length === 1 ? 'file version' : 'file versions'}</span>}
+        </p>
+        {unlisted.length > 0 && <p className="board-verdict-unlisted">
+          Not shown on this board or opened here ({unlisted.length}):{' '}
+          {unlisted.slice(0, 6).map((p, i) => <span key={p}>{i > 0 ? ', ' : ''}<button type="button" className="text-button" title={p} onClick={() => onPath(p)}>{p.split('/').at(-1)}</button></span>)}
+          {unlisted.length > 6 ? `, +${unlisted.length - 6} more` : ''}.
+        </p>}
         <div className="board-verdict-basis-row" role="group" aria-label="Acceptance basis (optional)">
           <span className="board-meta">Basis (optional):</span>
           {([['', 'Not specified'], ['verified', 'Checks passed'], ['understood', 'Understood']] as const).map(([value, label]) => (
@@ -274,25 +299,114 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
         </div>
         <label className="board-verdict-field">
           <span>Why the evidence supports this (optional)</span>
-          <textarea rows={2} maxLength={4096} value={rationale} placeholder="Key check, plot, or table supporting this choice" onChange={event => setRationale(event.target.value)} {...ime.bind} />
+          <textarea rows={2} maxLength={4096} value={rationale} placeholder="Key check, plot, or table supporting this choice" onChange={event => setRationale(event.target.value)} {...ime.bind} autoFocus />
         </label>
         <label className="board-verdict-field">
           <span>What would change your mind? (optional)</span>
           <input type="text" maxLength={2048} value={falsifier} placeholder="e.g., if donor-paired analysis flips the direction" onChange={event => setFalsifier(event.target.value)} {...ime.bind} />
         </label>
         <div className="board-verdict-actions">
+          <button type="button" disabled={busy} onClick={() => setDetailing(false)}>Cancel</button>
           <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Saving…">Save acceptance</ActionButton>
-          <button type="button" disabled={busy} onClick={() => setDetailing(false)}>Back</button>
-          {changing && <button type="button" className="text-button" onClick={() => setChanging(false)}>Cancel</button>}
         </div>
-      </form> : <div className="board-verdict-actions">
-        <ActionButton className="primary" loading={busy} loadingLabel="Saving…" onClick={() => void accept()}>Use this answer</ActionButton>
-        <button type="button" disabled={busy} onClick={() => setDetailing(true)}>Accept with note…</button>
-        <button type="button" disabled={busy} onClick={() => setWriting(true)}>Needs changes</button>
-        {changing && <button type="button" className="text-button" onClick={() => setChanging(false)}>Cancel</button>}
-      </div>}
-    </>}
+      </form>
+    )}
+
+    {hasDetailsCard && !writing && !detailing && (
+      <div className={'board-verdict-summary ' + last!.decision}>
+        {last!.note && <blockquote>{last!.note}</blockquote>}
+        {last!.falsifier && <p className="board-verdict-falsifier"><strong>Would reconsider if:</strong> {last!.falsifier}</p>}
+        {uncovered.length > 0 && <p className="board-meta">Not covered: Rho has no saved snapshot of {uncovered.map(path => path.split('/').at(-1)).join(', ')}.</p>}
+        {since.length > 0 && <p className="board-verdict-since">Changed since: {since.map(r => r.path.split('/').at(-1)).join(', ')}. The decision does not cover the new {since.length === 1 ? 'version' : 'versions'}.</p>}
+      </div>
+    )}
+
     {problem && <p className="inline-error" role="alert">{problem}</p>}
+
+    <footer className="board-foot">
+      {canDecide && !writing && !detailing && (
+        <div className="board-decision-menu">
+          <button
+            ref={triggerRef}
+            type="button"
+            className={'board-decision-trigger' + (last ? ' decided ' + last.decision : '')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            disabled={busy}
+            title={last ? `Recorded ${day(last.at)} for ${last.results.length} kept ${last.results.length === 1 ? 'file version' : 'file versions'} — click to update` : 'Record a decision or request changes on this answer'}
+            onClick={() => setMenuOpen(v => !v)}
+          >
+            <Icon name={last?.decision === 'needs-changes' ? 'pencil' : 'check'} size={13} stroke={1.9} />
+            {busy ? <span>Saving…</span> : last ? (
+              <>
+                <strong>{last.decision === 'accepted' ? 'Accepted' : 'Needs changes'}</strong>
+                {recordedBasis && <span className={'board-verdict-basis ' + recordedBasis}>{basisLabel[recordedBasis]}</span>}
+                <span className="board-decision-meta">· {day(last.at)}</span>
+              </>
+            ) : (
+              <span>Record decision</span>
+            )}
+            <span className="board-decision-caret"><Icon name="chevron" size={11} /></span>
+          </button>
+          <AnchoredPopover
+            open={menuOpen}
+            anchor={triggerRef.current}
+            placement="top-start"
+            role="menu"
+            label="Record answer decision"
+            className="board-decision-pop"
+            onKeyDown={event => {
+              if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && menuRef.current) {
+                event.preventDefault();
+                stepFocus(menuRef.current, document.activeElement, event.key === 'ArrowDown' ? 1 : -1);
+              }
+            }}
+            onClose={refocus => { setMenuOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
+          >
+            <div className="board-decision-pop-head">
+              <strong>{last ? 'Update decision' : 'Record decision'}</strong>
+              {capturedPaths.length > 0 && <small>Covers {capturedPaths.length} kept {capturedPaths.length === 1 ? 'version' : 'versions'}</small>}
+            </div>
+            {unlisted.length > 0 && (
+              <p className="board-decision-pop-note">
+                Not opened here ({unlisted.length}):{' '}
+                {unlisted.slice(0, 5).map((p, i) => (
+                  <span key={p}>
+                    {i > 0 ? ', ' : ''}
+                    <button type="button" className="text-button" title={p} onClick={() => { setMenuOpen(false); onPath(p); }}>{p.split('/').at(-1)}</button>
+                  </span>
+                ))}
+                {unlisted.length > 5 ? `, +${unlisted.length - 5} more` : ''}.
+              </p>
+            )}
+            <div ref={menuRef} className="board-decision-pop-list">
+              <button type="button" role="menuitem" data-item className="board-decision-item" onClick={() => void accept()}>
+                <Icon name="check" size={14} />
+                <span>
+                  <strong>Use this answer</strong>
+                  <small>Accept for the kept file versions</small>
+                </span>
+              </button>
+              <button type="button" role="menuitem" data-item className="board-decision-item" onClick={() => { setMenuOpen(false); setDetailing(true); }}>
+                <Icon name="document" size={14} />
+                <span>
+                  <strong>Accept with note…</strong>
+                  <small>Add basis, rationale, or falsifier</small>
+                </span>
+              </button>
+              <button type="button" role="menuitem" data-item className="board-decision-item warn" onClick={() => { setMenuOpen(false); setWriting(true); }}>
+                <Icon name="pencil" size={14} />
+                <span>
+                  <strong>Needs changes…</strong>
+                  <small>Mark &amp; send feedback to Agent</small>
+                </span>
+              </button>
+            </div>
+          </AnchoredPopover>
+        </div>
+      )}
+      <div className="board-foot-right">{right}</div>
+    </footer>
   </div>;
 }
 
@@ -375,10 +489,10 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
   </div>;
 }
 
-export function AnswerBoard({ client, snapshot, files, notesText = '', onConversation, onPath, onExplore, onConsole, onGraph, onAsked, onInspect }: {
+export function AnswerBoard({ client, snapshot, files, notesText = '', onConversation, onPath, onHistory, onExplore, onConsole, onGraph, onAsked, onInspect }: {
   onInspect?: (conversationId: string, path?: string) => void;
   client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; notesText?: string; onExplore?: (path: string, language: Language) => void;
-  onConversation: (conversationId: string) => void; onPath: (path: string) => void; onConsole: (turn?: string) => void; onGraph: () => void;
+  onConversation: (conversationId: string) => void; onPath: (path: string) => void; onHistory?: (path: string) => void; onConsole: (turn?: string) => void; onGraph: () => void;
   // After a question is sent: show the conversation where the Agent answers it.
   onAsked?: (conversationId: string) => void;
 }) {
@@ -387,7 +501,8 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const graph = useMemo(() => foldVersions(buildWorkGraph({ turns, files: graphFiles, project: snapshot.project, kindOf, now: Date.now() })), [turns, graphFiles, snapshot.project]);
   // What the notes say each file holds, and the choices this conversation's section records.
   const meaning = useMeaning(client, snapshot, graph, graphFiles, notesText, turns);
-  const threads = useMemo(() => boardThreads(graph), [graph]);
+  const preferredByConv = useMemo(() => keyResultPaths(meaning.meanings), [meaning.meanings]);
+  const threads = useMemo(() => boardThreads(graph, preferredByConv), [graph, preferredByConv]);
   // The newest answer is shown, and a new one takes its place, unless the person chose another.
   const [chosen, setChosen] = useState<string | null>(null);
   const thread = (chosen && threads.find(t => t.turn.id === chosen)) || threads[0];
@@ -395,7 +510,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const [fronts, setFronts] = useState<Record<string, string>>({});
   // Apply the card limit after grouping. Only the front file reads a preview.
   const board = useMemo(() => thread?.board.omitted.supporting
-    ? answerBoard(graph, thread.turn.id, { ...boardLimits, supporting: Infinity }) : thread?.board, [thread, graph]);
+    ? answerBoard(graph, thread.turn.id, { ...boardLimits, supporting: Infinity }, preferredByConv.get(thread.turn.conversationId)) : thread?.board, [thread, graph, preferredByConv]);
   // What the person is asking about: a key for where its box shows, and the request identity
   // for the words they are sending.
   const [asking, setAsking] = useState<{ key: string; about: Asking } | null>(null);
@@ -464,13 +579,15 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const beside = cards.length - Number(!!primary);
   const holds = (item: BoardItem) => item.node.path ? meaning.holds(item.node.path) : undefined;
   const section = meaning.meanings.find(m => m.conversationId === conversationId);
+  const findings = (section?.statements ?? []).filter(s => s.kind === 'finding' || s.kind === 'figure');
   const choices = section?.statements.filter(s => s.kind === 'choice') ?? [];
+  const register = boardRegister(board);
   const said = results.length > 1 && results.every(i => i.why === results[0].why) ? results[0].why : undefined;
   // Results past the two beside the leading one go three to a row; a last row of one or two is shared out.
   const below = primary ? Math.max(0, beside - 2) : beside, tail = below % 3;
   const title = section?.title || snapshot.conversations?.find(c => c.conversationId === shown.conversationId)?.agentTitle;
   const boardEyebrow = shown.running ? 'Working on answer' : chosen && chosen !== threads[0]?.turn.id ? 'Recorded answer' : 'Latest answer';
-  return <section className="project-section answer-board" aria-labelledby="board-title">
+  return <section className="project-section answer-board" data-register={register} aria-labelledby="board-title">
     <header className="board-head">
       <div className="board-ask">
         <span className="board-eyebrow">{boardEyebrow}</span>
@@ -489,8 +606,25 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
         <button className="small-button board-conv-btn" onClick={() => onConversation(shown.conversationId)}><Icon name="chat" size={13} /><span>Conversation</span></button>
       </div>
     </header>
+    {findings.length > 0 && <ul className="board-takeaways" aria-label="Key findings from project notes">
+      {findings.slice(0, 3).map(finding => {
+        const trace = meaning.traces.get(finding);
+        const staleFile = trace?.files.find(f => f.later);
+        const cleanText = withoutPaths(finding.text, finding.links).trim() || finding.text;
+        return <li key={finding.line} className={'board-takeaway' + (staleFile ? ' stale' : '')}>
+          <Icon name={staleFile ? 'info' : 'check'} size={13} stroke={2} />
+          <div className="board-takeaway-body">
+            <span>{cleanText}</span>
+            {(finding.links.length > 0 || staleFile) && <span className="board-takeaway-meta">
+              {finding.links.slice(0, 2).map(path => <button key={path} type="button" className="board-takeaway-file" title={path} onClick={() => openPath(path)}>{path.split('/').at(-1)}</button>)}
+              {staleFile && (onHistory ? <button type="button" className="board-takeaway-stale" title={'View change history of ' + staleFile.path} onClick={() => onHistory(staleFile.path)}>{staleFile.later === 'unverified' ? 'Unverified source' : staleFile.changedByStep ? 'Updated by ' + staleFile.changedByStep.title : 'File updated since note'}</button> : <span className="board-takeaway-stale">{staleFile.later === 'unverified' ? 'Unverified source' : staleFile.changedByStep ? 'Updated by ' + staleFile.changedByStep.title : 'File updated since note'}</span>)}
+            </span>}
+          </div>
+        </li>;
+      })}
+    </ul>}
     {question.answer ? <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
-        <Answer text={question.answer} streaming={!!shown.running} />
+        <Answer text={question.answer} streaming={!!shown.running} skipOpener />
         {selected && !shown.running && !external && <button className="board-select-ask" style={{ top: selected.top, left: selected.left }} onMouseDown={event => event.preventDefault()}
           onClick={() => { setAsking({ key: 'passage', about: { kind: 'passage', text: selected.text } }); setSelected(null); getSelection()?.removeAllRanges(); }}>Ask about this</button>}
       </div> : shown.running ? <p className="board-note" role="status">The Agent is working on this message.</p> : null}
@@ -510,14 +644,14 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
               onInspect?.(conversationId, items.find(x => x.node.id === id)?.node.path);
             }}/>;
           return <Item key={key} client={client} snapshot={snapshot} item={{ ...item, role: first.role }}
-            stack={stack} onPath={openPath} onExplore={explorePath} said={said} holds={holds(item)}
+            stack={stack} onPath={openPath} onHistory={onHistory} onExplore={explorePath} said={said} holds={holds(item)}
             span={i >= cards.length - tail ? 6 / tail : undefined} ask={shown.running || external ? undefined : askFor(item)} />;
         })}
       </div>
       {omitted > 0 && <small className="board-more">{omitted} more in Files</small>}
     </div>}
     {(method.length > 0 || runs.length > 0 || inputs.length > 0 || reports.length > 0 || board.otherCommands > 0) && <div className="board-how">
-      {method.length > 0 && <div className="board-row"><span className="board-label">Method</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}
+      {method.length > 0 && <div className="board-row"><span className="board-label">Method</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} onHistory={onHistory} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}
       {(runs.length > 0 || board.otherCommands > 0) && <div className="board-row"><span className="board-label">Ran</span><div className="board-cells">
         {runs.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} />)}
         {board.otherCommands > 0 && <button className="text-button board-console" onClick={() => onConsole(shown.id)}>{runs.length ? board.otherCommands + ' other ' + (board.otherCommands === 1 ? 'command' : 'commands') : board.otherCommands + (board.otherCommands === 1 ? ' command' : ' commands')} in the Console <Icon name="chevron" size={12} /></button>}
@@ -535,8 +669,17 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
       <p className="board-results-why"><strong>Asked since</strong></p>
       <ol>{followUps.map(t => <FollowUp key={t.id} id={t.id} node={graph.nodes.find(n => n.id === 'q:' + t.id)} running={!!t.running} at={t.start} onOpen={() => onConversation(t.conversationId)} />)}</ol>
     </div>}
-    {record && !external && <Verdict record={record} graph={graph} shown={[primary, ...supporting, ...reports].filter((i): i is BoardItem => !!i && !!i.node.path).map(i => i.node.path!)} boardPaths={board.items.map(i => i.node.path).filter((p): p is string => !!p)} opened={opened} onPath={openPath} onDecide={details => decide('accepted', details?.note, details)} onNeedsChanges={needsChanges} />}
     {external && <p className="board-note">From {shown.agent}’s own record. <button className="text-button" onClick={() => onConversation(conversationId)}>Continue this conversation</button></p>}
-    <footer className="board-foot"><button className="text-button" onClick={onGraph}>How each file connects, in the Graph <Icon name="chevron" size={12} /></button></footer>
+    <Verdict
+      record={external ? undefined : record}
+      graph={graph}
+      shown={[primary, ...supporting, ...reports].filter((i): i is BoardItem => !!i && !!i.node.path).map(i => i.node.path!)}
+      boardPaths={board.items.map(i => i.node.path).filter((p): p is string => !!p)}
+      opened={opened}
+      onPath={openPath}
+      onDecide={details => decide('accepted', details?.note, details)}
+      onNeedsChanges={needsChanges}
+      right={<button className="text-button" onClick={onGraph}>How each file connects, in the Graph <Icon name="chevron" size={12} /></button>}
+    />
   </section>;
 }

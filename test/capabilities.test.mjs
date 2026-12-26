@@ -38,6 +38,12 @@ test('project configuration, operation authorization and shipped Skills are inde
     const layout = skills.find(x => x.id === 'rho.studio-layout');
     assert.deepEqual({ kind: layout.kind, owner: layout.owner, name: layout.name, mutable: layout.mutable, source: layout.source }, { kind: 'operation', owner: 'rho', name: 'rho-studio-layout', mutable: false, source: 'skills/rho/operations/rho-studio-layout/SKILL.md' });
     assert.deepEqual(layout.access, { list: ['skill.list', 'rho_index'], read: ['skill.read', 'rho_resolve'] });
+    const clearWriting = skills.find(x => x.id === 'rho.clear-writing');
+    assert.ok(clearWriting, 'rho.clear-writing built-in Skill is served');
+    assert.deepEqual({ kind: clearWriting.kind, owner: clearWriting.owner, name: clearWriting.name, mutable: clearWriting.mutable, source: clearWriting.source }, { kind: 'operation', owner: 'rho', name: 'rho-clear-writing', mutable: false, source: 'skills/rho/operations/rho-clear-writing/SKILL.md' });
+    const clearWritingFull = await call('skill.read', { skillId: clearWriting.id, expectedDigest: clearWriting.digest });
+    assert.match(clearWritingFull.content, /Hard facts lock/);
+    assert.match(clearWritingFull.content, /\[N=\.\.\., filter=\.\.\.\]/);
     await assert.rejects(call('skill.read', { skillId: docSkill.id, expectedDigest: '0'.repeat(64) }), e => e.error.kind === 'stale');
     const file = path.join(root, 'limited.json');
     await s.agentConnection(a.id, 'limited', file, ['capability.list', 'document.read']);

@@ -13,6 +13,8 @@ import { notebookNames } from './explore.js';
 import { Icon, type IconName } from './icons.js';
 import { availability, fileIcon, resourceIcon, size, sourceLabels, type Entry, type Section, type SourceRow } from './project.js';
 import { compositionName, openReportPair, processConversation } from './canvas.js';
+import { classifyManualWorkspace, sortManualWorkspaces } from '../src/workspace-kinds.js';
+import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { isResult, walkLimits, type ProjectFiles, type SourceItem } from './sources.js';
 import { RunView } from './shell/facts.js';
 import { AgentActivity } from './agent-activity.js';
@@ -26,7 +28,8 @@ import { AnswerBoard } from './answer-board.js';
 import { readPreview, type Preview } from './previews.js';
 import { staleTable } from './table-compare-link.js';
 import type { ServerClaimSummary } from './use-graph-projection.js';
-import { ActionButton, easings, RollingNumber, staggerDelay } from './ui/index.js';
+import { ActionButton, AnchoredPopover, easings, RollingNumber, staggerDelay } from './ui/index.js';
+import { ProjectAppearanceEditor } from './project-avatar.js';
 import './overview.css';
 
 // The Graph's record, drawn small on the Overview; loaded with the Graph's own code.
@@ -105,27 +108,97 @@ interface Props {
   onOpenNotes?: () => void;
   onReview?: (id: string) => void;
   onCompareStaleClaim?: (claim: ServerClaimSummary) => void;
+  onFileHistory?: (path: string) => void;
   notesTitles?: ReadonlyMap<string, string>;
 }
-function ReviewEntry({ review, onOpen }: { review: RhoOutput<'annotation.read'>; onOpen: () => void }) {
+function OverviewHistoryMenu({ claims, snapshot, onCompare, onFileHistory, onOpenNotes }: {
+  claims: readonly ServerClaimSummary[];
+  snapshot: WorkspaceSnapshot;
+  onCompare?: (claim: ServerClaimSummary) => void;
+  onFileHistory?: (path: string) => void;
+  onOpenNotes?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  if (!claims.length) return null;
+  return (
+    <div className="overview-history-menu">
+      <button
+        ref={triggerRef}
+        type="button"
+        className="overview-history-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`File changes since notes (${claims.length})`}
+        title="Inspect files updated since project notes were written"
+        onClick={() => setOpen(v => !v)}
+      >
+        <Icon name="restore" size={14} />
+        <span>History</span>
+        <span className="overview-history-count">{claims.length}</span>
+      </button>
+      <AnchoredPopover
+        open={open}
+        anchor={triggerRef.current}
+        placement="bottom-end"
+        sideOffset={6}
+        onClose={() => setOpen(false)}
+        className="overview-history-pop"
+        role="dialog"
+        label="Files updated since notes"
+      >
+        <div className="overview-history-head">
+          <strong>Updated since notes</strong>
+          <span>{claims.length} {claims.length === 1 ? 'note' : 'notes'}</span>
+        </div>
+        <ul className="overview-history-list">
+          {claims.slice(0, 5).map(claim => {
+            const changedNames = [...new Set(claim.staleFiles.map(f => f.path.split('/').at(-1) || f.path))];
+            const firstPath = claim.staleFiles[0]?.path;
+            const table = staleTable(claim, snapshot);
+            return (
+              <li key={claim.id} className="overview-history-item">
+                <div className="overview-history-copy">
+                  <small className="overview-history-files">{changedNames.join(', ')}</small>
+                  <p>{claim.text}</p>
+                  {table?.problem && <small className="overview-history-note">{table.problem}</small>}
+                </div>
+                <div className="overview-history-actions">
+                  {table && !table.problem && onCompare ? (
+                    <button type="button" className="text-button" onClick={() => { setOpen(false); onCompare(claim); }}>Compare changes</button>
+                  ) : firstPath && onFileHistory ? (
+                    <button type="button" className="text-button" onClick={() => { setOpen(false); onFileHistory(firstPath); }}>View history</button>
+                  ) : !table?.problem && onCompare ? (
+                    <button type="button" className="text-button" onClick={() => { setOpen(false); onCompare(claim); }}>Open file</button>
+                  ) : null}
+                  {onOpenNotes && (
+                    <button type="button" className="text-button" onClick={() => { setOpen(false); onOpenNotes(); }}>Open notes</button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </AnchoredPopover>
+    </div>
+  );
+}
+function ReviewEntry({ review, openCount, onOpen }: { review: RhoOutput<'annotation.read'>; openCount: number; onOpen: () => void }) {
   const { anchor, messages } = review;
   const subject = anchor.kind === 'table' && anchor.entities?.slice(0, 3).join(', ');
   const path = 'path' in anchor && anchor.path && !anchor.path.startsWith('.rho/') && anchor.path;
-  const reply = messages.filter(m => m.replyTo && m.author.startsWith('agent:')).at(-1);
-  const status = !reply ? 'No Agent reply yet' : reply.resources?.length
-    ? 'Reply with linked files' : 'Reply without linked files';
+  const title = subject || (path ? path.split('/').at(-1) : null) || messages[0]?.draft.text || 'Open review note';
   return <button className="resume-review" onClick={onOpen}>
-    <span className="resume-symbol"><Icon name="question" size={22} /></span>
+    <span className="resume-symbol"><Icon name="sticky" size={14} /></span>
     <span className="resume-topic">
-      <span>Project question <span>·</span> {status}</span>
-      <strong>{subject || path || messages[0]?.draft.text || 'Open question'}</strong>
-      {subject && path && <small>{path}</small>}
+      <strong>{openCount} open {openCount === 1 ? 'review note' : 'review notes'}</strong>
+      <small>{title}</small>
     </span>
-    <span className="resume-link">Open review <Icon name="chevron" size={14} /></span>
+    <span className="resume-link">Open notes <Icon name="chevron" size={12} /></span>
   </button>;
 }
 
-export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onOpenWorkspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
+export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onOpenWorkspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim, onFileHistory }: Props) {
   const [inspection, setInspection] = useState<{ conversationId: string; path?: string }>();
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
@@ -190,9 +263,10 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   // Nothing recorded yet: no workspaces, results, question, Agent notes or Notebook cells. Runs
   // and cells are read separately, so an unread list is not reported as an empty one, and
   // nothing is painted over an otherwise empty project until those reads settle.
-  const review = onReview && snapshot.catalog.operations.some(op =>
+  const openReviews = onReview && snapshot.catalog.operations.some(op =>
     op.method === 'annotation.read' && op.authorized && op.state === 'available')
-    ? (snapshot.annotations as unknown as RhoOutput<'annotation.list'>).at(-1) : undefined;
+    ? (snapshot.annotations as unknown as RhoOutput<'annotation.list'>).filter(a => a.status !== 'resolved') : [];
+  const review = openReviews.at(-1);
   const clean = !review && !snapshot.compositions.length && !artifacts.length && !snapshot.taskMap?.question && !snapshot.taskMap?.items.length && !snapshot.conversations?.length && !hasWork && !notebook.cells && !notebook.problem;
   const settled = !clean || ((runs !== null || !!runsProblem) && rootEntries !== null && notebookRead);
   const emptyProject = section === 'overview' && clean && runs !== null && runs.length === 0 && rootEntries !== null && notebookRead;
@@ -288,9 +362,12 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
         <h1 id="overview-title" title={section === 'overview' ? where.full : undefined}>{title}</h1>
         {section === 'overview' && <p title={where.full}>{where.text}</p>}
       </div>
-      {section === 'overview' && !emptyProject && settled && <div className="overview-head-actions">
-        <button className="primary" onClick={() => onOpenWorkspace(inspection)}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
-        <button onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
+      {section === 'overview' && (staleClaims.length > 0 || (!emptyProject && settled)) && <div className="overview-head-actions">
+        <OverviewHistoryMenu claims={staleClaims} snapshot={snapshot} onCompare={onCompareStaleClaim} onFileHistory={onFileHistory} onOpenNotes={onOpenNotes} />
+        {!emptyProject && settled && <>
+          <button className="primary" onClick={() => onOpenWorkspace(inspection)}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
+          <button onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
+        </>}
       </div>}
       {isFiles && <ActionButton loading={reading} loadingLabel="Refreshing files…" onClick={() => void listFolder(folder?.path)}><Icon name="refresh" size={15} />Refresh</ActionButton>}
       {section === 'sources' && files && <ActionButton loading={files.reading} loadingLabel="Refreshing sources…" onClick={files.refresh}><Icon name="refresh" size={15} />Refresh</ActionButton>}
@@ -318,41 +395,6 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     )}
     {section === 'overview' && opening && <p role="status">Opening {opening}…</p>}
     {section === 'overview' && fileError && <p role="alert">{fileError}</p>}
-    {section === 'overview' && staleClaims.length > 0 && (
-      <section className="overview-stale-card" aria-label="Outdated notes">
-        <div className="overview-stale-head">
-          <strong>Notes out of sync with updated results</strong>
-          <span className="overview-stale-count">{staleClaims.length} outdated {staleClaims.length === 1 ? 'finding' : 'findings'}</span>
-        </div>
-        <ul className="overview-stale-list">
-          {staleClaims.slice(0, 3).map(claim => {
-            const changedNames = [...new Set(claim.staleFiles.map(f => f.path.split('/').at(-1) || f.path))];
-            const table = staleTable(claim, snapshot);
-            return (
-              <li key={claim.id} className="overview-stale-item">
-                <div className="overview-stale-copy">
-                  <p>{claim.text}</p>
-                  <small>Changed since written: {changedNames.join(', ')}</small>
-                  {table?.problem && <small>{table.problem}</small>}
-                </div>
-                <div className="overview-stale-actions">
-                  {onCompareStaleClaim && !table?.problem && (
-                    <button type="button" className="primary" onClick={() => onCompareStaleClaim(claim)}>
-                      {table ? 'Compare changes' : 'Open changed file'}
-                    </button>
-                  )}
-                  {onOpenNotes && (
-                    <button type="button" onClick={onOpenNotes}>
-                      Open notes
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    )}
     {emptyProject && browseLeads && files && files.files.length > 0 && sources ? <ProjectGuide files={files} sources={sources} text={notesText}
       onPair={openPair} onOpen={path => onPath ? onPath(path) : void open({ path })}
       preview={item => <Thumb client={client} snapshot={snapshot} item={item} modifiedAt={modified.get(item.path)} />}
@@ -363,12 +405,12 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       <div className="empty-actions">{nextSteps.map(step => <button key={step.key} className={step.primary ? 'primary' : undefined} onClick={step.run}><Icon name={step.icon} size={17} stroke={1.6} /><span>{step.label}</span></button>)}</div>
     </div>}
     {section === 'overview' && !emptyProject && settled && <>
-      {review && onReview && <ReviewEntry review={review} onOpen={() => onReview(review.annotationId)} />}
+      {review && onReview && <ReviewEntry review={review} openCount={openReviews.length} onOpen={() => onReview(review.annotationId)} />}
       {snapshot.taskMap?.question && <div className="project-question"><Icon name="prompt" size={18} /><h2>{snapshot.taskMap.question}</h2></div>}
       {files && sources && (notesText || (!boarded && !figures.length)) && <ProjectGuide compact={boarded || !!figures.length} expanded={guideFirst} files={files} sources={sources} text={notesText}
         onPair={openPair} onOpen={path => onPath ? onPath(path) : void open({ path })}
         preview={item => <Thumb client={client} snapshot={snapshot} item={item} modifiedAt={modified.get(item.path)} />} />}
-      {files && boarded && <AnswerBoard onInspect={(conversationId, path) => setInspection({ conversationId, path })} client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
+      {files && boarded && <AnswerBoard onInspect={(conversationId, path) => setInspection({ conversationId, path })} client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onHistory={onFileHistory} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
       <div className={'project-columns' + (side ? '' : ' single')}>
         <div className="project-primary">
           {/* What was done over time: the Agents' conversations and the person's cells and commands. */}
@@ -393,10 +435,21 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
         </div>
         {side && <aside className="project-side">
           {(snapshot.compositions.length > 0 || workAllowed) && <section className="project-section"><div className="section-heading"><h2>Continue working</h2></div>
-            <div className="workspace-grid">{snapshot.compositions.filter(c => !processConversation(c.compositionId)).map(c => <button key={c.compositionId} className="workspace-card" onClick={() => onLayout(c.compositionId)}>
-              <span className="workspace-card-head"><strong>{compositionName(c.compositionId, project.id)}</strong><small>{c.views.length} {c.views.length === 1 ? 'view' : 'views'}</small><Icon name="chevron" size={14} /></span>
-              <MiniLayout composition={c} />
-            </button>)}
+            <div className="workspace-grid">{sortManualWorkspaces(snapshot.compositions.filter(c => !processConversation(c.compositionId)).map(c => classifyManualWorkspace(c, snapshot, [], { name: agentDisplayName, key: brandOf }))).map(item => {
+              const c = item.composition, lead = item.collaborators[0];
+              return <button key={c.compositionId} className="workspace-card" onClick={() => onLayout(c.compositionId)}>
+                <span className="workspace-card-head">
+                  <strong>{compositionName(c.compositionId, project.id)}</strong>
+                  <span className={'workspace-card-kind ' + item.ownership} title={item.ownership === 'agent' ? `Agent workspace · ${item.collaborators.map(x => x.name).join(', ')}` : 'Personal workspace'}>
+                    {lead && <ProviderMark name={lead.markName} size={11} />}
+                    <span>{item.ownership === 'agent' ? 'Agent' : 'Personal'}</span>
+                  </span>
+                  <small>{c.views.length} {c.views.length === 1 ? 'view' : 'views'}</small>
+                  <Icon name="chevron" size={14} />
+                </span>
+                <MiniLayout composition={c} />
+              </button>;
+            })}
             {workAllowed && <SharedNotes work={work.work} openFile={p => void open({ path: p })} />}</div>
           </section>}
           <SkillsWorkSection list={skills.list} problem={skills.problem} snapshot={snapshot} onOpen={() => onSection('skills')} />
@@ -433,6 +486,11 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     {section === 'settings' && (() => {
       const externalSources = (project.sources ?? []).filter(s => s.root !== project.root);
       return <div className="settings-sections">
+        <section className="project-section">
+          <h2>Project icon &amp; color</h2>
+          <p className="muted">Choose an icon, color, initials, emoji or uploaded image to tell this project apart in the rail and switcher.</p>
+          <ProjectAppearanceEditor project={project} />
+        </section>
         <section className="project-section">
           <h2>{project.workspace ? 'Working folder (managed workspace)' : 'Project folder'}</h2>
           <p className="muted">{project.workspace

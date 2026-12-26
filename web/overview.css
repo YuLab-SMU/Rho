@@ -159,42 +159,62 @@
 /* A skill change reads as its reason: two lines at most, so three changes keep the side column short. */
 .skills-work .activity-name strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; white-space: normal; }
 
-/* Outdated Project notes summary card on non-conversation projects (direct path to TableComparison). */
-.overview-stale-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--color-amber-line); border-radius: 12px; background: var(--color-amber-soft); }
-.overview-stale-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.overview-stale-head strong { font-size: 13.5px; font-weight: 650; color: var(--color-ink); }
-.overview-stale-count { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--color-amber-text); background: var(--color-surface); border: 1px solid var(--color-amber-line); }
-.overview-stale-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.overview-stale-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--color-divider); }
-.overview-stale-item:first-child { padding-top: 0; border-top: 0; }
-.overview-stale-copy { flex: 1 1 260px; min-width: 0; }
-.overview-stale-copy p { margin: 0 0 3px; font-size: 13px; color: var(--color-ink); line-height: 1.45; }
-.overview-stale-copy small { display: block; overflow-wrap: anywhere; color: var(--color-meta); font-size: 12px; }
-.overview-stale-copy small + small { margin-top: 3px; }
-.overview-stale-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+/* Quiet pull-on-demand change history menu in the Overview header (zero permanent warning banner). */
+.overview-history-menu { position: relative; display: inline-flex; align-items: center; }
+.overview-history-trigger {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px;
+  border: 1px solid var(--color-hairline); border-radius: 8px; background: transparent;
+  color: var(--color-muted); font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.overview-history-trigger:hover, .overview-history-trigger[aria-expanded="true"] {
+  border-color: var(--color-hairline-strong); background: var(--color-hover); color: var(--color-ink);
+}
+.overview-history-count {
+  padding: 0 6px; border-radius: 999px; background: var(--color-well);
+  color: var(--color-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.overview-history-pop {
+  z-index: 60; display: flex; flex-direction: column; gap: 8px;
+  width: min(390px, calc(100vw - 32px)); max-height: min(65vh, 420px); overflow: auto; padding: 10px 12px;
+  border: 1px solid var(--color-hairline-strong); border-radius: 11px;
+  background: var(--color-surface); box-shadow: 0 14px 36px rgba(15, 20, 28, 0.24);
+}
+.overview-history-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--color-divider);
+}
+.overview-history-head strong { font-size: 12.5px; font-weight: 620; color: var(--color-ink); }
+.overview-history-head span { font-size: 11.5px; color: var(--color-meta); }
+.overview-history-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.overview-history-item { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
+.overview-history-item:first-child { padding-top: 0; border-top: 0; }
+.overview-history-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.overview-history-files { font: 550 11.5px var(--font-mono); color: var(--color-accent-strong); overflow-wrap: anywhere; }
+.overview-history-copy p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--color-ink); }
+.overview-history-note { color: var(--color-meta); font-size: 11.5px; line-height: 1.4; }
+.overview-history-actions { display: flex; align-items: center; gap: 12px; }
+.overview-history-actions .text-button { min-height: 0; padding: 2px 0; font-size: 12px; font-weight: 550; }
 .overview-truncated-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--color-divider); border-radius: 10px; background: var(--color-well); color: var(--color-meta); font-size: 12.5px; line-height: 1.45; }
 .overview-truncated-note > span { flex: 1 1 320px; min-width: 0; }
 .overview-truncated-note > button { flex: none; }
 .overview-truncated-note strong { color: var(--color-ink); font-weight: 600; }
 .overview-truncated-note code { font-family: var(--font-mono); font-size: 11.5px; }
 
-/* A saved question is a direct route back to its discussion, separate from
-   the conversation and from opening files in the workspace. */
-.project-page.overview:has(.resume-review) { gap: 24px; padding-top: 34px; }
-.overview .resume-review { min-width: 0; width: 100%; display: flex; align-items: center; gap: 16px; padding: 19px 23px; color: var(--color-ink); text-align: left; border: 1px solid var(--color-accent-line); border-radius: 14px; background: var(--color-selected); }
-.overview .resume-review:hover { background: var(--color-accent-soft); }
-.resume-symbol { flex: none; display: grid; place-items: center; width: 42px; height: 42px; color: var(--color-accent); border-radius: 50%; background: var(--color-surface); }
-.resume-topic { display: grid; gap: 4px; min-width: 0; }
-.resume-topic > span { color: var(--color-accent-strong); font-size: 12px; font-weight: 500; }
-.resume-topic > span span { margin: 0 4px; }
-.resume-topic strong { font-size: 21px; font-weight: 580; letter-spacing: -.02em; line-height: 1.32; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.resume-topic small { font-weight: 400; font-size: 13px; color: var(--color-muted); overflow-wrap: anywhere; }
-.resume-link { flex: none; display: inline-flex; align-items: center; margin-left: auto; gap: 10px; color: var(--color-accent-strong); font-size: 13px; padding: 10px 14px; border-radius: 8px; font-weight: 600; background: var(--color-surface); }
-@container overview (max-width: 610px) {
-  .overview .resume-review { display: grid; padding: 17px; gap: 12px; }
-  .resume-symbol { display: none; }
-  .resume-link { margin: 0; justify-self: start; padding: 7px 12px; }
-  .resume-topic strong { font-size: 18px; }
+/* Open review notes appear only as a quiet inline strip that opens the contextual Review drawer. */
+.overview .resume-review {
+  min-width: 0; width: 100%; display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; color: var(--color-ink); text-align: left;
+  border: 1px solid var(--color-hairline); border-radius: 9px; background: var(--color-surface);
+}
+.overview .resume-review:hover { border-color: var(--color-hairline-strong); background: var(--color-hover); }
+.resume-symbol { flex: none; display: inline-flex; color: var(--color-amber-text); }
+.resume-topic { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; overflow: hidden; }
+.resume-topic strong { flex: none; font-size: 12.5px; font-weight: 600; color: var(--color-ink); }
+.resume-topic small { min-width: 0; font-weight: 400; font-size: 12px; color: var(--color-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume-link { flex: none; display: inline-flex; align-items: center; margin-left: auto; gap: 4px; color: var(--color-accent-strong); font-size: 12px; font-weight: 500; }
+@container overview (max-width: 560px) {
+  .overview .resume-review { flex-wrap: wrap; gap: 6px 10px; }
+  .resume-topic { flex-direction: column; gap: 2px; }
 }
 
 .mini-face > span { overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }

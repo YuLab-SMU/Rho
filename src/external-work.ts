@@ -11,16 +11,31 @@ export interface WorkSession {
   origin?: { producer: string; where: string; mode?: 'native' | 'context-fork' } | null;
   owned?: Owned; external?: Summary;
 }
-export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'opencode' ? 'OpenCode' : name === 'workbuddy' ? 'WorkBuddy' : name === 'acp' ? 'Agent' : name;
+export function workAgent(name: string): string {
+  const lower = name.trim().toLowerCase();
+  if (lower === 'dsh' || lower === 'deepseek-harness' || lower === 'deepseek-harness-acp') return 'DeepSeek Harness';
+  if (lower === 'codex' || lower === 'codex-acp') return 'Codex';
+  if (lower === 'claude-code' || lower === 'claude-acp' || lower === 'claude-agent-acp') return 'Claude Code';
+  if (lower === 'antigravity' || lower === 'antigravity-acp' || lower === 'agy') return 'Antigravity';
+  if (lower === 'opencode' || lower === 'opencode-acp') return 'OpenCode';
+  if (lower === 'workbuddy' || lower === 'workbuddy-acp') return 'WorkBuddy';
+  if (lower === 'hermes' || lower === 'hermes-acp' || lower === 'hermes-agent') return 'Hermes Agent';
+  if (lower === 'gemini-cli' || lower === 'gemini-acp') return 'Gemini CLI';
+  if (lower === 'qwen-code' || lower === 'qwen-acp') return 'Qwen Code';
+  if (lower === 'kimi-cli' || lower === 'kimi-code') return 'Kimi CLI';
+  if (lower === 'acp') return 'Agent';
+  return name;
+}
 
 /** Canonical Agent display/icon name for a Rho-owned conversation across Sidebar, Agent page, and Switcher. */
 export function conversationAgentName(c: { client: string; backend?: string | null; adapter?: { name: string } | null; origin?: { producer: string } | null }): string {
   if (c.client === 'codex') return 'Codex';
   if (c.client === 'claude-code') return 'Claude Code';
   if (c.client === 'acp') {
-    if (c.adapter?.name) return c.adapter.name;
+    if (c.adapter?.name) return workAgent(c.adapter.name);
     if (c.backend === 'acp:opencode') return 'OpenCode';
     if (c.backend === 'acp:antigravity') return 'Antigravity';
+    if (c.backend?.startsWith('acp:')) return workAgent(c.backend.slice(4));
     if (c.origin?.producer) return workAgent(c.origin.producer);
     return 'ACP Agent';
   }
@@ -93,7 +108,8 @@ export function externalWork(read: Read, project: PathScope & { id: string }): G
   return read.turns.map(t => {
     const cells: string[] = [];
     const steps: ConversationStep[] = t.tools.map(tool => {
-      const input = json(tool.detail), cell = cellOf(tool.name, input, tool.output);
+      const input = json(tool.detail), cell = cellOf(tool.name, input, tool.output)
+        ?? (tool.name === 'kernel.run' && /^k-[a-f0-9]+$/.test(tool.id) ? tool.id : null);
       if (cell) cells.push(cell);
       // A shell invocation remains a Bash step. The matching CLI receipt can also
       // identify its Notebook output without inventing a second kernel operation.

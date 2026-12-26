@@ -1,5 +1,5 @@
 import type { AgentNow } from './agent-now.js';
-import { type ReactNode, useState, type PointerEvent as ReactPointerEvent, type RefObject, useRef, useLayoutEffect } from 'react';
+import { type ReactNode, useEffect, useState, type PointerEvent as ReactPointerEvent, type RefObject, useRef, useLayoutEffect } from 'react';
 import { Icon } from './icons.js';
 import { motion } from 'motion/react';
 import { easings } from './ui/index.js';
@@ -45,25 +45,90 @@ export function Loading({ text }: { text: string }) { return <div className="loa
 // viewer's own preference, kept in this browser only.
 const panelWidths = { min: 280, max: 760, initial: 344, step: 24 };
 const panelKey = 'rho.agentPanel.width.v1';
-function readWidth() { try { const value = Number(localStorage.getItem(panelKey)); return value >= panelWidths.min ? value : panelWidths.initial; } catch { return panelWidths.initial; } }
+function readWidth(key: string, min: number, initial: number) {
+  try { const value = Number(localStorage.getItem(key)); return value >= min ? value : initial; } catch { return initial; }
+}
 export function SidePanel({ label, children }: { label: string; children: ReactNode }) {
-  const [width, setWidth] = useState(readWidth);
+  const [width, setWidth] = useState(() => readWidth(panelKey, panelWidths.min, panelWidths.initial));
+  const [dragging, setDragging] = useState(false);
   const widest = () => Math.max(panelWidths.min, Math.min(panelWidths.max, Math.round(innerWidth * 0.6)));
   const set = (value: number) => { const next = Math.round(Math.min(widest(), Math.max(panelWidths.min, value))); setWidth(next); try { localStorage.setItem(panelKey, String(next)); } catch {} };
   function drag(event: ReactPointerEvent<HTMLDivElement>) {
     const handle = event.currentTarget, start = event.clientX, from = width;
-    handle.setPointerCapture(event.pointerId); document.body.dataset.resizing = 'col';
+    handle.setPointerCapture(event.pointerId); document.body.dataset.resizing = 'col'; setDragging(true);
     const move = (e: PointerEvent) => set(from + start - e.clientX);
-    const stop = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', stop); handle.removeEventListener('pointercancel', stop); delete document.body.dataset.resizing; };
+    const stop = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', stop); handle.removeEventListener('pointercancel', stop); delete document.body.dataset.resizing; setDragging(false); };
     handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
   }
   const shown = Math.min(width, widest());
   return <motion.aside className="inspector-pane side-panel" aria-label={label} style={{ flexBasis: shown, width: shown }} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}>
-    <div className="panel-resizer" role="separator" aria-orientation="vertical" aria-label={'Resize ' + label} tabIndex={0} aria-valuemin={panelWidths.min} aria-valuemax={widest()} aria-valuenow={shown}
+    <div className="panel-resizer" data-dragging={dragging ? 'true' : undefined} role="separator" aria-orientation="vertical" aria-label={'Resize ' + label} tabIndex={0} aria-valuemin={panelWidths.min} aria-valuemax={widest()} aria-valuenow={shown}
       onPointerDown={drag} onDoubleClick={() => set(panelWidths.initial)}
       onKeyDown={event => { const step = event.key === 'ArrowLeft' ? panelWidths.step : event.key === 'ArrowRight' ? -panelWidths.step : 0; if (step) { event.preventDefault(); set(shown + step); } }} />
     <div className="side-panel-body">{children}</div>
   </motion.aside>;
+}
+
+// The project sidebar's width, dragged from its right border or adjusted with arrow keys.
+const navWidths = { min: 196, max: 460, initial: 236, step: 20 };
+const navKey = 'rho.projectNav.width.v1';
+export function ResizableNav({ label, children }: { label: string; children: ReactNode }) {
+  const [width, setWidth] = useState(() => readWidth(navKey, navWidths.min, navWidths.initial));
+  const [dragging, setDragging] = useState(false);
+  const [, setViewportTick] = useState(0);
+  useEffect(() => {
+    const onResize = () => setViewportTick(v => v + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const widest = () => Math.max(navWidths.min, Math.min(navWidths.max, Math.round(innerWidth * 0.42)));
+  const set = (value: number) => {
+    const next = Math.round(Math.min(widest(), Math.max(navWidths.min, value)));
+    setWidth(next);
+    try { localStorage.setItem(navKey, String(next)); } catch {}
+  };
+  function drag(event: ReactPointerEvent<HTMLDivElement>) {
+    const handle = event.currentTarget, start = event.clientX, from = Math.min(width, widest());
+    handle.setPointerCapture(event.pointerId);
+    document.body.dataset.resizing = 'col';
+    setDragging(true);
+    const move = (e: PointerEvent) => set(from + e.clientX - start);
+    const stop = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+      delete document.body.dataset.resizing;
+      setDragging(false);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  }
+  const shown = Math.min(width, widest());
+  return (
+    <aside className="project-nav" aria-label={label} style={{ flexBasis: shown, width: shown }}>
+      {children}
+      <div
+        className="nav-resizer"
+        data-dragging={dragging ? 'true' : undefined}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={'Resize ' + label}
+        title="Drag to resize · Double-click to reset"
+        tabIndex={0}
+        aria-valuemin={navWidths.min}
+        aria-valuemax={widest()}
+        aria-valuenow={shown}
+        onPointerDown={drag}
+        onDoubleClick={() => set(navWidths.initial)}
+        onKeyDown={event => {
+          if (event.key === 'Home') { event.preventDefault(); set(navWidths.initial); return; }
+          const step = event.key === 'ArrowRight' ? navWidths.step : event.key === 'ArrowLeft' ? -navWidths.step : 0;
+          if (step) { event.preventDefault(); set(shown + step); }
+        }}
+      />
+    </aside>
+  );
 }
 
 // A modal overlay below 768. Focus stays inside; Escape, the backdrop or its own button closes it,

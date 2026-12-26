@@ -12,15 +12,35 @@ const prompts: Record<FolderPickerPurpose, string> = {
 };
 // Only the trusted local process supplies this script. HTTP callers supply no
 // path or script: the person selects the folder in the operating system dialog.
-const appleScript = (prompt: string) => `on run argv
-  activate
-  try
-    set selectedFolder to choose folder with prompt "${prompt}" default location (POSIX file (item 1 of argv))
-    return POSIX path of selectedFolder
-  on error number -128
-    return ""
-  end try
-end run`;
+// Using JXA + AppKit NSOpenPanel avoids the ~2.1s LaunchServices stall caused by
+// AppleScript's bare `activate` inside headless `osascript` and avoids legacy
+// StandardAdditions OSAX cold-start overhead while supporting New Folder creation
+// without triggering macOS Automation prompts to Finder or System Events.
+const macOsFolderScript = `function run(argv) {
+  ObjC.import('AppKit');
+  const prompt = argv[0] || 'Choose a folder';
+  const initial = argv[1] || '';
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  const panel = $.NSOpenPanel.openPanel;
+  panel.message = prompt;
+  panel.prompt = 'Select';
+  panel.canChooseFiles = false;
+  panel.canChooseDirectories = true;
+  panel.allowsMultipleSelection = false;
+  panel.canCreateDirectories = true;
+  panel.level = $.NSFloatingWindowLevel;
+  if (initial && $.NSFileManager.defaultManager.fileExistsAtPath(initial)) {
+    const url = $.NSURL.fileURLWithPath(initial);
+    if (url) panel.directoryURL = url;
+  }
+  app.activateIgnoringOtherApps(true);
+  panel.orderFrontRegardless;
+  const response = Number(panel.runModal);
+  if (response !== Number($.NSModalResponseOK)) return '';
+  const selected = panel.URL;
+  return selected ? ObjC.unwrap(selected.path) : '';
+}`;
 // Linux desktops show the chooser through zenity (GNOME and most others) or
 // kdialog (KDE). Both print the folder and exit 0, or exit 1 when cancelled.
 const linuxChoosers = [
@@ -89,27 +109,31 @@ try { $folder = [Rho.Folder]::Choose($owner.Handle, '${prompt}', $env:RHO_FOLDER
 
 export class NativeFolderPicker {
   private child?: ChildProcess;
+  lastFolder?: string;
   constructor(private limits: typeof nativeFolderLimits) {}
   async choose(initial: string, purpose: FolderPickerPurpose = 'open'): Promise<string | null> {
     const prompt = prompts[purpose] ?? prompts.open;
+    let chosen: string | null | undefined;
     if (process.platform === 'darwin') {
-      const chosen = await this.run('/usr/bin/osascript', ['-e', appleScript(prompt), initial]);
+      chosen = await this.run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', macOsFolderScript, prompt, initial]);
       requireThat(chosen !== undefined, 'unavailable', 'The system folder chooser is unavailable. Open the project from your Agent.');
-      return chosen;
-    }
-    if (process.platform === 'win32') {
+    } else if (process.platform === 'win32') {
       const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const chosen = await this.run(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Sta', '-EncodedCommand', Buffer.from(windowsScript(prompt), 'utf16le').toString('base64')], undefined, { RHO_FOLDER_START: initial });
-      requireThat(chosen !== undefined, 'unavailable', 'The system folder chooser is unavailable. Open the project from your Agent.');
-      return chosen && Buffer.from(chosen, 'base64').toString('utf8');
+      const raw = await this.run(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Sta', '-EncodedCommand', Buffer.from(windowsScript(prompt), 'utf16le').toString('base64')], undefined, { RHO_FOLDER_START: initial });
+      requireThat(raw !== undefined, 'unavailable', 'The system folder chooser is unavailable. Open the project from your Agent.');
+      chosen = raw && Buffer.from(raw, 'base64').toString('utf8');
+    } else {
+      requireThat(process.platform === 'linux', 'unavailable', 'The system folder chooser is supported on macOS, Windows and Linux desktops. Open the project from your Agent on other systems.');
+      requireThat(process.env.DISPLAY || process.env.WAYLAND_DISPLAY, 'unavailable', 'Rho is not running in a desktop session, so it cannot show a folder window. Open the project from your Agent.');
+      for (const chooser of linuxChoosers) {
+        const [program, args] = chooser(initial, prompt);
+        const picked = await this.run(program, [...args], 1);
+        if (picked !== undefined) { chosen = picked; break; }
+      }
+      requireThat(chosen !== undefined, 'unavailable', 'No system folder chooser is installed. Install zenity or kdialog, or open the project from your Agent.');
     }
-    requireThat(process.platform === 'linux', 'unavailable', 'The system folder chooser is supported on macOS, Windows and Linux desktops. Open the project from your Agent on other systems.');
-    requireThat(process.env.DISPLAY || process.env.WAYLAND_DISPLAY, 'unavailable', 'Rho is not running in a desktop session, so it cannot show a folder window. Open the project from your Agent.');
-    for (const chooser of linuxChoosers) {
-      const [program, args] = chooser(initial, prompt), chosen = await this.run(program, [...args], 1);
-      if (chosen !== undefined) return chosen;
-    }
-    throw new Fault('unavailable', 'No system folder chooser is installed. Install zenity or kdialog, or open the project from your Agent.');
+    if (chosen) this.lastFolder = chosen;
+    return chosen;
   }
   // Resolves the folder, null when the person cancelled, or undefined when the program is not installed.
   private run(program: string, args: string[], cancelExit?: number, env?: Record<string, string>): Promise<string | null | undefined> {
@@ -124,6 +148,35 @@ export class NativeFolderPicker {
         // The choosers add exactly one newline; preserve whitespace in folder names.
         const selected = stdout.replace(/\r?\n$/, '');
         resolve(selected || null);
+      });
+    });
+  }
+  async reveal(folder: string): Promise<void> {
+    if (process.platform === 'darwin') {
+      const args = folder === '/' ? ['/'] : ['-R', folder];
+      await this.runReveal('/usr/bin/open', args);
+      return;
+    }
+    if (process.platform === 'win32') {
+      const explorer = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'explorer.exe');
+      await this.runReveal(explorer, ['/select,' + folder], { allowNonZero: true });
+      return;
+    }
+    requireThat(process.platform === 'linux', 'unavailable', 'Revealing a project folder is supported on macOS, Windows and Linux desktops.');
+    requireThat(process.env.DISPLAY || process.env.WAYLAND_DISPLAY, 'unavailable', 'Rho is not running in a desktop session, so it cannot open a file manager.');
+    await this.runReveal('xdg-open', [folder]);
+  }
+  private runReveal(program: string, args: string[], options?: { allowNonZero?: boolean }): Promise<void> {
+    return new Promise((resolve, reject) => {
+      execFile(program, args, { timeout: 15000, maxBuffer: this.limits.maxOutputBytes, windowsHide: true }, error => {
+        if (!error) { resolve(); return; }
+        if (options?.allowNonZero && !error.killed && error.code !== 'ENOENT' && error.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+          resolve(); return;
+        }
+        const message = error.code === 'ENOENT'
+          ? 'No system file manager was found to open this folder.'
+          : 'The system file manager did not open this folder.';
+        reject(new Fault('unavailable', message));
       });
     });
   }

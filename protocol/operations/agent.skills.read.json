@@ -3,6 +3,11 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "file": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
       "id": {
         "maxLength": 200,
         "minLength": 1,
@@ -22,6 +27,12 @@
   "outputSchema": {
     "additionalProperties": false,
     "properties": {
+      "activeFile": {
+        "type": "string"
+      },
+      "binary": {
+        "type": "boolean"
+      },
       "bytes": {
         "minimum": 0,
         "type": "integer"
@@ -29,8 +40,46 @@
       "content": {
         "type": "string"
       },
+      "dataUrl": {
+        "type": "string"
+      },
+      "files": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "markdown",
+                "code",
+                "image",
+                "text",
+                "other"
+              ]
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "bytes",
+            "kind"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "type": "array"
+      },
+      "omittedFiles": {
+        "minimum": 0,
+        "type": "integer"
+      },
       "skill": {
-        "$ref": "shared.json#/definitions/skillItem_d2b552b2"
+        "$ref": "shared.json#/definitions/skillItem_5f99a3b8"
       },
       "truncated": {
         "type": "boolean"
@@ -38,9 +87,12 @@
     },
     "required": [
       "skill",
+      "activeFile",
       "content",
       "bytes",
-      "truncated"
+      "truncated",
+      "files",
+      "omittedFiles"
     ],
     "type": "object"
   },

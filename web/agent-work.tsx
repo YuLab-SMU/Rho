@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { agentTurnLimit, conversationBlocks, type Activity } from '../src/conversation-presentation.js';
+import { leadAnswerExcerpt } from '../src/answer-board.js';
 import { commandFiles, projectPath } from './agent-now.js';
 import { kindOf } from './sources.js';
 import { AgentMarkdown } from './markdown.js';
@@ -71,12 +72,15 @@ function FileChip({ path, note, onPath }: { path: string; note?: string; onPath:
     <Icon name={pathIcon(path)} size={14} stroke={1.7} /><span>{path.split('/').at(-1)}</span>{note && <small>{note}</small>}
   </button>;
 }
-export function Answer({ text, streaming }: { text: string; streaming: boolean }) {
+export function Answer({ text, streaming, skipOpener = false }: { text: string; streaming: boolean; skipOpener?: boolean }) {
   const [open, setOpen] = useState(false);
   const long = text.length > 420 || text.split('\n').length > 6;
+  const lead = !open && !streaming && skipOpener ? leadAnswerExcerpt(text) : { excerpt: text, skippedLead: false };
+  const skippedSubstantialLead = lead.skippedLead && (text.trim().length - lead.excerpt.trim().length >= 20);
+  const expandable = long || skippedSubstantialLead;
   return <div className={'work-answer' + (long && !open ? ' clamped' : '')}>
-    <AgentMarkdown text={text} streaming={streaming} />
-    {long && <button className="text-button work-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Show less' : 'Show the whole answer'}</button>}
+    <AgentMarkdown text={open ? text : lead.excerpt} streaming={streaming} />
+    {expandable && <button className="text-button work-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Show less' : skippedSubstantialLead && !long ? 'Show full reply' : 'Show the whole answer'}</button>}
   </div>;
 }
 function TurnWork({ turn, snapshot, observation, exists, onPath }: { turn: Turn; snapshot: WorkspaceSnapshot; observation: Read['observation']; exists: (path: string) => boolean; onPath: (path: string) => void }) {
@@ -108,7 +112,7 @@ export function ConversationTurns({ client, snapshot, summary, exists, onContinu
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => readWindow(client, snapshot.project.id, summary.conversationId, workLimits.turns, read)
-      .then(value => { if (live) { setRead(value); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : 'This conversation could not be read.'); }),
+      .then(value => { if (live) { setRead(value); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : "Rho couldn't load this conversation — refresh to retry."); }),
       read && summary.state === 'running' ? 1000 : 0);
     return () => { live = false; clearTimeout(timer); };
   }, [client, snapshot.project.id, summary.conversationId, summary.version]);

@@ -25,9 +25,9 @@ function ownsKeys(target: EventTarget | null) {
   return !!element?.closest('input, textarea, select, [contenteditable=""], [contenteditable=true], [data-owner-body], [role=tablist], [role=menu], dialog[open]');
 }
 
-export function FilePreview({ client, snapshot, item, items, kind, principalId, workspace, onExplore, onMove, onStudio, onList, onAbout }: {
+export function FilePreview({ client, snapshot, item, items, kind, principalId, workspace, onExplore, onHistory, onMove, onStudio, onList, onAbout }: {
   client: BrowserClient; snapshot: WorkspaceSnapshot; item: SourceItem; items: SourceItem[]; kind: string; principalId?: string;
-  workspace: () => string; onExplore?: (path: string, language: Language) => void; onMove: (item: SourceItem) => void; onStudio: (compositionId: string, viewId: string) => void; onList: () => void; onAbout: (pluginId: string) => void;
+  workspace: () => string; onExplore?: (path: string, language: Language) => void; onHistory?: (path: string) => void; onMove: (item: SourceItem) => void; onStudio: (compositionId: string, viewId: string) => void; onList: () => void; onAbout: (pluginId: string) => void;
 }) {
   const [shown, setShown] = useState<Shown>(null), [header, setHeader] = useState<HTMLDivElement | null>(null);
   const [placing, setPlacing] = useState(false), [placeProblem, setPlaceProblem] = useState('');
@@ -41,7 +41,7 @@ export function FilePreview({ client, snapshot, item, items, kind, principalId, 
     setShown(current => current && 'view' in current ? current : null);
     const key = item.key;
     resolve(client, snapshot, item).then(view => { if (live) setShown(view ? { key, view } : { key, problem: 'Rho has no viewer for this kind of file yet. It stays in the project folder.' }); },
-      error => { if (live) setShown({ key, problem: error instanceof Error ? error.message : 'This file could not be opened.' }); });
+      error => { if (live) setShown({ key, problem: error instanceof Error ? error.message : "Rho couldn't open this file — verify it still exists on disk." }); });
     return () => { live = false; };
   }, [client, snapshot.project.id, ready, item.key, item.bytes, item.resource?.version]);
   useEffect(() => { setPlaceProblem(''); }, [item.key]);
@@ -60,7 +60,7 @@ export function FilePreview({ client, snapshot, item, items, kind, principalId, 
     try {
       const placed = await openInWorkspace(client, snapshot, workspace(), item.resource ?? item.path);
       if (placed) onStudio(placed.compositionId, placed.viewId); else setPlaceProblem('Rho has no viewer for this kind of file yet.');
-    } catch (error) { setPlaceProblem(error instanceof Error ? error.message : 'It could not be opened in Studio.'); }
+    } catch (error) { setPlaceProblem(error instanceof Error ? error.message : "Rho couldn't open this file in Studio — try again."); }
     finally { setPlacing(false); }
   }
   // The view on screen belongs to this file only once it resolved for it; until then the
@@ -79,6 +79,7 @@ export function FilePreview({ client, snapshot, item, items, kind, principalId, 
       </div>
       {onExplore && (explorableTable(item.path) || scriptLanguage(item.path)) && <ExploreIn languages={explorableTable(item.path) ? ['r', 'python'] : [scriptLanguage(item.path)!]}
         title={l => explorableTable(item.path) ? `Open ${item.name} in Studio with the Notebook beside it, loaded into the ${languageNames[l]} session as a new value` : `Open ${item.name} in Studio with the Notebook beside it, and a line that runs it waiting there for you`} onExplore={l => onExplore(item.path, l)} />}
+      {onHistory && <button className="preview-history" title="View file change history in Graph" onClick={() => onHistory(item.path)}><Icon name="restore" size={14} /><span>History</span></button>}
       <button className="preview-studio" aria-label={placing ? 'Opening in Studio' : 'Open in Studio'} title="Open in Studio" disabled={placing} onClick={() => void studio()}><Icon name="layout" size={15} /><span>{placing ? 'Opening…' : 'Open in Studio'}</span></button>
     </header>
     {placeProblem && <p className="canvas-note" role="alert">{placeProblem}</p>}

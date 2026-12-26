@@ -4,6 +4,8 @@ import { beneath, lastSegment, type BrowserClient, type FolderSelection, type Pr
 import { onPlatform } from './platform.js';
 import { Icon } from './icons.js';
 import { ActionButton, listRowVariants, springs } from './ui/index.js';
+import { ProjectActionMenu, sortProjects } from './project-list.js';
+import { ProjectAvatar } from './project-avatar.js';
 
 export function projectName(project: ProjectSummary) { return project.name ?? (lastSegment(project.root) || 'Project'); }
 // Today at 05:47 / Yesterday / Oct 9; the full date and time go in the tooltip.
@@ -84,18 +86,69 @@ function useRefocus<T extends HTMLElement>(blocked: boolean) {
   }, [blocked]);
   return pending;
 }
-export function Home({ client, projects, folder, focusRequest, onFocused, createRequest = 0, onOpened, onChoose, onRemove, onAccessEnded }: {
-  client: BrowserClient; projects: ProjectSummary[]; folder: Folder; focusRequest: boolean; onFocused: () => void; createRequest?: number;
-  onOpened: (project: ProjectSummary) => void; onChoose: (project: ProjectSummary) => void; onRemove?: (project: ProjectSummary) => void; onAccessEnded: () => void;
+export function Home({
+  client,
+  projects,
+  folder,
+  focusRequest,
+  onFocused,
+  createRequest = 0,
+  pinnedIds = [],
+  onTogglePin,
+  onCreateProject,
+  onNewConversation,
+  onProjectSettings,
+  onRevealProject,
+  onCopyError,
+  onOpened,
+  onChoose,
+  onRemove,
+  onAccessEnded,
+}: {
+  client: BrowserClient;
+  projects: ProjectSummary[];
+  folder: Folder;
+  focusRequest: boolean;
+  onFocused: () => void;
+  createRequest?: number;
+  pinnedIds?: readonly string[];
+  onTogglePin?: (project: ProjectSummary) => void;
+  onCreateProject?: (trigger: HTMLElement | null) => void;
+  onNewConversation?: (project: ProjectSummary) => void;
+  onProjectSettings?: (project: ProjectSummary) => void;
+  onRevealProject?: (project: ProjectSummary) => void;
+  onCopyError?: (message: string) => void;
+  onOpened: (project: ProjectSummary) => void;
+  onChoose: (project: ProjectSummary) => void;
+  onRemove?: (project: ProjectSummary) => void;
+  onAccessEnded: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState(false), [picking, setPicking] = useState(false), [failure, setFailure] = useState('');
+  const [menuProjectId, setMenuProjectId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const trigger = useRef<HTMLElement | null>(null), openButton = useRef<HTMLButtonElement>(null), firstRow = useRef<HTMLButtonElement>(null);
-  const sorted = [...projects].filter(p => !query || projectName(p).toLocaleLowerCase().includes(query.toLocaleLowerCase())).sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  const menuAnchors = useRef(new Map<string, HTMLButtonElement | null>());
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pinnedSet = new Set(pinnedIds);
+  const sorted = sortProjects(
+    projects.filter(p => !query || projectName(p).toLocaleLowerCase().includes(query.toLocaleLowerCase())),
+    pinnedIds,
+  );
   const refocus = useRefocus<HTMLElement>(picking);
+  useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   // "Open a project…" lands on the most recent project, or on Open folder when there is none.
   useEffect(() => { if (focusRequest) { (firstRow.current ?? openButton.current)?.focus(); onFocused(); } }, [focusRequest]);
   useEffect(() => { if (createRequest > 0) setSheet(true); }, [createRequest]);
+  function copyValue(project: ProjectSummary, value: string, label: string) {
+    navigator.clipboard.writeText(value).then(() => {
+      setCopiedId(project.id);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopiedId(prev => (prev === project.id ? null : prev)), 1400);
+    }, () => {
+      onCopyError?.(`Could not copy ${label}.`);
+    });
+  }
   async function pickFolder(from: HTMLElement | null) {
     if (picking) return;
     trigger.current = from; setFailure(''); setPicking(true);
@@ -113,7 +166,11 @@ export function Home({ client, projects, folder, focusRequest, onFocused, create
     } finally { refocus.current = from; setPicking(false); }
   }
   const openFolder = <ActionButton ref={openButton} loading={picking} loadingLabel="Choosing folder…" onClick={e => void pickFolder(e.currentTarget)}><Icon name="folder" size={16} stroke={1.6} />Open folder…</ActionButton>;
-  const newProject = <button className="primary" disabled={picking} onClick={e => { trigger.current = e.currentTarget; setSheet(true); }}><Icon name="plus" size={15} stroke={1.7} />New project</button>;
+  const newProject = <button className="primary" disabled={picking} onClick={e => {
+    if (onCreateProject) onCreateProject(e.currentTarget);
+    else { trigger.current = e.currentTarget; setSheet(true); }
+  }}><Icon name="plus" size={15} stroke={1.7} />New project</button>;
+  const menuTarget = menuProjectId ? projects.find(p => p.id === menuProjectId) ?? null : null;
   return <section className="home">
     <div className="home-column">
       <header className="home-header">
@@ -130,6 +187,10 @@ export function Home({ client, projects, folder, focusRequest, onFocused, create
         <AnimatePresence mode="popLayout" initial={false}>
           {sorted.map((project, index) => {
             const opened = when(project.openedAt), where = place(project);
+            const name = projectName(project);
+            const pinned = pinnedSet.has(project.id);
+            const menuOpen = menuProjectId === project.id;
+            const isCopied = copiedId === project.id;
             return <motion.div
               layout="position"
               custom={index}
@@ -138,16 +199,34 @@ export function Home({ client, projects, folder, focusRequest, onFocused, create
               animate="animate"
               exit="exit"
               transition={{ layout: springs.snappy }}
-              className={'project-row-line' + (onRemove ? ' removable' : '')}
+              className={'project-row-line removable' + (menuOpen ? ' menu-open' : '')}
               key={project.id}
+              onContextMenu={event => { event.preventDefault(); setMenuProjectId(project.id); }}
             >
               <button ref={index === 0 ? firstRow : undefined} className="project-row" onClick={() => onChoose(project)}>
-                <span className={'project-symbol ' + projectHue(project.id + projectName(project))}><Icon name="folder" size={20} stroke={1.6} /></span>
-                <span className="project-row-name"><strong>{projectName(project)}</strong><small title={where.full}>{where.text}{project.missingRoot ? ' · Folder not found' : ''}</small></span>
+                <ProjectAvatar project={project} size="lg" />
+                <span className="project-row-name">
+                  <strong className="project-row-title">
+                    <span>{name}</span>
+                    {pinned && <span className="project-row-pin" title="Pinned project" aria-label="Pinned"><Icon name="pin" size={13} /></span>}
+                  </strong>
+                  <small title={where.full}>{where.text}{project.missingRoot ? ' · Folder not found' : ''}</small>
+                </span>
                 <span className="project-row-time" title={opened.full}>{opened.text && <span className="visually-hidden">Opened </span>}{opened.text}</span>
                 <span className="project-row-chevron"><Icon name="chevron" size={16} stroke={1.5} /></span>
               </button>
-              {onRemove && <button className="icon-button project-row-remove" aria-label={'Remove ' + projectName(project) + ' from Rho'} title="Remove from Rho · its folder stays as it is" onClick={() => onRemove(project)}><Icon name="close" size={15} /></button>}
+              <button
+                ref={el => { menuAnchors.current.set(project.id, el); }}
+                type="button"
+                className="icon-button project-row-remove project-row-more"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={'Project actions for ' + name}
+                title="Project actions"
+                onClick={() => setMenuProjectId(prev => (prev === project.id ? null : project.id))}
+              >
+                <Icon name={isCopied ? 'check' : 'more-vertical'} size={15} />
+              </button>
             </motion.div>;
           })}
         </AnimatePresence>
@@ -158,13 +237,34 @@ export function Home({ client, projects, folder, focusRequest, onFocused, create
         <div className="home-actions">{newProject}{openFolder}</div>
       </div>}
     </div>
-    {sheet && <ProjectSheet client={client} folder={folder} onOpened={onOpened} onAccessEnded={onAccessEnded} onClose={() => { setSheet(false); trigger.current?.focus(); }} />}
+    {menuTarget && (
+      <ProjectActionMenu
+        open={!!menuTarget}
+        anchor={menuAnchors.current.get(menuTarget.id) ?? null}
+        placement="bottom-end"
+        project={menuTarget}
+        pinned={pinnedSet.has(menuTarget.id)}
+        onClose={refocus => {
+          const targetId = menuTarget.id;
+          setMenuProjectId(null);
+          if (refocus) menuAnchors.current.get(targetId)?.focus({ preventScroll: true });
+        }}
+        onTogglePin={() => onTogglePin?.(menuTarget)}
+        onNewConversation={onNewConversation ? () => onNewConversation(menuTarget) : undefined}
+        onCopyName={() => copyValue(menuTarget, projectName(menuTarget), 'project name')}
+        onCopyPath={() => copyValue(menuTarget, menuTarget.root, 'folder path')}
+        onSettings={onProjectSettings ? () => onProjectSettings(menuTarget) : undefined}
+        onReveal={onRevealProject ? () => onRevealProject(menuTarget) : undefined}
+        onRemove={onRemove ? () => onRemove(menuTarget) : undefined}
+      />
+    )}
+    {!onCreateProject && sheet && <ProjectSheet client={client} folder={folder} onOpened={onOpened} onAccessEnded={onAccessEnded} onClose={() => { setSheet(false); trigger.current?.focus(); }} />}
   </section>;
 }
 const normalizeTitle = (value: string) => value.toLocaleLowerCase().replace(/[\s_-]+/g, '');
 const sameFolderTitle = (a: string, b: string) => !!a && !!b && normalizeTitle(a) === normalizeTitle(b);
 
-function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
+export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
   client: BrowserClient; folder: Folder; onClose: () => void; onOpened: (project: ProjectSummary) => void; onAccessEnded: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null);
@@ -175,7 +275,9 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
   const creation = useRef<{ key: string; changeId: string } | null>(null);
   // A problem names the next step: an alternative action, or what to change before trying again.
   const [failure, setFailure] = useState<Problem | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState<'location' | 'source' | null>(null);
+  const [creating, setCreating] = useState(false);
+  const busy = creating || picking !== null;
   const refocus = useRefocus<HTMLButtonElement>(busy);
   useEffect(() => { dialog.current?.showModal(); input.current?.focus(); }, []);
   const name = value.trim();
@@ -187,23 +289,31 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
       : null;
   const problem = check ?? failure;
   const hasLocation = !!location || !!folder.root;
-  const blocked = problem?.blocks || failure ? '' : !name ? 'Name the project to continue.' : !hasLocation ? 'Choose a project folder to continue.' : '';
+  const blocked = picking
+    ? 'Choose a folder in the system window…'
+    : problem?.blocks || failure
+      ? ''
+      : !name
+        ? 'Name the project to continue.'
+        : !hasLocation
+          ? 'Choose a project folder to continue.'
+          : '';
   const sep = location?.root.includes('\\') && !location.root.includes('/') ? '\\' : '/';
   const resolvedPath = location
     ? (folderMode === 'direct' ? location.root : location.root.replace(/[\\/]+$/, '') + sep + (name || 'new-project'))
     : (folder.label && name ? folder.label.replace(/[\\/]+$/, '') + '/' + name : folder.label || '');
   function change(text: string) { setValue(text); setFailure(null); }
   async function attempt(work: () => Promise<ProjectSummary>, explain: (kind: string, message: string) => Problem) {
-    setBusy(true); setFailure(null);
+    setCreating(true); setFailure(null);
     try { onOpened(await work()); }
     catch (e) {
       const error = (e as { error?: { kind?: string; message?: string } }).error;
       if (error?.kind === 'unauthorized') { onAccessEnded(); return; }
       setFailure(explain(error?.kind ?? '', error?.message ?? (e instanceof Error ? e.message : 'The request could not be confirmed.')));
-    } finally { setBusy(false); }
+    } finally { setCreating(false); }
   }
   async function chooseLocation(from: HTMLButtonElement) {
-    setBusy(true); setFailure(null);
+    setPicking('location'); setFailure(null);
     try {
       const { selection } = await client.call('project.source.pick', { purpose: 'project' }, new AbortController().signal);
       if (selection) {
@@ -222,10 +332,10 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
     } catch (e) {
       const error = (e as { error?: { kind?: string; message?: string } }).error;
       if (error?.kind === 'unauthorized') onAccessEnded(); else setFailure({ text: error?.message ?? 'The folder could not be selected. Try Choose folder again.' });
-    } finally { refocus.current = from; setBusy(false); }
+    } finally { refocus.current = from; setPicking(null); }
   }
   async function addExtraSource(from: HTMLButtonElement) {
-    setBusy(true); setFailure(null);
+    setPicking('source'); setFailure(null);
     try {
       const { selection } = await client.call('project.source.pick', { purpose: 'source' }, new AbortController().signal);
       if (selection) {
@@ -238,7 +348,7 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
     } catch (e) {
       const error = (e as { error?: { kind?: string; message?: string } }).error;
       if (error?.kind === 'unauthorized') onAccessEnded(); else setFailure({ text: error?.message ?? 'The folder could not be selected. Try Add folder again.' });
-    } finally { refocus.current = from; setBusy(false); }
+    } finally { refocus.current = from; setPicking(null); }
   }
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -275,7 +385,7 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
             </li></ul>
               : folder.root ? <p className="source-empty"><Icon name="folder" size={18} stroke={1.6} /><span>Default: {folder.label}</span></p>
               : <p className="source-empty"><Icon name="folder" size={18} stroke={1.6} /><span>Choose where this project and its results are saved</span></p>}
-            <ActionButton className="source-add" loading={busy} loadingLabel="Choosing folder…" onClick={e => void chooseLocation(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />{location ? 'Change folder…' : 'Choose folder…'}</ActionButton>
+            <ActionButton className="source-add" loading={picking === 'location'} disabled={busy} loadingLabel="Choosing folder…" onClick={e => void chooseLocation(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />{location ? 'Change folder…' : 'Choose folder…'}</ActionButton>
           </div>
           {location && <div className="project-location-modes" role="radiogroup" aria-label="Folder placement">
             <label className="project-mode-option">
@@ -295,25 +405,25 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
         <details className="project-extra-sources">
           <summary>Additional source folders{extraSources.length ? ` (${extraSources.length})` : ' (optional)'}</summary>
           <p className="field-hint">Attach external data folders to browse alongside this project without copying them. Scripts and results still save to the project folder above.</p>
-          <SourceFolders folders={extraSources} busy={busy} onAdd={from => void addExtraSource(from)} onRemove={id => setExtraSources(previous => previous.filter(f => f.id !== id))} />
+          <SourceFolders folders={extraSources} busy={picking === 'source'} disabled={busy} onAdd={from => void addExtraSource(from)} onRemove={id => setExtraSources(previous => previous.filter(f => f.id !== id))} />
         </details>
         {problem && <p className="field-hint project-problem" role="alert">{problem.text}</p>}
       </div>
       <div className="sheet-footer">
         <p className="sheet-hint" role="status">{blocked}</p>
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
-        <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Creating project…" disabled={!name || !hasLocation || !!problem?.blocks}>Create project</ActionButton>
+        <ActionButton type="submit" className="primary" loading={creating} loadingLabel="Creating project…" disabled={busy || !name || !hasLocation || !!problem?.blocks}>Create project</ActionButton>
       </div>
     </form>
   </dialog>;
 }
 
-export function SourceFolders({ folders, busy, onAdd, onRemove }: { folders: SourceFolder[]; busy: boolean; onAdd: (from: HTMLButtonElement) => void; onRemove?: (id: string) => void }) {
+export function SourceFolders({ folders, busy, disabled = busy, onAdd, onRemove }: { folders: SourceFolder[]; busy: boolean; disabled?: boolean; onAdd: (from: HTMLButtonElement) => void; onRemove?: (id: string) => void }) {
   return <div className="source-folders" role="group" aria-label="Source folders">
     {folders.length ? <ul>{folders.map(folder => <li key={folder.id}>
       <Icon name="folder" size={18} /><span className="source-folder-name"><strong>{folder.name}</strong><small>{folder.root}</small></span>
-      {onRemove && <button type="button" className="icon-button" disabled={busy} aria-label={'Remove ' + folder.name} onClick={() => onRemove(folder.id)}><Icon name="close" size={16} /></button>}
+      {onRemove && <button type="button" className="icon-button" disabled={disabled} aria-label={'Remove ' + folder.name} onClick={() => onRemove(folder.id)}><Icon name="close" size={16} /></button>}
     </li>)}</ul> : <p className="source-empty"><Icon name="folder" size={18} stroke={1.6} /><span>No folder chosen</span></p>}
-    <ActionButton className="source-add" loading={busy} loadingLabel="Choosing folder…" onClick={e => onAdd(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />Add folder…</ActionButton>
+    <ActionButton className="source-add" loading={busy} disabled={disabled} loadingLabel="Choosing folder…" onClick={e => onAdd(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />Add folder…</ActionButton>
   </div>;
 }

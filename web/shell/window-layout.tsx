@@ -1,18 +1,26 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { fileStacks } from '../../src/shell-layout.js';
 import { boundResource } from '../executions.js';
 import { projectPath } from '../explore.js';
-import { StackPicker, WindowModes } from '../file-stack.js';
+import { StackPicker } from '../file-stack.js';
 import { useFlowRows, type Flow, type FlowRow } from '../studio-flow.js';
 import { studioViewId, type Process } from '../process-context.js';
 import { title } from './owner.js';
-import { TimeOrder, WindowPicker } from '../studio-time.js';
+import { TimeOrder } from '../studio-time.js';
+import { useRegisterStudioToolbar, type StudioToolbarState } from '../studio-toolbar.js';
 
 // No layout writes. Views stay with their pane, their owner and their
 // window. Only the list of visible tabs and the slots they occupy change.
-export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceSnapshot, order: string[],
-  focused: string, select: (id: string) => void, process: Process | null, primary: boolean, extraControls?: ReactNode) {
+export function useWindowLayout(
+  layout: CompositionSummary,
+  snapshot: WorkspaceSnapshot,
+  order: string[],
+  focused: string,
+  select: (id: string) => void,
+  process: Process | null,
+  primary: boolean,
+) {
   const [time, setTime] = useState(false);
   const [newest, setNewest] = useState(false);
   const openInStudio = (id: string) => { select(id); setTime(false); };
@@ -55,6 +63,22 @@ export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceS
     status: () => '', pick: select, pause: () => {},
   } : undefined);
 
+  const toolbarState: StudioToolbarState | null = manual
+    ? {
+        mode: byTime ? 'time' : 'split',
+        canSwitchLayout: order.length > 1,
+        onChangeMode: next => setTime(next === 'time'),
+        timelineOrder: byTime ? { newest, toggle: () => setNewest(v => !v) } : undefined,
+        windowGroups: order.length > 1
+          ? [{
+              label: 'This workspace',
+              items: order.map(id => ({ id, label: title(views.get(id)!), open: () => openInStudio(id) })),
+            }]
+          : [],
+      }
+    : null;
+  useRegisterStudioToolbar(toolbarState);
+
   // Restrict folding to siblings in the same pane. A deliberate split
   // (for example, comparing two CSVs) always shows both sides.
   const fronts = new Set(windows.rows.map(row => row.id));
@@ -75,15 +99,12 @@ export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceS
     };
     return { tabs, picker };
   };
-  const toolbar = manual && (order.length > 1 || !!extraControls) && <div className="studio-output-picker workspace-modes">
-    <span>{order.length} {order.length === 1 ? 'view' : 'views'}{byTime && ' · Session order'}</span>
-    <div className="workspace-modes-controls">
-      {extraControls}
-      {byTime && <TimeOrder newest={newest} toggle={() => setNewest(!newest)} />}
-      {order.length > 1 && <WindowPicker groups={[{ label: 'Workspace', open: openInStudio,
-        views: order.map(id => ({ id, label: title(views.get(id)!) })) }]}/>}
-      {order.length > 1 && <WindowModes mode={byTime ? 'time' : 'split'} change={value => setTime(value === 'time')} />}
+  // In Panels mode the workspace shows its pane tabs directly with zero extra chrome.
+  // In Timeline mode, keep a minimal one-line order strip so the user can reverse order at a glance.
+  const toolbar = byTime ? (
+    <div className="studio-time-bar">
+      <TimeOrder newest={newest} toggle={() => setNewest(v => !v)} />
     </div>
-  </div>;
+  ) : null;
   return { flow, tabGroup, toolbar };
 }

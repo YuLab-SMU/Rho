@@ -32,7 +32,7 @@ export function useProjectNotes(client: BrowserClient, snapshot: WorkspaceSnapsh
     if (!projectId || !readable) return;
     let live = true;
     client.call('document.open', { projectId, path: projectNotesPath }).then(d => { if (live) { setDocumentId(d.id); setProblem(''); } },
-      error => { if (live) setProblem(error instanceof Error ? error.message : 'The project notes could not be opened.'); });
+      error => { if (live) setProblem(error instanceof Error ? error.message : "Rho couldn't open project-notes.md from this folder."); });
     return () => { live = false; };
   }, [client, projectId, readable, file]);
   const doc = documentId ? snapshot?.documents.find(d => d.id === documentId) : undefined;
@@ -56,7 +56,7 @@ export function useProjectNotes(client: BrowserClient, snapshot: WorkspaceSnapsh
         if (again && !(error as { error?: { kind?: string } })?.error?.kind) return attempt(false);
         throw error;
       });
-      attempt(true).then(() => setSave({ state: 'saved', at: Date.now() }), error => setSave({ state: 'failed', note: error instanceof Error ? error.message : 'The notes could not be saved.' }));
+      attempt(true).then(() => setSave({ state: 'saved', at: Date.now() }), error => setSave({ state: 'failed', note: error instanceof Error ? error.message : "Rho couldn't save project-notes.md — check permissions or concurrent edits." }));
     }, notesTiming.saveAfterMs);
     return () => clearTimeout(timer);
   }, [client, projectId, doc?.id, doc?.version, doc?.dirty, saveable, principalId]);

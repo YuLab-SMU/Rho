@@ -48,7 +48,7 @@ function SendInstead({ conversationId, client, projectId, taken, option, onCance
     if (sending.current?.text !== text) sending.current = { text, changeId: 'choice-' + crypto.randomUUID() };
     setBusy(true); setProblem('');
     try { await client.call('conversation.send', { projectId, conversationId, changeId: sending.current.changeId, text }); sending.current = null; onSent(conversationId); }
-    catch (error) { setProblem(error instanceof Error ? error.message : 'The message could not be sent.'); }
+    catch (error) { setProblem(error instanceof Error ? error.message : "Rho couldn't reach the Agent session — try again."); }
     finally { setBusy(false); }
   }
   return <form className="choice-send" onSubmit={event => { event.preventDefault(); void send(); }} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); return; } if (ime.isEscape(event)) { event.stopPropagation(); onCancel(); } }}>

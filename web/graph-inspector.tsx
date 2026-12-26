@@ -12,7 +12,6 @@ import { type IconName, Icon } from './icons.js';
 import { Choice } from './graph-filters.js';
 import { AgentMarkdown } from './markdown.js';
 import { clock } from './timeline-kinds.js';
-import { lineFacts } from './graph-canvas.js';
 import { durationText } from '../src/conversation-presentation.js';
 import { TerminalOutput } from '@rho-workspace/plugin-console/ui';
 import { Snapshot } from './snapshot.js';
@@ -20,11 +19,20 @@ import { resolveQuoteLine } from '../src/graph/hash.js';
 import { ChoiceOptions } from './choices.js';
 import { size } from './project.js';
 
+export interface InspectorReplayBanner {
+  label: string;
+  time: string;
+  counter: string;
+  failed?: boolean;
+  isLiveReplay?: boolean;
+  onBack?: () => void;
+}
+
 // The person's own place to read what is chosen: a level of the work with what it holds, a step's
 // record as it was kept, a file with its kept version, or a statement with what it rests on.
-export function Inspector({ target, layers, open, process, turns, notesText, holds, newest, waiting, client, snapshot, principalId, workspace, cursor, agentOf, onStudio, onAgent, onSelect, onToggleLine, onOpenAll, onClose }: {
+export function Inspector({ target, layers, open, process, turns, notesText, holds, newest, waiting, client, snapshot, principalId, workspace, cursor, agentOf, replayBanner, onStudio, onAgent, onSelect, onToggleLine, onOpenAll, onClose }: {
   target: Target; layers: WorkLayers; open: ReadonlySet<string>; process: Graph; turns: GraphTurn[]; notesText: string; holds: (path: string) => Holds | undefined; newest: (path: string) => GraphNode | undefined; waiting?: NonNullable<GraphNode['waiting']>;
-  client: BrowserClient; snapshot: WorkspaceSnapshot; principalId?: string; workspace: () => string; cursor: number | null; agentOf: (conversationId: string) => string | undefined;
+  client: BrowserClient; snapshot: WorkspaceSnapshot; principalId?: string; workspace: () => string; cursor: number | null; agentOf: (conversationId: string) => string | undefined; replayBanner?: InspectorReplayBanner | null;
   onStudio: (compositionId: string, viewId?: string) => void; onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; onToggleLine: (id: string, wanted?: boolean) => void; onOpenAll: (id: string) => void; onClose: () => void;
 }) {
   const shell = useContext(ShellContext);
@@ -33,7 +41,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
   async function openFile(path: string) {
     setPlacing(true); setProblem('');
     try { const placed = await openInWorkspace(client, snapshot, workspace(), path); if (placed) onStudio(placed.compositionId, placed.viewId); else setProblem('Rho has no viewer for this kind of file yet.'); }
-    catch (error) { setProblem(error instanceof Error ? error.message : 'It could not be opened in the workspace.'); }
+    catch (error) { setProblem(error instanceof Error ? error.message : "Rho couldn't open this file in Studio — check Files or try again."); }
     finally { setPlacing(false); }
   }
   const node = target.kind === 'work' ? target.node : null, claim = target.kind === 'claim' ? target.claim : null, talk = target.kind === 'talk' ? target.talk : null;
@@ -51,7 +59,13 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
   const kind = node ? (node.terminal ? (node.level === 'ask' ? 'Terminal' : 'Line of work · in a terminal') : node.level === 'line' && node.quiet ? 'Conversation' : levelLabel[node.level]) : talk ? (talk.terminal ? 'Terminal' : 'Conversation') : claim ? (claim.kind === 'finding' ? 'Finding' : 'Choice') + ' · in the notes' : fileLabel(category);
   const icon = node ? workIcon(node) : talk ? (talk.terminal ? 'monitor' : 'chat') : claim ? (claim.kind === 'finding' ? 'check' : 'updown') : fileIcon(category);
 
-  return <aside className="graph-inspector" aria-label={kind + ' ' + title}>
+  return <aside className={'graph-inspector' + (replayBanner?.isLiveReplay ? ' replay-reader' : '')} aria-label={kind + ' ' + title}>
+    {replayBanner && <div className={'gr-replay-strip' + (replayBanner.failed ? ' bad' : '')}>
+      <span className="gr-replay-badge"><span>{replayBanner.label}</span></span>
+      <time>{replayBanner.time}</time>
+      <span className="gr-replay-count">{replayBanner.counter}</span>
+      {replayBanner.onBack && <button type="button" className="gr-replay-back" onClick={replayBanner.onBack}>Back to replay</button>}
+    </div>}
     <header className="graph-inspector-head">
       <span className={'graph-node-icon tone-' + (target.kind === 'file' ? category ?? 'other' : node?.level === 'ask' ? 'question' : 'run')}><Icon name={icon} size={16} stroke={1.8} /></span>
       <div><small>{kind}</small><h2 title={title}>{title}</h2>{target.kind === 'file' && <p>{target.path}</p>}</div>
@@ -81,25 +95,60 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
   </aside>;
 }
 
+// Aggregate concrete file actions ("Wrote 1× · Read 2×") instead of vague "touches".
+function summarizeTouches(touches: ReadonlyArray<{ verb: string }>) {
+  const counts = new Map<string, number>();
+  for (const t of touches) {
+    const label = t.verb === 'concurrent_changed' ? 'Changed on disk' : t.verb.charAt(0).toUpperCase() + t.verb.slice(1);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts].map(([label, n]) => n > 1 ? `${label} ${n}×` : label).join(' · ');
+}
+
+function byteDeltaText(earlier?: number, later?: number): string {
+  if (earlier === undefined || later === undefined || earlier === later) return '';
+  const diff = later - earlier;
+  return (diff > 0 ? '+' : '−') + size(Math.abs(diff));
+}
+
 // The files a piece of work used and made, each with what the record says was done to it.
 function Touched({ layers, under, fileLink }: { layers: WorkLayers; under: string; fileLink: (path: string, note?: string) => ReactNode }) {
   const byPath = new Map<string, Map<string, number>>();
-  for (const t of layers.touches) if (!isNotes(t.path) && ancestors(layers, t.work).includes(under)) { const verbs = byPath.get(t.path) ?? new Map<string, number>(); verbs.set(t.verb, (verbs.get(t.verb) ?? 0) + 1); byPath.set(t.path, verbs); }
+  let hasWrites = false, hasReads = false;
+  for (const t of layers.touches) if (!isNotes(t.path) && ancestors(layers, t.work).includes(under)) {
+    const verbs = byPath.get(t.path) ?? new Map<string, number>();
+    verbs.set(t.verb, (verbs.get(t.verb) ?? 0) + 1);
+    byPath.set(t.path, verbs);
+    if (t.makes) hasWrites = true; else hasReads = true;
+  }
   if (!byPath.size) return null;
-  return <><h3 className="caption">Files it touched</h3><ul className="graph-relations">{[...byPath].map(([path, verbs]) => fileLink(path, [...verbs].map(([verb, n]) => verb + (n > 1 ? ' ' + n + '×' : '')).join(' · ')))}</ul></>;
+  const heading = hasWrites && hasReads ? 'Files changed & read' : hasWrites ? 'Files changed' : 'Files read';
+  return <><h3 className="caption">{heading}</h3><ul className="graph-relations">{[...byPath].map(([path, verbs]) => fileLink(path, [...verbs].map(([verb, n]) => (verb === 'concurrent_changed' ? 'changed on disk' : verb) + (n > 1 ? ' ' + n + '×' : '')).join(' · ')))}</ul></>;
 }
 
 function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent, link }: { node: WorkNode; layers: WorkLayers; isOpen: boolean; onToggle: () => void; onSelect: (id: string) => void; onOpenAll: (id: string) => void; onAgent: (conversationId?: string) => void; link: (id: string, icon: IconName, text: string, note?: string) => ReactNode }) {
   const claims = layers.claims.filter(c => c.line === node.id), files = lineFiles(layers, node.id), todos = node.section?.statements.filter(s => s.kind === 'todo') ?? [];
   const into = flows(layers).filter(f => f.to === node.id), out = flows(layers).filter(f => f.from === node.id), talks = talksOf(layers, node.id);
+  const staleCount = claims.filter(c => c.trace?.files.some(f => f.later)).length;
+  const kpis: Array<{ label: string; value: string; tone?: 'warn' | 'bad' }> = [
+    { label: 'Steps', value: String(node.steps) },
+  ];
+  if (files.made.length > 0) kpis.push({ label: 'Files made', value: String(files.made.length) });
+  if (claims.length > 0) kpis.push({ label: 'Claims', value: `${claims.length}${staleCount > 0 ? ` (${staleCount} stale)` : ''}`, tone: staleCount > 0 ? 'warn' : undefined });
+  kpis.push({ label: node.failed > 0 ? 'Issues' : 'Span', value: node.failed > 0 ? `${node.failed} failed` : daysOf(node.start, node.end), tone: node.failed > 0 ? 'bad' : undefined });
   void onSelect;
   return <section className="graph-said">
     {node.said && <p className="graph-question">{node.said}</p>}
-    <p className="graph-facts">{[...lineFacts(layers, node), node.agents?.join(', '), todos.length ? `${todos.filter(t => t.done).length} of ${todos.length} to-dos done` : ''].filter(Boolean).join(' · ')}</p>
+    <div className="gi-kpi-grid" data-count={kpis.length} aria-label="Line metrics">
+      {kpis.map(k => <div key={k.label} className={'gi-kpi' + (k.tone ? ' ' + k.tone : '')}><span>{k.label}</span><strong title={k.value}>{k.value}</strong></div>)}
+    </div>
+    {(node.agents?.length || todos.length > 0) && (
+      <p className="graph-facts">{[node.agents?.join(', '), todos.length ? `${todos.filter(t => t.done).length} of ${todos.length} to-dos done` : ''].filter(Boolean).join(' · ')}</p>
+    )}
     <div className="graph-actions">
-      <button onClick={onToggle}><Icon name="layout" size={15} />{isOpen ? 'Collapse on canvas' : 'Expand on canvas'}</button>
-      {node.steps > 0 && <button onClick={() => onOpenAll(node.id)}><Icon name="list" size={15} />Show every step</button>}
-      {node.conversations?.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) && <button onClick={() => onAgent(node.conversations!.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')))}><Icon name="prompt" size={15} />Show the conversation</button>}
+      <button onClick={onToggle}><Icon name="layout" size={14} />{isOpen ? 'Collapse on canvas' : 'Expand on canvas'}</button>
+      {node.steps > 0 && <button onClick={() => onOpenAll(node.id)}><Icon name="list" size={14} />Show every step</button>}
+      {node.conversations?.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) && <button onClick={() => onAgent(node.conversations!.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')))}><Icon name="prompt" size={14} />Conversation</button>}
     </div>
     {!node.section && !node.quiet && <p className="muted">The notes have no section for this work, so nothing says what was concluded from it.</p>}
     {claims.length > 0 && <><h3 className="caption">Concluded in the notes</h3><ul className="graph-relations lg-claims">{claims.map(c => {
@@ -119,9 +168,18 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
 function TalkSaid({ talk, layers, onAgent, link, fileLink }: { talk: Talk; layers: WorkLayers; onAgent: (conversationId?: string) => void; link: (id: string, icon: IconName, text: string, note?: string) => ReactNode; fileLink: (path: string, note?: string) => ReactNode }) {
   const mine = new Set(talk.asks.map(a => a.id)), changed = new Map<string, number>();
   for (const t of layers.touches) if (t.makes && !isNotes(t.path) && ancestors(layers, t.work).some(id => mine.has(id))) changed.set(t.path, (changed.get(t.path) ?? 0) + 1);
+  const kpis: Array<{ label: string; value: string; tone?: 'bad' }> = [
+    { label: talk.terminal ? 'Commands' : 'Messages', value: String(talk.asks.length) },
+    { label: 'Steps', value: String(talk.steps) },
+  ];
+  if (changed.size > 0) kpis.push({ label: 'Files changed', value: String(changed.size) });
+  kpis.push({ label: talk.failed ? 'Issues' : 'When', value: talk.failed ? `${talk.failed} failed` : daysOf(talk.start, talk.end), tone: talk.failed ? 'bad' : undefined });
   return <section className="graph-said">
-    <p className="graph-facts">{[talk.agent, daysOf(talk.start, talk.end), plural(talk.asks.length, talk.terminal ? 'command' : 'message'), plural(talk.steps, 'recorded step'), talk.failed ? talk.failed + ' refused, failed or unknown' : '', changed.size ? plural(changed.size, 'file') + ' changed' : '', talk.running ? 'working now' : ''].filter(Boolean).join(' · ')}</p>
-    {!talk.terminal && <div className="graph-actions"><button onClick={() => onAgent(talk.id)}><Icon name="prompt" size={15} />Show the conversation</button></div>}
+    <div className="gi-kpi-grid" data-count={kpis.length} aria-label="Conversation metrics">
+      {kpis.map(k => <div key={k.label} className={'gi-kpi' + (k.tone ? ' ' + k.tone : '')}><span>{k.label}</span><strong title={k.value}>{k.value}</strong></div>)}
+    </div>
+    {(talk.agent || talk.running) && <p className="graph-facts">{[talk.agent, talk.running ? 'Working now' : ''].filter(Boolean).join(' · ')}</p>}
+    {!talk.terminal && <div className="graph-actions"><button onClick={() => onAgent(talk.id)}><Icon name="prompt" size={14} />Show the conversation</button></div>}
     <h3 className="caption">{talk.terminal ? 'Commands' : 'Messages'}</h3><ol className="graph-relations lg-asks">{talk.asks.map(ask => link(ask.id, 'question', ask.title, [clock(ask.start), plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')))}</ol>
     {changed.size > 0 && <><h3 className="caption">Files it changed</h3><ul className="graph-relations">{[...changed].map(([path, n]) => fileLink(path, n > 1 ? n + '×' : undefined))}</ul></>}
   </section>;
@@ -138,7 +196,7 @@ function StepSaid({ node, turns, layers, client, snapshot, cursor, fileLink }: {
   const facts = [node.action === 'say' ? node.agent ?? 'The Agent' : terminal ? 'Terminal' : step.tool, terminal ? (terminal.cwd ? 'in ' + terminal.cwd + '/' : 'in the project folder') : '', step.operation, node.outcome && node.outcome !== 'said' ? (run?.end ?? outcomes[node.outcome] ?? node.outcome) : '', run?.durationMs ? 'took ' + durationText(run.durationMs) : '', clock(node.end, true)].filter(Boolean).join(' · ');
   return <section className="graph-said">
     {node.said && <p className="lg-purpose">{node.said}</p>}
-    {node.action === 'say' || node.action === 'error' ? <div className="graph-answer"><AgentMarkdown text={step.text ?? ''} streaming={false} /></div>
+    {node.action === 'say' || node.action === 'error' ? <div className="graph-answer full"><AgentMarkdown text={step.text ?? ''} streaming={false} /></div>
       : run ? <pre className="graph-command" title={run.ran}>{run.command}</pre>
       : step.detail ? <pre className="graph-command">{step.detail}</pre> : null}
     <p className="graph-facts">{facts}</p>
@@ -216,12 +274,29 @@ function FileSaid({ path, line, layers, process, node, holds, client, snapshot, 
   const related = snapshot.annotations.filter((t: any) => isKept(t.anchor?.resource) || t.messages?.some((m: any) => m.resources?.some(isKept)));
   const touches = layers.touches.filter(t => t.path === path), claims = layers.claims.filter(c => c.paths.includes(path));
   const lineOf = (work: string) => ancestors(layers, work).find(id => layers.nodes.get(id)!.level === 'line');
+  const versionCount = shown?.versions?.length ?? (shown?.resource ? 1 : 0);
+  const bytes = shown?.bytes !== undefined ? shown.bytes : node?.bytes;
+  const firstBytes = shown?.versions && shown.versions.length > 1 ? shown.versions[0]?.bytes : undefined;
+  const lastBytes = shown?.versions && shown.versions.length > 1 ? shown.versions.at(-1)?.bytes : undefined;
+  const sizeDelta = byteDeltaText(firstBytes, lastBytes);
+  const actionSummary = touches.length > 0 ? summarizeTouches(touches) : '';
+  const kpis: Array<{ label: string; value: string; wide?: boolean }> = [];
+  if (versionCount > 0) kpis.push({ label: versionCount > 1 ? 'Snapshots' : 'Snapshot', value: `v${versionCount}` });
+  if (bytes !== undefined) kpis.push({ label: 'Size', value: sizeDelta ? `${size(bytes)} (${sizeDelta})` : size(bytes) });
+  if (actionSummary) kpis.push({ label: 'Actions', value: actionSummary, wide: actionSummary.length > 18 });
+  if (claims.length > 0) kpis.push({ label: 'Claims', value: String(claims.length) });
   return <>
     {holds?.text && <p className="meaning-statement">{holds.text}</p>}
-    <p className="graph-facts">{shown?.resource ? (shown.versions ? `Newest of ${shown.versions.length} versions kept, ` : 'Version kept ') + new Date(shown.capturedAt!).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + (shown.bytes !== undefined ? ' · ' + size(shown.bytes) : '') : node ? node.gap ?? 'No version of this file was kept.' : 'No recorded step touched this file; the notes name it.'}</p>
-    {shown?.resource && <Snapshot client={client} projectId={snapshot.project.id} resource={shown.resource} path={path} />}
-    <div className="graph-actions">{node?.exists && <button className="primary" disabled={placing} onClick={onOpen}><Icon name="layout" size={15} />{placing ? 'Opening…' : 'Open current file in workspace'}</button>}</div>
-    {related.map((t: any) => <button key={t.annotationId} onClick={() => onReview(t.annotationId)}>Review: {t.messages[0].draft.text.slice(0, 70)}</button>)}
+    {kpis.length > 0 && <div className="gi-kpi-grid" data-count={kpis.length} aria-label="File metrics">
+      {kpis.map(k => <div key={k.label} className={'gi-kpi' + (k.wide ? ' wide' : '')}><span>{k.label}</span><strong title={k.value}>{k.value}</strong></div>)}
+    </div>}
+    <p className="graph-facts">{shown?.resource ? (shown.versions ? `Newest of ${shown.versions.length} snapshots · ` : 'Snapshot ') + new Date(shown.capturedAt!).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : node ? node.gap ?? 'Rho did not capture a snapshot of this file.' : 'Named in project-notes.md; no recorded step read or modified it.'}</p>
+    {shown?.resource && <div className="gi-preview-card"><Snapshot client={client} projectId={snapshot.project.id} resource={shown.resource} path={path} /></div>}
+    <div className="graph-actions">
+      {node?.exists && <button className="primary" disabled={placing} onClick={onOpen}><Icon name="layout" size={14} />{placing ? 'Opening…' : 'Open current file in workspace'}</button>}
+      {related.length > 0 && <button onClick={() => onReview(String(related[0].annotationId))}><Icon name="sticky" size={14} />Review ({related.length})</button>}
+    </div>
+    {related.slice(1).map((t: any) => <button key={t.annotationId} onClick={() => onReview(t.annotationId)}>Review: {t.messages[0].draft.text.slice(0, 70)}</button>)}
     {node && !node.exists && <p className="muted">This file was not in the project folders when they were last read. It may have been moved or removed.</p>}
     {claims.length > 0 && <section><h3 className="caption">Concluded from it</h3><ul className="graph-relations lg-claims">{claims.map(c => <li key={c.id}><button className="graph-link" onClick={() => onSelect(c.id)}><Icon name={c.kind === 'finding' ? 'check' : 'updown'} size={14} /><span>{c.text}</span></button></li>)}</ul></section>}
     {touches.length > 0 && <section><h3 className="caption">What happened to it</h3><ol className="graph-history">{touches.map((t, i) => { const w = layers.nodes.get(t.work), other = lineOf(t.work), basisNote = touchBasisNote(t); return <li key={i} className={t.verb === 'concurrent_changed' ? 'concurrent' : undefined}><time>{clock(t.at)}</time><span>{t.verb === 'concurrent_changed' ? 'concurrent change' : t.verb}{basisNote ? ' · ' + basisNote : ''}{other && line && other !== line.id ? ' · in ' + layers.nodes.get(other)!.title : ''}</span>{w && <button className="graph-link" onClick={() => onSelect(w.id)}>{w.title}</button>}</li>; })}</ol></section>}

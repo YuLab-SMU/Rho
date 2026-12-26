@@ -9,6 +9,7 @@ import { brandOf, BrandMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { clock } from './timeline-kinds.js';
 import type { Holds } from '../src/file-describer.js';
+import { plainText } from '../src/notes-meaning.js';
 
 function CardPreview({ client, snapshot, node, shown }: { client: BrowserClient; snapshot: WorkspaceSnapshot; node: GraphNode; shown: boolean }) {
   // A file that changes again is previewed again; until then the card keeps what it read.
@@ -67,17 +68,35 @@ export function LineCard({ item, node, layers, figure, client, snapshot, near, s
     node.failed ? node.failed + ' failed' : '',
   ].filter(Boolean);
   const replayPct = replay ? Math.min(100, Math.round((replay.lineDone / replay.lineTotal) * 100)) : 0;
+  // Subtle segmented step-outcome meter (inspired by workflow node cards) — only shown when the card has room.
+  const segTotal = 16;
+  const showSegs = !item.brief && !figure && !replay && !node.quiet && node.steps > 0;
+  const filledSegs = showSegs ? Math.min(segTotal, Math.max(2, Math.round(Math.log2(node.steps + 1) * 3.2))) : 0;
+  const failedSegs = showSegs && node.failed > 0 ? Math.min(filledSegs, Math.max(1, Math.round((node.failed / Math.max(1, node.steps)) * filledSegs))) : 0;
+  const okSegs = Math.max(0, filledSegs - failedSegs);
   return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (staleCount > 0 ? ' has-stale' : '') + (node.failed > 0 ? ' has-failed' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
     data-node={item.id} data-kind="line" style={{ left: item.x, top: item.y, width: item.width, minHeight: item.height }} data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
     {hasOut && <span className="lg-port out" aria-hidden="true" />}
     <button className="lg-main" aria-pressed={selected} aria-label={`${node.quiet ? 'Conversation' : 'Line of work'}: ${name}. ${compactMeta.join(', ')}`} onClick={onSelect} onDoubleClick={onToggle}>
-      <span className="lg-line-head">{brand && <BrandMark brand={brand} size={13} />}<strong className="graph-node-title" title={name}>{name}</strong></span>
+      <span className="lg-line-eyebrow">
+        {brand ? <BrandMark brand={brand} size={12} /> : <Icon name={node.terminal ? 'monitor' : 'workflow'} size={12} />}
+        <span>{node.terminal ? 'Terminal' : node.quiet ? 'Conversation' : 'Line of work'}</span>
+        {node.steps > 0 && <small>{plural(node.steps, 'step')}</small>}
+      </span>
+      <span className="lg-line-head"><strong className="graph-node-title" title={name}>{name}</strong></span>
+      {!figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
+      {showSegs && (
+        <span className="lg-seg-bar" aria-hidden="true">
+          {Array.from({ length: segTotal }, (_, i) => (
+            <i key={i} className={i < okSegs ? 'ok' : i < filledSegs ? 'bad' : ''} />
+          ))}
+        </span>
+      )}
       <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
       {staleCount > 0 && <span className="lg-stale-strip"><Icon name="info" size={11} stroke={2} />{plural(staleCount, 'stale claim')} · file updated</span>}
       {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? 'Needs your choice' : flag}</span>}
-      {!figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
       {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}
       {replay && <span className={'lg-replay-ticker' + (replay.isFailed ? ' bad' : '')}>
         <span className="lg-replay-row">
@@ -109,21 +128,35 @@ export function Frame({ item, viewport, node, layers, hasIn, hasOut, replayActiv
 }
 
 // A message, an activity or a step in the work column. A message and an activity open in place.
-export function WorkRow({ item, node, selected, dimmed, later, current, flag, waiting, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; current: boolean; flag: string | null; waiting: boolean; onToggle: () => void }) {
+export function WorkRow({ item, node, selected, dimmed, later, current, flag, waiting, repeatOfParent = false, parentTitle, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; current: boolean; flag: string | null; waiting: boolean; repeatOfParent?: boolean; parentTitle?: string; onToggle: () => void }) {
   const can = node.level !== 'step' && node.children.length > 0;
   const bad = node.level === 'step' ? node.failed > 0 : node.level === 'ask' && node.state === 'failed';
   const meta = node.level === 'talk' ? [node.agent, plural(node.children.length, node.terminal ? 'command' : 'message'), plural(node.steps, 'step')].filter(Boolean).join(' · ')
     : node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
     : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean).join(' · ')
     : [node.outcome && node.outcome !== 'returned' && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
+  const cleanTitle = node.level === 'activity' && node.said
+    ? plainText(node.said)
+    : repeatOfParent
+      ? (parentTitle === 'Answered' ? 'Final reply' : 'Progress update')
+      : node.level === 'step' && node.action === 'say'
+        ? plainText(node.title)
+        : node.title;
+  const fullTip = node.level === 'ask'
+    ? node.text
+    : node.level === 'activity' && node.said
+      ? plainText(node.said)
+      : node.level === 'step' && node.action === 'say'
+        ? plainText(node.record?.text ?? node.title)
+        : node.said ?? node.record?.detail ?? node.title;
   return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (node.level === 'activity' && node.said ? ' narrated' : '') + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
     data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-current={current || undefined} data-bad={bad || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {flag && <Flag text={flag} waiting={waiting} />}
     {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? 'Close ' : 'Open ') + node.title} title={item.open ? 'Close' : node.level === 'talk' ? 'Show its messages' : node.level === 'ask' ? 'Show its activities' : 'Show its steps'} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
-    <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? 'Notebook work' : levelLabel[node.level]}: ${node.title}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
+    <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? 'Notebook work' : levelLabel[node.level]}: ${cleanTitle}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
       <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>
-      <span className="lg-text"><strong className="lg-title" title={node.level === 'ask' ? node.text : node.said ?? node.record?.detail ?? node.title}>{node.level === 'activity' && node.said ? node.said : node.title}</strong>
+      <span className="lg-text"><strong className="lg-title" title={fullTip}>{cleanTitle}</strong>
         {node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
         {node.level === 'ask' && !item.open && node.answer && <span className="lg-answer">{gist(node.answer)}</span>}</span>
       <span className="lg-meta">{meta}</span>
@@ -134,11 +167,18 @@ export function WorkRow({ item, node, selected, dimmed, later, current, flag, wa
 export function FileCard({ item, artifact, category, holds, from, client, snapshot, near, selected, dimmed, later, replayHit, onSelect, onHover }: CardProps & { artifact?: GraphNode; category: FileKind; holds?: Holds; from?: string; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; replayHit?: boolean }) {
   const name = item.ref.split('/').at(-1)!, folder = item.ref.includes('/') ? item.ref.split('/').slice(0, -1).join('/') : '';
   const note = item.unrecorded ? 'No recorded step of this line touched it' : from ? 'From ' + from : item.existing ? 'Was here before; changed' : holds?.text ?? folder;
+  const verCount = artifact?.versions?.length ?? 0;
   return <button className={'graph-node lg-file tone-' + (category ?? 'other') + (item.figure ? ' figure' : '') + (replayHit ? ' replay-hit' : '')} data-node={item.id} data-kind="file" style={place(item)} aria-pressed={selected} aria-label={`${fileLabel(category)}: ${item.ref}. ${note}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-missing={item.unrecorded || (artifact && !artifact.exists) || undefined} onClick={onSelect}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
-    <span className="graph-node-icon"><Icon name={fileIcon(category)} size={14} stroke={1.8} /></span>
-    <span className="lg-text"><strong className="lg-title" title={item.ref}>{name}</strong><span className="lg-note" title={holds?.text}>{note}</span></span>
+    <span className={'graph-node-icon lg-file-badge tone-' + (category ?? 'other')}><Icon name={fileIcon(category)} size={13} stroke={1.8} /></span>
+    <span className="lg-text">
+      <span className="lg-file-title-row">
+        <strong className="lg-title" title={item.ref}>{name}</strong>
+        {verCount > 1 && <small className="lg-file-ver">v{verCount}</small>}
+      </span>
+      <span className="lg-note" title={holds?.text}>{note}</span>
+    </span>
     {item.figure && artifact && <CardPreview client={client} snapshot={snapshot} node={artifact} shown={near && !later} />}
   </button>;
 }

@@ -11509,7 +11509,7 @@
       "maxItems": 32,
       "type": "array"
     },
-    "skillItem_d2b552b2": {
+    "skillItem_5f99a3b8": {
       "additionalProperties": false,
       "properties": {
         "agents": {
@@ -11519,14 +11519,23 @@
           "maxItems": 16,
           "type": "array"
         },
+        "brandColor": {
+          "type": "string"
+        },
         "bytes": {
           "minimum": 0,
           "type": "integer"
+        },
+        "defaultPrompt": {
+          "type": "string"
         },
         "description": {
           "type": "string"
         },
         "displayPath": {
+          "type": "string"
+        },
+        "iconDataUrl": {
           "type": "string"
         },
         "id": {

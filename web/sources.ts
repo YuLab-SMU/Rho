@@ -92,7 +92,7 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
         truncatedRef.current = result.truncated;
         setState({ ...result, reading: false, problem: '', readAt: Date.now() });
       },
-      error => { if (!abort.signal.aborted) setState(s => ({ ...s, reading: false, problem: error instanceof Error ? error.message : 'The project folder could not be read.' })); });
+      error => { if (!abort.signal.aborted) setState(s => ({ ...s, reading: false, problem: error instanceof Error ? error.message : "Rho couldn't read this project folder." })); });
     return () => abort.abort();
   }, [client, projectId, due]);
   return { ...state, refresh: () => { last.current = 0; setRequest(r => r + 1); } };

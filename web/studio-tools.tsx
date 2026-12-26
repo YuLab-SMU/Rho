@@ -189,7 +189,7 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
     try {
       const result = await client.call('project.entries', { projectId, ...(path ? { path } : {}) });
       if (mine === reads.current) setListings(now => ({ ...now, [path]: { entries: result.entries as Entry[], truncated: !!result.truncated, total: Number((result as { total?: number }).total ?? result.entries.length) } }));
-    } catch (error) { if (mine === reads.current) setListings(now => ({ ...now, [path]: { problem: error instanceof Error ? error.message : 'This folder could not be read.' } })); }
+    } catch (error) { if (mine === reads.current) setListings(now => ({ ...now, [path]: { problem: error instanceof Error ? error.message : "Rho couldn't read this folder." } })); }
   }
   // Reset folder state when switching projects.
   useEffect(() => {

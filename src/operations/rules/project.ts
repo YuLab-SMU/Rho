@@ -21,6 +21,8 @@ export const project = {
     queue: 'service', effect: 'native', activity: true, events: [] },
   'project.remove': { handler: 'projectMembership', stage: 'service', agent: 'never', local: true, paired: true, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: [] },
+  'project.reveal': { handler: 'projectReveal', stage: 'service', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'direct', effect: 'native', activity: false, events: [] },
   'project.restore': { handler: 'projectMembership', stage: 'service', agent: 'never', local: true, paired: true, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: [] },
   'project.runs': { handler: 'projectRuns', stage: 'project', agent: 'never', local: true, paired: true, operator: true,

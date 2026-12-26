@@ -21,7 +21,7 @@ export function Choice({ waiting, client, projectId }: { waiting: NonNullable<Gr
   function choose(optionId: string) {
     setSending(optionId); setProblem('');
     client.call('conversation.permission', { projectId, conversationId: waiting.conversationId, turnId: waiting.turn, permissionId: waiting.permission, optionId })
-      .catch(error => { setSending(''); setProblem(error instanceof Error ? error.message : 'The choice could not be sent.'); });
+      .catch(error => { setSending(''); setProblem(error instanceof Error ? error.message : "Rho couldn't send that choice — try again."); });
   }
   return <section className="turn-permission graph-choice" role="group" aria-label="Agent permission">
     <p className="permission-caption"><span aria-hidden="true" />Needs your choice</p>

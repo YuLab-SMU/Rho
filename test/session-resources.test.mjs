@@ -105,7 +105,8 @@ esac
   for (const width of [390, 1050]) {
     if (width === 1050) {
       await page.setViewportSize({ width, height: 720 });
-      await page.getByRole('button', { name: 'By time', exact: true }).click();
+      await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+      await page.getByRole('menuitemradio', { name: /^Timeline/ }).click();
     }
     const trigger = page.locator('.nbc-bar-lead .sv-chip > button:visible');
     await trigger.click();

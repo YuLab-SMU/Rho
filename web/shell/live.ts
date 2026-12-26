@@ -22,7 +22,7 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
   useEffect(() => {
     if (!mapAllowed) return;
     let current = true;
-    client.call('task.map.read', { projectId: snapshot.project.id }).then(m => { if (current) { setMap(m); setMapProblem(''); } }, (e: any) => { if (current) setMapProblem("The Agent's declared items could not be read. " + (e?.message ?? '')); });
+    client.call('task.map.read', { projectId: snapshot.project.id }).then(m => { if (current) { setMap(m); setMapProblem(''); } }, (e: any) => { if (current) setMapProblem("Rho couldn't read the Agent's declared items. " + (e?.message ?? '')); });
     return () => { current = false; };
   }, [client, snapshot.project.id, refreshKey(snapshot, 'task.map.changed'), mapAllowed]);
   const key = ['rho-expression/1', snapshot.project.id, composition.compositionId, principal].join(':');
@@ -36,7 +36,7 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
       const json = JSON.stringify(state.current);
       if (new TextEncoder().encode(json).length > liveLimits.maxCheckpointBytes) throw new Error('The 1 MiB return checkpoint limit was reached. Current views are retained in this tab; reload cannot restore the latest attention state.');
       sessionStorage.setItem(key, json);
-    } catch (e: any) { setCheckpointProblem(e.message ?? 'The return checkpoint could not be stored.'); }
+    } catch (e: any) { setCheckpointProblem(e.message ?? "Rho couldn't store the return checkpoint."); }
   };
   useEffect(() => {
     if (!runs) return;

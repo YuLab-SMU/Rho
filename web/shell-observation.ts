@@ -155,6 +155,7 @@ export function useShellChromeEffects({
   side,
   agentOpen,
   notesOpen,
+  reviewOpen,
   narrow,
   navigation,
   layoutOpen,
@@ -163,6 +164,7 @@ export function useShellChromeEffects({
   contextTrigger,
   agentReturn,
   notesTrigger,
+  reviewTrigger,
   navigationTrigger,
   setCommands,
   setPhase,
@@ -173,14 +175,16 @@ export function useShellChromeEffects({
   setContext,
   setAgentOpen,
   showNotes,
+  showReview,
 }: {
   connection: BrowserConnection;
   confirming: boolean;
   commands: boolean;
   context: boolean;
-  side: 'agent' | 'notes' | null;
+  side: 'agent' | 'notes' | 'review' | null;
   agentOpen: boolean;
   notesOpen: boolean;
+  reviewOpen: boolean;
   narrow: boolean;
   navigation: boolean;
   layoutOpen: boolean;
@@ -189,6 +193,7 @@ export function useShellChromeEffects({
   contextTrigger: RefObject<HTMLButtonElement | null>;
   agentReturn: () => void;
   notesTrigger: RefObject<HTMLButtonElement | null>;
+  reviewTrigger: RefObject<HTMLButtonElement | null>;
   navigationTrigger: RefObject<HTMLButtonElement | null>;
   setCommands: Dispatch<SetStateAction<boolean>>;
   setPhase: Dispatch<SetStateAction<Phase>>;
@@ -199,6 +204,7 @@ export function useShellChromeEffects({
   setContext: Dispatch<SetStateAction<boolean>>;
   setAgentOpen: (next: boolean | ((open: boolean) => boolean)) => void;
   showNotes: (open: boolean) => void;
+  showReview: (open: boolean) => void;
 }) {
   useEffect(() => {
     function key(event: KeyboardEvent) {
@@ -247,13 +253,13 @@ export function useShellChromeEffects({
   // Preserve the reading pane when a docked conversation outgrows the window.
   // Opening navigation manually still works, and closes the dock at this width.
   useEffect(() => {
-    if (narrow || !(agentOpen || notesOpen)) return;
+    if (narrow || !(agentOpen || notesOpen || reviewOpen)) return;
     const width = matchMedia('(max-width: 1120px)');
     const fit = () => { if (width.matches) setNavigation(false); };
     fit();
     width.addEventListener('change', fit);
     return () => width.removeEventListener('change', fit);
-  }, [agentOpen, notesOpen, narrow]);
+  }, [agentOpen, notesOpen, reviewOpen, narrow]);
 
   useEffect(() => {
     function close(event: KeyboardEvent) {
@@ -261,6 +267,7 @@ export function useShellChromeEffects({
       if (context) { setContext(false); contextTrigger.current?.focus(); }
       else if (agentOpen) { setAgentOpen(false); agentReturn(); }
       else if (notesOpen) { showNotes(false); notesTrigger.current?.focus(); }
+      else if (reviewOpen) { showReview(false); reviewTrigger.current?.focus(); }
       else if (narrow && navigation) { setNavigation(false); navigationTrigger.current?.focus(); }
     }
     window.addEventListener('keydown', close);

@@ -1,4 +1,5 @@
 import { type WorkNode, type Claim, type Talk, type WorkLayers, talksOf } from '../src/work-layers.js';
+import { leadAnswerExcerpt } from '../src/answer-board.js';
 import type { IconName } from './icons.js';
 import type { FileKind } from '../src/work-graph.js';
 import { span } from './timeline-kinds.js';
@@ -44,8 +45,13 @@ export const touchBasisNote = (t: { verb: string; basis: string; source?: string
 };
 // A command's output opens at its end, where its result or error is.
 export const atEnd = (element: HTMLElement | null) => { if (element) element.scrollTop = element.scrollHeight; };
-// The Agent's answer in a sentence or two, as plain text.
-export const gist = (markdown?: string) => markdown ? markdown.replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`|]+/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+// The Agent's answer in a sentence or two, as plain text (skipping routine chat openers).
+export const gist = (markdown?: string) => {
+  if (!markdown) return '';
+  const source = leadAnswerExcerpt(markdown).excerpt;
+  const plain = source.replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`|]+/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
+  return plain.slice(0, 220);
+};
 export const took = (node: WorkNode) => node.end > node.start ? span(node.end - node.start) : '';
 export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 export const daysOf = (start: number, end: number) => !start ? '' : dayOf(start) === dayOf(end) ? dayOf(start) : dayOf(start) + ' – ' + (new Date(start).getMonth() === new Date(end).getMonth() && new Date(start).getFullYear() === new Date(end).getFullYear() ? new Date(end).getDate() : dayOf(end));

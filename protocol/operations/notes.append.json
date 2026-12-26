@@ -194,6 +194,13 @@
       "version": {
         "minimum": 1,
         "type": "integer"
+      },
+      "warnings": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
       }
     },
     "required": [

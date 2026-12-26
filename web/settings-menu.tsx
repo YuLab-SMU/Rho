@@ -17,11 +17,11 @@ const labelOf = (option: SettingOption) => option.category === 'thought_level' ?
 const switchOf = (option: SettingOption) => option.type === 'boolean'
   || (option.values?.length === 2 && option.values.map(v => v.value.toLowerCase()).sort().join() === 'off,on');
 
-export function SettingsMenu({ agent, options, values, allowDefault, disabled, disabledNote, agents, checking, checkProblem, onCheck, onChoose, describe }: {
+export function SettingsMenu({ agent, options, values, allowDefault, disabled, disabledNote, agents, checking, checkProblem, onCheck, onChoose, describe, showMark }: {
   agent: string; options: SettingOption[] | null; values: Record<string, SettingValue>; allowDefault: boolean;
   disabled?: boolean; disabledNote?: string; agents?: { current: Backend; choose: (which: Backend) => void; offered: Backend[]; name?: (which: Backend) => string };
   checking?: boolean; checkProblem?: string; onCheck?: () => void;
-  onChoose: (id: string, value: SettingValue | null) => void; describe: string;
+  onChoose: (id: string, value: SettingValue | null) => void; describe: string; showMark?: boolean;
 }) {
   const [open, setOpen] = useState(false), [view, setView] = useState<View>({ kind: 'root' }), [dir, setDir] = useState(0);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), from = useRef('');
@@ -30,7 +30,7 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
   // A setting the person has not chosen follows the Agent's own default.
   const chosen = (option: SettingOption) => option.id in values ? values[option.id] : null;
   const shown = (option: SettingOption) => valueName(option, chosen(option) ?? option.current);
-  const mark = agents ? agent : null;
+  const mark = (agents || showMark) ? agent : null;
   useOutside(open, root, () => setOpen(false));
   // Focus goes where the person is: the first row, the row a list was opened from, or the
   // value already chosen in a list. The model list focuses its own search box.
@@ -166,6 +166,6 @@ export function OpenSettings({ options, values, agent, disabled, onChoose, check
   options: SettingOption[] | null; values: Record<string, SettingValue>; agent: string; disabled: boolean;
   onChoose: (id: string, value: SettingValue) => void; checking?: boolean; checkProblem?: string; onCheck?: () => void;
 }) {
-  return <SettingsMenu agent={agent} options={options} values={values} allowDefault={false} disabled={disabled} disabledNote="Change after this message"
+  return <SettingsMenu agent={agent} options={options} values={values} allowDefault={false} showMark disabled={disabled} disabledNote="Change after this message"
     checking={checking} checkProblem={checkProblem} onCheck={onCheck} onChoose={(id, value) => value !== null && onChoose(id, value)} describe="Settings for the next message" />;
 }

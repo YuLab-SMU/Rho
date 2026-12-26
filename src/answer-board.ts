@@ -7,12 +7,90 @@ import type { GraphEdge, GraphNode, WorkGraph } from './work-graph.js';
 // claim that the command produced it. A person or the Agent may later move an item to
 // another role or hide it; what the record says stays the same.
 export type BoardRole = 'primary' | 'supporting' | 'report' | 'method' | 'run' | 'input';
-export interface BoardItem { node: GraphNode; role: BoardRole; why: string; mentioned: boolean }
+export type BoardRegister = 'figure' | 'table' | 'code' | 'qa';
+export interface BoardItem { node: GraphNode; role: BoardRole; why: string; mentioned: boolean; curated?: boolean }
 export interface AnswerBoard {
   turn: string; question: GraphNode; items: BoardItem[];
   // Commands of this message that changed no result: counted here, listed in the Console.
   otherCommands: number;
   omitted: Partial<Record<BoardRole, number>>;
+}
+
+// Classify a turn's real evidence shape so Overview matches the reading register instead of
+// forcing one rigid template onto figures, wide tables, code edits, and pure Q&A.
+export function boardRegister(board: AnswerBoard): BoardRegister {
+  const primary = board.items.find(i => i.role === 'primary');
+  if (primary) return primary.node.category === 'figures' ? 'figure' : 'table';
+  const supporting = board.items.filter(i => i.role === 'supporting');
+  if (supporting.length) return supporting.some(i => i.node.category === 'figures') ? 'figure' : 'table';
+  if (board.items.length > 0 || board.otherCommands > 0) return 'code';
+  return 'qa';
+}
+
+const fillerClauseRe = /^(?:(?:great|good)\s+question[!.,:;—–-]*|sure[!.,:;—–-]*|certainly[!.,:;—–-]*|absolutely[!.,:;—–-]*|of\s+course[!.,:;—–-]*|no\s+problem[!.,:;—–-]*|happy\s+to\s+help[!.,:;—–-]*|i['’]d\s+be\s+happy\s+to\s+help(?:\s+with\s+that)?[!.,:;—–-]*|let['’]s\s+(?:dive\s+(?:right\s+)?in(?:to)?|get\s+started|take\s+a\s+look)(?:[^.!?\n]{0,60})?[!.,:;—–-]*|here(?:'s|’s|\s+is)\s+(?:a\s+)?(?:quick\s+)?(?:summary|overview|breakdown)(?:\s+of[^:：.!?\n]{0,60})?[:：.!?\n]*|(?:好的|没问题|当然|明白|收到)[！!，,。：:\s]*(?:我来帮你[^。！!\n]{0,50}|我们(?:现在)?开始[^。！!\n]{0,40}|下面为你[^。！!\n]{0,50})?[！!。：:]*)\s*/iu;
+
+const inlineOpenerRe = /^(?:(?:great|good)\s+question[!.,:;—–-]+\s+|(?:sure|certainly|absolutely|of\s+course|no\s+problem|happy\s+to\s+help)[!.,:;—–-]+\s+|i['’]d\s+be\s+happy\s+to\s+help[!.,:;—–-]+\s+|let['’]s\s+(?:dive\s+(?:right\s+)?in(?:to)?|get\s+started)[!.,:;—–-]+\s+|here(?:'s|’s|\s+is)\s+(?:a\s+)?(?:quick\s+)?(?:summary|overview|breakdown)(?:\s+of[^:：.!?\n]{0,48})?[:：.!?]\s+|(?:好的|没问题|当然|明白|收到)[！!，,]\s*(?:我们开始[^。！!\n]{0,24}[！!。]\s*)?)/iu;
+
+function isPureFillerParagraph(paragraph: string): boolean {
+  if (!paragraph || paragraph.length > 180) return false;
+  if (/[`#|]|\](?:\(|\[)|^\s*(?:[-*+]|\d+\.)\s/m.test(paragraph)) return false;
+  let rest = paragraph.trim();
+  for (let i = 0; i < 3 && rest; i++) {
+    const next = rest.replace(fillerClauseRe, '').trim();
+    if (next === rest) return false;
+    rest = next;
+  }
+  return rest.length === 0;
+}
+
+// Skip routine chatbot opener paragraphs or greeting clauses in collapsed previews when real
+// substantive content follows. Never alters code blocks, numbers, links, or expanded full text.
+export function leadAnswerExcerpt(markdown: string): { excerpt: string; skippedLead: boolean } {
+  const raw = markdown.trim();
+  if (!raw || raw.startsWith('```')) return { excerpt: markdown, skippedLead: false };
+  const splitIdx = raw.search(/\r?\n[ \t]*\r?\n/);
+  if (splitIdx > 0) {
+    const first = raw.slice(0, splitIdx).trim();
+    const rest = raw.slice(splitIdx).replace(/^\s+/, '');
+    if (isPureFillerParagraph(first) && rest.replace(/\s+/g, '').length >= 24) {
+      return { excerpt: rest, skippedLead: true };
+    }
+  }
+  let trimmed = raw;
+  for (let i = 0; i < 2; i++) {
+    const next = trimmed.replace(inlineOpenerRe, '').trimStart();
+    if (!next || next === trimmed) break;
+    trimmed = next;
+  }
+  if (trimmed !== raw && trimmed.replace(/\s+/g, '').length >= 24) {
+    return { excerpt: trimmed, skippedLead: true };
+  }
+  return { excerpt: markdown, skippedLead: false };
+}
+
+// Extract ordered project-relative paths highlighted by each session's project-notes.md section:
+// Key results / figures first, then explicitly named deliverable files. Used only as a ranking
+// preference over real observed WorkGraph outputs—never to fabricate unproduced files.
+export function keyResultPaths(
+  meanings: ReadonlyArray<{ conversationId: string | null; statements: ReadonlyArray<{ kind: string; links: readonly string[] }> }>,
+): Map<string, string[]> {
+  const byConv = new Map<string, string[]>();
+  for (const section of meanings) {
+    if (!section.conversationId) continue;
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    const push = (links: readonly string[]) => {
+      for (const path of links) {
+        if (!path || seen.has(path)) continue;
+        seen.add(path);
+        ordered.push(path);
+      }
+    };
+    for (const s of section.statements) if (s.kind === 'finding' || s.kind === 'figure') push(s.links);
+    for (const s of section.statements) if (s.kind === 'file') push(s.links);
+    if (ordered.length) byConv.set(section.conversationId, ordered);
+  }
+  return byConv;
 }
 // The protected resource is the page a person reads: past these, a role says how many more
 // it has rather than growing.
@@ -31,13 +109,21 @@ export function commandGist(command: string) {
 const quote = (text: string, max = 48) => { const t = commandGist(text); return '`' + (t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t) + '`'; };
 const isResult = (node: GraphNode) => node.category === 'figures' || node.category === 'results' || node.category === 'data';
 
-export function answerBoard(graph: WorkGraph, turn: string, limits: typeof boardLimits = boardLimits): AnswerBoard | null {
+export function answerBoard(
+  graph: WorkGraph,
+  turn: string,
+  limits: typeof boardLimits = boardLimits,
+  preferredPaths?: readonly string[],
+): AnswerBoard | null {
   const question = graph.nodes.find(n => n.id === 'q:' + turn);
   if (!question) return null;
   const byId = new Map(graph.nodes.map(n => [n.id, n]));
   const own = graph.edges.filter(e => e.turn === turn);
   const answer = (question.answer ?? '').toLowerCase();
   const mentioned = (node: GraphNode) => !!node.path && answer.includes((node.path.split('/').at(-1) ?? '').toLowerCase());
+  const preferredOrder = new Map<string, number>();
+  preferredPaths?.forEach((p, idx) => { if (!preferredOrder.has(p)) preferredOrder.set(p, idx); });
+  const notesRank = (node: GraphNode) => (node.path !== undefined ? preferredOrder.get(node.path) : undefined) ?? Infinity;
   const runs = new Map<string, GraphNode>();
   const outputs = new Map<string, { node: GraphNode; edge: GraphEdge }>();
   for (const e of own) {
@@ -54,20 +140,28 @@ export function answerBoard(graph: WorkGraph, turn: string, limits: typeof board
   const items: BoardItem[] = [], omitted: AnswerBoard['omitted'] = {};
   const add = (role: BoardRole, list: Array<{ node: GraphNode; why: string }>) => {
     const limit = role === 'primary' ? 1 : limits[role];
-    for (const { node, why } of list.slice(0, limit)) items.push({ node, role, why, mentioned: mentioned(node) });
+    for (const { node, why } of list.slice(0, limit)) {
+      const curated = notesRank(node) < Infinity;
+      items.push({ node, role, why, mentioned: mentioned(node), ...(curated ? { curated: true } : {}) });
+    }
     if (list.length > limit && role !== 'primary') omitted[role] = list.length - limit;
   };
   const madeBy = (o: { node: GraphNode; edge: GraphEdge }) => {
     const from = byId.get(o.edge.from)!;
     return from.kind === 'run' ? 'Changed while ' + quote(from.command ?? from.title) + ' ran' : o.edge.label === 'reported result' ? 'Reported in the Agent’s answer' : o.edge.label === 'changed meanwhile' ? 'Changed on disk during this message' : o.edge.label === 'edited' ? 'Edited by the Agent' : 'Written by the Agent';
   };
-  // Results the answer names lead, then the newest; a figure answers before a table does.
+  // Observed outputs cited in project-notes.md Key results lead in exact order; otherwise
+  // results named in the answer lead, then figures, then the newest.
   const results = [...outputs.values()].filter(o => isResult(o.node))
-    .sort((a, b) => Number(mentioned(b.node)) - Number(mentioned(a.node)) || Number(b.node.category === 'figures') - Number(a.node.category === 'figures') || b.node.at - a.node.at);
-  const lead = results.find(o => o.node.category === 'figures' && mentioned(o.node)) ?? results.find(o => mentioned(o.node)) ?? results.find(o => o.node.category === 'figures') ?? results[0];
+    .sort((a, b) => notesRank(a.node) - notesRank(b.node) || Number(mentioned(b.node)) - Number(mentioned(a.node)) || Number(b.node.category === 'figures') - Number(a.node.category === 'figures') || b.node.at - a.node.at);
+  const lead = results.find(o => notesRank(o.node) < Infinity)
+    ?? results.find(o => o.node.category === 'figures' && mentioned(o.node))
+    ?? results.find(o => mentioned(o.node))
+    ?? results.find(o => o.node.category === 'figures')
+    ?? results[0];
   if (lead) add('primary', [{ node: lead.node, why: madeBy(lead) }]);
-  add('supporting', results.filter(o => o !== lead).sort((a, b) => Number(mentioned(b.node)) - Number(mentioned(a.node)) || a.node.at - b.node.at).map(o => ({ node: o.node, why: madeBy(o) })));
-  add('report', [...outputs.values()].filter(o => o.node.category === 'notes').map(o => ({ node: o.node, why: madeBy(o) })));
+  add('supporting', results.filter(o => o !== lead).sort((a, b) => notesRank(a.node) - notesRank(b.node) || Number(mentioned(b.node)) - Number(mentioned(a.node)) || a.node.at - b.node.at).map(o => ({ node: o.node, why: madeBy(o) })));
+  add('report', [...outputs.values()].filter(o => o.node.category === 'notes').sort((a, b) => notesRank(a.node) - notesRank(b.node) || a.node.at - b.node.at).map(o => ({ node: o.node, why: madeBy(o) })));
   // The method: a script a producing command ran, then scripts this message wrote or edited.
   const ranBy = (code: GraphNode) => own.filter(e => e.from === code.id && e.label === 'runs').map(e => byId.get(e.to)).filter((r): r is GraphNode => !!r && runs.has(r.id));
   const scripts = graph.nodes.filter(n => n.kind === 'file' && n.category === 'code' && (ranBy(n).length > 0 || outputs.has(n.id)))
@@ -99,9 +193,12 @@ export function answerBoard(graph: WorkGraph, turn: string, limits: typeof board
 // Which message the board shows, and what was asked about it since. A message that made results
 // holds the board; later messages in its conversation that made none are questions about it and
 // follow it, until the next message that made results.
-export function boardThreads(graph: WorkGraph) {
+export function boardThreads(
+  graph: WorkGraph,
+  preferredPathsByConversation?: ReadonlyMap<string, readonly string[]>,
+) {
   const asked = [...graph.turns].sort((a, b) => b.start - a.start);
-  const boards = new Map(asked.map(t => [t.id, answerBoard(graph, t.id)]));
+  const boards = new Map(asked.map(t => [t.id, answerBoard(graph, t.id, boardLimits, preferredPathsByConversation?.get(t.conversationId))]));
   const made = (id: string) => !!boards.get(id)?.items.some(i => i.role === 'primary' || i.role === 'supporting');
   const holders = asked.filter(t => made(t.id));
   const threads = (holders.length ? holders : asked).map(turn => {

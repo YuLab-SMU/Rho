@@ -26,7 +26,7 @@ type State = { kind: 'starting' } | { kind: 'live' } | { kind: 'ended'; how: str
 const terminalFont = '"MesloLGS NF", "MesloLGS Nerd Font Mono", "JetBrainsMono Nerd Font Mono", "FiraCode Nerd Font Mono", "Hack Nerd Font Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Symbols Nerd Font Mono", monospace';
 const decode = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 const kindOf = (error: unknown) => error instanceof BrowserApiError ? error.error.kind : '';
-const said = (error: unknown) => error instanceof Error ? error.message : 'The terminal could not be reached.';
+const said = (error: unknown) => error instanceof Error ? error.message : "Rho couldn't reach the terminal — refresh or reopen it.";
 // The page's own colours, so the terminal reads as part of the workspace; ANSI 16-color
 // palettes adapt automatically between light and dark schemes.
 function theme(element: HTMLElement) {

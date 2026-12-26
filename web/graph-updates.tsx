@@ -1,61 +1,139 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { GraphUpdate } from '../src/graph-updates.js';
+import { leadAnswerExcerpt } from '../src/answer-board.js';
 import { plainText } from '../src/notes-meaning.js';
 import { AgentMarkdown } from './markdown.js';
 import { clock } from './timeline-kinds.js';
-import { Icon } from './icons.js';
+import { fileIcon } from './graph-text.js';
+import { kindOf } from './sources.js';
+import { Icon, type IconName } from './icons.js';
+import type { WorkLayers } from '../src/work-layers.js';
 
-export function UpdateStrip({ updates, index, live, allActions, onActions, onJump, onReveal }: {
-  updates: GraphUpdate[]; index: number; live: boolean; allActions: boolean;
-  onActions: (all: boolean) => void; onJump: (update: GraphUpdate | null) => void; onReveal: (id: string) => void;
+function updateIcon(kind: GraphUpdate['kind']): IconName {
+  if (kind === 'Question') return 'question';
+  if (kind === 'Update' || kind === 'Reply') return 'chat';
+  return 'info';
+}
+
+function updateTone(kind: GraphUpdate['kind']): string {
+  if (kind === 'Question') return 'question';
+  if (kind === 'Update' || kind === 'Reply') return 'accent';
+  return 'bad';
+}
+
+// Unified contextual reader for Replay and live streaming updates.
+// Renders inside the floating right-hand Inspector slot beside the active trajectory node so
+// the person reads full, untruncated updates without looking away from the canvas.
+export function ReplayUpdateInspector({ updates, index, live, layers, onJump, onReveal, onAgent, onClose }: {
+  updates: GraphUpdate[];
+  index: number;
+  live: boolean;
+  layers: WorkLayers;
+  onJump: (update: GraphUpdate | null) => void;
+  onReveal: (id: string) => void;
+  onAgent: (conversationId?: string) => void;
+  onClose: () => void;
 }) {
-  const [expanded, setExpanded] = useState<string | null>(null);
   const u = updates[index];
-  const excerpt = useRef<HTMLSpanElement>(null);
-  const more = expanded === u?.id;
-  useLayoutEffect(() => {
-    const el = excerpt.current;
-    if (el) el.scrollTop = !more && live && u?.kind === 'Update' ? el.scrollHeight : 0;
-  }, [live, u?.id, u?.text, more]);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    el.scrollTop = live && u?.kind === 'Update' ? el.scrollHeight : 0;
+  }, [u?.id, live, u?.text]);
+
   if (!u) return null;
-  const message = u.kind === 'Update' || u.kind === 'Reply';
-  // A reply may continue with headings, links and long code blocks.
-  // Keep the opening paragraph intact. During streaming show the newest lines.
-  const preview = !message ? u.text : live && u.kind === 'Update'
-    ? plainText(u.text.slice(-1600))
-    : plainText(u.text.trimStart().slice(0, 1600).split(/\n\s*\n/, 1)[0].replace(/^#{1,6}\s+/, ''));
-  const files = (label: string, paths: string[]) => !!paths.length && <div className="gu-files">
-    <span>{label}</span>
-    {paths.map(path => <button type="button" key={path} title={path} onClick={() => onReveal(u.line + '|' + path)}>{path}</button>)}
-  </div>;
-  return <section className="graph-updates" aria-label="Conversation updates">
-    <div className="gu-bar">
-      <strong>{live && <span className="pulse-dot" aria-hidden="true" />}{u.kind === 'Question' ? 'Question' : u.agent + ' · ' + u.kind}</strong>
-      <time>{clock(u.at, true)}</time>
-      <div className="gu-controls">
-        <button type="button" className="icon-button" aria-label="Previous update" disabled={!index} onClick={() => onJump(updates[index - 1])}><Icon name="back" size={14}/></button>
-        <label>{index + 1} / {updates.length}<Icon name="chevron" size={12}/>
-          <select aria-label="Jump to update" value={index} onChange={e => onJump(updates[Number(e.target.value)])}>
-            {updates.map((p, i) => <option key={p.id} value={i}>{clock(p.at, true)} · {p.kind} · {plainText(p.text.slice(0, 140)).slice(0, 90)}</option>)}
-          </select>
-        </label>
-        <button type="button" className="icon-button" aria-label="Next update" disabled={index + 1 === updates.length} onClick={() => onJump(updates[index + 1])}><Icon name="chevron" size={14}/></button>
+  const isMessage = u.kind === 'Update' || u.kind === 'Reply';
+  const isError = !isMessage && u.kind !== 'Question';
+  const node = layers.nodes.get(u.id);
+  const convId = node?.conversationId && !node.conversationId.startsWith('terminal:') && !node.conversationId.startsWith('console:') && !node.conversationId.startsWith('notebook:')
+    ? node.conversationId
+    : undefined;
+  const heading = u.kind === 'Question' ? 'You asked' : `${u.agent} · ${u.kind}`;
+
+  const renderFiles = (title: string, paths: string[]) => paths.length > 0 && (
+    <section>
+      <h3 className="caption">{title}</h3>
+      <ul className="graph-relations lg-file-list">
+        {paths.map(path => {
+          const cat = layers.artifacts.get(path)?.category ?? kindOf(path);
+          const name = path.split('/').at(-1) ?? path;
+          const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+          return (
+            <li key={path}>
+              <button type="button" className="graph-link" title={path} onClick={() => onReveal(u.line + '|' + path)}>
+                <Icon name={fileIcon(cat)} size={14} />
+                <span>{name}</span>
+              </button>
+              {dir && <small>{dir}</small>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+
+  return (
+    <aside className={'graph-inspector replay-reader' + (isError ? ' is-error' : '')} aria-label="Conversation updates">
+      <div className={'gr-replay-strip' + (live ? ' live' : '') + (isError ? ' bad' : '')}>
+        <span className="gr-replay-badge">
+          {live && <span className="pulse-dot" aria-hidden="true" />}
+          <span>{live ? 'Live update' : 'Replay'}</span>
+        </span>
+        <time>{clock(u.at, true)}</time>
+        {updates.length > 1 && (
+          <label className="gr-jump-select" title="Jump to any conversation update">
+            <span>{index + 1} / {updates.length}</span>
+            <Icon name="chevron" size={11} />
+            <select aria-label="Jump to update" value={index} onChange={e => onJump(updates[Number(e.target.value)] ?? null)}>
+              {updates.map((item, i) => (
+                <option key={item.id} value={i}>
+                  {i + 1}. {clock(item.at, true)} · {item.kind} · {plainText(leadAnswerExcerpt(item.text).excerpt.slice(0, 140)).slice(0, 80)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
-      <select aria-label="Replay detail" value={allActions ? 'actions' : 'updates'} onChange={e => onActions(e.target.value === 'actions')}>
-        <option value="updates">Play updates</option>
-        <option value="actions">All actions</option>
-      </select>
-    </div>
-    <button className="gu-text" aria-expanded={more} onClick={() => setExpanded(more ? null : u.id)}>
-      <span ref={excerpt}>{more ? 'Show less' : preview || u.text}</span><Icon name="chevron" size={14}/>
-    </button>
-    {more && (message ? <AgentMarkdown text={u.text} streaming={false} /> : <div className="gu-verbatim">{u.text}</div>)}
-    {(more || !!u.changed.length || !!u.mentioned.length) && <div className="gu-context">
-      <button type="button" className="text-button" onClick={() => onReveal(u.id)}>Show step</button>
-      {u.mentioned.length === 1 && !more && <button type="button" className="gu-mention" title={u.mentioned[0]} onClick={() => onReveal(u.line + '|' + u.mentioned[0])}>{u.mentioned[0]}</button>}
-      {u.mentioned.length > 1 && <button type="button" onClick={() => setExpanded(more ? null : u.id)}>{u.mentioned.length} mentioned</button>}
-      {!!u.changed.length && <button type="button" onClick={() => setExpanded(more ? null : u.id)}>{u.changed.length} {u.mentioned.length ? (u.changed.length === 1 ? 'other change' : 'other changes') : 'changed since last update'}</button>}
-    </div>}
-    {more && <>{files('Mentioned in this message', u.mentioned)}{files('Changes during this interval', u.changed)}</>}
-  </section>;
+      <header className="graph-inspector-head">
+        <span className={'graph-node-icon tone-' + updateTone(u.kind)}>
+          <Icon name={updateIcon(u.kind)} size={16} stroke={1.8} />
+        </span>
+        <div>
+          <small>{u.kind === 'Question' ? 'Prompt' : u.kind}</small>
+          <h2 title={heading}>{heading}</h2>
+        </div>
+        <button type="button" className="icon-button" aria-label="Close reader" title="Hide details panel" onClick={onClose}>
+          <Icon name="close" size={17} />
+        </button>
+      </header>
+      <div ref={bodyRef} className="graph-inspector-body">
+        <section className="graph-said">
+          {isMessage ? (
+            <div className="graph-answer full">
+              <AgentMarkdown text={u.text} streaming={live && u.kind === 'Update'} />
+            </div>
+          ) : u.kind === 'Question' ? (
+            <p className="graph-question">{u.text}</p>
+          ) : (
+            <pre className="graph-output full">{u.text}</pre>
+          )}
+        </section>
+        {renderFiles('Mentioned in this message', u.mentioned)}
+        {renderFiles('Changed in this interval', u.changed)}
+        <div className="graph-actions">
+          <button type="button" onClick={() => onReveal(u.id)}>
+            <Icon name="list" size={14} />
+            <span>Step record</span>
+          </button>
+          {convId && (
+            <button type="button" onClick={() => onAgent(convId)}>
+              <Icon name="prompt" size={14} />
+              <span>Conversation</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
 }

@@ -378,7 +378,7 @@ test('captureReplay and captureMotion run read-only on seeded example without st
         panel: 'agent',
         chrome: 'full',
         steps: [
-          { name: 'open-steps', action: { kind: 'click', selector: '.steps-chip > summary' }, holdMs: 300 },
+          { name: 'open-steps', action: { kind: 'click', selector: 'button[aria-label="Replay"]' }, holdMs: 300 },
           { name: 'close-steps', action: { kind: 'press', key: 'Escape' }, holdMs: 250 },
         ],
       },

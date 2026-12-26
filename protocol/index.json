@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 346999,
-    "sha256": "d40588d6ae1fc44228a073e52e105daa8d0001afbe1d1524af470dce6558cd07"
+    "bytes": 347189,
+    "sha256": "60886ca332a6cbe90fbf31e618956ec45c760c534234d977530b9a9a9f0de47f"
   },
   "operations": {
     "action.cancel": {
@@ -91,13 +91,13 @@
       "summary": "Person at this machine only: cold-read installed Agent-local and project SKILL.md metadata without starting an Agent or Host. Excluded from narrowed pairing links and external Agent grants.",
       "path": "operations/agent.skills.list.json",
       "bytes": 1471,
-      "sha256": "74ecbaea5a4a352221717a6e532dfedca2d366383a38c6edf7cab833840c04b0"
+      "sha256": "6dc60547490968f170622aef54bcd6294d153d6ca1e7bb4c71edda435813539e"
     },
     "agent.skills.read": {
       "summary": "Person at this machine only: read one indexed local Agent or project SKILL.md body within maxReadBytes. Excluded from narrowed pairing links and external Agent grants.",
       "path": "operations/agent.skills.read.json",
-      "bytes": 1054,
-      "sha256": "cc727c71d1b7497b56d44b529e2b775bff6fb713505f002f840bfba03382ca85"
+      "bytes": 2130,
+      "sha256": "ef11d9bcb97e00fd334f3cdf02f28e2127484e01d9dccd9260c3f9fb171ddfc0"
     },
     "annotation.create": {
       "summary": "annotation.create",
@@ -744,8 +744,8 @@
     "notes.append": {
       "summary": "Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode=\"extend\" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported.",
       "path": "operations/notes.append.json",
-      "bytes": 5034,
-      "sha256": "7a311643ade811bf2630872b237916a85600747b160b473012d5f02ee4bed1e2"
+      "bytes": 5170,
+      "sha256": "029962ec16cca7df5784174e4815d14299dd49665ce0988242e0ecade0f63b1d"
     },
     "notes.branches": {
       "summary": "Read pending Project notes branches, conflicts and past decisions. Use the preview digest for notes.merge. A blocked review can be dismissed with a reason.",
@@ -848,6 +848,12 @@
       "path": "operations/project.restore.json",
       "bytes": 422,
       "sha256": "ef6654b737f5159d4f6d16aeb0a1ea95c127486947131cbd1e738b088306cff4"
+    },
+    "project.reveal": {
+      "summary": "Person at this machine only: reveal a listed project's folder in the operating system file manager (Finder on macOS, File Explorer on Windows, default file manager on Linux). Starts no runtime and accepts only an existing projectId.",
+      "path": "operations/project.reveal.json",
+      "bytes": 659,
+      "sha256": "e6d0e092e26214331beb8b5dec271c81c125f1e71bd443d2b37569bcd8f908c5"
     },
     "project.runs": {
       "summary": "Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing.",

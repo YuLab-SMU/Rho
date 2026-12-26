@@ -40,7 +40,7 @@ test('Studio keeps More tools open until selection and exposes clickable convers
       await release.promise;
       await route.fulfill({ response });
     }, { times: 1 });
-    const chip = page.locator('.steps-chip > summary');
+    const replayBtn = page.getByRole('button', { name: 'Replay', exact: true });
     const [saving] = await Promise.all([
       page.waitForRequest(apply),
       menu.getByText('Sessions', { exact: true }).click(),
@@ -49,19 +49,20 @@ test('Studio keeps More tools open until selection and exposes clickable convers
       await expect(menu).toBeHidden();
       assert.match(saving.postData(), /sessions-/);
       await page.locator('.nav-session').first().click();
-      await chip.waitFor({ state: 'visible' });
+      await replayBtn.waitFor({ state: 'visible' });
     } finally { release.resolve(); }
     const saved = await saving.response();
     assert.ok(saved?.ok());
     await saved.finished();
-    await chip.click();
-    const parts = page.getByRole('list', { name: 'Parts of this conversation' });
+    await replayBtn.click();
+    const parts = page.getByRole('list', { name: 'Replay checkpoints' });
     await parts.getByRole('listitem').first().click({ trial: true });
     await page.keyboard.press('Escape');
     await expect(parts).toBeHidden();
     await page.locator('.agent-toggle[aria-expanded=true]').click();
     await page.setViewportSize({ width: 320, height: 820 });
-    await chip.press('Enter');
+    await replayBtn.focus();
+    await replayBtn.press('Enter');
     await expect(parts).toBeInViewport({ ratio: 1 });
     // An open <details> can still have every item clipped by its parent.
     await parts.getByRole('listitem').first().click();

@@ -88,6 +88,7 @@ test('agent.skills.* is local-machine only, captureUiContext never leaks raw con
     // conversationAgentName resolves generic ACP backends & preserves origin for cross-Agent forks.
     assert.equal(conversationAgentName({ client: 'acp', backend: 'acp:antigravity', adapter: null, origin: null }), 'Antigravity');
     assert.equal(conversationAgentName({ client: 'acp', backend: 'acp:opencode', adapter: null, origin: null }), 'OpenCode');
+    assert.equal(conversationAgentName({ client: 'acp', backend: 'acp:deepseek', adapter: { name: 'deepseek-harness-acp' }, origin: null }), 'DeepSeek Harness');
     const sessions = workSessions([
       {
         conversationId: 'c-fork-1',

@@ -9,6 +9,7 @@ import { screenCheckSkill } from './screen-check-skill.js';
 import { studioLayoutSkill } from './studio-layout-skill.js';
 import { captureSkill } from './capture-skill.js';
 import { visualLensSkill } from './visual-skill.js';
+import { clearWritingSkill } from './clear-writing-skill.js';
 import { servedOperationSkill } from './skill-registry.js';
 import type { PluginId, Plugins } from './plugins.js';
 import type { Principal, Project } from './state.js';
@@ -154,6 +155,7 @@ export function rhoSkillsForOperation(method: string): SkillDeclaration[] {
   if (method.startsWith('task.map.')) return [taskMapSkill];
   if (method === 'capture.export') return [captureSkill];
   if (method === 'visual.read') return [visualLensSkill];
+  if (method === 'notes.append') return [clearWritingSkill];
   if (['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.events', 'kernel.complete', 'kernel.plot', 'kernel.interrupt', 'kernel.checkpoint'].includes(method)) return [analysisRunSkill];
   return [];
 }
@@ -271,7 +273,7 @@ export class Capabilities {
 
   async skills(principal: Principal) {
     const state = await this.state();
-    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, workGraphSkill, screenCheckSkill, studioLayoutSkill, captureSkill, visualLensSkill].map(skill => servedOperationSkill(skill, 'rho'));
+    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, workGraphSkill, screenCheckSkill, studioLayoutSkill, captureSkill, visualLensSkill, clearWritingSkill].map(skill => servedOperationSkill(skill, 'rho'));
     for (const descriptor of this.plugins.descriptors()) {
       const status = this.pluginStatus(descriptor.id as PluginId, state);
       for (const skill of descriptor.skills ?? []) {

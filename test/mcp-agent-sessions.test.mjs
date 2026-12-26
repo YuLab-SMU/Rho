@@ -1,0 +1,133 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  listMcpAgentSessions,
+  MCP_SESSION_WHERE,
+  normalizeMcpProducer,
+  parseNotesSessionBody,
+  readMcpAgentSession,
+} from '../dist/mcp-agent-sessions.js';
+
+const sampleNotes = `# Project notes
+
+## Mouse KO vs WT RNA-seq DGE & GO enrichment
+<!-- rho:session agent:ceaa5e02ebd68b76dea340677bdfa538 -->
+
+### Question
+Which genes change in KO vs WT in [data/raw_counts_mouseKO.csv](data/raw_counts_mouseKO.csv)?
+
+### Data & method
+Rounded counts to integers and ran DESeq2 Wald test (~ condition).
+
+### Key results
+- KO depletes immune genes (766 down) and elevates mitosis (590 up) — [results/volcano_ko_vs_wt.png](results/volcano_ko_vs_wt.png).
+
+### Choices
+- Kept ~ condition primary; verified ~ pair + condition (98.7% overlap).
+
+### Files
+- [results/volcano_ko_vs_wt.png](results/volcano_ko_vs_wt.png)
+- [results/dge_explorer.rho.html](results/dge_explorer.rho.html)
+
+### To-do
+- Confirm whether replicates 1-2 and 3-4 came from separate batches.
+`;
+
+test('normalizeMcpProducer maps common external Agent labels to canonical producer slugs', () => {
+  assert.equal(normalizeMcpProducer({ label: 'antigravity', client: null }), 'antigravity');
+  assert.equal(normalizeMcpProducer({ label: 'antigravity', client: { name: 'rho tool' } }), 'antigravity');
+  assert.equal(normalizeMcpProducer({ label: 'antigravity', client: { name: 'rho-tool' } }), 'antigravity');
+  assert.equal(normalizeMcpProducer({ label: 'Claude Code', client: null }), 'claude-code');
+  assert.equal(normalizeMcpProducer({ label: 'codex', client: null }), 'codex');
+  assert.equal(normalizeMcpProducer({ label: 'custom-bot', client: null }), 'custom-bot');
+});
+
+test('parseNotesSessionBody extracts structured Question, Method, Choices, Key results, and file links', () => {
+  const parsed = parseNotesSessionBody(sampleNotes, 'agent:ceaa5e02ebd68b76dea340677bdfa538');
+  assert.ok(parsed);
+  assert.equal(parsed.title, 'Mouse KO vs WT RNA-seq DGE & GO enrichment');
+  assert.match(parsed.question, /raw_counts_mouseKO\.csv/);
+  assert.match(parsed.dataAndMethod, /DESeq2 Wald test/);
+  assert.match(parsed.choices, /98\.7% overlap/);
+  assert.match(parsed.keyResults, /766 down/);
+  assert.ok(parsed.linkedPaths.includes('results/volcano_ko_vs_wt.png'));
+  assert.ok(parsed.linkedPaths.includes('results/dge_explorer.rho.html'));
+});
+
+test('listMcpAgentSessions & readMcpAgentSession surface connected external Agent work without exposing read-only probes', () => {
+  const principalId = 'agent:ceaa5e02ebd68b76dea340677bdfa538';
+  const input = {
+    projectId: 'proj-1',
+    principals: [
+      { id: 'browser:local', kind: 'browser', projectId: 'proj-1', methods: [] },
+      { id: 'agent:probe-only', kind: 'agent', label: 'probe', projectId: 'proj-1', methods: ['graph.read'] },
+      { id: principalId, kind: 'agent', label: 'antigravity', projectId: 'proj-1', methods: ['kernel.run', 'notes.append', 'skills.change'] },
+      { id: 'agent:already-owned', kind: 'agent', label: 'codex', projectId: 'proj-1', conversationId: 'conv-1', methods: ['kernel.run'] },
+    ],
+    activityEntries: [
+      { cursor: 1, principal: 'agent:probe-only', method: 'graph.read', at: '2026-12-26T20:40:00Z', outcome: 'returned' },
+      { cursor: 2, principal: principalId, method: 'kernel.run', at: '2026-12-26T20:48:00Z', outcome: 'returned' },
+      { cursor: 3, principal: principalId, method: 'skills.change', at: '2026-12-26T20:51:00Z', outcome: 'returned' },
+      { cursor: 4, principal: principalId, method: 'notes.append', at: '2026-12-26T20:52:00Z', outcome: 'returned', returnedVersion: 3 },
+    ],
+    kernelCells: [
+      {
+        cellId: 'k-d6aeae1a2c6c5f16',
+        sessionId: 's-1',
+        number: 1,
+        by: principalId,
+        language: 'r',
+        code: 'dds <- DESeq(dds)\ncat("DONE\\n")',
+        state: 'done',
+        queuedAt: '2026-12-26T20:47:50Z',
+        startedAt: '2026-12-26T20:47:51Z',
+        endedAt: '2026-12-26T20:48:00Z',
+        outputs: [{ kind: 'stdout', text: 'DONE' }],
+        files: [
+          { path: 'data/raw_counts_mouseKO.csv', how: 'read' },
+          { path: 'results/volcano_ko_vs_wt.png', how: 'wrote' },
+        ],
+        saved: [],
+        bytes: 4,
+        kept: 4,
+        cut: false,
+        changeId: 'c-1',
+      },
+    ],
+    notesText: sampleNotes,
+    existingSessions: [],
+    ownedConversationPrincipals: new Set(['agent:already-owned']),
+  };
+
+  const listed = listMcpAgentSessions(input);
+  assert.equal(listed.length, 1, 'only the substantive unowned external Agent principal is surfaced');
+  const summary = listed[0];
+  assert.equal(summary.producer, 'antigravity');
+  assert.equal(summary.where, MCP_SESSION_WHERE);
+  assert.equal(summary.title, 'Mouse KO vs WT RNA-seq DGE & GO enrichment');
+  assert.equal(summary.inputOwner, 'external');
+  assert.equal(summary.continueWith, null);
+
+  const read = readMcpAgentSession({ ...input, session: summary.id });
+  assert.ok(read);
+  assert.equal(read.turns.length, 1);
+  const turn = read.turns[0];
+  assert.match(turn.prompt, /Which genes change in KO vs WT/);
+  assert.doesNotMatch(turn.prompt, /\[data\/raw_counts_mouseKO\.csv\]\(/, 'prompt bubble strips raw markdown link syntax');
+  assert.equal(turn.messages.length, 2, 'Data & method + Choices surface as visible rationale messages');
+  assert.equal(turn.tools.length, 3, 'kernel.run cell + skills.change + notes.append');
+  assert.equal(turn.tools[0].id, 'k-d6aeae1a2c6c5f16');
+  assert.equal(turn.tools[0].name, 'kernel.run');
+  assert.equal(turn.tools[0].output, 'DONE');
+  assert.ok(turn.results.some(r => r.path === 'results/volcano_ko_vs_wt.png'));
+  assert.ok(turn.results.some(r => r.path === 'results/dge_explorer.rho.html'));
+  assert.match(turn.reply, /766 down/);
+
+  // Deduplication: when a native session for the same producer already exists in this project,
+  // do not synthesize a second MCP session beside it.
+  const deduped = listMcpAgentSessions({
+    ...input,
+    existingSessions: [{ id: 'x-' + 'a'.repeat(64), producer: 'antigravity', sessionId: 'native-ag-1' }],
+  });
+  assert.equal(deduped.length, 0, 'existing native session for the same producer suppresses duplicate MCP fallback');
+});

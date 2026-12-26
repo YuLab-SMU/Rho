@@ -113,7 +113,7 @@ function Related({ client, snapshot, thread, ask }: ReaderProps & {
     {selected && <Reader selected={selected} snapshot={snapshot} client={client} ask={ask} onSelect={setSelected} close={() => setSelected(null)} />}
   </>;
 }
-function EvidenceExport({
+export function EvidenceExport({
   client,
   projectId,
   annotationId,

@@ -22,7 +22,7 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
   // One line above the file: what it holds, then which kept version shows when the work kept more
   // than one. A file with one kept version says nothing about it; when it was kept is in the title.
   const kept = version ? `Version ${shown} of ${all.length}, kept ${clock(version.at)}` : '';
-  const note = !all.length ? (process.at === null ? (holds ? 'Current on disk' : '') : 'No version was kept') : !version ? 'Not kept yet' : all.length > 1 ? `Version ${shown} of ${all.length}` : '';
+  const note = !all.length ? (process.at === null ? (holds ? 'Current on disk' : '') : 'No snapshot') : !version ? 'Not captured yet' : all.length > 1 ? `Version ${shown} of ${all.length}` : '';
   const panel = view.component === 'html.reader' && process.at === null && now && now.role !== 'input' && isStudioPanel(path);
   return <div className="process-frame">
     {((holds && !panel) || note) && <div className="process-line" data-fact="observed" title={kept || undefined}>
@@ -39,7 +39,7 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
         : all.length ? <p className="process-note">The work had reached this file by {clock(process.at, true)}; its first version was kept at {clock(all[0].at, true)}.
           <button className="text-button" onClick={() => step(0)}>Go to {clock(all[0].at, true)}</button></p>
         // A file the work touched without keeping a version: nothing shows it as it was then.
-        : <p className="process-note">The work had reached this file by {clock(process.at, true)}, but no version of it was kept, so it cannot be shown as it was then.
+        : <p className="process-note">The work had reached this file by {clock(process.at, true)}, but Rho did not capture a snapshot of it at that moment.
           <button className="text-button" onClick={() => process.setAt(null)}>Show it now</button></p>
       : panel ? <StudioPanel projectId={snapshot.project.id} conversationId={process.conversationId} path={path}>{children}</StudioPanel> : children}
   </div>;

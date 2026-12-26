@@ -126,20 +126,23 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
       if (res.status() >= 400) failedRequests.push(`${res.status()} ${res.url()}`);
     });
 
-    // 1. Overview (1440px): stale card visible on non-conversation project + table thumbnail shows month-08.
+    // 1. Overview (1440px): quiet pull-on-demand History menu (no nagging banner) + table thumbnail shows month-08.
     await page.goto(`${service.url}/#project=${encodeURIComponent(proj.id)}&page=overview`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.overview-stale-card', { timeout: 15000 });
-    const staleCardText = await page.locator('.overview-stale-card').textContent();
-    assert.match(staleCardText ?? '', /outdated/i);
-    assert.match(staleCardText ?? '', /monthly_ozone\.csv/);
+    await page.waitForSelector('.overview-history-trigger', { timeout: 15000 });
+    assert.equal(await page.locator('.overview-stale-card').count(), 0, 'Overview must not show a nagging top banner');
     // Wait for featured table thumbnail to render and check month-08 is visible (6-row preview).
     await page.waitForSelector('.figure-thumb.table', { timeout: 10000 });
     const thumbText = await page.locator('.figure-thumb.table').first().textContent();
     assert.match(thumbText ?? '', /month-08/, 'table thumbnail on Overview should show August (month-08)');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '01-overview-1440.png') });
 
-    // 2. Project notes (1440px): header stale pill + inline Outdated banner beside falsified sentence + [See diff] button.
-    await page.locator('.overview-stale-card button:has-text("Open notes")').first().click();
+    // 2. Open the pull-based History popover -> Project notes: header stale pill + inline Outdated banner + [See diff] button.
+    await page.locator('.overview-history-trigger').click();
+    await page.waitForSelector('.overview-history-pop', { timeout: 10000 });
+    const historyPopText = await page.locator('.overview-history-pop').textContent();
+    assert.match(historyPopText ?? '', /Updated since notes/i);
+    assert.match(historyPopText ?? '', /monthly_ozone\.csv/);
+    await page.locator('.overview-history-pop button:has-text("Open notes")').first().click();
     await page.waitForSelector('.notes-stale-pill', { timeout: 10000 });
     await page.waitForSelector('.rho-md-stale-block', { timeout: 10000 });
     await page.waitForSelector('.rho-md-stale-bar', { timeout: 10000 });

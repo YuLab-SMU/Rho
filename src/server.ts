@@ -54,7 +54,13 @@ import { Conversations, conversationLimits, type ConversationConfig } from './co
 import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
-import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
+import { externalSessionId, type ExternalSessionSummary } from '@rho-workspace/plugin-agent/external-session';
+import { listMcpAgentSessions, MCP_SESSION_WHERE, readMcpAgentSession } from './mcp-agent-sessions.js';
+import { readKernelHistory } from '@rho-workspace/plugin-kernel';
+import { peekDocument } from '@rho-workspace/plugin-documents';
+import { ProjectPaths } from '@rho-workspace/plugin-files';
+import { ownerMetadata } from './storage/metadata.js';
+import { projectNotesPath } from './project-notes.js';
 import { sessionProducer } from './session-identity.js';
 import { readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
@@ -961,6 +967,40 @@ export class RhoService {
   // Every Agent session in the project folder, wherever it was started: Harness conversations Rho
   // observes and the sessions native clients keep in their own files. Each names
   // the Agent Rho continues it with (when supported) and the Rho conversation that already continues it. Reads files only.
+  private async mcpSessionContext(
+    p: Project,
+    existingSessions: readonly Pick<ExternalSessionSummary, 'id' | 'producer' | 'sessionId'>[],
+    conversations: readonly { principal?: string | null }[],
+  ) {
+    const activity = await this.projectActivity(p).catch(() => ({ cursor: 0, retainedFrom: 1, entries: [] }));
+    const existingKernel = this.hosts.existingKernel(p.id);
+    const layout = this.plugins.records.get(p.id);
+    const kernelCells = existingKernel
+      ? (await existingKernel.retainedCells().catch(() => ({ cells: [] }))).cells
+      : (await readKernelHistory(p.root, layout?.notebookRecords).catch(() => ({ cells: [] }))).cells;
+    let notesText: string | null = null;
+    try {
+      const owners = this.plugins.project(p.root, p.id);
+      if (owners.documents) {
+        notesText = (await owners.documents.peek(projectNotesPath))?.text ?? null;
+      } else {
+        const paths = p.sources?.length ? new ProjectPaths(p.root, p.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
+        notesText = (await peekDocument(p.root, projectNotesPath, { paths, metadata: ownerMetadata(p.root, layout, 'documents') }))?.text ?? null;
+      }
+    } catch { notesText = null; }
+    const ownedConversationPrincipals = new Set<string>(
+      conversations.map(c => c.principal).filter((v): v is string => typeof v === 'string' && v.length > 0),
+    );
+    return {
+      projectId: p.id,
+      principals: this.state.principals,
+      activityEntries: activity.entries,
+      kernelCells,
+      notesText,
+      existingSessions,
+      ownedConversationPrincipals,
+    };
+  }
   private async agentSessions(p: Project, options: { includeSubagents?: boolean } = {}) {
     const agent = this.plugins.optional('agent');
     const external = agent ? agent.listExternalSessions(p.root) : { sessions: [], omitted: 0 };
@@ -975,11 +1015,14 @@ export class RhoService {
       this.conversations.acpBackendForProducer('opencode'),
       this.conversations.acpBackendForProducer('antigravity'),
     ]);
-    const sessions = [...external.sessions, ...native.sessions].flatMap(s => {
+    const baseSessions = [...external.sessions, ...native.sessions];
+    const mcpSessions = listMcpAgentSessions(await this.mcpSessionContext(p, baseSessions, conversations));
+    const sessions = [...baseSessions, ...mcpSessions].flatMap(s => {
       const conversation = bySource.get(s.id);
       if (conversation?.trashedAt) return [];
       if (s.parentSessionId && bySource.get(externalSessionId(s.producer, s.parentSessionId))?.trashedAt) return [];
-      const continueWith = s.producer === 'claude-code' ? 'claude-acp' as const
+      const continueWith = s.where === MCP_SESSION_WHERE ? null
+        : s.producer === 'claude-code' ? 'claude-acp' as const
         : s.producer === 'codex' ? 'codex-acp' as const
         : s.producer === 'dsh' ? harness
         : s.producer === 'opencode' ? (opencodeTarget?.backend ?? null)
@@ -987,7 +1030,8 @@ export class RhoService {
         : null;
       // These clients report active runs without per-PID lock files;
       // a turn Rho itself is running is Rho's, otherwise mark as held elsewhere.
-      const activeElsewhere = (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity' || s.producer === 'workbuddy')
+      const activeElsewhere = s.where !== MCP_SESSION_WHERE
+        && (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity' || s.producer === 'workbuddy')
         && s.state === 'running' && conversation?.state !== 'running' && !s.open;
       const open = activeElsewhere
         ? { where: s.where ?? (s.producer === 'dsh' ? 'DeepSeek Harness' : s.producer === 'opencode' ? 'OpenCode' : 'Antigravity') }
@@ -998,6 +1042,25 @@ export class RhoService {
     for (const s of sessions) if (s.open && s.conversationId && await this.conversations.owns(p, s.conversationId, s.open.pid, s.producer)) s.open = null;
     sessions.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
     return { sessions: sessions.slice(0, 128), omitted: external.omitted + native.omitted + Math.max(0, sessions.length - 128) };
+  }
+  private async readAgentSession(
+    p: Project,
+    listed: ExternalSessionSummary,
+    input: { session: string; before?: number; limit?: number },
+  ) {
+    if (listed.where === MCP_SESSION_WHERE) {
+      const conversations = [...await this.conversations.list(p, {}), ...await this.conversations.list(p, { trashed: true })];
+      const ctx = await this.mcpSessionContext(p, [], conversations);
+      return readMcpAgentSession({ ...ctx, session: listed.id });
+    }
+    const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
+    const read = nativeSessions.isNativeProducer(listed.producer)
+      ? await nativeSessions.readNativeSession(p.root, input)
+      : this.plugins.need('agent').readExternalSession(p.root, input);
+    if (read) return read;
+    const conversations = [...await this.conversations.list(p, {}), ...await this.conversations.list(p, { trashed: true })];
+    const ctx = await this.mcpSessionContext(p, [], conversations);
+    return readMcpAgentSession({ ...ctx, session: listed.id });
   }
   private async projectActivity(p: Project) {
     const agent = this.plugins.project(p.root, p.id).agent;
@@ -1052,6 +1115,7 @@ export class RhoService {
       get runtimes(): ProjectRuntimes { return host.runtimes; },
       agentConnection: this.agentConnection.bind(this),
       agentSessions: this.agentSessions.bind(this),
+      readAgentSession: this.readAgentSession.bind(this),
       agentSummaries: this.agentSummaries.bind(this),
       get barrier() { return host.barrier; },
       get bridge() { return host.bridge; },

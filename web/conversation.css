@@ -1,0 +1,2086 @@
+/* Alma-inspired refinement for Rho's built-in Agent panel:
+ * calm article prose, crisp activity rails, unified composer card with
+ * expandable writing mode, above-composer plan strip, and integrated
+ * multi-tier context usage gauge. */
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 0;
+  font-size: 14px;
+  container-type: inline-size;
+  background: var(--color-surface);
+}
+
+/* ---------------------------------------------------------------------------
+ * Header — calm translucent title bar; bottom hairline fades in on scroll.
+ * --------------------------------------------------------------------------- */
+.conversation .conversation-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-bottom: 1px solid transparent;
+  background: var(--color-surface-glass, var(--color-surface));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.conversation .conversation-head[data-scrolled="true"] {
+  border-bottom-color: color-mix(in srgb, var(--color-hairline) 75%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--color-ink) 5%, transparent);
+}
+
+.conversation .conversation-head .icon-button {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  color: var(--color-meta);
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.conversation .conversation-head .icon-button:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.conversation .conversation-head .icon-button:active {
+  transform: scale(0.92);
+}
+
+.conversation .conversation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink);
+  font-weight: 400;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+
+.conversation .conversation-title:hover:not(:disabled),
+.conversation .conversation-title[aria-expanded="true"] {
+  background: var(--color-hover);
+}
+
+.conversation .conversation-title strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.conversation-head-live {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  animation: activity-pulse 1.5s ease-out infinite;
+}
+
+.conversation-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * Empty / New Conversation Intro — centered, airy, project-scoped starters.
+ * --------------------------------------------------------------------------- */
+.conversation .conversation-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 28px 20px 24px;
+}
+
+.conversation .intro-lead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.intro-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 85%, transparent);
+  background: var(--color-surface-subtle, var(--color-well));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-ink) 5%, transparent);
+}
+
+.conversation .intro-lead p {
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.38;
+  letter-spacing: -0.015em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.conversation .intro-lead small {
+  color: var(--color-meta);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.conversation .intro-lead small code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-size: 11.5px;
+}
+
+.intro-starters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.intro-starter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 80%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-well) 45%, transparent);
+  color: var(--color-muted);
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 1.4;
+  text-align: left;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.intro-starter:hover {
+  background: var(--color-hover);
+  border-color: var(--color-hairline-strong);
+  color: var(--color-ink);
+}
+
+.intro-starter > svg {
+  flex: none;
+  color: var(--color-meta);
+  transition: color 150ms ease;
+}
+
+.intro-starter:hover > svg {
+  color: var(--color-accent);
+}
+
+.intro-starter > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* ---------------------------------------------------------------------------
+ * Message Feed & Day Dividers (Alma's msgDayDivider + mzUserBubble + prose)
+ * --------------------------------------------------------------------------- */
+.conversation .conversation-turns {
+  list-style: none;
+  margin: 0;
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.turn-day-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 -4px;
+  color: var(--color-meta);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+
+.turn-day-divider::before,
+.turn-day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--color-hairline) 65%, transparent);
+}
+
+.conversation .turn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* User bubble — Alma's asymmetric soft capsule + quiet hover toolbar */
+.conversation .turn-person {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 84%;
+  min-width: 0;
+}
+
+.conversation .turn-person > p {
+  padding: 9px 14px;
+  border-radius: 18px 5px 18px 18px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 75%, transparent);
+  background: color-mix(in srgb, var(--color-well) 86%, var(--color-ink) 4%);
+  color: var(--color-ink);
+  font-size: 13.75px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.turn-person-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 22px;
+  margin-top: 3px;
+  padding: 0 2px;
+}
+
+.conversation .turn-place {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-meta);
+  font-size: 11px;
+  text-align: right;
+}
+
+.turn-person-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.conversation .turn-person:hover .turn-person-actions,
+.conversation .turn-person:focus-within .turn-person-actions {
+  opacity: 1;
+}
+
+.turn-person-actions .copy-button {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  border-radius: 6px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Assistant Prose — Alma's calm reading typography (softened ink, crisp code)
+ * --------------------------------------------------------------------------- */
+.conversation .turn-text {
+  color: color-mix(in srgb, var(--color-ink) 89%, transparent);
+  font-size: 14px;
+  line-height: 1.68;
+  overflow-wrap: break-word;
+}
+
+.conversation .turn-text strong,
+.conversation .turn-text b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.conversation .turn-text > * + * {
+  margin-top: 10px;
+}
+
+.conversation .turn-text > .md-heading:not(:first-child) {
+  margin-top: 18px;
+}
+
+.conversation .turn-text > .md-heading + * {
+  margin-top: 6px;
+}
+
+.conversation .md-heading {
+  color: var(--color-ink);
+  font-weight: 620;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.conversation .md-heading[data-level="1"],
+.conversation .md-heading[data-level="2"] {
+  font-size: 15px;
+  letter-spacing: -0.015em;
+}
+
+.conversation .md-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conversation .md-inline {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-well) 85%, var(--color-ink) 5%);
+  color: var(--color-ink);
+  font-size: 0.87em;
+}
+
+.conversation .md-code-block {
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 80%, transparent);
+  border-radius: 10px;
+  background: var(--color-surface-subtle, var(--color-well));
+  overflow: hidden;
+}
+
+.conversation .md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 6px 2px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-divider) 85%, transparent);
+  background: color-mix(in srgb, var(--color-well) 60%, transparent);
+  color: var(--color-meta);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.conversation .md-code {
+  margin: 0;
+  padding: 10px 12px;
+  white-space: pre;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.58;
+  color: var(--color-ink);
+}
+
+.conversation .md-table {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--color-hairline);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.conversation .md-table th {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--color-meta);
+  border-bottom-color: var(--color-hairline);
+}
+
+.conversation .turn-text blockquote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--color-meta) 38%, transparent);
+  color: var(--color-muted);
+  font-style: normal;
+}
+
+/* ---------------------------------------------------------------------------
+ * Worked / Activity Rail — Alma's quiet collapsible phase rail
+ * --------------------------------------------------------------------------- */
+.conversation .turn-work > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  margin-left: -7px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 8px;
+  color: var(--color-muted);
+  font-size: 12.5px;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.conversation .turn-work > summary::-webkit-details-marker {
+  display: none;
+}
+
+.conversation .turn-work > summary::after {
+  display: none;
+}
+
+.conversation .turn-work > summary:hover,
+.conversation .turn-work[open] > summary {
+  color: var(--color-ink);
+}
+
+.conversation .turn-work > summary:hover {
+  background: var(--color-hover);
+}
+
+.turn-work-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-meta);
+}
+
+.turn-work-icon.running {
+  color: var(--color-accent);
+}
+
+.conversation .turn-work-label {
+  flex: none;
+  font-weight: 550;
+}
+
+.turn-work-dur {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-well) 85%, transparent);
+  color: var(--color-meta);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversation .turn-work-said {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-meta);
+}
+
+.turn-work-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-meta);
+  opacity: 0.65;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+}
+
+.conversation .turn-work[open] > summary .turn-work-chev {
+  transform: rotate(90deg);
+  opacity: 0.9;
+}
+
+.conversation .turn-work-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 2px 6px;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--color-hairline) 85%, transparent);
+}
+
+.conversation .turn-work-body .turn-text {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.58;
+}
+
+.conversation .activity-row > p,
+.conversation .activity-row > details > summary {
+  font-size: 12.5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  transition: background-color 140ms ease;
+}
+
+.conversation .activity-details {
+  margin: 4px 0 6px 16px;
+  padding: 8px 11px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 75%, transparent);
+  border-radius: 8px;
+  background: var(--color-surface-subtle, var(--color-well));
+  font-size: 11.5px;
+}
+
+/* Alma-style bare bash block inside expanded execute activity */
+.activity-bash {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 75%, transparent);
+  border-radius: 7px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.activity-bash-cmd {
+  margin: 0;
+  padding: 6px 9px;
+  font: 11.5px/1.45 var(--font-mono);
+  color: var(--color-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.activity-bash-cmd::before {
+  content: '$ ';
+  color: var(--color-meta);
+  user-select: none;
+}
+
+.activity-bash .activity-output {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--color-divider) 85%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--color-well) 35%, transparent);
+  padding: 6px 9px;
+  color: var(--color-muted);
+}
+
+/* ---------------------------------------------------------------------------
+ * Assistant Turn Footer — Alma's quiet metadata + subtle hover-lift actions
+ * --------------------------------------------------------------------------- */
+.conversation .turn-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 26px;
+  margin-top: -2px;
+  color: var(--color-meta);
+  font-size: 11.5px;
+  transition: opacity 160ms ease;
+}
+
+.conversation .turn-foot.is-quiet {
+  opacity: 0.52;
+}
+
+.conversation .turn-foot.is-latest-done {
+  opacity: 0.82;
+}
+
+.conversation .turn:hover .turn-foot.is-quiet,
+.conversation .turn:focus-within .turn-foot.is-quiet,
+.conversation .turn:hover .turn-foot.is-latest-done,
+.conversation .turn:focus-within .turn-foot.is-latest-done {
+  opacity: 1;
+}
+
+.turn-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -4px;
+}
+
+.conversation .turn-foot .copy-button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin-left: 0;
+  border-radius: 7px;
+  color: var(--color-meta);
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.conversation .turn-foot .copy-button:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.conversation .turn-foot .copy-button:active {
+  transform: scale(0.9);
+}
+
+.conversation .turn-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversation .turn-meta > * + *::before {
+  content: '·';
+  margin-right: 5px;
+  opacity: 0.65;
+}
+
+.conversation .turn-ending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.conversation .turn-ending.running {
+  color: var(--color-accent-strong);
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------------------
+ * Composer Region — Above-composer Plan Strip + Unified Composer Card
+ * --------------------------------------------------------------------------- */
+.conversation .conversation-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 8px 12px 12px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-surface) 0%, transparent) 0%,
+    var(--color-surface) 14px
+  );
+}
+
+/* Alma-style floating "Follow bottom" frosted circle / unseen pill */
+.conversation .jump-latest {
+  position: absolute;
+  top: -38px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 80%, transparent);
+  border-radius: 999px;
+  background: var(--color-surface-glass, var(--color-surface));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--color-muted);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--color-ink) 14%, transparent);
+  transform: translateX(-50%);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.conversation .jump-latest:hover {
+  color: var(--color-ink);
+  border-color: var(--color-hairline-strong);
+  transform: translateX(-50%) scale(1.06);
+}
+
+.conversation .jump-latest.unseen {
+  width: auto;
+  padding: 0 11px 0 9px;
+  color: var(--color-ink);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+
+.conversation .jump-latest.unseen::after {
+  display: none;
+}
+
+.jump-latest-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  flex: none;
+}
+
+/* Above-composer Plan indicator card (Alma's cvIndAbove / cvPlanWeave) */
+.composer-plan-card {
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 85%, transparent);
+  border-radius: 12px;
+  background: var(--color-surface-subtle, var(--color-well));
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.composer-plan-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 10px;
+  color: var(--color-muted);
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.composer-plan-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.composer-plan-card > summary:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.composer-plan-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.composer-plan-count {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer-plan-chev {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-meta);
+  transform: rotate(-90deg);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.composer-plan-card[open] > summary .composer-plan-chev {
+  transform: rotate(90deg);
+}
+
+.composer-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 11px 9px;
+  border-top: 1px solid var(--color-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.composer-plan-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.45;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.composer-plan-list li[data-status="completed"] {
+  color: var(--color-meta);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--color-meta) 45%, transparent);
+}
+
+.composer-plan-omitted {
+  padding: 0 11px 8px;
+  color: var(--color-meta);
+  font-size: 11px;
+}
+
+/* Unified Composer Card — Alma's calm hairline surface, no muddy shadow */
+.conversation .composer-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 8px 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-control-border) 88%, transparent);
+  border-radius: 16px;
+  background: var(--color-surface-subtle, var(--color-surface));
+  box-shadow: none;
+  cursor: text;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.conversation .composer-box:hover {
+  border-color: var(--color-hairline-strong);
+}
+
+.conversation .composer-box:focus-within {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-hairline-strong));
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
+/* Alma's glComposerEdge: calm accent outline while the Agent streams a reply */
+.conversation .composer-box.is-streaming {
+  border-color: color-mix(in srgb, var(--color-accent) 52%, var(--color-control-border));
+}
+
+.composer-input-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.conversation .composer-box textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 220px;
+  padding: 2px 28px 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 13.75px;
+  line-height: 1.55;
+  resize: none;
+}
+
+.conversation .composer-box.is-expanded textarea {
+  min-height: 200px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.conversation .composer-box textarea::placeholder {
+  color: color-mix(in srgb, var(--color-meta) 85%, transparent);
+}
+
+/* Alma's composer_expand.go top-right expand toggle */
+.composer-expand-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+  color: var(--color-meta);
+  opacity: 0;
+  transition: opacity 150ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.conversation .composer-box:hover .composer-expand-btn,
+.conversation .composer-box:focus-within .composer-expand-btn,
+.conversation .composer-box.is-expanded .composer-expand-btn,
+.composer-expand-btn.is-visible {
+  opacity: 0.72;
+}
+
+.composer-expand-btn:hover,
+.composer-expand-btn:focus-visible {
+  opacity: 1 !important;
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+/* Composer Toolbar — clean separation of left (model/effort) and right (skills/gauge/send) */
+.conversation .composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 30px;
+  padding-top: 2px;
+  cursor: default;
+}
+
+.conversation .composer-bar .composer-settings {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.conversation .composer-bar .settings-menu {
+  margin-left: -6px;
+}
+
+.conversation .composer-bar .setting-chip {
+  min-height: 28px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12.25px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.conversation .composer-bar .setting-chip:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.conversation .composer-bar .summary-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: clamp(92px, calc(100cqw - 170px), 210px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 520;
+  color: color-mix(in srgb, var(--color-ink) 88%, transparent);
+}
+
+.conversation .composer-bar .summary-effort {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-well) 90%, transparent);
+  color: var(--color-meta);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.composer-bar-right {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.composer-expand-hint {
+  flex: none;
+  padding: 0 4px;
+  color: var(--color-meta);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Integrated Context Usage Gauge trigger (Alma's contextGauge inside cmp-toolbar) */
+.composer-gauge-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-meta);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.composer-gauge-btn:hover,
+.composer-gauge-btn[aria-expanded="true"] {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.composer-gauge-ring {
+  flex: none;
+  display: block;
+}
+
+.composer-gauge-ring .gauge-track {
+  fill: none;
+  stroke: currentColor;
+  opacity: 0.24;
+  stroke-width: 2.2;
+}
+
+.composer-gauge-ring .gauge-fill {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke-dasharray 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Alma's 4-tier gauge colors (cvGaugeTier) */
+.composer-gauge-btn.tier-low {
+  color: var(--color-meta);
+}
+
+.composer-gauge-btn.tier-mid {
+  color: color-mix(in srgb, var(--color-amber) 82%, var(--color-meta));
+}
+
+.composer-gauge-btn.tier-high {
+  color: var(--color-amber);
+}
+
+.composer-gauge-btn.tier-crit {
+  color: var(--color-failed);
+}
+
+/* Alma-style Context & Session Popover anchored cleanly to .composer-box */
+.conversation .composer-box .session-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(304px, 100%);
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 13px 14px 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: var(--color-shadow-md, 0 12px 32px rgba(20, 30, 25, 0.18));
+  font-size: 12.5px;
+  cursor: default;
+}
+
+.conversation .session-popover .session-bar {
+  height: 4px;
+  border-radius: 2px;
+}
+
+.conversation .session-popover .session-bar > span {
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.conversation .session-popover .session-bar.tier-mid > span {
+  background: color-mix(in srgb, var(--color-amber) 82%, var(--color-meta));
+}
+
+.conversation .session-popover .session-bar.tier-high > span {
+  background: var(--color-amber);
+}
+
+.conversation .session-popover .session-bar.tier-crit > span {
+  background: var(--color-failed);
+}
+
+.session-pct.tier-mid { color: color-mix(in srgb, var(--color-amber) 82%, var(--color-meta)); }
+.session-pct.tier-high { color: var(--color-amber); }
+.session-pct.tier-crit { color: var(--color-failed); }
+
+/* Alma's cmpSubmitButton — compact 28px disc + soft destructive Stop */
+.conversation .composer-send {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.conversation .composer-send:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.conversation .composer-send:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.conversation .composer-send:disabled {
+  opacity: 1;
+  background: var(--color-well);
+  color: color-mix(in srgb, var(--color-meta) 65%, transparent);
+}
+
+.conversation .composer-send.stop {
+  background: color-mix(in srgb, var(--color-failed) 14%, transparent);
+  color: var(--color-failed);
+}
+
+.conversation .composer-send.stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-failed) 24%, transparent);
+}
+
+.conversation .composer-send.stop:disabled {
+  background: var(--color-well);
+  color: var(--color-meta);
+}
+
+.conversation .stop-square {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+/* ---------------------------------------------------------------------------
+ * Container-query responsive compactness so narrow side panels (280–360px)
+ * never crush the model name or overflow horizontally.
+ * --------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+ * Header Rename Input, Active Icon State & More (`⋯`) Menu
+ * --------------------------------------------------------------------------- */
+.conversation .conversation-head .icon-button.is-active {
+  background: var(--color-selected);
+  color: var(--color-accent-strong);
+}
+
+.conv-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-accent);
+  border-radius: 7px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.conv-more-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.conv-more-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 224px;
+  padding: 5px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 11px;
+  background: var(--color-surface);
+  box-shadow: var(--color-shadow-md, 0 12px 32px rgba(20, 30, 25, 0.18));
+}
+
+.conv-more-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 12.5px;
+  font-weight: 450;
+  text-align: left;
+  transition: background-color 130ms ease;
+}
+
+.conv-more-item:hover,
+.conv-more-item:focus-visible {
+  background: var(--color-hover);
+  outline: none;
+}
+
+.conv-more-item > svg {
+  flex: none;
+  color: var(--color-meta);
+}
+
+.conv-more-item > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-more-item > kbd {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.conv-more-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-divider);
+}
+
+/* ---------------------------------------------------------------------------
+ * In-Conversation Search Bar (Alma ux12_find.go — ⌘F)
+ * --------------------------------------------------------------------------- */
+.conv-find-bar {
+  position: sticky;
+  top: 44px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 12px 0;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--color-ink) 10%, transparent);
+  color: var(--color-meta);
+}
+
+.conv-find-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.conv-find-bar input:focus-visible {
+  outline: none;
+}
+
+.conv-find-count {
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-meta);
+  white-space: nowrap;
+}
+
+.conv-find-count.none {
+  color: var(--color-failed);
+}
+
+.conv-find-btns {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.conv-find-btns .icon-button {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 6px;
+}
+
+/* Turn match & jump highlight feedback */
+.conversation .turn.is-find-match {
+  position: relative;
+  border-radius: 10px;
+  box-shadow: -3px 0 0 0 color-mix(in srgb, var(--color-amber) 65%, transparent);
+  padding-left: 8px;
+  margin-left: -8px;
+}
+
+.conversation .turn.is-find-active {
+  box-shadow: -3px 0 0 0 var(--color-accent), 0 0 0 1px color-mix(in srgb, var(--color-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+  padding: 8px;
+  margin: -8px;
+}
+
+.conversation .turn.is-turn-jump {
+  border-radius: 10px;
+  animation: turn-jump-flash 850ms ease-out;
+}
+
+@keyframes turn-jump-flash {
+  0% {
+    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 42%, transparent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Right-Edge Turn Navigator Rail (Alma chatview_list.go cvTimeline)
+ * --------------------------------------------------------------------------- */
+.conversation-feed-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.conversation .conversation-turns.has-rail {
+  padding-right: 28px;
+}
+
+.conv-turn-rail {
+  position: sticky;
+  bottom: 50%;
+  align-self: flex-end;
+  z-index: 3;
+  height: 0;
+  margin-right: 4px;
+  pointer-events: none;
+}
+
+.conv-turn-rail-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 3px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+.conv-turn-tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 22px;
+  height: 8px;
+  min-height: 8px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.conv-turn-tick:hover {
+  background: transparent;
+}
+
+.conv-turn-bar {
+  display: block;
+  height: 2.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-meta) 42%, transparent);
+  transition: background-color 140ms ease, transform 140ms ease, height 140ms ease;
+}
+
+.conv-turn-tick.is-active .conv-turn-bar {
+  background: var(--color-accent);
+  height: 3px;
+}
+
+.conv-turn-tick.is-hot .conv-turn-bar,
+.conv-turn-tick:hover .conv-turn-bar {
+  background: var(--color-ink);
+  height: 3px;
+  transform: scaleX(1.15);
+  transform-origin: right center;
+}
+
+.conv-turn-preview {
+  position: absolute;
+  right: 26px;
+  transform: translateY(-50%);
+  width: 244px;
+  padding: 9px 11px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: var(--color-shadow-md, 0 10px 28px rgba(20, 30, 25, 0.2));
+  pointer-events: none;
+  z-index: 25;
+}
+
+.conv-turn-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--color-meta);
+}
+
+.conv-turn-preview-num {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.conv-turn-preview-prompt {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.conv-turn-preview-answer {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------------
+ * Floating Selection Quote Pill (Alma messages_chrome_select.go)
+ * --------------------------------------------------------------------------- */
+.conv-sel-quote-pill {
+  z-index: 80;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow: var(--color-shadow-md, 0 8px 24px rgba(20, 30, 25, 0.22));
+  transform: translate(-50%, -100%);
+  cursor: pointer;
+}
+
+.conv-sel-quote-pill:hover {
+  background: var(--color-hover);
+  border-color: var(--color-accent);
+  color: var(--color-accent-strong);
+}
+
+/* ---------------------------------------------------------------------------
+ * Clickable File Resource Cards (Alma msgResourceCard)
+ * --------------------------------------------------------------------------- */
+.turn-resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.turn-resource-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 88%, transparent);
+  border-radius: 10px;
+  background: var(--color-surface-subtle, var(--color-well));
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+.turn-resource-wrap:hover {
+  border-color: var(--color-hairline-strong);
+}
+
+.turn-resource-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+  font-weight: 400;
+  transition: background-color 140ms ease;
+}
+
+.turn-resource-card:hover {
+  background: var(--color-hover);
+}
+
+.turn-resource-review {
+  flex: none;
+  width: 32px;
+  height: auto;
+  min-height: 40px;
+  border-left: 1px solid color-mix(in srgb, var(--color-divider) 85%, transparent);
+  border-radius: 0;
+  color: var(--color-meta);
+}
+
+.turn-resource-review:hover {
+  background: var(--color-hover);
+  color: var(--color-accent-strong);
+}
+
+.turn-resource-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--color-well);
+  color: var(--color-muted);
+}
+
+.turn-resource-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.turn-resource-name {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-resource-sub {
+  font-size: 11px;
+  color: var(--color-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-resource-open {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-meta);
+  opacity: 0.55;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.turn-resource-card:hover .turn-resource-open {
+  opacity: 1;
+  color: var(--color-ink);
+}
+
+/* ---------------------------------------------------------------------------
+ * Above-Composer Queue Card & Prompt Stash Shelf (Alma queue + stash)
+ * --------------------------------------------------------------------------- */
+.composer-queue-card,
+.composer-stash-card {
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 88%, transparent);
+  border-radius: 12px;
+  background: var(--color-surface-subtle, var(--color-well));
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.composer-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 6px 5px 10px;
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-muted);
+}
+
+.composer-queue-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 550;
+}
+
+.composer-queue-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.composer-queue-sendnow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--color-accent-strong);
+}
+
+.composer-queue-sendnow:hover {
+  background: var(--color-accent-soft);
+}
+
+.composer-queue-head-actions .icon-button,
+.composer-queue-row-actions .icon-button,
+.composer-stash-row .icon-button {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  border-radius: 6px;
+}
+
+.composer-queue-list,
+.composer-stash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.composer-queue-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 6px 6px 10px;
+}
+
+.composer-queue-row + .composer-queue-row {
+  border-top: 1px solid color-mix(in srgb, var(--color-divider) 75%, transparent);
+}
+
+.composer-queue-idx {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.composer-queue-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 22px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.composer-queue-text:hover {
+  background: var(--color-hover);
+}
+
+.composer-queue-text > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-queue-refs {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 10.5px;
+}
+
+.composer-queue-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: none;
+}
+
+.composer-queue-row-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+/* Stash bar */
+.composer-stash-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.composer-stash-head:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.composer-stash-title {
+  flex: none;
+}
+
+.composer-stash-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-meta);
+  font-weight: 400;
+}
+
+.composer-stash-chev {
+  flex: none;
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--color-meta);
+  transform: rotate(-90deg);
+  transition: transform 160ms ease;
+}
+
+.composer-stash-chev.open {
+  transform: rotate(90deg);
+}
+
+.composer-stash-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 8px;
+  border-top: 1px solid color-mix(in srgb, var(--color-divider) 80%, transparent);
+}
+
+.composer-stash-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.composer-stash-item:hover {
+  background: var(--color-hover);
+}
+
+.composer-stash-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-stash-item small {
+  flex: none;
+  color: var(--color-meta);
+  font-size: 11px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Inside Composer: Reply Quote Strip, `@` Context Chips, Drop Overlay & Tool Icons
+ * --------------------------------------------------------------------------- */
+.composer-reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 6px 0;
+  padding: 6px 6px 6px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-well) 72%, transparent);
+  cursor: default;
+}
+
+.composer-reply-accent {
+  flex: none;
+  width: 2.5px;
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+.composer-reply-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.composer-reply-author {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-accent-strong);
+}
+
+.composer-reply-excerpt {
+  font-size: 12px;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-reply-bar .icon-button {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  border-radius: 6px;
+}
+
+.composer-refs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 2px 6px 0;
+  cursor: default;
+}
+
+.composer-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-well) 76%, transparent);
+  font-size: 11.5px;
+  overflow: hidden;
+}
+
+.composer-ref-chip.kind-variable {
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-hairline));
+  background: color-mix(in srgb, var(--color-accent-soft) 65%, transparent);
+}
+
+.composer-ref-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 23px;
+  padding: 2px 5px 2px 7px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.composer-ref-chip-main:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.composer-ref-chip-main:not(:disabled):hover {
+  background: var(--color-hover);
+}
+
+.composer-ref-chip-main > svg {
+  flex: none;
+  color: var(--color-meta);
+}
+
+.composer-ref-chip.kind-variable .composer-ref-chip-main > svg {
+  color: var(--color-accent-strong);
+}
+
+.composer-ref-chip-main > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+.composer-ref-chip-main > small {
+  color: var(--color-meta);
+  font-size: 10px;
+}
+
+.composer-ref-chip-rm {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 23px;
+  min-height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-meta);
+}
+
+.composer-ref-chip-rm:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+/* Drag-and-drop overlay */
+.conversation .composer-box.is-drag-over {
+  border-style: dashed;
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface));
+}
+
+.composer-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--color-surface) 82%, var(--color-accent-soft));
+  backdrop-filter: blur(2px);
+  color: var(--color-accent-strong);
+  font-size: 13px;
+  font-weight: 550;
+  pointer-events: none;
+}
+
+/* Compact composer toolbar icon buttons (@, paperclip, stash) */
+.composer-tool-btn {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 7px;
+  color: var(--color-meta);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.composer-tool-btn:hover,
+.composer-tool-btn.is-active {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+/* Grouped `@` reference popover section headings */
+.ref-pop-group + .ref-pop-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--color-divider) 80%, transparent);
+}
+
+.ref-pop-group-label {
+  padding: 3px 9px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-meta);
+}
+
+/* ---------------------------------------------------------------------------
+ * Container-query responsive breakpoints (kept last so overrides always win)
+ * --------------------------------------------------------------------------- */
+@container (max-width: 580px) {
+  .conversation .composer-bar .summary-group {
+    display: none;
+  }
+}
+
+@container (max-width: 460px) {
+  .conversation .composer-skills-btn .composer-skills-label {
+    display: none;
+  }
+}
+
+@container (max-width: 400px) {
+  .conversation .conversation-turns,
+  .conversation .conversation-turns.has-rail {
+    padding: 14px 14px 18px;
+    gap: 20px;
+  }
+
+  .conv-turn-rail {
+    display: none;
+  }
+
+  .composer-expand-hint {
+    display: none;
+  }
+
+  .composer-gauge-btn:not(.show-pct) .composer-gauge-pct {
+    display: none;
+  }
+
+  .conversation .composer-bar .summary-model {
+    max-width: clamp(72px, calc(100cqw - 210px), 160px);
+  }
+}
+

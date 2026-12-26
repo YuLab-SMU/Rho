@@ -39,7 +39,7 @@ async function relay(t, documents) {
       return call('document.edit', { documentId: d.id, expectedVersion: d.version, expectedRevision: d.revision,
         changeId: 'person-' + d.version, undoGroup: 'person', edits: [{ from, to: from + match.length, insert }] });
     };
-    return { count: await agent('count'), mean: await agent('mean'), doc, edit, save, restart: connect,
+    return { count: await agent('count'), mean: await agent('mean'), doc, edit, save, restart: connect, dir,
       disk: () => fs.readFile(path.join(dir, projectNotesPath), 'utf8') };
   }
   return connect();
@@ -137,4 +137,24 @@ test('updates cannot introduce peer sections or hide following work inside an op
   assert.equal(await disk(), before);
   await mean('fenced', '~~~\n## example\n~~~');
   assert.ok((await disk()).includes('## example'));
+});
+
+test('notes.append reports non-blocking mechanical warnings for missing links, chat filler and bloat', async t => {
+  const r = await relay(t);
+  await fs.writeFile(path.join(r.dir, 'summary.csv'), 'k,v\na,1\n');
+  const clean = await r.count('clean-1', undefined, {
+    sections: { keyResults: '- Ratio doubled in [summary.csv](summary.csv).' },
+  });
+  assert.equal(clean.warnings, undefined);
+
+  const longLines = Array.from({ length: 38 }, (_, i) => `- point ${i + 1}`).join('\n');
+  const noisy = await r.mean('noisy-1', undefined, {
+    sections: {
+      keyResults: `Great question! See [missing.png](missing.png) and [summary.csv](summary.csv).\n${longLines}`,
+    },
+  });
+  assert.ok(Array.isArray(noisy.warnings) && noisy.warnings.length === 3, `expected 3 warnings, got ${JSON.stringify(noisy.warnings)}`);
+  assert.ok(noisy.warnings.some(w => w.includes('missing.png')));
+  assert.ok(noisy.warnings.some(w => w.includes('recommended <= 30')));
+  assert.ok(noisy.warnings.some(w => w.includes('chat filler')));
 });

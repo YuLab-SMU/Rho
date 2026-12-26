@@ -192,7 +192,7 @@ button:active:not(:disabled):not(.project-row):not(.nav-row):not(.nav-file):not(
   transform: translateY(-50%) scale(1);
 }
 
-.project-row-line.removable:is(:hover, :focus-within) > .project-row-remove {
+.project-row-line.removable:is(:hover, :focus-within, .menu-open) > .project-row-remove {
   opacity: 1;
   transform: scale(1);
 }

@@ -36,7 +36,7 @@ test('static IME guardrails: no wall-clock 50ms heuristic, opt-in terminal Optio
     'web/shell/regions.tsx',
     'web/shell/layer.tsx',
     'web/ui/popover.tsx',
-    'web/studio-process.tsx',
+    'web/studio-toolbar.tsx',
     'web/code-box.ts',
   ];
   for (const rel of guardedRhoFiles) {
@@ -233,8 +233,7 @@ test('real Chrome IME matrix (CommandPalette, AnswerBoard AskBox, StickyNoteComp
     await page.locator('button.agent-toggle').click();
 
     // 4. StickyNoteComposer on media figure in r-airq Studio: same-tick compositionend->Enter & composing Escape must preserve draft without creating a note.
-    await page.locator('.project-switcher-trigger').click();
-    await page.locator('.project-switcher-item', { hasText: 'r-airq' }).click();
+    await page.locator('.nav-project', { hasText: 'r-airq' }).click();
     await page.waitForSelector('button:has-text("plot.png")', { timeout: 10000 });
     await page.locator('button:has-text("plot.png")').first().click();
     await page.waitForSelector('button:has-text("Stick note")', { timeout: 10000 });
@@ -291,8 +290,7 @@ test('real Chrome IME matrix (CommandPalette, AnswerBoard AskBox, StickyNoteComp
     const rdsNoticeText = await page.locator('.notice-bar').textContent();
     assert.match(rdsNoticeText ?? '', /model\.rds/);
 
-    await page.locator('.project-switcher-trigger').click();
-    await page.locator('.project-switcher-item', { hasText: /bike-share/i }).click();
+    await page.locator('.nav-project', { hasText: /bike-share/i }).click();
     await page.waitForSelector('.board-ask-button, button:has-text("Needs changes")', { timeout: 10000 });
     await page.waitForSelector('.notice-bar', { state: 'detached', timeout: 2000 });
     const noticeCountAfterSwitch = await page.locator('.notice-bar').count();

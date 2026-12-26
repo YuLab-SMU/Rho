@@ -14,7 +14,11 @@ import { tablePath } from './sources.js';
 import { comparisonSource, requestTableCompare, staleTable } from './table-compare-link.js';
 import type { TextRequest } from './table-text.js';
 
-export type ClosedWorkspaceState = { projectId: string; id: string; version: number };
+export type ClosedWorkspaceState = {
+  projectId: string;
+  workspaces: Array<{ id: string; version: number }>;
+  conversations: Array<{ id: string; title: string }>;
+};
 
 export function useWorkspaceActions({
   client,
@@ -55,7 +59,7 @@ export function useWorkspaceActions({
   studioOpen: boolean;
   shownId: string;
   shownProcess: string | null;
-  side: 'agent' | 'notes' | null;
+  side: 'agent' | 'notes' | 'review' | null;
   composition: WorkspaceSnapshot['compositions'][number] | undefined;
   compositionId: string;
   sharedWorkspace: () => string;
@@ -68,7 +72,7 @@ export function useWorkspaceActions({
   showNotes: (open: boolean) => void;
 }) {
   const [closedWorkspace, setClosedWorkspace] = useState<ClosedWorkspaceState | null>(null);
-  const closingWorkspace = useRef<string | null>(null);
+  const closingWorkspaces = useRef<Set<string>>(new Set());
   const seenLayouts = useRef<{ projectId: string; ids: Set<string> } | null>(null);
   const deletedLayoutNotice = useRef<{ projectId: string; id: string } | null>(null);
   useEffect(() => {
@@ -89,14 +93,21 @@ export function useWorkspaceActions({
       deletedLayoutNotice.current = null;
     }
     if (studioOpen && !processConversation(compositionId) && previous?.projectId === snapshot.project.id && previous.ids.has(compositionId) && !ids.has(compositionId)) {
-      const next = snapshot.compositions.find(c => !processConversation(c.compositionId));
+      const next = snapshot.compositions.find(c => !processConversation(c.compositionId) && !closingWorkspaces.current.has(c.compositionId))
+        ?? snapshot.compositions.find(c => !processConversation(c.compositionId));
       if (next) layout(next.compositionId); else showOverview();
       // The person's own closing offers Undo instead.
-      if (closingWorkspace.current !== compositionId) {
+      if (!closingWorkspaces.current.has(compositionId)) {
         deletedLayoutNotice.current = { projectId: snapshot.project.id, id: compositionId };
         setNotice(compositionName(compositionId, snapshot.project.id) + ' was deleted.');
       }
-      closingWorkspace.current = null;
+    }
+    if (previous?.projectId === snapshot.project.id) {
+      for (const id of [...closingWorkspaces.current]) {
+        if (!ids.has(id)) closingWorkspaces.current.delete(id);
+      }
+    } else if (previous && previous.projectId !== snapshot.project.id) {
+      closingWorkspaces.current.clear();
     }
   }, [snapshot, compositionId, studioOpen]);
 
@@ -143,7 +154,7 @@ export function useWorkspaceActions({
       if (typeof target === 'string' && tablePath(path) && error instanceof BrowserApiError && ['invalid', 'limit'].includes(error.error.kind)) {
         setTableText({ projectId: snapshot.project.id, path, problem: error.message });
       } else {
-        setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id);
+        setNotice(path + ' · ' + (error instanceof Error ? error.message : "Rho couldn't open this file."), snapshot.project.id);
       }
     });
   }
@@ -158,7 +169,7 @@ export function useWorkspaceActions({
       const opened = await openExtensionInWorkspace(client, snapshot, sharedWorkspace(), plugin, targetEntry);
       layout(opened.compositionId, opened.viewId);
     } catch (error) {
-      setNotice('The plugin could not be opened in Studio. ' + (error instanceof Error ? error.message : String(error)));
+      setNotice("Rho couldn't open that plugin in Studio. " + (error instanceof Error ? error.message : String(error)));
     }
   }
 
@@ -169,41 +180,122 @@ export function useWorkspaceActions({
     const files = tool === 'files' && toolOn(tool, snapshot.compositions.find(c => c.compositionId === page)?.views);
     addTool(client, snapshot.project.id, page, tool, title, into).then(id => {
       layout(page, tool === 'files' ? { compositionId: page, viewId: id, existing: files === id } : id);
-    }, error => setNotice(title + ' could not be added. ' + (error instanceof Error ? error.message : '')));
+    }, error => setNotice(`Rho couldn't add ${title}. ` + (error instanceof Error ? error.message : '')));
   }
 
   // A Studio page of the person's own, empty until they add a view to it.
   function newWorkspace() {
     if (!snapshot) return;
     createWorkspace(client, snapshot.project.id, snapshot.compositions.map(c => c.compositionId))
-      .then(id => layout(id), error => setNotice('A new workspace could not be made. ' + (error instanceof Error ? error.message : '')));
+      .then(id => layout(id), error => setNotice("Rho couldn't create a new workspace. " + (error instanceof Error ? error.message : '')));
   }
 
   // Closing a workspace of the person's: its views go with it, as closing each would, so its
   // terminals hang up; its files, documents, sessions and conversations stay. Undo brings it back.
   function closeWorkspace(id: string) {
-    const page = snapshot?.compositions.find(c => c.compositionId === id);
-    if (!snapshot || !page || processConversation(id)) return;
-    const projectId = snapshot.project.id;
-    for (const view of page.views) {
-      const terminal = (view.props as { terminal?: unknown } | undefined)?.terminal;
-      if (view.component === 'rho.console' && typeof terminal === 'string') {
-        void client.call('console.terminal.close' as never, { projectId, terminalId: terminal } as never).catch(() => {});
-      }
-    }
-    closingWorkspace.current = id;
-    client.call('composition.delete', { projectId, compositionId: id, expectedVersion: page.version, changeId: 'close-' + id + '-' + crypto.randomUUID().slice(0, 8) })
-      .then(result => { setNotice(''); setClosedWorkspace({ projectId, id, version: (result as { version: number }).version }); },
-        error => { closingWorkspace.current = null; setNotice(compositionName(id, projectId) + ' could not be closed. ' + (error instanceof Error ? error.message : '')); });
+    void closeWorkspacesBatch({ workspaceIds: [id], conversations: [] });
   }
 
-  function reopenWorkspace() {
+  async function closeWorkspacesBatch({
+    workspaceIds,
+    conversations = [],
+  }: {
+    workspaceIds: readonly string[];
+    conversations?: ReadonlyArray<{ id: string; title: string }>;
+  }) {
+    if (!snapshot) return;
+    const projectId = snapshot.project.id;
+    const targets = workspaceIds
+      .filter(id => !processConversation(id))
+      .map(id => snapshot.compositions.find(c => c.compositionId === id))
+      .filter((page): page is NonNullable<typeof page> => !!page);
+    if (!targets.length && !conversations.length) return;
+
+    const closedList: Array<{ id: string; version: number }> = [];
+    const trashedList: Array<{ id: string; title: string }> = [];
+    const problems: string[] = [];
+
+    for (const page of targets) closingWorkspaces.current.add(page.compositionId);
+
+    for (const page of targets) {
+      for (const view of page.views) {
+        const terminal = (view.props as { terminal?: unknown } | undefined)?.terminal;
+        if (view.component === 'rho.console' && typeof terminal === 'string') {
+          void client.call('console.terminal.close' as never, { projectId, terminalId: terminal } as never).catch(() => {});
+        }
+      }
+      try {
+        const result = await client.call('composition.delete', {
+          projectId,
+          compositionId: page.compositionId,
+          expectedVersion: page.version,
+          changeId: 'close-' + page.compositionId + '-' + crypto.randomUUID().slice(0, 8),
+        });
+        closedList.push({ id: page.compositionId, version: (result as { version: number }).version });
+      } catch (error) {
+        closingWorkspaces.current.delete(page.compositionId);
+        problems.push(compositionName(page.compositionId, projectId) + ': ' + (error instanceof Error ? error.message : "Rho couldn't close this workspace."));
+      }
+    }
+
+    for (const conv of conversations) {
+      try {
+        await client.call('conversation.trash', { projectId, conversationId: conv.id });
+        trashedList.push(conv);
+      } catch (error) {
+        problems.push(conv.title + ': ' + (error instanceof Error ? error.message : "Rho couldn't move this conversation to trash."));
+      }
+    }
+
+    if (studioOpen && shownProcess && trashedList.some(c => c.id === shownProcess)) {
+      const closedIds = new Set(closedList.map(w => w.id));
+      const fallback = snapshot.compositions.find(c => !processConversation(c.compositionId) && !closedIds.has(c.compositionId));
+      if (fallback) layout(fallback.compositionId); else showOverview();
+    }
+
+    if (closedList.length || trashedList.length) {
+      setClosedWorkspace({ projectId, workspaces: closedList, conversations: trashedList });
+    }
+    if (problems.length) {
+      const summary = problems.length === 1 ? problems[0]! : `Rho couldn't remove ${problems.length} items (${problems[0]})`;
+      setNotice(summary, projectId);
+    } else if (closedList.length || trashedList.length) {
+      setNotice('');
+    }
+  }
+
+  async function reopenWorkspace() {
     const closed = closedWorkspace;
     setClosedWorkspace(null);
     if (!closed) return;
-    client.call('composition.undo', { projectId: closed.projectId, compositionId: closed.id, expectedVersion: closed.version, changeId: 'reopen-' + closed.id + '-' + crypto.randomUUID().slice(0, 8) })
-      .then(() => { if (currentProjectRef.current?.id === closed.projectId) layout(closed.id); },
-        error => setNotice(compositionName(closed.id, closed.projectId) + ' could not be brought back. ' + (error instanceof Error ? error.message : '')));
+    const problems: string[] = [];
+    let firstRestoredWorkspace: string | null = null;
+    for (const item of closed.workspaces) {
+      try {
+        await client.call('composition.undo', {
+          projectId: closed.projectId,
+          compositionId: item.id,
+          expectedVersion: item.version,
+          changeId: 'reopen-' + item.id + '-' + crypto.randomUUID().slice(0, 8),
+        });
+        if (!firstRestoredWorkspace) firstRestoredWorkspace = item.id;
+      } catch (error) {
+        problems.push(compositionName(item.id, closed.projectId) + ': ' + (error instanceof Error ? error.message : "Rho couldn't restore this workspace."));
+      }
+    }
+    for (const conv of closed.conversations) {
+      try {
+        await client.call('conversation.restore', { projectId: closed.projectId, conversationId: conv.id });
+      } catch (error) {
+        problems.push(conv.title + ': ' + (error instanceof Error ? error.message : "Rho couldn't restore this conversation."));
+      }
+    }
+    if (firstRestoredWorkspace && closed.workspaces.length === 1 && currentProjectRef.current?.id === closed.projectId) {
+      layout(firstRestoredWorkspace);
+    }
+    if (problems.length) {
+      setNotice(problems.length === 1 ? problems[0]! : `Rho couldn't restore ${problems.length} items (${problems[0]})`, closed.projectId);
+    }
   }
 
   // The Notebook on a page of the person's own: reuse the active Project notebook when the
@@ -215,20 +307,20 @@ export function useWorkspaceActions({
     const hasNotebookOnPage = !!comp?.views.some(v => v.component === 'rho.notebook');
     const hasProjectSession = values.sessions.some(s => !s.notebook && (s.state !== 'ended' || s.variables.length > 0 || s.variablesOmitted > 0));
     if (!hasNotebookOnPage && hasProjectSession) {
-      addProjectNotebook(client, snapshot.project.id, page).then(id => layout(page, id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+      addProjectNotebook(client, snapshot.project.id, page).then(id => layout(page, id), error => setNotice("Rho couldn't add the Notebook. " + (error instanceof Error ? error.message : '')));
       return;
     }
-    addNotebook(client, snapshot.project.id, page, null, into).then(placed => layout(page, placed.id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+    addNotebook(client, snapshot.project.id, page, null, into).then(placed => layout(page, placed.id), error => setNotice("Rho couldn't add the Notebook. " + (error instanceof Error ? error.message : '')));
   }
 
   function newNotebookOnPage(page: string, into?: string) {
     if (!snapshot) return;
-    addNewNotebook(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice('The notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+    addNewNotebook(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice("Rho couldn't add a new Notebook. " + (error instanceof Error ? error.message : '')));
   }
 
   function newTerminalOnPage(page: string, into?: string) {
     if (!snapshot) return;
-    addNewTerminal(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice('The terminal could not be added. ' + (error instanceof Error ? error.message : '')));
+    addNewTerminal(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice("Rho couldn't add a new Terminal. " + (error instanceof Error ? error.message : '')));
   }
 
   function sessionViewOnPage(page: string, kind: SessionView, into?: string) {
@@ -236,7 +328,7 @@ export function useWorkspaceActions({
     const request = ++fileNavigationRef.current, projectId = snapshot.project.id;
     addSessionView(client, projectId, page, kind, into).then(id => {
       if (request === fileNavigationRef.current && currentProjectRef.current?.id === projectId) layout(page, id);
-    }, error => setNotice(`The ${sessionTitles[kind]} view could not be added. ` + (error instanceof Error ? error.message : ''), projectId));
+    }, error => setNotice(`Rho couldn't add the ${sessionTitles[kind]} view. ` + (error instanceof Error ? error.message : ''), projectId));
   }
 
   // A table or a script explored from where it is shown: it opens on the person's workspace with
@@ -250,7 +342,7 @@ export function useWorkspaceActions({
       if (scriptLanguage(path)) setPrepared(scriptPrepared(path, language, !!now.documents.find(d => d.path === path)?.dirty));
       else await loadTable(client, projectId, path, language, notebook.notebook);
       layout(page, notebook.id);
-    }).catch(error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be explored.')));
+    }).catch(error => setNotice(path + ' · ' + (error instanceof Error ? error.message : "Rho couldn't open this file in Notebook.")));
   }
 
   // A value of a live session, looked at from the Notebook page or a conversation's Studio: it opens
@@ -260,7 +352,7 @@ export function useWorkspaceActions({
     const page = sharedWorkspace(), projectId = snapshot.project.id;
     addNotebook(client, projectId, page, null)
       .then(() => addObject(client, projectId, page, language, name, document.getElementById('main')?.clientWidth, notebook))
-      .then(id => layout(page, id), error => setNotice(name + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.')));
+      .then(id => layout(page, id), error => setNotice(name + ' · ' + (error instanceof Error ? error.message : "Rho couldn't open this variable.")));
   }
 
   function openPlot(plot: { notebook: string | null; cellId: string; plot: number }) {
@@ -276,13 +368,13 @@ export function useWorkspaceActions({
       selectNotebook(plot.notebook);
       askPlot(plot.cellId, plot.plot, { projectId, viewId: view });
       layout(workspace, view);
-      address(projectId, shownProcess, { workspace, view, panel: side ?? 'none' });
+      address(projectId, shownProcess, { workspace, view, panel: side === 'agent' || side === 'notes' ? side : 'none' });
     };
     if (existing) open(existing.workspace, existing.view);
     else if (arrangeable) {
       void addSessionView(client, projectId, shared, 'plots').then(
         view => open(shared, view),
-        error => setNotice('Plots could not be opened. ' + error.message),
+        error => setNotice("Rho couldn't open Plots. " + error.message),
       );
     } else setNotice('No Plots window is available in this workspace.');
   }
@@ -304,7 +396,7 @@ export function useWorkspaceActions({
       figureRef: dataset.ref,
     }, besideId)).then(tableViewId => {
       layout(page, tableViewId);
-    }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : 'The linked table could not be opened.')));
+    }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : "Rho couldn't open the linked table.")));
   }
 
   const compareStaleClaim: NonNullable<Parameters<typeof shellServices>[6]> = async claim => {
@@ -349,12 +441,12 @@ export function useWorkspaceActions({
   return {
     closedWorkspace,
     setClosedWorkspace,
-    closingWorkspace,
     openIn,
     openPluginInStudio,
     toolOnPage,
     newWorkspace,
     closeWorkspace,
+    closeWorkspacesBatch,
     reopenWorkspace,
     notebookOnPage,
     newNotebookOnPage,

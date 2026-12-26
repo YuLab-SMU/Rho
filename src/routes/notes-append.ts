@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { metadata } from '../storage/metadata.js';
 import { mergeText, span, type DocumentState } from '@rho-workspace/plugin-documents';
 import { canonical, digest, Fault, requireThat } from '@rho-workspace/plugin-contracts';
@@ -5,7 +7,46 @@ import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import type { Plugins } from '../plugins.js';
 import type { Principal, Project } from '../state.js';
 import { computeNotesSectionEdit, projectNotesPath, renderNotesAddition, renderNotesSection, singleSessionSection } from '../project-notes.js';
+import { linksOf } from '../notes-meaning.js';
 import { readColdManagedOperations, type WorkLayersService } from '../graph/service.js';
+
+const chatFillerRe = /(?:^|\n)\s*(?:[-*]\s+)?(?:great question|good question|i['’]d be happy to help|i hope this helps|let me know if you['’]d like|certainly!|sure!|of course!)\b/i;
+
+function withinRoot(root: string, rel: string): string | null {
+  const base = path.resolve(root);
+  const abs = path.resolve(base, rel);
+  return abs === base || abs.startsWith(base + path.sep) ? abs : null;
+}
+
+async function inspectNotesDraft(project: Project, text: string): Promise<string[]> {
+  const warnings: string[] = [];
+  const unfenced = text.replace(/```[\s\S]*?```/g, '');
+  const linked = linksOf(unfenced).filter(rel => rel !== projectNotesPath);
+  const missing: string[] = [];
+  for (const rel of linked.slice(0, 32)) {
+    let abs: string | null = null;
+    if (rel.startsWith('@')) {
+      const cut = rel.indexOf('/');
+      const src = cut > 1 ? project.sources?.find(s => s.id === rel.slice(1, cut)) : undefined;
+      if (src) abs = withinRoot(src.root, rel.slice(cut + 1));
+    } else {
+      abs = withinRoot(project.root, rel);
+    }
+    if (!abs || !(await fs.stat(abs).then(() => true, () => false))) missing.push(rel);
+  }
+  if (missing.length) {
+    const shown = missing.slice(0, 5).join(', ') + (missing.length > 5 ? ` (+${missing.length - 5} more)` : '');
+    warnings.push(`Linked file not found in project: ${shown} — verify paths or write files before citing them.`);
+  }
+  const nonEmptyLines = text.replace(/\r\n/g, '\n').split('\n').filter(l => l.trim() && !/^\s*<!--\s*rho:session\b/.test(l)).length;
+  if (nonEmptyLines > 35) {
+    warnings.push(`Section has ${nonEmptyLines} content lines (recommended <= 30) — keep project-notes.md concise and lead with key results.`);
+  }
+  if (chatFillerRe.test(unfenced)) {
+    warnings.push('Notes contain chat filler (e.g. greetings or sign-offs) — keep only project facts, numbers and decisions.');
+  }
+  return warnings;
+}
 
 export interface NotesAppendContext {
   project: Project;
@@ -145,9 +186,11 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     }
   }
   workGraph.invalidate(p.id);
-  const [openNotes, pendingOps] = await Promise.all([
+  const draftChecked = extend ? renderNotesAddition(b.title, b.body) : rendered;
+  const [openNotes, pendingOps, warnings] = await Promise.all([
     readOpenAnnotationSummaries(p.root, metadata(p, 'annotations')).catch(() => []),
     readColdManagedOperations(p.root, undefined, metadata(p)).catch(() => []),
+    inspectNotesDraft(p, draftChecked).catch(() => []),
   ]);
   const lines = finalDoc.content ? finalDoc.content.replace(/\r\n/g, '\n').split('\n').length : 0;
   return {
@@ -160,6 +203,7 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     savedToDisk,
     bufferDirty: Boolean(finalDoc.dirty),
     ...(replyResults.length ? { replies: replyResults } : {}),
+    ...(warnings.length ? { warnings } : {}),
     continuity: {
       openStickyNotes: openNotes.length,
       pendingManagedOps: pendingOps.length,

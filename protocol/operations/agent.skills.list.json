@@ -44,7 +44,7 @@
       },
       "skills": {
         "items": {
-          "$ref": "shared.json#/definitions/skillItem_d2b552b2"
+          "$ref": "shared.json#/definitions/skillItem_5f99a3b8"
         },
         "maxItems": 500,
         "type": "array"

@@ -7,10 +7,7 @@ export async function agentSessions(this: ServicePorts, { method, principal, b, 
   if (method === 'agent.sessions.list') return this.agentSessions(p, { includeSubagents: Boolean(b?.includeSubagents) });
   const listed = (await this.agentSessions(p, { includeSubagents: true })).sessions.find((s) => s.id === b.session);
   requireThat(listed, 'not_found', 'That Agent session is not in this project.');
-  const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
-  const read = nativeSessions.isNativeProducer(listed.producer)
-    ? await nativeSessions.readNativeSession(p.root, b)
-    : this.plugins.need('agent').readExternalSession(p.root, b);
+  const read = await this.readAgentSession(p, listed, b);
   requireThat(read, 'not_found', 'That Agent session is no longer in this project.');
   return { ...read, session: { ...read.session, ...listed } };
 }
@@ -23,7 +20,7 @@ export async function agentSkills(this: ServicePorts, { method, principal, b, p 
   );
   const localSkills = await import('@rho-workspace/plugin-agent/local-skills');
   if (method === 'agent.skills.list') return localSkills.listLocalAgentSkills(p.root);
-  const read = localSkills.readLocalAgentSkill(p.root, b.id);
+  const read = localSkills.readLocalAgentSkill(p.root, b.id, { file: typeof b.file === 'string' ? b.file : undefined });
   requireThat(read, 'not_found', 'That local Skill is not available.');
   return read;
 }

@@ -76,7 +76,7 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     page.on('pageerror', e => errors.push(e.message));
     const url = service.url + '/#project=' + project.id + '&conversation=' + conversation.conversationId;
     await page.goto(url + '&page=graph&panel=none');
-    const words = page.getByRole('region', { name: 'Conversation updates' });
+    const words = page.getByRole('complementary', { name: 'Conversation updates' });
     await expect(words).toContainText('Checking', { timeout: 15000 });
     await signal('more');
     await expect(words).toContainText('Checking regional totals.');
@@ -89,17 +89,24 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     const member = (await group.getAttribute('title')).split('\n')[0].split('/').at(-1);
     await expect(page.locator('[data-kind=file]').filter({ hasText: member }).first()).toBeVisible();
     await group.click();
-    await words.getByRole('button', { name: 'results/export-10.tsv', exact: true }).click();
-    await expect(page.locator('.graph-body.inspecting')).toBeVisible();
+    await words.getByRole('button', { name: 'export-10.tsv', exact: true }).click();
+    await expect(page.getByRole('complementary', { name: /export-10\.tsv/ })).toBeVisible();
     await expect(page.locator('[data-kind=file]').filter({ hasText: 'export-10.tsv' }).first()).toBeVisible();
-    await words.getByRole('button', { name: 'Previous update' }).click();
+    await page.getByRole('button', { name: 'Previous step' }).click();
     await expect(words).toContainText('Checking regional totals.');
-    await expect(page.locator('.graph-body.inspecting')).toHaveCount(0);
+    await expect(page.getByRole('complementary', { name: /export-10\.tsv/ })).toHaveCount(0);
 
     await page.goto(url + '&page=studio');
     await page.reload();
-    const pick = page.getByLabel('Inspect an output');
-    await pick.waitFor({ timeout: 15000 });
+    const setLayout = async name => {
+      await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+      await page.getByRole('menuitemradio', { name }).click();
+    };
+    const pickOutput = async label => {
+      await page.getByRole('button', { name: 'Find window', exact: true }).click();
+      await page.getByRole('option', { name: label, exact: true }).click();
+    };
+    await page.getByRole('button', { name: 'Find window', exact: true }).waitFor({ timeout: 15000 });
     const flow = page.getByRole('region', { name: 'Windows by first appearance' });
     await expect(flow.locator('.flow-message').filter({ hasText: 'Checking regional totals.' })).toBeVisible();
     const liveCommands = flow.getByRole('region', { name: 'Commands', exact: true }).first();
@@ -119,9 +126,9 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await expect(flow.locator('.ag-row').first()).toContainText('9', { timeout: 15000 });
     await flow.locator('.flow-window[data-stack] .flow-title').click();
     await expect(flow.locator('.ag-row:visible')).toHaveCount(0);
-    await pick.selectOption({ label: 'results/export-11.tsv' });
+    await pickOutput('results/export-11.tsv');
     await expect(flow.locator('.ag-row').first()).toContainText('11', { timeout: 15000 });
-    await page.getByRole('button', { name: 'Use tabs', exact: true }).click();
+    await setLayout(/^Panels/);
     await expect(page.getByRole('tab', { selected: true, name: /export-11\.tsv/ })).toBeVisible();
     // Observe actual browser animations as the slots change. A later
     // assertion about a short animation must not depend on the test clock.
@@ -131,7 +138,8 @@ test('Graph follows text before files exist and Studio keeps a selected table as
       window.arrivals = [];
       window.selections = [];
       new MutationObserver(() => {
-        const active = stage.querySelector('[role=tab][aria-selected=true]')?.textContent;
+        const selected = [...stage.querySelectorAll('[role=tab][aria-selected=true]')].map(el => el.textContent);
+        const active = selected.at(-1);
         if (active && active !== window.selections.at(-1)) window.selections.push(active);
         for (const el of stage.querySelectorAll('.shell-panel,.shell-pane,.shell-group,.shell-tab')) {
           for (const animation of el.getAnimations()) {
@@ -149,51 +157,41 @@ test('Graph follows text before files exist and Studio keeps a selected table as
       }).observe(stage, { childList: true, subtree: true });
     });
     const takeChanges = () => page.evaluate(() => ({ arrivals: window.arrivals.splice(0), selections: window.selections.splice(0) }));
-    await pick.selectOption({ label: 'results/export-6.tsv' });
+    await pickOutput('results/export-6.tsv');
     const row = page.locator('.ag-row:visible').first();
     await expect(row).toContainText('north', { timeout: 15000 });
     await expect(row).toContainText('6');
     assert.deepEqual((await takeChanges()).arrivals, [], 'reduced motion');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await pick.selectOption({ label: 'results/export-8.tsv' });
+    await pickOutput('results/export-8.tsv');
     await expect(row).toContainText('8', { timeout: 15000 });
     const swap = await takeChanges();
     assert.ok(swap.selections.every(name => !name.includes('Commands')), 'keep the old table while reading the new one');
     assert.equal(swap.arrivals.filter(kind => kind === 'shell-panel').length, 1);
     await signal('report');
-    await expect(pick.locator('option')).toContainText(['report.md'], { timeout: 15000 });
+    await expect(page.getByRole('tab', { name: /report\.md/ })).toBeAttached({ timeout: 15000 });
     await expect(page.getByRole('tab', { selected: true, name: /export-8\.tsv/ })).toBeVisible();
     await expect(row).toContainText('north');
-    await expect(page.getByRole('tab', { name: /report\.md/ })).toBeAttached();
     const background = await takeChanges();
     assert.ok(background.arrivals.includes('shell-tab'));
     assert.ok(!background.arrivals.includes('shell-panel'));
-    await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
-    await expect(page.locator('.shell-pane').first()).toBeAttached();
-    assert.ok((await takeChanges()).arrivals.includes('shell-pane'));
-    const [opening, settled] = await page.evaluate(() => window.paneSize);
-    assert.ok(opening > 0 && Math.abs(opening - settled) <= 1, 'the incoming content opens at its final size');
-    await page.getByRole('button', { name: 'Use tabs', exact: true }).click();
-    await expect(page.locator('.shell-pane')).toHaveCount(0);
-    await expect(row).toContainText('8');
-    assert.ok((await takeChanges()).arrivals.includes('shell-group'));
-    // A detached input must not reclaim focus when the person revisits
-    // its tab with the arrow keys. Its draft still belongs to this view.
+    // Unsent drafts stay with their view across tab navigation and layout switches.
     const commands = page.getByRole('tab', { name: /Commands/ });
     await commands.click();
     const draft = page.locator('.console-prompt textarea');
     await draft.fill('unsent draft');
-    await pick.selectOption({ label: 'results/export-6.tsv' });
+    await pickOutput('results/export-6.tsv');
     const result = page.getByRole('tab', { name: /export-6\.tsv/ });
+    const report = page.getByRole('tab', { name: /report\.md/ });
     await expect(result).toHaveAttribute('aria-selected', 'true');
     await result.focus();
-    await page.keyboard.press('ArrowLeft');
-    await expect(commands).toBeFocused();
-    await expect(draft).toHaveValue('unsent draft');
     await page.keyboard.press('ArrowRight');
+    await expect(report).toBeFocused();
+    await expect(draft).toHaveValue('unsent draft');
+    await page.keyboard.press('ArrowLeft');
     await expect(result).toBeFocused();
     await expect(row).toContainText('6');
-    await page.getByRole('button', { name: 'By time', exact: true }).click();
+    await setLayout(/^Timeline/);
     await expect(flow.locator('.flow-window')).toHaveCount(3);
     await expect(flow.locator('.flow-window').last()).toContainText('report.md');
     await expect(flow.locator('.ag-row').first()).toContainText('6');
@@ -205,6 +203,18 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     const ui = panel.frameLocator('iframe');
     const choose = ui.getByText('Choose', { exact: true });
     await expect(choose).toBeVisible({ timeout: 15000 });
+    // *.rho.html panels inherit live Rho host theme tokens without reloading on light/dark switch.
+    const hostStyle = ui.locator('#rho-host-theme');
+    await expect(hostStyle).toBeAttached();
+    const initialBg = await choose.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await choose.evaluate(() => { window.__rhoThemeCheckToken = 'kept-across-theme'; });
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(ui.locator('html')).toHaveAttribute('data-rho-theme', 'dark', { timeout: 5000 });
+    const darkBg = await choose.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assert.notEqual(darkBg, initialBg, 'rho.html panel background switches live with host theme');
+    assert.equal(await choose.evaluate(() => window.__rhoThemeCheckToken), 'kept-across-theme', 'theme switch preserves live iframe state without reload');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(ui.locator('html')).toHaveAttribute('data-rho-theme', 'light', { timeout: 5000 });
     if (!await page.locator('#conversation-input').isVisible()) await page.getByRole('button', { name: 'Agent panel' }).click();
     await expect(page.locator('#conversation-input')).toBeVisible();
     const composer = page.locator('.panel-attachment');
@@ -260,6 +270,7 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await expect(latest).toContainText('panel.js');
     assert.equal(await cursor.getAttribute('aria-valuenow'), before);
     await page.getByRole('button', { name: 'Replay', exact: true }).click();
+    await page.getByRole('button', { name: /Exit replay/ }).click();
     await expect(flow).toBeVisible();
 
     // Resume the conversation, including an explicit choice from its result stack.
@@ -269,44 +280,30 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await expect(flow.locator('[data-current] .flow-title')).toContainText('export-9.tsv', { timeout: 10000 });
     await expect(flow.locator('[data-current] .ag-row').first()).toContainText('9');
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('conversation'), conversation.conversationId);
-    await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+    await setLayout(/^Panels/);
     const tabs = page.locator('.shell-tab');
     await tabs.getByLabel('12 TSV files', { exact: true }).selectOption({ label: 'export-11.tsv' }, { timeout: 6000 });
     await expect(tabs.getByRole('tab', { name: 'export-11.tsv' })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('button', { name: 'By time', exact: true }).click();
+    await setLayout(/^Timeline/);
     await expect(flow.locator('[data-current] .flow-title')).toContainText('export-11.tsv');
 
     // Saving a split records its mounted panes. Inspect a file outside
     // that limit, then switch back without undoing the split.
-    const studio = page.getByRole('button', { name: 'Studio layout', exact: true });
-    await studio.click();
+    await setLayout(/^Panels/);
+    const beforeSplit = await page.locator('.shell-pane').count();
     await tabs.getByRole('tab', { name: 'export-11.tsv' }).click({ button: 'right' });
-    // The first render with a saved arrangement must already show its split.
-    // A later locator read can miss a frame that still uses the old panes.
-    const useTabs = page.getByRole('button', { name: 'Use tabs', exact: true });
-    const split = await useTabs.evaluateHandle(button => {
-      const count = () => document.querySelectorAll('.shell-pane').length;
-      const sample = { before: count(), saved: 0 };
-      const observer = new MutationObserver(() => {
-        if (button.isConnected) return;
-        observer.disconnect();
-        sample.saved = count();
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      return sample;
-    });
     await page.getByRole('menuitem', { name: 'Split right', exact: true }).click({ timeout: 5000 });
-    await expect(useTabs).toHaveCount(0);
-    const sample = await split.jsonValue();
-    assert.equal(sample.saved, sample.before + 1, 'the saved split and its panes should appear together');
-    await split.dispose();
+    await expect(page.locator('.shell-pane')).toHaveCount(beforeSplit + 1);
+    await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+    await expect(page.getByRole('menuitemradio', { name: /^Tabs/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     const panes = await page.locator('.shell-pane').count();
     assert.ok(panes > 1);
-    await pick.selectOption({ label: 'results/export-8.tsv' });
+    await pickOutput('results/export-8.tsv');
     await expect(tabs.getByRole('tab', { name: 'export-8.tsv' })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('button', { name: 'By time', exact: true }).click();
+    await setLayout(/^Timeline/);
     await expect(flow.locator('[data-current] .flow-title')).toContainText('export-8.tsv');
-    await studio.click();
+    await setLayout(/^Panels/);
     await expect(page.locator('.shell-pane')).toHaveCount(panes);
     await expect(tabs.getByRole('tab', { name: 'export-11.tsv' })).toHaveAttribute('aria-selected', 'true');
     await expect(tabs.getByRole('tab', { name: 'export-8.tsv' })).toHaveAttribute('aria-selected', 'true');

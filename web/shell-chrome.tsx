@@ -1,22 +1,24 @@
-import { lazy, Suspense, type ReactNode, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { motion } from 'motion/react';
 import type { BrowserClient, BrowserConnection, BrowserProcessReport, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
-import type { buildStudioAgents } from '../src/studio-agents.js';
+import type { buildStudioAgents, StudioAgentItem } from '../src/studio-agents.js';
 import type { useAgentSessionsNow } from './agent-now.js';
 import type { AgentTab } from './agent-tab.js';
 import { ProviderMark } from './brand-marks.js';
-import { processComposition, renameComposition, renameConversationTitle } from './canvas.js';
+import { processComposition, renameComposition, renameConversationTitle, type ServerFileTarget } from './canvas.js';
 import { ConnectTrigger, ExternalAgentsSection, type useConnectSummary } from './connection-status.js';
 import type { Language } from './explore.js';
+import { projectName } from './home.js';
 import { Icon, type IconName } from './icons.js';
 import { shortcut } from './platform.js';
 import { ProjectNavigation, type PlaceRow, type Section, type SourceRow } from './project.js';
-import { ProjectList } from './project-list.js';
+import { ProjectActionMenu, ProjectList } from './project-list.js';
 import { clock, until, type Phase } from './shell-address.js';
 import type { CaptureExportKind, CaptureExportState } from './shell-capture.js';
 import type { ShellConversationItem } from './shell-commands.js';
 import type { SourceItem } from './sources.js';
 import { AnchoredPopover, RollingNumber, springs } from './ui/index.js';
+import { StudioToolbarButtons } from './studio-toolbar.js';
 import type { useLiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import type { useServerSources } from './studio-tools-context.js';
 
@@ -205,14 +207,122 @@ export function DisconnectConfirmDialog({
   );
 }
 
+export function SettingsToolsPopover({
+  open,
+  anchorRef,
+  placement = 'top-start',
+  matchWidth = true,
+  inProject,
+  project,
+  projects,
+  screen,
+  overview,
+  section,
+  agentTab,
+  link,
+  processAttn,
+  processSummary,
+  projectVisible,
+  snapshot,
+  canExportCapture,
+  captureExport,
+  studioOpen,
+  shownProcess,
+  setToolsMenuOpen,
+  closeTools,
+  onShowSection,
+  onShowAgentPage,
+  onChooseProject,
+  onPlugins,
+  onOpenProcesses,
+  onRunCaptureExport,
+}: {
+  open: boolean;
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  placement?: 'top-start' | 'right-end';
+  matchWidth?: boolean;
+  inProject: boolean;
+  project: ProjectSummary | null;
+  projects: ProjectSummary[];
+  screen: 'home' | 'project' | 'plugins' | 'processes';
+  overview: boolean;
+  section: Section;
+  agentTab: AgentTab;
+  link: BrowserConnection | null;
+  processAttn: number;
+  processSummary: BrowserProcessReport['summary'] | null;
+  projectVisible: boolean;
+  snapshot: WorkspaceSnapshot | null;
+  canExportCapture: boolean;
+  captureExport: CaptureExportState | null;
+  studioOpen: boolean;
+  shownProcess: string | null;
+  setToolsMenuOpen: (next: boolean | ((v: boolean) => boolean)) => void;
+  closeTools: (run: () => void) => () => void;
+  onShowSection: (section: Section) => void;
+  onShowAgentPage: (tab: AgentTab) => void;
+  onChooseProject: (next: ProjectSummary) => void;
+  onPlugins: () => void;
+  onOpenProcesses: () => void;
+  onRunCaptureExport: (kind: CaptureExportKind) => void;
+}) {
+  return (
+    <AnchoredPopover
+      open={open}
+      anchor={anchorRef.current}
+      placement={placement}
+      matchWidth={matchWidth}
+      role="menu"
+      label="Settings and tools"
+      className="nav-tools-pop"
+      onClose={refocus => { setToolsMenuOpen(false); if (refocus) anchorRef.current?.focus({ preventScroll: true }); }}
+    >
+      {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => onShowSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>}
+      {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => onShowAgentPage('agents'))}><Icon name="spark" size={15} /><span>Manage Agents</span></button>}
+      {(inProject || projects.length > 0) && (
+        <>
+          <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>Plugins</span></button>
+          <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onShowSection('rho-skills'); })}><Icon name="book" size={15} /><span>Built-in Rho Skills</span></button>
+        </>
+      )}
+      {!link && (
+        <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(onOpenProcesses)}>
+          <Icon name="server" size={15} /><span>Local processes</span>
+          {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
+        </button>
+      )}
+      {(inProject || projects.length > 0 || !link) && <div className="nav-tools-sep" role="separator" />}
+      <div className="nav-tools-label">Appearance</div>
+      <Suspense fallback={null}><ThemeSwitcher /></Suspense>
+      {projectVisible && snapshot && canExportCapture && (
+        <>
+          <div className="nav-tools-sep" role="separator" />
+          <div className="nav-tools-label">Export capture</div>
+          <button role="menuitem" className="nav-tools-item" title="Full window screenshot including sidebar and open panels" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('shot')}><Icon name="image" size={15} /><span>Snapshot (PNG)</span></button>
+          <button role="menuitem" className="nav-tools-item" title="Workspace canvas only, without navigation chrome or side panels" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('stage')}><Icon name="layout" size={15} /><span>Clean stage (PNG)</span></button>
+          {studioOpen && shownProcess && (
+            <>
+              <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>Replay GIF</span></button>
+              <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>Replay MP4</span></button>
+            </>
+          )}
+        </>
+      )}
+    </AnchoredPopover>
+  );
+}
+
 export function ShellNavigation({
+  railBeside = false,
   inProject,
   project,
   projects,
   projectList,
   projectStates,
+  pinnedProjectIds,
+  projectsCollapsed,
+  pickingProjectFolder,
   projectVisible,
-  projectSwitcher,
   screen,
   overview,
   section,
@@ -231,12 +341,14 @@ export function ShellNavigation({
   conversations,
   agentSessions,
   agentNow,
+  studioAgentItems,
   agentOpen,
   panelConversation,
   arrangeable,
   readsValues,
   values,
   link,
+  client,
   pluginId,
   installedExtensions,
   commandTrigger,
@@ -261,16 +373,27 @@ export function ShellNavigation({
   closeTools,
   onGoHome,
   onOpenCommands,
-  onHomeCreate,
+  onCreateProject,
+  onOpenProjectFolder,
+  onToggleProjectsCollapsed,
+  onTogglePinProject,
   onSwitchProject,
+  onProjectNewConversation,
+  onProjectSettings,
+  onRevealProject,
+  onCopyError,
   onRemoveProject,
   onShowOverview,
   onChoosePlugin,
   onShowRemoteFiles,
+  onOpenServerFile,
   onShowAgentPage,
   onTalk,
+  onOpenChatOnly,
+  onAskInWorkspace,
   onNewWorkspace,
   onCloseWorkspace,
+  onBatchRemoveWorkspaces,
   onShowProcess,
   onGo,
   onShowSources,
@@ -284,14 +407,21 @@ export function ShellNavigation({
   onOpenProcesses,
   onRunCaptureExport,
   onToggleConnect,
+  openReviewCount = 0,
+  latestReviewLabel,
+  onOpenReviews,
 }: {
+  railBeside?: boolean;
+  client?: BrowserClient;
   inProject: boolean;
   project: ProjectSummary | null;
   projects: ProjectSummary[];
   projectList: ProjectSummary[];
   projectStates: Record<string, 'working' | 'waiting'>;
+  pinnedProjectIds: readonly string[];
+  projectsCollapsed: boolean;
+  pickingProjectFolder: boolean;
   projectVisible: boolean;
-  projectSwitcher: ReactNode;
   screen: 'home' | 'project' | 'plugins' | 'processes';
   overview: boolean;
   section: Section;
@@ -310,6 +440,7 @@ export function ShellNavigation({
   conversations: ShellConversationItem[];
   agentSessions: ReturnType<typeof useAgentSessionsNow>;
   agentNow: ReturnType<typeof useAgentSessionsNow>['primary'];
+  studioAgentItems?: readonly StudioAgentItem[];
   agentOpen: boolean;
   panelConversation: string | null;
   arrangeable: boolean;
@@ -340,16 +471,27 @@ export function ShellNavigation({
   closeTools: (run: () => void) => () => void;
   onGoHome: () => void;
   onOpenCommands: () => void;
-  onHomeCreate: () => void;
+  onCreateProject: () => void;
+  onOpenProjectFolder?: () => void;
+  onToggleProjectsCollapsed: () => void;
+  onTogglePinProject: (target: ProjectSummary) => void;
   onSwitchProject: (next: ProjectSummary) => void;
+  onProjectNewConversation?: (target: ProjectSummary) => void;
+  onProjectSettings: (target: ProjectSummary) => void;
+  onRevealProject?: (target: ProjectSummary) => void;
+  onCopyError: (message: string) => void;
   onRemoveProject: (target: ProjectSummary) => void;
   onShowOverview: () => void;
   onChoosePlugin: (id: string) => void;
-  onShowRemoteFiles: (placeId: string) => void;
+  onShowRemoteFiles: (placeId: string, file?: string) => void;
+  onOpenServerFile?: (target: ServerFileTarget) => Promise<void>;
   onShowAgentPage: (tab: AgentTab) => void;
   onTalk: () => void;
+  onOpenChatOnly?: (conversationId: string) => void;
+  onAskInWorkspace?: (compositionId: string) => void;
   onNewWorkspace: () => void;
   onCloseWorkspace: (id: string) => void;
+  onBatchRemoveWorkspaces?: (batch: { workspaceIds: string[]; conversations: Array<{ id: string; title: string }> }) => Promise<void> | void;
   onShowProcess: (id: string) => void;
   onGo: (next: Section) => void;
   onShowSources: (next: SourceRow) => void;
@@ -363,41 +505,126 @@ export function ShellNavigation({
   onOpenProcesses: () => void;
   onRunCaptureExport: (kind: CaptureExportKind) => void;
   onToggleConnect: () => void;
+  openReviewCount?: number;
+  latestReviewLabel?: string;
+  onOpenReviews?: () => void;
 }) {
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [projectCopied, setProjectCopied] = useState(false);
+  const projectMenuRef = useRef<HTMLButtonElement>(null);
+  const projectCopiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (projectCopiedTimer.current) clearTimeout(projectCopiedTimer.current); }, []);
+  useEffect(() => { setProjectMenuOpen(false); }, [project?.id]);
+
+  function copyActiveValue(value: string, label: string) {
+    navigator.clipboard.writeText(value).then(() => {
+      setProjectCopied(true);
+      if (projectCopiedTimer.current) clearTimeout(projectCopiedTimer.current);
+      projectCopiedTimer.current = setTimeout(() => setProjectCopied(false), 1400);
+    }, () => onCopyError(`Could not copy ${label}.`));
+  }
+
   return (
     <>
-      <div className="side-head">
-        <button className="brand" onClick={pick(onGoHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}>
-          <span className="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
-            </svg>
-          </span>
-          <strong>Rho</strong>
-        </button>
-        <button
-          ref={commandTrigger}
-          className="command-search command-trigger"
-          aria-label="Commands · Type a command"
-          aria-keyshortcuts="Meta+K Control+K"
-          title={'Commands · ' + shortcut}
-          onClick={onOpenCommands}
-        >
-          <Icon name="search" size={17} /><kbd>{shortcut}</kbd>
-        </button>
-      </div>
-      {projectSwitcher}
+      {railBeside && inProject && project ? (
+        <div className="project-panel-top">
+          <div className="project-panel-head">
+            <button
+              type="button"
+              className="project-panel-title"
+              title={projectName(project) + '\n' + project.root}
+              onClick={pick(onShowOverview)}
+            >
+              <span>{projectName(project)}</span>
+            </button>
+            <div className="project-panel-actions">
+              <button
+                ref={projectMenuRef}
+                type="button"
+                className="icon-button"
+                aria-haspopup="menu"
+                aria-expanded={projectMenuOpen}
+                aria-label={'Project actions for ' + projectName(project)}
+                title="Project actions"
+                onClick={() => setProjectMenuOpen(v => !v)}
+              >
+                <Icon name={projectCopied ? 'check' : 'more-vertical'} size={15} />
+              </button>
+            </div>
+            <ProjectActionMenu
+              open={projectMenuOpen}
+              anchor={projectMenuRef.current}
+              placement="bottom-end"
+              project={project}
+              pinned={pinnedProjectIds.includes(project.id)}
+              onClose={refocus => { setProjectMenuOpen(false); if (refocus) projectMenuRef.current?.focus({ preventScroll: true }); }}
+              onTogglePin={() => onTogglePinProject(project)}
+              onNewConversation={onProjectNewConversation ? pick(() => onProjectNewConversation(project)) : undefined}
+              onCopyName={() => copyActiveValue(projectName(project), 'project name')}
+              onCopyPath={() => copyActiveValue(project.root, 'folder path')}
+              onSettings={pick(() => onProjectSettings(project))}
+              onReveal={onRevealProject ? () => onRevealProject(project) : undefined}
+              onRemove={link ? undefined : () => onRemoveProject(project)}
+            />
+          </div>
+          <button
+            ref={commandTrigger}
+            type="button"
+            className="project-command-pill command-trigger"
+            aria-label="Commands · Type a command"
+            aria-keyshortcuts="Meta+K Control+K"
+            title={'Commands · ' + shortcut}
+            onClick={onOpenCommands}
+          >
+            <Icon name="search" size={13} />
+            <span>Command</span>
+            <kbd>{shortcut}</kbd>
+          </button>
+        </div>
+      ) : (
+        <div className="side-head">
+          <button className="brand" onClick={pick(onGoHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}>
+            <span className="brand-mark" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
+              </svg>
+            </span>
+            <strong>Rho</strong>
+          </button>
+          <button
+            ref={commandTrigger}
+            className="command-search command-trigger"
+            aria-label="Commands · Type a command"
+            aria-keyshortcuts="Meta+K Control+K"
+            title={'Commands · ' + shortcut}
+            onClick={onOpenCommands}
+          >
+            <Icon name="search" size={17} /><kbd>{shortcut}</kbd>
+          </button>
+        </div>
+      )}
       <div className="side-scroll">
-        {!inProject && (
+        {!railBeside && screen !== 'plugins' && (
           <ProjectList
             projects={projectList}
             total={projects.length}
             current={project?.id ?? null}
+            activeProject={inProject ? project : null}
             home={!inProject}
+            collapsed={projectsCollapsed}
+            onToggleCollapsed={onToggleProjectsCollapsed}
             states={projectStates}
+            pinnedIds={pinnedProjectIds}
+            onTogglePin={onTogglePinProject}
             onHome={pick(onGoHome)}
-            onAdd={screen === 'home' ? onHomeCreate : pick(onGoHome)}
+            onAdd={onCreateProject}
+            onOpenFolder={onOpenProjectFolder}
+            pickingFolder={pickingProjectFolder}
             onProject={next => pick(() => onSwitchProject(next))()}
+            onNewConversation={onProjectNewConversation ? target => pick(() => onProjectNewConversation(target))() : undefined}
+            onSettings={target => pick(() => onProjectSettings(target))()}
+            onReveal={onRevealProject}
+            onCopyError={onCopyError}
             onRemove={link ? undefined : onRemoveProject}
           />
         )}
@@ -410,6 +637,7 @@ export function ShellNavigation({
           </div>
         ) : (
           <ProjectNavigation
+            client={client}
             project={project}
             snapshot={snapshot}
             current={here}
@@ -419,19 +647,27 @@ export function ShellNavigation({
             partial={filesTruncated}
             adding={addingSource}
             servers={remote.places}
-            onServer={placeId => pick(() => onShowRemoteFiles(placeId))()}
+            activeServerPlaceId={remote.target?.placeId ?? null}
+            readyServerPlaceId={remote.connection?.status === 'Ready' ? remote.connection.placeId ?? null : null}
+            onServer={(placeId, file) => pick(() => onShowRemoteFiles(placeId, file))()}
+            onServerFile={onOpenServerFile}
             places={narrow ? placeTabs.map(p => ({ ...p, run: pick(p.run) })) : undefined}
             sessions={conversations.map(c => {
               const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
               const running = c.state === 'running' || !!live;
-              return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
+              const owned = !link && !!snapshot?.conversations?.some(sc => sc.conversationId === c.conversationId);
+              return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt, canTrash: owned && !running };
             })}
             talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
             agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''}
+            studioAgents={studioAgentItems}
             onAgents={pick(() => onShowAgentPage('conversations'))}
             onNewTask={pick(onTalk)}
+            onOpenChatOnly={onOpenChatOnly ? cid => pick(() => onOpenChatOnly(cid))() : undefined}
+            onAskInWorkspace={onAskInWorkspace ? id => pick(() => onAskInWorkspace(id))() : undefined}
             onNewLayout={arrangeable ? pick(onNewWorkspace) : undefined}
             onCloseLayout={arrangeable ? onCloseWorkspace : undefined}
+            onBatchRemove={arrangeable || !link ? onBatchRemoveWorkspaces : undefined}
             onRenameLayout={arrangeable ? (id, nextTitle) => renameComposition(project.id, id, nextTitle) : undefined}
             onRenameSession={!link ? (cid, nextTitle) => renameConversationTitle(project.id, cid, nextTitle) : undefined}
             onLayout={id => pick(() => onShowProcess(id))()}
@@ -445,73 +681,76 @@ export function ShellNavigation({
           />
         ))}
       </div>
-      <div className="navigation-footer">
-        <div className="nav-tools">
-          <button
-            ref={toolsBtnRef}
-            type="button"
-            className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')}
-            aria-haspopup="menu"
-            aria-expanded={toolsMenuOpen}
-            aria-label="Settings and tools"
-            onClick={() => setToolsMenuOpen(v => !v)}
-          >
-            <Icon name="tool" size={16} />
-            <span className="nav-row-name">Settings &amp; tools</span>
-            {processAttn > 0 && (
-              <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={`${processAttn} process issue(s) need attention`}>
-                <RollingNumber value={processAttn} />
+      {railBeside ? (
+        openReviewCount > 0 && onOpenReviews ? (
+          <div className="nav-review-dock">
+            <button type="button" className="nav-review-card" onClick={pick(onOpenReviews)}>
+              <span className="nav-review-card-top">
+                <span className="nav-review-dot" aria-hidden="true" />
+                <strong>In review</strong>
+                <span>{openReviewCount} {openReviewCount === 1 ? 'note' : 'notes'}</span>
               </span>
-            )}
-            <span className="nav-tools-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-          </button>
-          <AnchoredPopover
-            open={toolsMenuOpen}
-            anchor={toolsBtnRef.current}
-            placement="top-start"
-            matchWidth
-            role="menu"
-            label="Settings and tools"
-            className="nav-tools-pop"
-            onClose={refocus => { setToolsMenuOpen(false); if (refocus) toolsBtnRef.current?.focus({ preventScroll: true }); }}
-          >
-            {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => onShowSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>}
-            {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => onShowAgentPage('agents'))}><Icon name="spark" size={15} /><span>Manage Agents</span></button>}
-            {(inProject || projects.length > 0) && (
-              <>
-                <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>Plugins</span></button>
-                <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onShowSection('rho-skills'); })}><Icon name="book" size={15} /><span>Built-in Rho Skills</span></button>
-              </>
-            )}
-            {!link && (
-              <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(onOpenProcesses)}>
-                <Icon name="server" size={15} /><span>Local processes</span>
-                {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
-              </button>
-            )}
-            {(inProject || projects.length > 0 || !link) && <div className="nav-tools-sep" role="separator" />}
-            <div className="nav-tools-label">Appearance</div>
-            <Suspense fallback={null}><ThemeSwitcher /></Suspense>
-            {projectVisible && snapshot && canExportCapture && (
-              <>
-                <div className="nav-tools-sep" role="separator" />
-                <div className="nav-tools-label">Export capture</div>
-                <button role="menuitem" className="nav-tools-item" title="Full window screenshot including sidebar and open panels" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('shot')}><Icon name="image" size={15} /><span>Snapshot (PNG)</span></button>
-                <button role="menuitem" className="nav-tools-item" title="Workspace canvas only, without navigation chrome or side panels" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('stage')}><Icon name="layout" size={15} /><span>Clean stage (PNG)</span></button>
-                {studioOpen && shownProcess && (
-                  <>
-                    <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>Replay GIF</span></button>
-                    <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>Replay MP4</span></button>
-                  </>
-                )}
-              </>
-            )}
-          </AnchoredPopover>
+              {latestReviewLabel && <span className="nav-review-card-sub">{latestReviewLabel}</span>}
+            </button>
+          </div>
+        ) : null
+      ) : (
+        <div className="navigation-footer">
+          <div className="nav-tools">
+            <button
+              ref={toolsBtnRef}
+              type="button"
+              className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')}
+              aria-haspopup="menu"
+              aria-expanded={toolsMenuOpen}
+              aria-label="Settings and tools"
+              onClick={() => setToolsMenuOpen(v => !v)}
+            >
+              <Icon name="tool" size={16} />
+              <span className="nav-row-name">Settings &amp; tools</span>
+              {processAttn > 0 && (
+                <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={`${processAttn} process issue(s) need attention`}>
+                  <RollingNumber value={processAttn} />
+                </span>
+              )}
+              <span className="nav-tools-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
+            </button>
+            <SettingsToolsPopover
+              open={toolsMenuOpen}
+              anchorRef={toolsBtnRef}
+              placement="top-start"
+              matchWidth
+              inProject={inProject}
+              project={project}
+              projects={projects}
+              screen={screen}
+              overview={overview}
+              section={section}
+              agentTab={agentTab}
+              link={link}
+              processAttn={processAttn}
+              processSummary={processSummary}
+              projectVisible={projectVisible}
+              snapshot={snapshot}
+              canExportCapture={canExportCapture}
+              captureExport={captureExport}
+              studioOpen={studioOpen}
+              shownProcess={shownProcess}
+              setToolsMenuOpen={setToolsMenuOpen}
+              closeTools={closeTools}
+              onShowSection={onShowSection}
+              onShowAgentPage={onShowAgentPage}
+              onChooseProject={onChooseProject}
+              onPlugins={onPlugins}
+              onOpenProcesses={onOpenProcesses}
+              onRunCaptureExport={onRunCaptureExport}
+            />
+          </div>
+          <div className="nav-status">
+            <ConnectTrigger buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={pick(onToggleConnect)} />
+          </div>
         </div>
-        <div className="nav-status">
-          <ConnectTrigger buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={pick(onToggleConnect)} />
-        </div>
-      </div>
+      )}
     </>
   );
 }
@@ -542,8 +781,13 @@ export function ShellTopbar({
   setTopbarMenuOpen,
   studioAddMenu,
   link,
+  railDocked = false,
   notesTrigger,
   notesOpen,
+  showReview,
+  reviewTrigger,
+  reviewOpen,
+  reviewCount,
   agentTrigger,
   agentOpen,
   onToggleNavigation,
@@ -555,6 +799,7 @@ export function ShellTopbar({
   onToggleConnect,
   onNewWorkspace,
   onToggleNotes,
+  onToggleReview,
   onToggleAgent,
 }: {
   navigationTrigger: RefObject<HTMLButtonElement | null>;
@@ -582,8 +827,13 @@ export function ShellTopbar({
   setTopbarMenuOpen: (next: boolean | ((v: boolean) => boolean)) => void;
   studioAddMenu: ReactNode;
   link: BrowserConnection | null;
+  railDocked?: boolean;
   notesTrigger: RefObject<HTMLButtonElement | null>;
   notesOpen: boolean;
+  showReview?: boolean;
+  reviewTrigger?: RefObject<HTMLButtonElement | null>;
+  reviewOpen?: boolean;
+  reviewCount?: number;
   agentTrigger: RefObject<HTMLButtonElement | null>;
   agentOpen: boolean;
   onToggleNavigation: () => void;
@@ -595,6 +845,7 @@ export function ShellTopbar({
   onToggleConnect: () => void;
   onNewWorkspace: () => void;
   onToggleNotes: () => void;
+  onToggleReview?: () => void;
   onToggleAgent: () => void;
 }) {
   return (
@@ -696,66 +947,31 @@ export function ShellTopbar({
             </button>
           );
         })()}
-        {/* With the sidebar away, the connection and connected Agent marks are shown here. */}
-        {!navigation && <ConnectTrigger compact buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={onToggleConnect} />}
-        {projectVisible && studioOpen && snapshot && arrangeable && (
-          <div className="topbar-open">
-            <button
-              ref={topbarOpenBtnRef}
-              type="button"
-              className="side-toggle topbar-open-trigger"
-              aria-haspopup="menu"
-              aria-expanded={topbarMenuOpen}
-              aria-label="Open view"
-              title="Open Notebook, Terminal, Plots, Variables or a file in Studio"
-              onClick={() => setTopbarMenuOpen(v => !v)}
-            >
-              <Icon name="plus" size={15} /><span>Views</span>
-            </button>
-            <AnchoredPopover
-              open={topbarMenuOpen}
-              anchor={topbarOpenBtnRef.current}
-              placement="bottom-end"
-              role="menu"
-              label="Open a view in Studio"
-              className="topbar-open-pop"
-              onClose={refocus => { setTopbarMenuOpen(false); if (refocus) topbarOpenBtnRef.current?.focus({ preventScroll: true }); }}
-              onClick={e => { if ((e.target as HTMLElement).closest('button')) setTopbarMenuOpen(false); }}
-            >
-              <div className="topbar-open-head">
-                <span>Open in Studio</span>
-                <button className="text-button" onClick={() => { setTopbarMenuOpen(false); onNewWorkspace(); }}>
-                  <Icon name="plus" size={13} />New workspace
-                </button>
-              </div>
-              {studioAddMenu}
-            </AnchoredPopover>
-          </div>
-        )}
-        {/* The two things the panel beside the work can hold, above where it opens: the project's notes and the Agent. */}
-        {projectVisible && !link && (
-          <button
-            ref={notesTrigger}
-            className="side-toggle"
-            aria-expanded={notesOpen}
-            aria-label="Project notes"
-            title={notesOpen ? 'Hide the project notes' : 'Show the project notes'}
-            onClick={onToggleNotes}
-          >
-            <Icon name="document" size={16} /><span>Notes</span>
-          </button>
-        )}
-        {projectVisible && (
-          <button
-            ref={agentTrigger}
-            className="agent-toggle"
-            aria-expanded={agentOpen}
-            aria-label="Agent panel"
-            title={agentOpen ? 'Hide the Agent panel' : 'Talk to the Agent beside this page'}
-            onClick={onToggleAgent}
-          >
-            <Icon name="chat" size={16} /><span>Agent</span>
-          </button>
+        {/* When wide (or mobile where place tabs collapse to a single title), Studio tools and side panel toggles live in the top-right toolbar. On narrower desktop widths they dock into the right-edge StudioToolRail. */}
+        {!railDocked && !navigation && <ConnectTrigger compact buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={onToggleConnect} />}
+        {!railDocked && projectVisible && (
+          <StudioToolbarButtons
+            studioOpen={studioOpen}
+            showViews={!!(studioOpen && snapshot && arrangeable)}
+            topbarOpenBtnRef={topbarOpenBtnRef}
+            topbarMenuOpen={topbarMenuOpen}
+            setTopbarMenuOpen={setTopbarMenuOpen}
+            studioAddMenu={studioAddMenu}
+            onNewWorkspace={onNewWorkspace}
+            showNotes={!link}
+            notesTrigger={notesTrigger}
+            notesOpen={notesOpen}
+            onToggleNotes={onToggleNotes}
+            showReview={showReview}
+            reviewTrigger={reviewTrigger}
+            reviewOpen={reviewOpen}
+            reviewCount={reviewCount}
+            onToggleReview={onToggleReview}
+            showAgent
+            agentTrigger={agentTrigger}
+            agentOpen={agentOpen}
+            onToggleAgent={onToggleAgent}
+          />
         )}
       </div>
     </header>

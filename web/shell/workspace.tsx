@@ -199,13 +199,31 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   // What Rho adds above the work: one interruption at a time, hidden until it changes.
   const [evidence, setEvidence] = useState(false), [hidden, setHidden] = useState<string[]>([]);
   const items = waiting(live), unhidden = items.filter(i => !hidden.includes(i.key + ':' + i.text));
+  // Check whether the person has active focus, unsaved edits, or an active text selection inside
+  // the currently focused view so background Agent updates never yank focus away from their work.
+  const viewHasDirtyDocument = (viewId: string | undefined) => {
+    if (!viewId) return false;
+    const view = byId.get(viewId);
+    if (!view?.bindings) return false;
+    for (const binding of Object.values(view.bindings)) {
+      const docId = binding && typeof binding === 'object' && 'documentId' in binding ? String((binding as { documentId?: unknown }).documentId ?? '') : '';
+      if (docId && snapshot.documents.some(d => d.id === docId && d.dirty)) return true;
+    }
+    return false;
+  };
+  const stageHasActiveSelection = () => {
+    const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+    return !!(sel && sel.toString().trim() && stage.current && sel.anchorNode && stage.current.contains(sel.anchorNode));
+  };
+
   // In a conversation's Studio the step at the moment shown decides, through openView.
   useEffect(() => {
     if (process || !live.active || !byId.has(live.active)) return;
-    // Keyboard focus inside a view is the person's place: a move the owners' records make
-    // that would hide it holds it instead, so the move waits as it does while the person works.
+    // Keyboard focus, unsaved buffer edits, or an active reading selection inside a view are the
+    // person's place: an owner-driven move that would hide them holds the view instead.
     const here = document.activeElement?.closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView;
-    if (live.movedBy === 'owners' && here && here !== live.active && byId.has(here) && (narrow || groupOf(root, here)?.id === groupOf(root, live.active)?.id)) { live.hold(here); return; }
+    const protectedView = (here && byId.has(here) ? here : undefined) ?? ((viewHasDirtyDocument(focus) || stageHasActiveSelection()) && byId.has(focus) ? focus : undefined);
+    if (live.movedBy === 'owners' && protectedView && protectedView !== live.active && (narrow || groupOf(root, protectedView)?.id === groupOf(root, live.active)?.id)) { live.hold(protectedView); return; }
     bring(live.active);
   }, [live.active, root]);
   const [sessionTarget, setSessionTarget] = useState<WorkspaceViews['sessionTarget']>(null);
@@ -244,7 +262,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     }
     if (process && following && process.at === null) {
       const here = document.activeElement?.closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView;
-      if (here && here !== id && byId.has(here)) { onPersonMoved?.(); return; }
+      const protectedView = (here && byId.has(here) ? here : undefined) ?? ((viewHasDirtyDocument(focus) || stageHasActiveSelection()) && byId.has(focus) ? focus : undefined);
+      if (protectedView && protectedView !== id) { onPersonMoved?.(); return; }
     }
     brought.current = openView;
     if (following) bring(id); else show(id);
@@ -267,11 +286,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     process?.holdView?.(id);
     show(id);
   };
-  const splitControl = crowded && canSplit ? <div className="segmented" role="group" aria-label="Workspace layout">
-    <button type="button" aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
-    <button type="button" aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>Split view</button>
-  </div> : null;
-  const { flow, tabGroup, toolbar } = useWindowLayout(layout, snapshot, order, focused, selectWindow, process, windowMode === 'primary', splitControl);
+  const { flow, tabGroup, toolbar } = useWindowLayout(layout, snapshot, order, focused, selectWindow, process, windowMode === 'primary');
   const visible = flow ? flow.rows.filter(r => r.near && !r.folded && byId.has(r.id)).map(r => r.id)
     : narrow ? (focused ? [focused] : []) : alone ? [shown(alone)] : groups.map(shown);
   // Divider positions the person set in this tab, until the owner's layout changes.
@@ -291,7 +306,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const treeNow = (): LayoutTree | null => latest.current.rootId && latest.current.nodes?.length ? { rootId: latest.current.rootId, nodes: latest.current.nodes as unknown as LayoutNode[] } : null;
   const remember = (result: { compositionId: string; version: number; rootId?: string; nodes?: unknown[] }) => { replied.current = { compositionId: result.compositionId, version: result.version, rootId: result.rootId, nodes: result.nodes }; latest.current = { ...latest.current, ...replied.current } as typeof recorded; };
   const newId = (kind: string) => `${kind}-${crypto.randomUUID().slice(0, 8)}`;
-  const refusal = (error: unknown) => setLayoutProblem(error instanceof Error ? error.message : 'The layout change was not accepted.');
+  const refusal = (error: unknown) => setLayoutProblem(error instanceof Error ? error.message : "Rho couldn't apply that layout change.");
   async function writeLayout(next: LayoutTree | null) {
     if (!next) return false;
     setLayoutProblem('');
@@ -347,7 +362,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       if (!notebook) {
         const view = byId.get(viewId), now = treeNow(), fresh = freshNotebook();
         const ready = view && now && placeView(now, view, newId), next = ready && addBeside(ready, fresh as never, viewId, 'right', newId);
-        if (!allowed('composition.apply') || !next) { setLayoutProblem('The Notebook could not be placed beside this view.'); return; }
+        if (!allowed('composition.apply') || !next) { setLayoutProblem("Rho couldn't place the Notebook beside this view."); return; }
         if (!(await writeLayout(next))) return;
         notebook = fresh.id; own = fresh.props.notebook ?? null;
       }
@@ -748,10 +763,12 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   }, [windowMode, activeOwnedViews, sharedViews, order, agentTarget, notebooks, onWindowLayoutChanged]);
 
   // Track exact native pointer screen coordinates while dragging for cross-window drag & tear-off.
+  // Also shield sandboxed HTML iframes from swallowing pointer events and show a grabbing cursor.
   const draggingItemRef = useRef<Dragged | null>(null);
   draggingItemRef.current = dragging?.item ?? null;
   useEffect(() => {
     if (!dragging) return;
+    document.body.dataset.draggingLayout = 'active';
     const onLiveMove = (ev: globalThis.PointerEvent) => {
       lastPointer.current = { clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY };
       const item = draggingItemRef.current;
@@ -774,7 +791,10 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       setDragging(prev => (prev && prev.tearOff !== nextTearOff ? { ...prev, tearOff: nextTearOff } : prev));
     };
     window.addEventListener('pointermove', onLiveMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onLiveMove);
+    return () => {
+      window.removeEventListener('pointermove', onLiveMove);
+      delete document.body.dataset.draggingLayout;
+    };
   }, [!!dragging, draggedViewIdsOf, byId, windowMode, process]);
 
   function dropDragged(item: Dragged, target: DropTarget) {
@@ -1283,6 +1303,27 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (next === undefined) return;
     event.preventDefault(); selectWindow(narrowTabs.tabs[next]); event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
   }
+  // Surface a quiet 1-click Undo pill whenever an Agent updates this workspace's saved layout.
+  const [agentLayoutUndo, setAgentLayoutUndo] = useState<{ version: number; author: string } | null>(null);
+  const prevCompositionRef = useRef<{ id: string; version: number }>({ id: recorded.compositionId, version: recorded.version });
+  useEffect(() => {
+    const prev = prevCompositionRef.current;
+    prevCompositionRef.current = { id: recorded.compositionId, version: recorded.version };
+    if (prev.id !== recorded.compositionId) { setAgentLayoutUndo(null); return; }
+    if (recorded.version <= prev.version) return;
+    const author = recorded.author ?? '';
+    const isAgentEdit = Boolean(author && author !== principalId && !author.startsWith('browser:'));
+    if (isAgentEdit && allowed('composition.undo') && (recorded as { history?: unknown[] }).history?.length) {
+      setAgentLayoutUndo({ version: recorded.version, author });
+    } else if (agentLayoutUndo && recorded.version !== agentLayoutUndo.version) {
+      setAgentLayoutUndo(null);
+    }
+  }, [recorded.compositionId, recorded.version, recorded.author, principalId]);
+  async function undoAgentLayout() {
+    const pending = agentLayoutUndo;
+    setAgentLayoutUndo(null);
+    if (pending && latest.current.version === pending.version) await undoLayout();
+  }
   const focusObject = live.screen?.views.find(v => v.id === focused)?.object ?? null;
   const toggleEvidence = () => { setEvidence(v => !v); onShowAgent?.(); live.act({ kind: 'reveal', target: evidence ? null : live.screen?.agent?.object ?? 'workspace' }); };
   return <ShellContext.Provider value={shellHere}><WorkspaceViewsContext.Provider value={views}><section className="workspace shell" aria-label="Layout">
@@ -1302,9 +1343,12 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     )}
     <Digest live={live} />
     {toolbar}
-    {!toolbar && !flow && crowded && canSplit && <div className="shell-reading">
+    {(!flow && crowded && canSplit && (windowMode !== 'primary' || !!process)) && <div className="shell-reading">
       <strong>{focused && title(byId.get(focused)!)}</strong>
-      {splitControl}
+      <div className="segmented" role="group" aria-label="Workspace layout">
+        <button type="button" aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
+        <button type="button" aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>Split view</button>
+      </div>
     </div>}
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
     <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
@@ -1375,6 +1419,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       </div>}
       <AnimatePresence>
         {closed && canArrange && <motion.div key={closed.version + closed.label} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>Closed {closed.label}</span><button className="shell-link" onClick={() => void undoClose()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosed(null)}><Icon name="close" size={13} /></button></motion.div>}
+        {!closed && agentLayoutUndo && canArrange && <motion.div key={'agent-layout-' + agentLayoutUndo.version} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>Agent arranged layout</span><button className="shell-link" onClick={() => void undoAgentLayout()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setAgentLayoutUndo(null)}><Icon name="close" size={13} /></button></motion.div>}
       </AnimatePresence>
       {[...seen.current].filter(id => order.includes(id)).map(id => createPortal(body(id), container(id), id))}
     </div>

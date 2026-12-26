@@ -201,21 +201,25 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     // The ordinary workspace has no conversation. Preserve ownership,
     // selection, draft text and undo across both projections.
     const before = await call('composition.read', { compositionId: 'workspace' });
-    await button('By time').click();
+    const setLayout = async name => {
+      await button('Studio layout').click();
+      await page.getByRole('menuitemradio', { name }).click();
+    };
+    await setLayout(/^Timeline/);
     const flow = page.getByRole('region', { name: 'Windows by first appearance' });
     await expect(flow.locator('.flow-window')).toHaveCount(4);
     await expect(flow.locator('[data-stack] .flow-title')).toContainText('blank.png');
     await flow.getByRole('button', { name: 'Previous file in stack' }).click();
     await expect(flow.locator('[data-stack] .flow-title')).toContainText('plot.png');
-    await button('Studio layout').click();
+    await setLayout(/^Panels/);
     await expect(page.getByRole('tab', { name: 'plot.png' })).toHaveAttribute('aria-selected', 'true');
     await tab('script.py');
     await line.click();
     await page.keyboard.press('End');
     await page.keyboard.insertText(' # draft');
-    await button('By time').click();
+    await setLayout(/^Timeline/);
     await expect(flow.locator('.cm-content[aria-label="script.py"]')).toContainText('# draft');
-    await button('Studio layout').click();
+    await setLayout(/^Panels/);
     await expect(line).toContainText('# draft');
     await line.click();
     await page.keyboard.press('ControlOrMeta+z');

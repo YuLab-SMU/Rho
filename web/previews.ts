@@ -25,7 +25,7 @@ async function slot<T>(run: () => Promise<T>) {
   try { return await run(); } finally { active--; waiting.shift()?.(); }
 }
 // The note for a file that no preview can be read from: a script or a document, or one the capture refuses.
-const unreadable = (): Preview => ({ kind: 'none', note: 'Preview could not be read' });
+const unreadable = (): Preview => ({ kind: 'none', note: "Rho couldn't render a preview" });
 export function readPreview(client: BrowserClient, snapshot: WorkspaceSnapshot, node: PreviewFile): Promise<Preview> {
   const key = snapshot.project.id + ':' + node.path + ':' + (node.resource ? node.resource.id + '@' + node.resource.version : node.bytes + ':' + node.modifiedAt);
   const known = previews.get(key);

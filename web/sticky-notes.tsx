@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { describeAnchor, EPISTEMIC_STANCES, suggestEpistemicStance, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { isImeComposing, useImeGuard } from './platform.js';
+import { ShellContext } from './shell-services.js';
 import { useStudioCollab, type NoteDelivery } from './studio-collab.js';
 import './sticky-notes.css';
 
@@ -294,6 +295,7 @@ export function StickyNoteCard({
   onOpenResource?: (ref: { id: string; version: string }) => void;
 }) {
   const collab = useStudioCollab();
+  const shell = useContext(ShellContext);
   const cardRef = useRef<HTMLElement>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const [replyOpen, setReplyOpen] = useState(false);
@@ -732,6 +734,16 @@ export function StickyNoteCard({
           {thread.anchor?.path && thread.anchor.path !== currentPath && thread.anchor?.kind !== 'document' && isAgentNote && (
             <button type="button" className="rho-postit-link" onClick={() => collab.openPath(thread.anchor.path)}>
               Open file
+            </button>
+          )}
+          {shell?.openReview && (
+            <button
+              type="button"
+              className="rho-postit-link"
+              title="Open in review drawer (decisions, snapshots & evidence export)"
+              onClick={() => shell.openReview!(thread.annotationId)}
+            >
+              Review
             </button>
           )}
         </div>

@@ -49,7 +49,7 @@ const message = (error: unknown, fallback: string) => error instanceof Error ? e
 async function load(client: BrowserClient, projectId: string) {
   store.reading = true;
   try { store.value = await client.call('conversation.settings.read', { projectId }); store.problem = ''; }
-  catch (error) { store.problem = message(error, 'The Agent settings could not be read.'); }
+  catch (error) { store.problem = message(error, "Rho couldn't read Agent settings."); }
   finally { store.reading = false; changed(); }
 }
 
@@ -68,7 +68,7 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
         store.problem = ''; changed(); return true;
       } catch (error) {
         if (attempt === 0 && error instanceof BrowserApiError && error.error.kind === 'conflict') { store.value = await client.call('conversation.settings.read', { projectId }); continue; }
-        store.problem = message(error, 'The Agent settings could not be saved.'); changed(); return false;
+        store.problem = message(error, "Rho couldn't save Agent settings."); changed(); return false;
       }
     }
     return false;
@@ -95,12 +95,12 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
       if (store.adding.has(key)) return false;
       store.adding.add(key); delete store.addProblem[key]; changed();
       try { store.value = await client.call('conversation.agents.add', { projectId, command }); return true; }
-      catch (error) { store.addProblem[key] = message(error, 'The Agent could not be added.'); return false; }
+      catch (error) { store.addProblem[key] = message(error, "Rho couldn't add this Agent."); return false; }
       finally { store.adding.delete(key); changed(); }
     },
     async remove(which: Backend) {
       try { store.value = await client.call('conversation.agents.remove', { projectId, backend: which }); store.problem = ''; }
-      catch (error) { store.problem = message(error, 'The Agent could not be removed.'); }
+      catch (error) { store.problem = message(error, "Rho couldn't remove this Agent."); }
       finally { changed(); }
     },
     offered: (which: Backend) => settings?.offered[which] ?? null,
@@ -119,7 +119,7 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
       if (store.checking.has(which)) return;
       store.checking.add(which); delete store.checkProblem[which]; changed();
       try { store.value = await client.call('conversation.settings.check', { projectId, backend: which }); }
-      catch (error) { store.checkProblem[which] = message(error, agentLabel(which) + ' could not be asked.'); }
+      catch (error) { store.checkProblem[which] = message(error, "Rho couldn't reach " + agentLabel(which) + '.'); }
       finally { store.checking.delete(which); changed(); }
     }
   };

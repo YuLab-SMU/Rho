@@ -1,0 +1,24 @@
+{
+  "method": "project.reveal",
+  "inputSchema": {
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "path": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "revealed": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "revealed",
+      "path"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: reveal a listed project's folder in the operating system file manager (Finder on macOS, File Explorer on Windows, default file manager on Linux). Starts no runtime and accepts only an existing projectId."
+}
