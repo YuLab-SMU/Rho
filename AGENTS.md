@@ -107,9 +107,13 @@ Check usable flows in a real browser, including failure, input and recovery beha
 and read the screenshots yourself: passing assertions show that a path works, not
 that a person can follow it. Usability claims need observed users. Reference
 principles inform judgment; they are not checklists, and copied visual styles do
-not establish product quality. Write source copy in English. In localized WebUI
-flows, add messages to `web/i18n/en.ts` and `web/i18n/zh-CN.ts`, including
-tooltips and accessible names. Keep user content in its original Unicode.
+not establish product quality. Write source copy in English. In the WebUI,
+add project entry and connection messages to `web/i18n/en.ts` and
+`web/i18n/zh-CN.ts`. Use `uiText` with an English source label and an entry in
+`web/i18n/workbench-zh-CN.ts` for other views, including accessible names
+and tooltips. The plugin owner supplies plugin labels. Use
+`desktop/language.cjs` for native menus and dialogs. Preserve Unicode user
+content, command syntax and diagnostic details.
 Use stable identifiers for actions, stored values and component keys.
 
 Use disposable projects and owned Hosts for execution checks. Inspect existing

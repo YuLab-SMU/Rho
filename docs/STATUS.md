@@ -4,7 +4,7 @@ Updated 2026-12-26.
 
 ## Current focus
 
-- **[WebUI language selection](records/WEB-LANGUAGE.md)** (local only). Settings & tools now offers System, English and 简体中文 for opening projects and reconnecting. Chrome kept a draft and its selection, and the same Python cell finished once across a language change and reconnect. A Mac Electron test window retained the choice on the same origin. Native desktop menus, port changes, plugin translation and CLI messages remain open. No app replacement or publication.
+- **[Workspace and desktop languages](records/WEB-LANGUAGE.md)** (local only). Rho 0.5.43 and Desktop 0.5.47 share English and Simplified Chinese across work views, built-in plugins and native menus. The optional Semantic figures 0.1.3 view kept its selection when the host switched language. Mac arm64 checks covered the main and companion windows, relaunch and reconnect. Windows x64 passed archive checks. Windows interaction and third-party translation coverage remain unverified. No installation or external release.
 
 - **[Mac and Windows desktop rehearsal](records/DESKTOP-PLATFORMS.md)** (local only). Desktop 0.5.43 for Mac arm64 and Windows x64 selected the same Rho 0.5.39 archive. [Staggered and joint batches](RELEASE.md#local-rho-and-desktop-releases) verified. The Windows installer and ZIP passed extraction checks. The Windows service answered API and WebUI requests under Wine. Project opening and the GUI still need a native Windows run. A paired browser tab rereads files after network recovery or manual reconnect without replaying work. Both Mac update paths kept the service and Python processes. No remote CI or publication.
 
