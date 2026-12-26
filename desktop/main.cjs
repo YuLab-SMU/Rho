@@ -4,11 +4,12 @@ const { join } = require('node:path');
 const { serviceCommand, connect, localPage, place } = require('./service.cjs');
 const { IncompatibleService, requires } = require('./compatibility.cjs');
 const { retainedRuntime } = require('./runtime.cjs');
+const { host, layout } = require('./platform.cjs');
 const { hasFeed, desktopUpdates, canReplace } = require('./updates.cjs');
 
 // Chromium's profile must not share the service's configuration and state folder.
 const home = process.env.RHO_HOME || app.getPath('home');
-const profile = join(home, 'Library/Application Support/Rho Desktop');
+const { profile, logs, windows } = layout(home);
 mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setPath('userData', profile);
 let cli;
@@ -122,7 +123,7 @@ async function openWorkspace(folder, reload) {
           detail: incompatible
             ? `Rho Desktop needs API ${requires.apiVersion} with project listing and opening. Keep using the current service in your browser or CLI. Switch to a compatible version when your work is finished. No service was stopped.`
             : folder ? 'Check that the folder is available and that you have access to it.'
-            : 'Check the service log in ~/Library/Logs/Rho and try again. Existing sessions have been left running.',
+            : `Check the service log in ${logs} and try again. Existing sessions have been left running.`,
           buttons: ['Try Again', 'Cancel'], cancelId: 1,
         });
         if (response !== 0) {
@@ -144,21 +145,24 @@ async function chooseProject() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => openWorkspace());
-  app.on('window-all-closed', () => {}); // Dock activation reopens observation. The CLI owns the service.
+  // On Windows closing the last window should release the shell executable.
+  // On macOS Dock activation reopens observation. The CLI owns the service.
+  app.on('window-all-closed', () => { if (windows) app.quit(); });
   app.whenReady().then(() => {
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     let bundled;
     const setMenu = updates => Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: 'appMenu' },
+      ...(windows ? [] : [{ role: 'appMenu' }]),
       { label: 'File', submenu: [
-        { label: 'Open Folder…', accelerator: 'Cmd+O', click: chooseProject },
-        { label: 'Show Workspace', accelerator: 'Cmd+1', click: () => openWorkspace() },
+        { label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', click: chooseProject },
+        { label: 'Show Workspace', accelerator: 'CmdOrCtrl+1', click: () => openWorkspace() },
         { type: 'separator' }, { role: 'close' },
+        ...(windows ? [{ role: 'quit' }] : []),
       ] },
       { role: 'editMenu' },
       { label: 'View', submenu: [
-        { label: 'Reconnect to Rho', accelerator: 'Cmd+R', click: (_item, win) => {
+        { label: 'Reconnect to Rho', accelerator: 'CmdOrCtrl+R', click: (_item, win) => {
           if (win && !workspaces.has(win)) win.webContents.reload();
           else void openWorkspace(undefined, win);
         } },
@@ -176,13 +180,13 @@ else {
     const configured = app.isPackaged && hasFeed(process.resourcesPath);
     try {
       const record = JSON.parse(readFileSync(join(process.resourcesPath, 'desktop-composition.json'), 'utf8'));
-      if (record.desktop.version !== app.getVersion()) throw new Error('Desktop version mismatch.');
+      if (record.platform !== host || record.desktop.version !== app.getVersion()) throw new Error('Desktop version mismatch.');
       bundled = record.rho.version;
-      const resources = configured ? retainedRuntime(process.resourcesPath, profile) : process.resourcesPath;
+      const resources = configured || windows ? retainedRuntime(process.resourcesPath, profile, record.serviceSha256) : process.resourcesPath;
       cli = serviceCommand(resources, home);
     } catch {
       dialog.showErrorBox('Rho could not prepare its local service.',
-        'Check free space and the service files in ~/Library/Application Support/Rho Desktop/runtimes. Existing services were left running.');
+        `Check free space and the service files in ${join(profile, 'runtimes')}. Existing services were left running.`);
       return app.quit();
     }
     if (configured && process.env.RHO_NO_UPDATE_CHECK !== '1') {

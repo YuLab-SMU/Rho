@@ -2,9 +2,31 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { _electron as electron } from 'playwright-core';
 import { connect, localPage, place, serviceOrigin } from '../service.cjs';
+import { host, launcher, layout } from '../platform.cjs';
+
+function fixture() {
+  const windows = process.platform === 'win32';
+  const app = resolve(process.env.RHO_DESKTOP_TEST_APP || (windows ? 'dist/win-unpacked' : 'dist/mac-arm64/Rho.app'));
+  const executablePath = join(app, windows ? 'Rho.exe' : 'Contents/MacOS/Rho');
+  const resources = join(app, windows ? 'resources' : 'Contents/Resources');
+  const record = JSON.parse(readFileSync(join(resources, 'desktop-composition.json')));
+  assert.equal(record.platform, host);
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'rho-desktop-')));
+  const env = { HOME: home, RHO_HOME: home, RHO_NO_UPDATE_CHECK: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
+  if (windows) Object.assign(env, {
+    USERPROFILE: home, LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'),
+    PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: home, TMP: home,
+    ComSpec: process.env.ComSpec, PATHEXT: process.env.PATHEXT,
+  });
+  const { executable, cli } = launcher(resources, home, env);
+  const retained = join(layout(home, env).profile, 'runtimes', record.serviceSha256, 'service/bin/node.exe');
+  const launch = () => electron.launch({ executablePath, env, timeout: 45000 });
+  return { record, home, env, launch, executable, cli, expected: windows ? retained : executable };
+}
 
 test('only a responding loopback service with the matching lock can supply a window', async () => {
   const url = 'http://127.0.0.1:8765';
@@ -27,15 +49,10 @@ test('only a responding loopback service with the matching lock can supply a win
   assert.equal(place('#project=study&page=studio&workspace=one&pair=x&chrome=companion'), '#project=study&page=studio&workspace=one');
 });
 
-test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 90000 }, async t => {
-  const contents = resolve(process.env.RHO_DESKTOP_TEST_APP || 'dist/mac-arm64/Rho.app', 'Contents');
-  const record = JSON.parse(readFileSync(join(contents, 'Resources/desktop-composition.json')));
-  const home = realpathSync(mkdtempSync('/tmp/rho-desktop-'));
-  const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', RHO_NO_UPDATE_CHECK: '1' };
-  const bin = join(contents, 'Resources/service/bin');
-  const run = (...args) => execFileSync(join(bin, 'node'), [join(bin, 'rho'), ...args], { env, cwd: home, encoding: 'utf8' });
+test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 180000 }, async t => {
+  const { record, home, env, launch, executable, cli, expected } = fixture();
+  const run = (...args) => execFileSync(executable, [cli, ...args], { env, cwd: home, encoding: 'utf8' });
   const status = () => JSON.parse(run('--status')).status;
-  const launch = () => electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
   let app;
   t.after(async () => {
     if (app) await app.close();
@@ -54,7 +71,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
     .map(id => Menu.getApplicationMenu().getMenuItemById(id).label)]);
   assert.deepEqual(labels, [record.desktop.version, 'Bundled Rho ' + version, 'Connected Rho ' + version]);
   if (process.env.RHO_DESKTOP_CAPTURE) await page.screenshot({ path: process.env.RHO_DESKTOP_CAPTURE });
-  assert.equal(lock.process, join(bin, 'node'));
+  assert.equal(lock.process, expected);
   const example = 'City bike-share demand';
   await page.getByText(example, { exact: true }).first().click();
   await page.getByText('Open full table').first().click();
@@ -102,11 +119,8 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   assert.notEqual(status().pid, pid);
 });
 
-test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 60000 }, async t => {
-  const contents = resolve(process.env.RHO_DESKTOP_TEST_APP || 'dist/mac-arm64/Rho.app', 'Contents');
-  const record = JSON.parse(readFileSync(join(contents, 'Resources/desktop-composition.json')));
-  const home = realpathSync(mkdtempSync('/tmp/rho-cli-desktop-'));
-  const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', RHO_NO_UPDATE_CHECK: '1' };
+test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 150000 }, async t => {
+  const { record, home, env, launch, expected } = fixture();
   // Start an independent installation. During release rehearsals this can be
   // older than both the shell and the bundled Rho.
   const cli = resolve('node_modules/@rho-workspace/rho/dist/cli.js');
@@ -123,7 +137,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   mkdirSync(project);
   run('open', project, '--no-browser', '--json');
   const before = run('--status').status;
-  app = await electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
+  app = await launch();
   const page = await app.firstWindow({ timeout: 15000 });
   await page.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
   assert.equal(new URL(page.url()).origin, before.url);
@@ -139,11 +153,11 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   // End only this disposable CLI after its work is done. The next launch
   // should start the selected Rho and still find the registered project.
   run('--stop');
-  app = await electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
+  app = await launch();
   await projectVisible(await app.firstWindow({ timeout: 15000 }));
   const after = run('--status').status;
   assert.notEqual(after.pid, before.pid);
   assert.equal(after.version, record.rho.version);
-  assert.equal(after.lock.process, join(contents, 'Resources/service/bin/node'));
+  assert.equal(after.lock.process, expected);
   t.diagnostic('Registered project found after explicit service switch to ' + after.version);
 });

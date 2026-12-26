@@ -2,9 +2,9 @@
 // .app that launched them. Never switch the files under an existing process.
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
-const { join, resolve, sep } = require('node:path');
+const { join, resolve, sep, isAbsolute } = require('node:path');
 
-function fingerprint(root) {
+function fingerprint(root, windows = process.platform === 'win32') {
   const hash = createHash('sha256');
   const chunk = Buffer.allocUnsafe(1024 * 1024);
   function visit(relative) {
@@ -12,14 +12,14 @@ function fingerprint(root) {
     const stat = fs.lstatSync(path);
     if (stat.isSymbolicLink()) {
       const target = fs.readlinkSync(path);
-      if (!resolve(path, '..', target).startsWith(root + sep) || target.startsWith('/'))
+      if (windows || !resolve(path, '..', target).startsWith(root + sep) || isAbsolute(target))
         throw new Error('External service link.');
       hash.update(JSON.stringify(['link', relative, target]));
     } else if (stat.isDirectory()) {
       hash.update(JSON.stringify(['dir', relative]));
-      for (const name of fs.readdirSync(path).sort()) visit(join(relative, name));
+      for (const name of fs.readdirSync(path).sort()) visit(relative ? relative + '/' + name : name);
     } else if (stat.isFile()) {
-      hash.update(JSON.stringify(['file', relative, stat.size, stat.mode & 0o111]));
+      hash.update(JSON.stringify(['file', relative, stat.size, windows ? 0 : stat.mode & 0o111]));
       const fd = fs.openSync(path, 'r');
       try {
         for (let count; (count = fs.readSync(fd, chunk)) > 0;) hash.update(chunk.subarray(0, count));
@@ -30,9 +30,10 @@ function fingerprint(root) {
   return hash.digest('hex');
 }
 
-function retainedRuntime(resources, profile) {
+function retainedRuntime(resources, profile, expected) {
   const source = join(resources, 'service');
   const id = fingerprint(source);
+  if (expected && expected !== id) throw new Error('Bundled runtime differs from its composition.');
   const parent = join(profile, 'runtimes');
   const destination = join(parent, id);
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
@@ -41,7 +42,7 @@ function retainedRuntime(resources, profile) {
     const staging = fs.mkdtempSync(join(parent, '.staging-'));
     try {
       fs.cpSync(source, join(staging, 'service'), {
-        recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE,
+        recursive: true, verbatimSymlinks: true, mode: process.platform === 'win32' ? 0 : fs.constants.COPYFILE_FICLONE,
       });
       if (fingerprint(join(staging, 'service')) !== id) throw new Error('Incomplete service copy.');
       fs.renameSync(staging, destination);
