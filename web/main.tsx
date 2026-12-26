@@ -267,6 +267,13 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // The Commands button is in the sidebar; with the sidebar away, the palette and its confirmations return to the navigation button.
   const commandReturn = () => (narrow || !navigation ? navigationTrigger : commandTrigger).current;
   function reread() { setError(''); setReconnect(v => v + 1); }
+  // A browser can remain offline longer than the bounded stream retries.
+  // The online event reopens observation only, using the current tab's grant.
+  useEffect(() => {
+    if (phase !== 'offline') return;
+    window.addEventListener('online', reread, { once: true });
+    return () => window.removeEventListener('online', reread);
+  }, [phase]);
   // Disconnecting forgets this tab's credential only; server authorization, projects and work are unchanged.
   function askDisconnect(trigger: HTMLElement | null) { confirmReturn.current = trigger; setCommands(false); setConfirming(true); }
   function opened(next: ProjectSummary) {

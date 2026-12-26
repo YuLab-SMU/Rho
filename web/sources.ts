@@ -89,6 +89,7 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
     setState(s => ({ ...s, reading: true }));
     walk(client, projectId, abort.signal).then(
       result => {
+        if (abort.signal.aborted) return;
         truncatedRef.current = result.truncated;
         setState({ ...result, reading: false, problem: '', readAt: Date.now() });
       },

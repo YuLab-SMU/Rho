@@ -65,11 +65,12 @@ function waitForRead(ms: number, signal?: AbortSignal) {
   });
 }
 
-export function httpObservation(url: string, token: string | undefined, projectId: string, maxBufferedEventBytes = observationLimits.maxBufferedEventBytes, fetcher: typeof fetch = fetch, delta?: (event: ConversationDelta) => void): ObservationTransport<WorkspaceSnapshot> {
+export function httpObservation(url: string, token: string | undefined, projectId: string, maxBufferedEventBytes = observationLimits.maxBufferedEventBytes,
+  fetcher: typeof fetch = fetch, delta?: (event: ConversationDelta) => void, generation = { value: 0 }): ObservationTransport<WorkspaceSnapshot> {
   // A tab opened on this machine is authorized by the same-origin request itself; only an
   // explicitly narrowed link carries a credential.
   const headers: Record<string, string> = token ? { authorization: 'Bearer ' + token } : {};
-  let nextRead = 0, nextExternal = 0, generation = 0;
+  let nextRead = 0, nextExternal = 0;
   return {
     async snapshot(signal, previous, event) {
       const knownCatalogDigest = previous?.catalogDigest;
@@ -97,7 +98,7 @@ export function httpObservation(url: string, token: string | undefined, projectI
           const { refresh, changes, ...updated } = value;
           if (after === undefined || value.cursor <= after) throw Error('Invalid observation interval.');
           const refreshes = { ...previous.refreshes };
-          const revision = ++generation;
+          const revision = ++generation.value;
           for (const type of changes) refreshes[type] = revision;
           if (external) {
             nextExternal = performance.now() + 5000;
@@ -110,8 +111,8 @@ export function httpObservation(url: string, token: string | undefined, projectI
           if (activityAfter === undefined || value.cursor <= activityAfter) throw new Error('Invalid activity interval. Resnapshot required.');
           if (value.host) nextExternal = performance.now() + 5000;
           return {
-            ...previous, refreshes: { ...previous.refreshes, 'activity.changed': ++generation,
-              ...(value.host ? { external: generation } : {}) }, cursor: value.cursor, agents: value.agents, activity: value.activity,
+            ...previous, refreshes: { ...previous.refreshes, 'activity.changed': ++generation.value,
+              ...(value.host ? { external: generation.value } : {}) }, cursor: value.cursor, agents: value.agents, activity: value.activity,
             workspaceCursor: previous.workspaceCursor ?? previous.cursor,
             externalCursor: value.host ? value.cursor : previous.externalCursor ?? previous.cursor,
             host: value.host ?? previous.host,
@@ -119,10 +120,10 @@ export function httpObservation(url: string, token: string | undefined, projectI
         }
         const { refresh, ...workspace } = value;
         nextExternal = performance.now() + 5000;
-        return { ...workspace, catalog: previous.catalog, refreshBase: ++generation };
+        return { ...workspace, catalog: previous.catalog, refreshBase: ++generation.value };
       }
       nextExternal = performance.now() + 5000;
-      return { ...value, refreshBase: ++generation };
+      return { ...value, refreshBase: ++generation.value };
     },
     async *events(after, signal) {
       const response = await fetcher(new URL('/api/v2/events?' + new URLSearchParams({ projectId, after: String(after), ...(delta ? { conversationDelta: '1' } : {}) }), url), { headers, credentials: 'omit', signal });
