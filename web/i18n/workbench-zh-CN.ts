@@ -3342,4 +3342,9 @@ export const zhCN = {
   "Can read": "可读取",
   "Can edit": "可编辑",
   "Can run code": "可运行代码",
+  "Showing as text": "已自动以文本显示",
+  "Retry table": "重试表格",
+  "Rows have different numbers of fields": "各行的列数不一致",
+  "Inconsistent quoting": "引号不匹配",
+  "A row exceeds the record byte limit": "存在超过单行字节上限的记录",
 };

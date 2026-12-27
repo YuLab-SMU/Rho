@@ -1,0 +1,22 @@
+.table-text-inline {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0;
+  color: var(--color-ink); background: var(--color-surface);
+}
+.table-text-inline-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 6px 12px; font-size: 12px;
+  color: var(--color-meta); background: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-hairline);
+}
+.table-text-inline-reason { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--color-meta); }
+.table-text-inline-ver { font-family: var(--font-mono); font-size: 11px; color: var(--color-meta); white-space: nowrap; }
+.table-text-inline pre {
+  flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: auto;
+  background: var(--color-surface); color: var(--color-ink);
+  white-space: pre; overflow-wrap: normal; font: 12.5px/1.65 var(--font-mono); tab-size: 8;
+}
+.table-text-inline footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 12px; font-size: 12px; color: var(--color-meta);
+  border-top: 1px solid var(--color-hairline); background: var(--color-surface-subtle);
+}

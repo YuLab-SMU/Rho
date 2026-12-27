@@ -19,6 +19,7 @@ import type { FrameBodyProps, UiContribution, UiViewProps } from '../../src/ui-c
 import { Icon } from '../icons.js';
 import { isImeComposing } from '../platform.js';
 import { NoteUpdate } from '../note-update.js';
+import { InlineTableText } from '../table-inline-text.js';
 import { consumeTableCompare, subscribeTableCompare, type TableCompareIntent } from '../table-compare-link.js';
 import { sharedSelection } from './selection.js';
 import { useActiveFigureSelection } from '../figure-link.js';
@@ -83,7 +84,9 @@ function Table(props: UiViewProps) {
   const [compareBusy, setCompareBusy] = useState(false);
   const [compareError, setCompareError] = useState('');
   const [compareTarget, setCompareTarget] = useState<{ left: { id: string; version: string }; label: string; intent?: TableCompareIntent } | null>(null);
+  const [inlineFallback, setInlineFallback] = useState<{ kind?: string; code?: string; message: string } | null>(null);
   const compareWrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setInlineFallback(null); }, [props.projectId, ref?.id, ref?.version]);
   const [plotOpen, setPlotOpen] = useState(false);
   const [plotX, setPlotX] = useState('');
   const [plotY, setPlotY] = useState('');
@@ -452,6 +455,13 @@ function Table(props: UiViewProps) {
     });
   }, [ref?.id, ref?.version, tablePath, canAnnotate, tableData.columns, tableData.entityKey]);
 
+  const onLoadError = useCallback((error: { kind?: string; code?: string; message: string } | null) => {
+    if (!error) { setInlineFallback(null); return; }
+    if (ref?.id && ref.version && tablePath && isTablePath(tablePath) && ['invalid', 'limit', 'condition'].includes(error.kind ?? '')) {
+      setInlineFallback(error);
+    }
+  }, [ref?.id, ref?.version, tablePath]);
+
   const activeNoteIds = useMemo(() => new Set(sticky.visibleEntries.map(e => e.id)), [sticky.visibleEntries]);
 
   return (
@@ -475,6 +485,18 @@ function Table(props: UiViewProps) {
                 props.snapshot.catalog.operations.some(o => o.method === method && o.state === 'available' && o.authorized))
               && <NoteUpdate key={compareTarget.intent.seq} client={props.client} intent={compareTarget.intent} />}
           </>
+        ) : inlineFallback && ref?.id && ref.version && tablePath ? (
+          <InlineTableText
+            client={props.client}
+            projectId={props.projectId}
+            path={tablePath}
+            resource={{ id: ref.id, version: ref.version }}
+            code={inlineFallback.code}
+            problem={inlineFallback.message}
+            active={props.active}
+            headerTarget={props.headerTarget}
+            onRetryTable={() => setInlineFallback(null)}
+          />
         ) : (
         <TableView
           view={props.view}
@@ -504,10 +526,11 @@ function Table(props: UiViewProps) {
           onOpenText={tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version
             ? () => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })
             : undefined}
+          onLoadError={onLoadError}
         />
         )}
       </div>
-      {props.active && props.headerTarget && !compareTarget && tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version && createPortal(
+      {props.active && props.headerTarget && !compareTarget && !inlineFallback && tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version && createPortal(
         <button type="button" className="rho-view-notes-btn" title={uiText("Read the exact table version as text")}
           onClick={() => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })}>{uiText("Text")}</button>, props.headerTarget)}
       {props.active && props.headerTarget && !compareTarget && canPlot && createPortal(
@@ -583,7 +606,7 @@ function Table(props: UiViewProps) {
         </div>,
         props.headerTarget,
       )}
-      {props.active && props.headerTarget && !compareTarget && compareOptions.length > 0 && createPortal(
+      {props.active && props.headerTarget && !compareTarget && !inlineFallback && compareOptions.length > 0 && createPortal(
         <div ref={compareWrapRef} className="rho-view-notes-wrap">
           <button
             type="button"

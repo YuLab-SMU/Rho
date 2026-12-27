@@ -46,15 +46,18 @@ test('explainFailure translates worker CSV, filesystem and SQLite failures witho
   );
 });
 
-test('data.page worker reports actionable CSV and missing-file failures and TableView localizes them with Open as text', { timeout: 65000 }, async t => {
+test('R row-name count matrices open as real tables and truly unparseable CSVs fall back inline to readable text', { timeout: 65000 }, async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-table-errors-')));
   t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const dir = path.join(root, 'Mouse-KO');
   await fs.mkdir(dir);
-  const raggedCsv = 'WT_1,WT_2,KO_1\nCd74,104,98,12\nH2-Eb1,88,91,9\n';
+  // Real-world DESeq2/R count matrix shape: leading \t + 8 header names above 9 data columns
+  const rawCountsCsv = '\tKO1,KO2,KO3,KO4,WT1,WT2,WT3,WT4\nENSMUSG00000000001,5424.67,5957.84,5451.39,4182.13,7148.09,8003.04,5802.75,6195.81\nENSMUSG00000000003,0,0,0,0,0,0,0,0\n';
+  const raggedCsv = 'WT_1,KO_1\nGene1,10,20\nGene2,30\n';
   const brokenCsv = 'gene,note\nCd74,"unterminated\n';
   const vanishedCsv = 'gene,count\nCd74,104\n';
-  await fs.writeFile(path.join(dir, 'raw_counts.csv'), raggedCsv);
+  await fs.writeFile(path.join(dir, 'raw_counts_mouseKO.csv'), rawCountsCsv);
+  await fs.writeFile(path.join(dir, 'ragged.csv'), raggedCsv);
   await fs.writeFile(path.join(dir, 'broken.csv'), brokenCsv);
   await fs.writeFile(path.join(dir, 'vanished.csv'), vanishedCsv);
 
@@ -70,7 +73,16 @@ test('data.page worker reports actionable CSV and missing-file failures and Tabl
   const client = new CheckedClient({ url: service.url, token: service.adminToken });
   const project = await client.call('project.open', { path: 'Mouse-KO' });
 
-  const ragged = await client.call('agent.activity.capture', { projectId: project.id, path: 'raw_counts.csv' });
+  // 1. Real R row-name count matrix succeeds directly through compute worker!
+  const rawCounts = await client.call('agent.activity.capture', { projectId: project.id, path: 'raw_counts_mouseKO.csv' });
+  const countsPage = await client.call('data.page', { projectId: project.id, resource: { id: rawCounts.id, version: rawCounts.version }, offset: 0, limit: 50 });
+  assert.equal(countsPage.total, 2);
+  assert.deepEqual(countsPage.columns.map(c => c.name), ['row', 'KO1', 'KO2', 'KO3', 'KO4', 'WT1', 'WT2', 'WT3', 'WT4']);
+  assert.equal(countsPage.rows[0].row, 'ENSMUSG00000000001');
+  assert.equal(countsPage.rows[0].KO1, '5424.67');
+
+  // 2. Truly ragged & broken-quote CSVs still report typed Faults at the API level.
+  const ragged = await client.call('agent.activity.capture', { projectId: project.id, path: 'ragged.csv' });
   await assert.rejects(
     client.call('data.page', { projectId: project.id, resource: { id: ragged.id, version: ragged.version }, offset: 0, limit: 50 }),
     err => err?.error?.kind === 'invalid'
@@ -86,6 +98,7 @@ test('data.page worker reports actionable CSV and missing-file failures and Tabl
       && err?.error?.details?.code === 'CSV_QUOTE_NOT_CLOSED',
   );
 
+  // 3. Deleted original file for a registered table reports not_found instead of generic storage fallback.
   const registered = await client.call('resource.register', {
     projectId: project.id,
     expectedDigest: digest(vanishedCsv),
@@ -115,49 +128,46 @@ test('data.page worker reports actionable CSV and missing-file failures and Tabl
   catch { return t.skip('No local Chromium/Chrome binary available'); }
   t.after(() => browser.close());
 
-  const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'reduce', viewport: { width: 1280, height: 760 } });
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', reducedMotion: 'reduce', viewport: { width: 1280, height: 760 } });
   page.setDefaultTimeout(10000);
   const pageErrors = [];
   page.on('pageerror', err => pageErrors.push(err.message));
 
   await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
-  await page.getByText('raw_counts.csv', { exact: true }).first().click();
 
-  const alert = page.locator('.rho-table-alert[role="alert"]').first();
-  await expect(alert).toContainText('各行的列数不一致。请以文本打开检查分隔符和引号。');
-  await expect(page.locator('.rho-table-meta').first()).toContainText('无法读取表格');
-  await expect(page.locator('.rho-table-meta').first()).not.toContainText('正在读取行');
+  // Opening raw_counts_mouseKO.csv renders the real interactive grid with zero warnings!
+  await page.getByText('raw_counts_mouseKO.csv', { exact: true }).first().click();
+  await expect(page.locator('.ag-root').first()).toContainText('ENSMUSG00000000001');
+  await expect(page.locator('.rho-table-meta').first()).toContainText('2 行 · 9 列');
+  assert.equal(await page.locator('.rho-table-alert').count(), 0);
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'table-error-zh.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'raw-counts-table-dark.png') });
   }
 
-  // Switching to English updates the alert and header status in place.
+  // Opening truly unparseable broken.csv automatically displays the raw text inline with a calm notice (no blank red error!).
+  await page.getByText('broken.csv', { exact: true }).first().click();
+  const inlineText = page.locator('.table-text-inline').first();
+  await expect(inlineText.locator('pre')).toHaveText(brokenCsv);
+  await expect(page.locator('.table-text-inline-reason').first()).toContainText('已自动以文本显示 · 引号不匹配');
+  assert.equal(await page.locator('.rho-table-alert').count(), 0);
+
+  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-inline-text-zh-dark.png') });
+  }
+
+  // Switching to English updates the inline status bar in place.
   await page.locator('.nav-tools-trigger').click();
   await page.locator('.nav-tools-pop button[lang="en"]').click();
   await page.locator('html[lang="en"]').waitFor();
   await page.keyboard.press('Escape');
-  await expect(alert).toContainText('Rows have different numbers of fields. Open Text to inspect the separators and quotes.');
-  await expect(page.locator('.rho-table-meta').first()).toContainText('Table unreadable');
+  await expect(page.locator('.table-text-inline-reason').first()).toContainText('Showing as text · Inconsistent quoting');
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'table-error-en.png') });
-  }
-
-  // Switching back to zh-CN and opening as text directly from the alert banner displays the raw file.
-  await page.locator('.nav-tools-trigger').click();
-  await page.locator('.nav-tools-pop button[lang="zh-CN"]').click();
-  await page.locator('html[lang="zh-CN"]').waitFor();
-  await page.keyboard.press('Escape');
-  await alert.getByRole('button', { name: '以文本打开', exact: true }).click();
-  const dialog = page.locator('dialog.table-text');
-  await expect(dialog.locator('pre')).toHaveText(raggedCsv);
-
-  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'table-error-text.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-inline-text-en-dark.png') });
   }
 
   assert.deepEqual(pageErrors, []);
