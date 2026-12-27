@@ -53,7 +53,8 @@ test('an open workspace, plugin search and table controls follow language withou
     await page.screenshot({ path: join(process.env.RHO_LANGUAGE_CAPTURE, name + '.png') });
   };
   await page.goto(service.url + '/#project=' + opened.id);
-  await exact('技能').click();
+  await page.locator('.nav-tools-trigger').click();
+  await page.locator('.nav-tools-pop').getByRole('menuitem', { name: '技能', exact: true }).click();
   const skillSearch = page.getByPlaceholder('搜索技能…');
   const query = 'Open 保存 🌱';
   await skillSearch.fill(query);

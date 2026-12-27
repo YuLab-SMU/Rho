@@ -4,6 +4,7 @@ import type { Section, SourceRow } from './project.js';
 
 export const sessionKey = 'rho.browser.session.v1', projectKey = 'rho.browser.project.v1';
 export const validHashPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes']);
+const extraHashPages = new Set(['mcp']);
 export interface HashAddress {
   project: string | null;
   page: string | null;
@@ -35,7 +36,7 @@ export function parseAddress(hash = location.hash): HashAddress {
     : null;
   return {
     project: params.get('project'),
-    page: rawPage && validHashPages.has(rawPage) ? rawPage : null,
+    page: rawPage && (validHashPages.has(rawPage) || extraHashPages.has(rawPage)) ? rawPage : null,
     workspace: rawWorkspace && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawWorkspace) ? rawWorkspace : null,
     conversation: params.get('conversation'),
     panel: rawPanel === 'none' || rawPanel === 'agent' || rawPanel === 'notes' ? rawPanel : null,

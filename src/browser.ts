@@ -182,6 +182,84 @@ export interface SaveLocalAppInput {
   icon?: LocalAppIcon;
   description?: string;
 }
+export type LocalMcpSourceId =
+  | 'project-mcp'
+  | 'claude-project'
+  | 'claude-code'
+  | 'codex'
+  | 'antigravity'
+  | 'cursor'
+  | 'cursor-project'
+  | 'opencode'
+  | 'opencode-project'
+  | 'gemini-cli'
+  | 'workbuddy'
+  | 'codebuddy'
+  | 'claude-desktop'
+  | 'deepseek-harness';
+export type LocalMcpTransport = 'stdio' | 'http' | 'sse' | 'unknown';
+export interface LocalMcpSourceSummary {
+  id: LocalMcpSourceId;
+  label: string;
+  agent: string;
+  scope: 'project' | 'user';
+  path: string;
+  exists: boolean;
+  writable: boolean;
+  format: 'mcpServers-json' | 'claude-project-json' | 'opencode-json' | 'codex-toml' | 'dsh-yaml';
+  serverCount: number;
+  problem?: string;
+}
+export interface LocalMcpServerSummary {
+  id: string;
+  sourceId: LocalMcpSourceId;
+  sourceLabel: string;
+  agent: string;
+  scope: 'project' | 'user';
+  configPath: string;
+  writable: boolean;
+  name: string;
+  transport: LocalMcpTransport;
+  enabled: boolean;
+  command?: string;
+  args?: string[];
+  url?: string;
+  cwd?: string;
+  envKeys: string[];
+  headerKeys: string[];
+  isRhoServer: boolean;
+}
+export interface LocalMcpInventory {
+  sources: LocalMcpSourceSummary[];
+  servers: LocalMcpServerSummary[];
+  scannedAt: string;
+}
+export interface SaveLocalMcpInput {
+  projectId?: string;
+  sourceId: LocalMcpSourceId;
+  name: string;
+  previousName?: string;
+  transport: 'stdio' | 'http' | 'sse';
+  command?: string;
+  args?: string[];
+  url?: string;
+  cwd?: string;
+  enabled?: boolean;
+  env?: Record<string, string | null>;
+  headers?: Record<string, string | null>;
+}
+export interface TestLocalMcpResult {
+  ok: boolean;
+  transport: LocalMcpTransport;
+  latencyMs: number;
+  status?: number;
+  protocolVersion?: string;
+  serverInfo?: { name: string; version?: string };
+  toolCount?: number;
+  tools?: Array<{ name: string; description?: string }>;
+  note?: string;
+  error?: string;
+}
 // The error half of the envelope comes from the contract's published error object.
 
 // Owner paths carry the host separator, so a Windows root arrives as C:\work\atlas.
@@ -257,6 +335,24 @@ export class BrowserClient {
   }
   async localAppRemove(input: { id: string }, signal?: AbortSignal): Promise<{ apps: LocalAppSummary[] }> {
     return this.browserPost('/api/browser/apps/remove', input, signal);
+  }
+  async localMcpList(input: { projectId?: string } = {}, signal?: AbortSignal): Promise<LocalMcpInventory> {
+    return this.browserPost('/api/browser/mcp/list', input, signal);
+  }
+  async localMcpSave(input: SaveLocalMcpInput, signal?: AbortSignal): Promise<LocalMcpInventory> {
+    return this.browserPost('/api/browser/mcp/save', input as unknown as Record<string, unknown>, signal);
+  }
+  async localMcpToggle(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string; enabled: boolean }, signal?: AbortSignal): Promise<LocalMcpInventory> {
+    return this.browserPost('/api/browser/mcp/toggle', input, signal);
+  }
+  async localMcpRemove(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<LocalMcpInventory> {
+    return this.browserPost('/api/browser/mcp/remove', input, signal);
+  }
+  async localMcpSync(input: { projectId?: string; fromSourceId: LocalMcpSourceId; toSourceId: LocalMcpSourceId; name: string; targetName?: string }, signal?: AbortSignal): Promise<LocalMcpInventory> {
+    return this.browserPost('/api/browser/mcp/sync', input, signal);
+  }
+  async localMcpTest(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<TestLocalMcpResult> {
+    return this.browserPost('/api/browser/mcp/test', input, signal);
   }
   private async browserPost<T>(pathname: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     const fetcher = this.fetcher;

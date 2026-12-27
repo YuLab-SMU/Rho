@@ -247,6 +247,9 @@ export function SettingsToolsPopover({
   onShowAgentPage,
   onChooseProject,
   onPlugins,
+  onOpenSkills,
+  onOpenMcp,
+  onOpenThemeStudio,
   onOpenLayoutGallery,
   onOpenProcesses,
   onRunCaptureExport,
@@ -284,6 +287,9 @@ export function SettingsToolsPopover({
   onShowAgentPage: (tab: AgentTab) => void;
   onChooseProject: (next: ProjectSummary) => void;
   onPlugins: () => void;
+  onOpenSkills?: () => void;
+  onOpenMcp?: () => void;
+  onOpenThemeStudio?: () => void;
   onOpenLayoutGallery?: () => void;
   onOpenProcesses: () => void;
   onRunCaptureExport: (kind: CaptureExportKind) => void;
@@ -347,7 +353,8 @@ export function SettingsToolsPopover({
       {(inProject || projects.length > 0) && (
         <>
           <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>{getLanguage().t.plugins}</span></button>
-          <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onShowSection('rho-skills'); })}><Icon name="book" size={15} /><span>{getLanguage().t.builtinSkills}</span></button>
+          <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && (section === 'skills' || section === 'rho-skills') ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); if (onOpenSkills) onOpenSkills(); else onShowSection('skills'); })}><Icon name="book" size={15} /><span>{getLanguage().t.skills}</span></button>
+          {!link && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'mcp' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); if (onOpenMcp) onOpenMcp(); else onShowSection('mcp'); })}><Icon name="plug" size={15} /><span>{getLanguage().t.mcpServers}</span></button>}
           {onOpenLayoutGallery && <button role="menuitem" className="nav-tools-item" onClick={closeTools(onOpenLayoutGallery)}><Icon name="layout" size={15} /><span>{uiText("Workspace layouts")}</span></button>}
         </>
       )}
@@ -361,7 +368,7 @@ export function SettingsToolsPopover({
       <LanguageSwitcher />
       <div className="nav-tools-sep" role="separator" />
       <div className="nav-tools-label">{t.appearance}</div>
-      <Suspense fallback={null}><ThemeSwitcher /></Suspense>
+      <Suspense fallback={null}><ThemeSwitcher onOpenStudio={onOpenThemeStudio ? closeTools(onOpenThemeStudio) : undefined} /></Suspense>
       {projectVisible && snapshot && canExportCapture && (
         <>
           <div className="nav-tools-sep" role="separator" />
@@ -475,6 +482,9 @@ export function ShellNavigation({
   onShowSection,
   onChooseProject,
   onPlugins,
+  onOpenSkills,
+  onOpenMcp,
+  onOpenThemeStudio,
   onOpenLayoutGallery,
   onOpenProcesses,
   onRunCaptureExport,
@@ -585,6 +595,9 @@ export function ShellNavigation({
   onShowSection: (section: Section) => void;
   onChooseProject: (next: ProjectSummary) => void;
   onPlugins: () => void;
+  onOpenSkills?: () => void;
+  onOpenMcp?: () => void;
+  onOpenThemeStudio?: () => void;
   onOpenLayoutGallery?: () => void;
   onOpenProcesses: () => void;
   onRunCaptureExport: (kind: CaptureExportKind) => void;
@@ -856,6 +869,9 @@ export function ShellNavigation({
               onShowAgentPage={onShowAgentPage}
               onChooseProject={onChooseProject}
               onPlugins={onPlugins}
+              onOpenSkills={onOpenSkills}
+              onOpenMcp={onOpenMcp}
+              onOpenThemeStudio={onOpenThemeStudio}
               onOpenLayoutGallery={onOpenLayoutGallery}
               onOpenProcesses={onOpenProcesses}
               onRunCaptureExport={onRunCaptureExport}

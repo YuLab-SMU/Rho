@@ -367,9 +367,10 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await page.waitForTimeout(100);
     assert.equal(await input.inputValue(), '$get-paper ');
 
-    // 4. Open top-bar `Skills` workbench -> verify Installed Agent Skills opens directly (not empty!),
+    // 4. Open `Skills` workbench from Settings & tools -> verify Installed Agent Skills opens directly (not empty!),
     //    search Chinese keyword `绘图`, preview SKILL.md, click `Use in chat`!
-    await page.locator('.place-tab', { hasText: 'Skills' }).click();
+    await page.locator('.nav-tools-trigger').click();
+    await page.locator('.nav-tools-pop').getByRole('menuitem', { name: 'Skills', exact: true }).click();
     await page.waitForSelector('.skills-row', { timeout: 8000 });
     await page.waitForTimeout(250);
     await snap(page, '03-skills-workbench.png');

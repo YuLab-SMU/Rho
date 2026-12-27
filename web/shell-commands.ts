@@ -55,6 +55,9 @@ export function buildShellCommandGroups(opts: {
   showAgentPage: (tab: AgentTab) => void;
   openReviewDrawer: () => void;
   plugins: () => void;
+  openSkills: () => void;
+  openMcp?: () => void;
+  openThemeStudio?: () => void;
   chooseProject: (next: ProjectSummary) => void;
   createProject: () => void;
   openProjectFolder?: () => void;
@@ -97,9 +100,13 @@ export function buildShellCommandGroups(opts: {
           { id: 'conversations', label: t.conversations, icon: 'chat', meta: name(project), run: () => opts.showAgentPage('conversations') },
           ...(canReview ? [{ id: 'review', label: uiText("Open review notes"), icon: 'sticky', meta: uiText("Contextual drawer"), run: () => opts.openReviewDrawer() }] satisfies Command[] : []),
           { id: 'plugins', label: t.plugins, icon: 'plugins', run: opts.plugins },
+          { id: 'skills', label: t.skills, icon: 'book', run: opts.openSkills },
+          ...(opts.openMcp ? [{ id: 'mcp', label: t.mcpServers, icon: 'plug', run: opts.openMcp }] satisfies Command[] : []),
           { id: 'rho-skills', label: t.builtinSkills, icon: 'tool', run: () => opts.showSection('rho-skills') },
         ] satisfies Command[] : projects.length > 0 ? [
           { id: 'plugins', label: t.plugins, icon: 'plugins', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.plugins(); } },
+          { id: 'skills', label: t.skills, icon: 'book', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.openSkills(); } },
+          ...(opts.openMcp ? [{ id: 'mcp', label: t.mcpServers, icon: 'plug', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.openMcp!(); } }] satisfies Command[] : []),
           { id: 'rho-skills', label: t.builtinSkills, icon: 'tool', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.showSection('rho-skills'); } },
         ] satisfies Command[] : []),
         { id: 'create-project', label: uiText("New project…"), icon: 'plus', run: opts.createProject },
@@ -149,6 +156,12 @@ export function buildShellCommandGroups(opts: {
     {
       label: t.appearance,
       commands: [
+        ...(opts.openThemeStudio ? [{
+          id: 'theme-studio',
+          label: t.customizeTheme,
+          icon: 'palette' as IconName,
+          run: opts.openThemeStudio,
+        }] satisfies Command[] : []),
         ...themeModes.map(m => ({
           id: 'theme-mode-' + m,
           label: m === 'system' ? t.systemAppearance : t.appearanceMode(t[m]),

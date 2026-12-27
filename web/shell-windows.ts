@@ -47,7 +47,7 @@ export function useShellWindows() {
 
 export function usePageNavigation(phase: Phase, appPage: string, shownId: string,
   version: number | undefined, deepLinkFocus: Pick<HashAddress, 'view' | 'note' | 'lines'>) {
-  const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
+  const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'mcp', 'review', 'plugins', 'processes'];
   const currentPlaceIdx = Math.max(0, placeOrder.indexOf(appPage));
   const prevPlaceIdx = useRef(currentPlaceIdx);
   const pageDir = currentPlaceIdx === prevPlaceIdx.current ? 0 : currentPlaceIdx > prevPlaceIdx.current ? 1 : -1;

@@ -60,6 +60,7 @@
   --color-shadow-lg: 0 20px 80px rgba(24, 53, 39, 0.18);
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --rho-font-size: 14px;
   --text: var(--color-ink);
   --text-muted: var(--color-muted);
   --border: var(--color-hairline);
@@ -79,7 +80,7 @@
   --code-comment: var(--color-meta);
   --code-mark: var(--color-meta);
   --code-link: var(--color-accent);
-  font: 14px/1.5 var(--font-ui);
+  font: var(--rho-font-size)/1.5 var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--color-ink);
   background: var(--color-surface);

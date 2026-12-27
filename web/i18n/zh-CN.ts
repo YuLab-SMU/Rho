@@ -169,6 +169,7 @@ export const zhCN = {
   settingsCaption: "设置与工具",
   projectSettings: "项目设置",
   manageAgents: "管理 Agent",
+  mcpServers: "MCP 服务器",
   builtinSkills: "Rho 内置技能",
   rhoSkills: "Rho 技能",
   localProcesses: "本地进程",
@@ -272,6 +273,8 @@ export const zhCN = {
   graphiteHint: "岩灰与钴蓝",
   obsidian: "黑曜石",
   obsidianHint: "高对比度墨黑与靛蓝",
+  customizeTheme: "自定义主题…",
+  customTheme: "自定义",
 
   // Command palette
   command: "命令",

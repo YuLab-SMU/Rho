@@ -550,6 +550,88 @@
   z-index: 1;
 }
 
+.theme-preset-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.theme-dot-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 3px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-canvas);
+}
+
+.theme-dot-btn:hover {
+  background: var(--color-hover);
+  border-color: var(--color-hairline-strong);
+}
+
+.theme-dot-btn.active {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.theme-studio-launch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.theme-studio-launch:hover {
+  background: var(--color-hover);
+  border-color: var(--color-hairline-strong);
+}
+
+.theme-studio-launch > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.theme-studio-launch-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-studio-launch-tag {
+  flex: none;
+  max-width: 84px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-size: 10.5px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-studio-launch.customized .theme-studio-launch-tag {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
 .theme-preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -716,4 +798,115 @@
   --color-edge-declared: #cf9c61;
   --color-surface-glass: color-mix(in srgb, var(--color-surface) 96%, transparent);
   --color-backdrop: rgba(19, 19, 32, .32);
+}
+
+/* ---------------------------------------------------------------------------
+ * Rho Workbench Craft Modifiers: High Contrast, Canvas Texture, Syntax Palettes, Corner Geometry
+ * --------------------------------------------------------------------------- */
+:root[data-rho-contrast="high"][data-rho-scheme="light"] {
+  --color-hairline: color-mix(in srgb, var(--color-ink) 26%, var(--color-surface));
+  --color-divider: color-mix(in srgb, var(--color-ink) 18%, var(--color-surface));
+  --color-control-border: color-mix(in srgb, var(--color-ink) 36%, var(--color-surface));
+  --color-hairline-strong: color-mix(in srgb, var(--color-ink) 48%, var(--color-surface));
+  --color-muted: color-mix(in srgb, var(--color-ink) 80%, var(--color-surface));
+  --color-meta: color-mix(in srgb, var(--color-ink) 66%, var(--color-surface));
+}
+
+:root[data-rho-contrast="high"][data-rho-scheme="dark"] {
+  --color-hairline: color-mix(in srgb, var(--color-ink) 28%, var(--color-surface));
+  --color-divider: color-mix(in srgb, var(--color-ink) 18%, var(--color-surface));
+  --color-control-border: color-mix(in srgb, var(--color-ink) 38%, var(--color-surface));
+  --color-hairline-strong: color-mix(in srgb, var(--color-ink) 50%, var(--color-surface));
+  --color-muted: color-mix(in srgb, var(--color-ink) 84%, var(--color-surface));
+  --color-meta: color-mix(in srgb, var(--color-ink) 70%, var(--color-surface));
+}
+
+/* Canvas texture modes for Work Graph & Studio */
+:root[data-rho-grid="crosshair"] .graph-stage,
+:root[data-rho-grid="crosshair"] .graph-canvas {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px) !important;
+  background-size: 28px 28px !important;
+}
+
+:root[data-rho-grid="clean"] .graph-stage,
+:root[data-rho-grid="clean"] .graph-canvas,
+:root[data-rho-grid="clean"] .rho-grid-crosshair::before {
+  background-image: none !important;
+}
+
+/* Syntax palettes for R, Python & Markdown code blocks */
+:root[data-rho-syntax="lab"][data-rho-scheme="light"] {
+  --code-keyword: #6d28d9;
+  --code-string: #0f766e;
+  --code-number: #c2410c;
+  --code-function: #1d4ed8;
+}
+:root[data-rho-syntax="lab"][data-rho-scheme="dark"] {
+  --code-keyword: #c4b5fd;
+  --code-string: #5eead4;
+  --code-number: #fdba74;
+  --code-function: #7dd3fc;
+}
+
+:root[data-rho-syntax="editorial"][data-rho-scheme="light"] {
+  --code-keyword: #9f1239;
+  --code-string: #3f6212;
+  --code-number: #9a3412;
+  --code-function: #1e3a8a;
+}
+:root[data-rho-syntax="editorial"][data-rho-scheme="dark"] {
+  --code-keyword: #fda4af;
+  --code-string: #bef264;
+  --code-number: #fcd34d;
+  --code-function: #93c5fd;
+}
+
+:root[data-rho-syntax="mono"][data-rho-scheme="light"] {
+  --code-keyword: #18181b;
+  --code-string: #52525b;
+  --code-number: #3f3f46;
+  --code-function: #27272a;
+}
+:root[data-rho-syntax="mono"][data-rho-scheme="dark"] {
+  --code-keyword: #fafafa;
+  --code-string: #a1a1aa;
+  --code-number: #d4d4d8;
+  --code-function: #e4e4e7;
+}
+
+/* Subtle corner radius geometry presets */
+:root[data-rho-radius="sharp"] button,
+:root[data-rho-radius="sharp"] input,
+:root[data-rho-radius="sharp"] select,
+:root[data-rho-radius="sharp"] textarea,
+:root[data-rho-radius="sharp"] .nav-row,
+:root[data-rho-radius="sharp"] .place-tab {
+  border-radius: 4px;
+}
+
+:root[data-rho-radius="sharp"] .nav-tools-pop,
+:root[data-rho-radius="sharp"] .mcp-card,
+:root[data-rho-radius="sharp"] .mcp-bridge-card,
+:root[data-rho-radius="sharp"] .work-card,
+:root[data-rho-radius="sharp"] .graph-inspector {
+  border-radius: 6px;
+}
+
+:root[data-rho-radius="rounded"] button,
+:root[data-rho-radius="rounded"] input,
+:root[data-rho-radius="rounded"] select,
+:root[data-rho-radius="rounded"] textarea,
+:root[data-rho-radius="rounded"] .nav-row,
+:root[data-rho-radius="rounded"] .place-tab {
+  border-radius: 10px;
+}
+
+:root[data-rho-radius="rounded"] .nav-tools-pop,
+:root[data-rho-radius="rounded"] .mcp-card,
+:root[data-rho-radius="rounded"] .mcp-bridge-card,
+:root[data-rho-radius="rounded"] .work-card,
+:root[data-rho-radius="rounded"] .graph-inspector {
+  border-radius: 16px;
 }

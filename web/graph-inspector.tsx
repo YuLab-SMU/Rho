@@ -5,7 +5,7 @@ import { type WorkLayers, ancestors, isNotes, type WorkNode, lineFiles, flows, t
 import type { WorkGraph as Graph, GraphTurn, GraphNode } from '../src/work-graph.js';
 import type { Holds } from '../src/file-describer.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import { useContext, useEffect, useState, type ReactNode, useMemo } from 'react';
+import { useCallback, useContext, useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { ShellContext } from './shell-services.js';
 import { MapNotes, NotePanel } from './graph-notes.js';
 import { ClaimEvidence } from './graph-findings.js';
@@ -26,6 +26,67 @@ import { observations, observed, type Entry } from '../src/recorded-files.js';
 import { comparisonSource, requestTableCompare, staleTable } from './table-compare-link.js';
 import type { ServerClaimSummary } from './use-graph-projection.js';
 
+const inspectorWidthKey = 'rho.graph.inspectorWidth.v1';
+const clampInspectorWidth = (w: number) => Math.max(360, Math.min(820, Math.round(w)));
+
+export function useInspectorLayout() {
+  const [minimized, setMinimized] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [customWidth, setCustomWidth] = useState<number | null>(() => {
+    try {
+      const raw = Number(localStorage.getItem(inspectorWidthKey));
+      return Number.isFinite(raw) && raw >= 360 ? clampInspectorWidth(raw) : null;
+    } catch { return null; }
+  });
+  const [resizing, setResizing] = useState(false);
+
+  const onResizeStart = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const aside = event.currentTarget.closest('.graph-inspector') as HTMLElement | null;
+    if (!aside) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = aside.getBoundingClientRect().width;
+    setWide(false);
+    setResizing(true);
+    let latest = startWidth;
+    const move = (e: PointerEvent) => {
+      latest = clampInspectorWidth(startWidth + (startX - e.clientX));
+      setCustomWidth(latest);
+    };
+    const up = () => {
+      setResizing(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      try { localStorage.setItem(inspectorWidthKey, String(latest)); } catch { /* ignore */ }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }, []);
+
+  const resetWidth = useCallback(() => {
+    setWide(false);
+    setCustomWidth(null);
+    try { localStorage.removeItem(inspectorWidthKey); } catch { /* ignore */ }
+  }, []);
+
+  const toggleWide = useCallback(() => {
+    setMinimized(false);
+    setWide(w => !w);
+  }, []);
+
+  const toggleMinimized = useCallback(() => {
+    setMinimized(m => {
+      if (!m) setWide(false);
+      return !m;
+    });
+  }, []);
+
+  const style = !minimized && !wide && customWidth ? ({ '--gi-width': `${customWidth}px` } as React.CSSProperties) : undefined;
+  return { minimized, wide, resizing, style, onResizeStart, resetWidth, toggleWide, toggleMinimized };
+}
+
 export interface InspectorReplayBanner {
   label: string;
   time: string;
@@ -45,7 +106,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
   const shell = useContext(ShellContext);
   const mapNotes = useContext(MapNotes);
   const [placing, setPlacing] = useState(false), [problem, setProblem] = useState('');
-  const [minimized, setMinimized] = useState(false);
+  const { minimized, wide, resizing, style, onResizeStart, resetWidth, toggleWide, toggleMinimized } = useInspectorLayout();
   void principalId;
   async function openFile(path: string) {
     setPlacing(true); setProblem('');
@@ -87,7 +148,22 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     : openInq ? uiText("Open inquiry") : node ? (node.terminal ? (node.level === 'ask' ? uiText("Terminal") : uiText("Line of work · in a terminal")) : node.level === 'line' && node.quiet ? uiText("Conversation") : levelLabel[node.level]) : talk ? (talk.terminal ? uiText("Terminal") : uiText("Conversation")) : claim ? (claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")) + (" " + uiText("· in the notes")) : fileLabel(category);
   const icon = openInq ? 'spark' : node ? workIcon(node) : talk ? (talk.terminal ? 'monitor' : 'chat') : claim ? (claim.kind === 'finding' ? 'check' : 'updown') : fileIcon(category);
 
-  return <aside className={'graph-inspector' + (minimized ? ' minimized' : '') + (replayBanner?.isLiveReplay ? ' replay-reader' : '')} aria-label={kind + ' ' + title}>
+  return <aside
+    className={'graph-inspector' + (minimized ? ' minimized' : '') + (wide ? ' wide' : '') + (resizing ? ' resizing' : '') + (replayBanner?.isLiveReplay ? ' replay-reader' : '')}
+    style={style}
+    aria-label={kind + ' ' + title}
+  >
+    {!minimized && !wide && (
+      <div
+        className="gi-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={uiText("Resize details panel")}
+        title={uiText("Drag to resize (double-click to reset)")}
+        onPointerDown={onResizeStart}
+        onDoubleClick={resetWidth}
+      />
+    )}
     {replayBanner && <div className={'gr-replay-strip' + (replayBanner.failed ? ' bad' : '')}>
       <span className="gr-replay-badge"><span>{replayBanner.label}</span></span>
       <time>{replayBanner.time}</time>
@@ -97,14 +173,19 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     <header className="graph-inspector-head">
       {directMilestone
         ? <span className={'gi-head-dot kind-' + directMilestone.kind} aria-hidden="true"><i /></span>
-        : <span className={'graph-node-icon tone-' + (target.kind === 'file' ? category ?? 'other' : node?.level === 'ask' ? 'question' : 'run')}><Icon name={icon} size={15} stroke={1.8} /></span>}
+        : <span className={'graph-node-icon tone-' + (target.kind === 'file' ? category ?? 'other' : node?.level === 'ask' ? 'question' : 'run')}><Icon name={icon} size={16} stroke={1.8} /></span>}
       <div>
         <small>{kind}{directMilestone && mapNotes?.web ? ` · ${mapNotes.web.agent}` : ''}</small>
         <h2 title={title}>{title}</h2>
         {target.kind === 'file' && <p>{target.path}</p>}
       </div>
       <div className="gi-head-actions">
-        <button type="button" className="icon-button" aria-label={minimized ? uiText("Expand") : uiText("Collapse")} title={minimized ? uiText("Expand") : uiText("Collapse")} onClick={() => setMinimized(m => !m)}>
+        {!minimized && (
+          <button type="button" className="icon-button" aria-pressed={wide} aria-label={wide ? uiText("Normal width") : uiText("Wide view")} title={wide ? uiText("Normal width") : uiText("Wide view")} onClick={toggleWide}>
+            <Icon name={wide ? 'collapse' : 'expand'} size={14} />
+          </button>
+        )}
+        <button type="button" className="icon-button" aria-label={minimized ? uiText("Expand") : uiText("Collapse")} title={minimized ? uiText("Expand") : uiText("Collapse")} onClick={toggleMinimized}>
           <Icon name={minimized ? 'expand' : 'minus'} size={14} />
         </button>
         <button type="button" className="icon-button" aria-label={uiText("Close")} onClick={onClose}><Icon name="close" size={16} /></button>
@@ -112,15 +193,15 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     </header>
     {!minimized && <div className="graph-inspector-body">
       {above.length > 0 && <nav className="lg-above" aria-label={uiText("Where this is")}>{above.map(id => <button key={id} className="graph-link" onClick={() => onSelect(id)}><span>{lineName(work(id)!)}</span></button>)}</nav>}
-      {cursor === null && noteId && <NotePanel id={noteId} hideDirectMilestone={Boolean(directMilestone)} onAgent={onAgent} select={onSelect} />}
+      {cursor === null && noteId && node?.level !== 'line' && <NotePanel id={noteId} hideDirectMilestone={Boolean(directMilestone)} onAgent={onAgent} select={onSelect} />}
       {waiting && <Choice key={waiting.permission} waiting={waiting} client={client} projectId={snapshot.project.id} />}
       {talk && <TalkSaid talk={talk} layers={layers} onAgent={onAgent} link={link} fileLink={fileLink} />}
-      {node?.level === 'line' && <LineSaid node={node} layers={layers} isOpen={open.has(node.id)} onToggle={() => onToggleLine(node.id)} onSelect={onSelect} onOpenAll={onOpenAll} onAgent={onAgent} link={link} />}
+      {node?.level === 'line' && <LineSaid node={node} layers={layers} isOpen={open.has(node.id)} onToggle={() => onToggleLine(node.id)} onSelect={onSelect} onOpenAll={onOpenAll} onAgent={onAgent} link={link} notePanel={cursor === null && noteId ? <NotePanel id={noteId} hideDirectMilestone={Boolean(directMilestone)} onAgent={onAgent} select={onSelect} /> : null} />}
       {node?.level === 'ask' && <section className="graph-said"><p className="graph-question">{node.text}</p>
         <p className="graph-facts">{[node.agent, askEnd(node), took(node) && (uiText("took") + " ") + took(node), plural(node.steps, 'recorded step')].filter(Boolean).join(' · ')}</p>
         {node.answer && <div className="graph-answer"><AgentMarkdown text={node.answer} streaming={node.state === 'running'} /></div>}
         <div className="graph-actions">{!node.terminal && <button onClick={() => onAgent(node.conversationId)}><Icon name="prompt" size={15} />{uiText("Show the conversation")}</button>}{node.steps > 0 && <button onClick={() => onOpenAll(node.id)}><Icon name="list" size={15} />{uiText("Show every step")}</button>}</div>
-        {node.children.length > 0 && <details className="gi-disclosure"><summary>{uiText("What it did")} ({node.children.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations">{node.children.map(id => link(id, workIcon(work(id)!), work(id)!.title, plural(work(id)!.steps, 'step')))}</ol></div></details>}</section>}
+        {node.children.length > 0 && <details className="gi-disclosure" open={node.children.length <= 5}><summary>{uiText("What it did")} ({node.children.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations">{node.children.map(id => link(id, workIcon(work(id)!), work(id)!.title, plural(work(id)!.steps, 'step')))}</ol></div></details>}</section>}
       {node?.level === 'activity' && <section className="graph-said">
         {directMilestone ? <>
           <p className="gi-synth-summary">{directMilestone.summary}</p>
@@ -202,7 +283,7 @@ function FactStrip({ items, label }: { items: Array<{ text: string; tone?: 'bad'
   </p>;
 }
 
-function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent, link }: { node: WorkNode; layers: WorkLayers; isOpen: boolean; onToggle: () => void; onSelect: (id: string) => void; onOpenAll: (id: string) => void; onAgent: (conversationId?: string) => void; link: (id: string, icon: IconName, text: string, note?: string) => ReactNode }) {
+function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent, link, notePanel }: { node: WorkNode; layers: WorkLayers; isOpen: boolean; onToggle: () => void; onSelect: (id: string) => void; onOpenAll: (id: string) => void; onAgent: (conversationId?: string) => void; link: (id: string, icon: IconName, text: string, note?: string) => ReactNode; notePanel?: ReactNode }) {
   const claims = layers.claims.filter(c => c.line === node.id), files = lineFiles(layers, node.id), todos = node.section?.statements.filter(s => s.kind === 'todo') ?? [];
   const into = flows(layers).filter(f => f.to === node.id), out = flows(layers).filter(f => f.from === node.id), talks = talksOf(layers, node.id);
   const facts: Array<{ text: string; tone?: 'bad' | 'accent' }> = [
@@ -212,31 +293,33 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
   if (claims.length > 0) facts.push({ text: plural(claims.length, 'claim') });
   if (node.failed > 0) facts.push({ text: uiText("{0} failed", node.failed), tone: 'bad' });
   else facts.push({ text: daysOf(node.start, node.end) });
+  if (node.agents?.length) facts.push({ text: node.agents.join(', ') });
   void onSelect;
   return <section className="graph-said">
-    {node.said && <p className="gi-synth-summary">{node.said}</p>}
     <FactStrip items={facts} label={uiText("Line metrics")} />
-    {(node.agents?.length || todos.length > 0) && (
-      <p className="graph-facts">{[node.agents?.join(', '), todos.length ? uiText("{0} of {1} to-dos done", todos.filter(t => t.done).length, todos.length) : ''].filter(Boolean).join(' · ')}</p>
+    {todos.length > 0 && (
+      <p className="graph-facts">{uiText("{0} of {1} to-dos done", todos.filter(t => t.done).length, todos.length)}</p>
     )}
     <div className="graph-actions">
       <button onClick={onToggle}><Icon name="layout" size={13} />{isOpen ? uiText("Collapse on canvas") : uiText("Expand on canvas")}</button>
       {node.steps > 0 && <button onClick={() => onOpenAll(node.id)}><Icon name="list" size={13} />{uiText("Show every step")}</button>}
       {node.conversations?.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) && <button onClick={() => onAgent(node.conversations!.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')))}><Icon name="prompt" size={13} />{uiText("Conversation")}</button>}
     </div>
+    {node.said && <p className="gi-synth-summary">{node.said}</p>}
+    {notePanel}
     {!node.section && !node.quiet && <p className="muted">{uiText("The notes have no section for this work, so nothing says what was concluded from it.")}</p>}
-    {claims.length > 0 && <details className="gi-disclosure" open={claims.length <= 2}><summary>{uiText("Concluded in the notes")} ({claims.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-claims">{claims.map(c => {
+    {claims.length > 0 && <details className="gi-disclosure" open={claims.length <= 4}><summary>{uiText("Concluded in the notes")} ({claims.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-claims">{claims.map(c => {
       const updated = c.trace?.files.filter(f => f.later).length ?? 0;
       const historyHint = updated > 0 ? uiText("{0} {1} with later updates", updated, updated === 1 ? uiText("file") : uiText("files")) : undefined;
       return link(c.id, c.kind === 'finding' ? 'check' : 'updown', c.text, historyHint);
     })}</ul></div></details>}
-    {files.made.length > 0 && <details className="gi-disclosure"><summary>{uiText("Made")} ({files.made.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations">{files.made.map(f => link(node.id + '|' + f.path, fileIcon(layers.artifacts.get(f.path)?.category ?? null), f.path, f.existing ? uiText("was here before") : undefined))}</ul></div></details>}
+    {files.made.length > 0 && <details className="gi-disclosure" open={files.made.length <= 5}><summary>{uiText("Made")} ({files.made.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations">{files.made.map(f => link(node.id + '|' + f.path, fileIcon(layers.artifacts.get(f.path)?.category ?? null), f.path, f.existing ? uiText("was here before") : undefined))}</ul></div></details>}
     {(into.length > 0 || out.length > 0) && <details className="gi-disclosure"><summary>{into.length > 0 ? uiText("Builds on") : uiText("Built on by")} ({into.length + out.length})</summary><div className="gi-disclosure-body">
       {into.length > 0 && <ul className="graph-relations">{into.map(f => link(f.from, 'workflow', lineName(layers.nodes.get(f.from)!), plural(f.paths.length, 'file')))}</ul>}
       {out.length > 0 && <ul className="graph-relations">{out.map(f => link(f.to, 'workflow', lineName(layers.nodes.get(f.to)!), plural(f.paths.length, 'file')))}</ul>}
     </div></details>}
-    {talks.length > 1 ? <details className="gi-disclosure"><summary>{uiText("Conversations")} ({talks.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations">{talks.map(t => link(talkId(t.id), t.terminal ? 'monitor' : 'chat', t.title, dayOf(t.start) + ' · ' + plural(t.asks.length, t.terminal ? "command" : "message")))}</ol></div></details>
-      : node.children.length > 0 && <details className="gi-disclosure"><summary>{node.terminal ? uiText("Commands") : uiText("Messages")} ({node.children.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations">{node.children.map(id => { const ask = layers.nodes.get(id)!; return link(id, 'question', ask.terminal ? clock(ask.start, true) + ' · ' + ask.title : ask.title, [plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')); })}</ol></div></details>}
+    {talks.length > 1 ? <details className="gi-disclosure" open={talks.length <= 4}><summary>{uiText("Conversations")} ({talks.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations">{talks.map(t => link(talkId(t.id), t.terminal ? 'monitor' : 'chat', t.title, dayOf(t.start) + ' · ' + plural(t.asks.length, t.terminal ? "command" : "message")))}</ol></div></details>
+      : node.children.length > 0 && <details className="gi-disclosure" open={node.children.length <= 5}><summary>{node.terminal ? uiText("Commands") : uiText("Conversation messages")} ({node.children.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations">{node.children.map(id => { const ask = layers.nodes.get(id)!; return link(id, 'question', ask.terminal ? clock(ask.start, true) + ' · ' + ask.title : ask.title, [plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')); })}</ol></div></details>}
   </section>;
 }
 
@@ -255,7 +338,7 @@ function TalkSaid({ talk, layers, onAgent, link, fileLink }: { talk: Talk; layer
     <FactStrip items={facts} label={uiText("Conversation metrics")} />
     {(talk.agent || talk.running) && <p className="graph-facts">{[talk.agent, talk.running ? uiText("Working now") : ''].filter(Boolean).join(' · ')}</p>}
     {!talk.terminal && <div className="graph-actions"><button onClick={() => onAgent(talk.id)}><Icon name="prompt" size={13} />{uiText("Show the conversation")}</button></div>}
-    {talk.asks.length > 0 && <details className="gi-disclosure" open={talk.asks.length <= 3}><summary>{talk.terminal ? uiText("Commands") : uiText("Messages")} ({talk.asks.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations lg-asks">{talk.asks.map(ask => link(ask.id, 'question', ask.title, [clock(ask.start), plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')))}</ol></div></details>}
+    {talk.asks.length > 0 && <details className="gi-disclosure" open={talk.asks.length <= 3}><summary>{talk.terminal ? uiText("Commands") : uiText("Conversation messages")} ({talk.asks.length})</summary><div className="gi-disclosure-body"><ol className="graph-relations lg-asks">{talk.asks.map(ask => link(ask.id, 'question', ask.title, [clock(ask.start), plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')))}</ol></div></details>}
     {changed.size > 0 && <details className="gi-disclosure"><summary>{uiText("Files it changed")} ({changed.size})</summary><div className="gi-disclosure-body"><ul className="graph-relations">{[...changed].map(([path, n]) => fileLink(path, n > 1 ? n + '×' : undefined))}</ul></div></details>}
   </section>;
 }

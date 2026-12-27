@@ -1,14 +1,19 @@
 import { useLanguage } from './i18n/index.js';
-import { themeModes, themePresets, useTheme } from './theme.js';
+import { Icon } from './icons.js';
+import { hasPaletteOverride, themeModes, themePresets, useTheme } from './theme.js';
 
 /**
  * Compact live Appearance switcher rendered inside the Settings & tools popover.
- * Switching mode (System / Light / Dark) or palette
- * takes effect immediately without closing the menu so themes can be compared in place.
+ * Mode (System / Light / Dark) and quick preset dots apply live in place;
+ * clicking "Customize theme…" opens the full Rho Theme Studio.
  */
-export function ThemeSwitcher() {
+export function ThemeSwitcher({ onOpenStudio }: { onOpenStudio?: () => void }) {
   const { t } = useLanguage();
-  const { mode, preset, resolvedScheme, setMode, setPreset } = useTheme();
+  const { mode, preset, resolvedScheme, customId, custom, saved, isCustomized, setMode, setPreset } = useTheme();
+  const activeSaved = customId ? saved.find(s => s.id === customId) ?? null : null;
+  const hasColors = hasPaletteOverride(custom, resolvedScheme);
+  const activeBadge = activeSaved?.name ?? (hasColors ? t.customTheme : t[preset]);
+
   return (
     <div className="theme-panel" role="group" aria-label={t.appearance}>
       <div className="theme-mode-seg" role="group" aria-label={t.colorMode}>
@@ -28,16 +33,17 @@ export function ThemeSwitcher() {
           );
         })}
       </div>
-      <div className="theme-preset-grid" role="group" aria-label={t.themePalette}>
+      <div className="theme-preset-strip" role="group" aria-label={t.themePalette}>
         {themePresets.map(item => {
-          const active = preset === item.id;
+          const active = !activeSaved && !hasColors && preset === item.id;
           const swatch = item.swatch[resolvedScheme];
           return (
             <button
               key={item.id}
               type="button"
               title={`${t[item.id]} — ${t[`${item.id}Hint`]}`}
-              className={'theme-preset-btn' + (active ? ' active' : '')}
+              aria-label={t[item.id]}
+              className={'theme-dot-btn' + (active ? ' active' : '')}
               aria-pressed={active}
               onClick={() => setPreset(item.id)}
             >
@@ -47,11 +53,21 @@ export function ThemeSwitcher() {
                   <span className="theme-swatch-dot" style={{ background: swatch.accent }} />
                 </span>
               </span>
-              <span className="theme-preset-name">{t[item.id]}</span>
             </button>
           );
         })}
       </div>
+      {onOpenStudio && (
+        <button
+          type="button"
+          className={'theme-studio-launch' + (isCustomized || activeSaved ? ' customized' : '')}
+          onClick={onOpenStudio}
+        >
+          <Icon name="palette" size={14} />
+          <span className="theme-studio-launch-label">{t.customizeTheme}</span>
+          <span className="theme-studio-launch-tag">{activeBadge}</span>
+        </button>
+      )}
     </div>
   );
 }

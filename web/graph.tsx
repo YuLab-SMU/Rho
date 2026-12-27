@@ -746,8 +746,10 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     const p = items.get(selected), box = canvas.current?.getBoundingClientRect(), v = viewNow.current;
     if (!p || !box || seeking) return;
     const left = p.x * v.k + v.x, top = p.y * v.k + v.y, w = p.width * v.k, h = p.height * v.k;
-    const inHudVerticalZone = top < Math.min(480, box.height * 0.62);
-    const rightLimit = box.width >= 760 && inHudVerticalZone ? box.width - 332 : box.width - 24;
+    const inspEl = canvas.current?.parentElement?.querySelector('.graph-inspector') as HTMLElement | null;
+    const inspWidth = inspEl ? Math.round(inspEl.getBoundingClientRect().width) : (box.width >= 980 ? 480 : 380);
+    const inHudVerticalZone = top < Math.min(720, box.height * 0.84);
+    const rightLimit = box.width >= 760 && inHudVerticalZone ? Math.max(240, box.width - inspWidth - 28) : box.width - 24;
     const dx = w > rightLimit - 24 || left < 24 ? 24 - left : left + w > rightLimit ? rightLimit - left - w : 0;
     const dy = h > box.height - 96 || top < 64 ? 64 - top : top + h > box.height - 32 ? box.height - 32 - top - h : 0;
     if ((dx || dy) && (p.kind !== 'frame' || left > box.width - 80 || top > box.height - 80)) glide({ ...v, x: v.x + dx, y: v.y + dy });

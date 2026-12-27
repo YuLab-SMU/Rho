@@ -86,6 +86,8 @@ const PluginCatalog = lazy(() => import('./plugins.js').then(module => ({ defaul
 const AgentRequest = lazy(() => import('./agents.js').then(module => ({ default: module.AgentRequest })));
 const ProjectSkillsPage = lazy(() => import('./project-skills.js').then(module => ({ default: module.SkillsPage })));
 const RhoSkillsPage = lazy(() => import('./skills.js').then(module => ({ default: module.RhoSkillsPage })));
+const McpPage = lazy(() => import('./mcp-manage.js').then(module => ({ default: module.McpPage })));
+const ThemeStudioDialog = lazy(() => import('./theme-studio.js').then(module => ({ default: module.ThemeStudioDialog })));
 const ProcessStudio = lazy(() => import('./studio-process.js').then(module => ({ default: module.ProcessStudio })));
 const ProcessesPage = lazy(() => import('./processes.js').then(module => ({ default: module.ProcessesPage })));
 const PageAdd = lazy(() => import('./page-add.js').then(module => ({ default: module.PageAdd })));
@@ -149,6 +151,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const [readAt, setReadAt] = useState<Date | null>(null), [offlineAt, setOfflineAt] = useState<Date | null>(null);
   const [error, setError] = useState<ReadFailure>(null), [projectLoadError, setProjectLoadError] = useState<ReadFailure>(null);
   const [homeFocus, setHomeFocus] = useState(false), [createProjectOpen, setCreateProjectOpen] = useState(false), [pickingProjectFolder, setPickingProjectFolder] = useState(false), [mainFocus, setMainFocus] = useState(false);
+  const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const createProjectReturn = useRef<HTMLElement | null>(null);
   const { pinnedIds, togglePin } = usePinnedProjects();
   const [projectsCollapsed, toggleProjectsCollapsed] = useProjectsCollapsed();
@@ -757,7 +760,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     screen, project, projects, projectVisible: !!projectVisible, snapshot, link, phase, narrow, navigation, sidebarName,
     context, feedbackContext, arrangeable, sessions, canReview, studioOpen, shownProcess, composition,
     installedExtensions, conversations: conversationsList, files: files.files, layoutCommands, theme,
-    sessionTitle, sharedWorkspace, setScreen, showOverview, showSection, showAgentPage, openReviewDrawer: () => reviewNavigation.current(undefined, undefined), plugins, chooseProject,
+    sessionTitle, sharedWorkspace, setScreen, showOverview, showSection, showAgentPage, openReviewDrawer: () => reviewNavigation.current(undefined, undefined), plugins,
+    openSkills: () => showSection(!snapshot || snapshot.catalog.plugins.some(p => p.id === 'skills') ? 'skills' : 'rho-skills'),
+    openMcp: !link ? () => showSection('mcp') : undefined,
+    openThemeStudio: () => { afterCommands.current = () => setThemeStudioOpen(true); },
+    chooseProject,
     createProject: () => { afterCommands.current = () => openCreateProject(commandReturn()); },
     openProjectFolder: () => { afterCommands.current = () => void openProjectFolder(); },
     openAnotherProject: () => { afterCommands.current = () => setHomeFocus(true); setScreen('home'); },
@@ -869,7 +876,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     // The Console and the Notebook are views of a workspace in Studio; a tab that may not arrange one keeps their pages.
     ...(!arrangeable ? [{ key: 'console', label: t.console, icon: 'prompt', current: here === 'console', run: () => showSection('console') }] satisfies PlaceRow[] : []),
     ...(!arrangeable && hasPlugin('kernel') ? [{ key: 'notebook', label: t.notebook, icon: 'code', current: here === 'notebook', run: () => showSection('notebook') }] satisfies PlaceRow[] : []),
-    ...(hasPlugin('skills') ? [{ key: 'skills', label: t.skills, icon: 'book', current: here === 'skills', run: () => showSection('skills') }] satisfies PlaceRow[] : []),
   ];
   const elsewhere: { label: string; icon: IconName } | null = !inProject || !project || placeTabs.some(p => p.current) ? null
     : screen === 'plugins' ? { label: pluginTitle || t.plugins, icon: 'plugins' }
@@ -877,7 +883,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     : section === 'sources' ? { label: t[category], icon: 'folder' }
     : section === 'files' || section === 'documents' ? { label: t.files, icon: 'folder' }
     : section === 'agent' ? (agentTab === 'agents' || link ? { label: t.agents, icon: 'spark' } : { label: t.conversations, icon: 'chat' })
+    : section === 'skills' ? { label: t.skills, icon: 'book' }
     : section === 'rho-skills' ? { label: t.rhoSkills, icon: 'tool' }
+    : section === 'mcp' ? { label: t.mcpServers, icon: 'plug' }
     : section === 'app' && activeApp ? { label: activeApp.name, icon: activeApp.icon }
     : section === 'settings' ? { label: t.projectSettings, icon: 'context' }
     : null;
@@ -890,7 +898,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // project's tasks and its files. The pages of the project are the tabs above the work.
   const processAttn = (processSummary?.staleBuild ?? 0) + (processSummary?.orphaned ?? 0) + (processSummary?.staleRecords ?? 0) + (processSummary?.orphanSockets ?? 0);
   const closeTools = (run: () => void) => () => { setToolsMenuOpen(false); pick(run)(); };
-  const toolsActive = screen === 'plugins' || screen === 'processes' || (screen === 'project' && (section === 'rho-skills' || (overview && section === 'settings')));
+  const openSkillsSection = () => showSection(!snapshot || hasPlugin('skills') ? 'skills' : 'rho-skills');
+  const openMcpSection = () => showSection('mcp');
+  const toolsActive = screen === 'plugins' || screen === 'processes' || (screen === 'project' && (section === 'skills' || section === 'rho-skills' || section === 'mcp' || (overview && section === 'settings')));
   const projectSwitcher = inProject && project && (
     <ProjectSwitcher
       project={project}
@@ -939,7 +949,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onNewWorkspace={newWorkspace} onCloseWorkspace={closeWorkspace} onBatchRemoveWorkspaces={closeWorkspacesBatch}
       onShowProcess={showProcess} onGo={go} onShowSources={showSources} onShowFile={showFile} onShowVariables={showVariables}
       onOpenObject={openObject} onAddSource={() => void addSource()} onShowSection={showSection}
-      onChooseProject={chooseProject} onPlugins={plugins} onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined} onOpenProcesses={openProcesses}
+      onChooseProject={chooseProject} onPlugins={plugins} onOpenSkills={openSkillsSection} onOpenMcp={!link ? openMcpSection : undefined} onOpenThemeStudio={() => setThemeStudioOpen(true)} onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined} onOpenProcesses={openProcesses}
       onRunCaptureExport={runCaptureExport} onToggleConnect={toggleConnect}
       localApps={!link ? localApps : undefined}
       onOpenApp={!link ? id => void openLocalApp(id, false) : undefined}
@@ -989,6 +999,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onShowAgentPage={showAgentPage}
       onChooseProject={chooseProject}
       onPlugins={plugins}
+      onOpenSkills={openSkillsSection}
+      onOpenMcp={!link ? openMcpSection : undefined}
+      onOpenThemeStudio={() => setThemeStudioOpen(true)}
       onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined}
       onOpenProcesses={openProcesses}
       onRunCaptureExport={runCaptureExport}
@@ -1085,7 +1098,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const reviewContents = snapshot && !link ? <Suspense fallback={<Loading text={uiText("Opening review notes…")} />}><ReviewDrawer key={snapshot.project.id} client={client!} snapshot={snapshot} selectedId={reviewId} initialAnchor={reviewAnchor} activeFilePath={studioOpen ? activeStudioPath : null} canReview={canReview} onSelectId={setReviewId} onClearInitialAnchor={() => setReviewAnchor(null)} onOpenPath={showPath} onClose={() => { showReview(false); reviewTrigger.current?.focus(); }} /></Suspense> : null;
   // Below 768 px, and on the projects list, the bar names only where this tab is.
   const placeName = screen === 'processes' ? t.processes : !project || !inProject ? t.projects : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
-    : section === 'rho-skills' ? t.rhoSkills : isNewAgentWorkspace ? uiText("New Agent workspace") : studioOpen ? (shownProcess ? t.studio : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
+    : section === 'skills' ? t.skills : section === 'rho-skills' ? t.rhoSkills : section === 'mcp' ? t.mcpServers : isNewAgentWorkspace ? uiText("New Agent workspace") : studioOpen ? (shownProcess ? t.studio : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
   const followingHere = following && shownId === followTarget.current;
   function handleRoutedAction(action: RoutedAction) {
     if (action.type === 'draft-agent') draftAgent.current(action.projectId, action.message);
@@ -1403,6 +1416,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     notebooks={notebookNames(snapshot.compositions)} sessionLinks={arrangeable && sessions ? { openSession: showNotebook, sessions: () => sessionViewOnPage(sharedWorkspace(), 'sessions') } : undefined} /></Suspense></section>
               : section === 'skills' ? <Suspense fallback={<Loading text={uiText("Opening skills…")} />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
               : section === 'rho-skills' ? <Suspense fallback={<Loading text={uiText("Opening Rho Skills…")} />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
+              : section === 'mcp' ? <Suspense fallback={<Loading text={uiText("Opening MCP servers…")} />}><McpPage client={client!} snapshot={snapshot} linked={!!link} onOpenAgents={() => showAgentPage('agents')} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text={uiText("Opening the graph…")} />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} initialPath={graphPath?.path ?? null} initialPathSeq={graphPath?.seq ?? 0} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : section === 'app' && activeApp ? <Suspense fallback={<Loading text={uiText("Opening app…")} />}><AppView
@@ -1476,6 +1490,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           onCreateFromTemplate={tpl => applyWorkspaceTemplate(tpl, true)}
           onClose={() => setLayoutGallery(prev => ({ ...prev, open: false }))}
         />
+      </Suspense>
+    )}
+    {themeStudioOpen && (
+      <Suspense fallback={null}>
+        <ThemeStudioDialog open={themeStudioOpen} onClose={() => setThemeStudioOpen(false)} />
       </Suspense>
     )}
     <RemoveProjectDialog

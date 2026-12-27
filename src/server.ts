@@ -14,6 +14,16 @@ import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
 import { LocalApps, localAppLimits } from './local-apps.js';
+import {
+  listLocalMcpServers,
+  localMcpLimits,
+  removeLocalMcpServer,
+  saveLocalMcpServer,
+  syncLocalMcpServer,
+  testLocalMcpServer,
+  toggleLocalMcpServer,
+  type LocalMcpSourceId,
+} from './local-mcp.js';
 import { LayoutTemplates, layoutTemplateLimits } from './layout-templates.js';
 import { evidenceExportLimits } from './evidence-export.js';
 import { VisualLensService } from './visual/index.js';
@@ -837,6 +847,85 @@ export class RhoService {
           return;
         }
         requireThat(false, 'not_found', 'Unknown local app action.');
+      }
+      if (url.pathname.startsWith('/api/browser/mcp/')) {
+        const principal = this.authenticate(req, 'project.list');
+        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Local MCP server management belongs to the person at this machine.');
+        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'MCP management requests use a same-origin JSON POST without URL credentials.');
+        const body = await this.readBody(req, 65536);
+        requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Request body must be a JSON object.');
+        const action = url.pathname.slice('/api/browser/mcp/'.length);
+        let projectRoot: string | undefined;
+        if (typeof body.projectId === 'string' && body.projectId) {
+          const p = await this.state.project(body.projectId, principal).catch(() => null);
+          if (p) projectRoot = p.root;
+        }
+        const opts = { ...(projectRoot ? { projectRoot } : {}), limits: localMcpLimits };
+        if (action === 'list') {
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value: await listLocalMcpServers(opts) });
+          return;
+        }
+        if (action === 'save') {
+          const envMap = body.env && typeof body.env === 'object' && !Array.isArray(body.env) ? body.env as Record<string, string | null> : undefined;
+          const headersMap = body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers) ? body.headers as Record<string, string | null> : undefined;
+          const value = await this.serial('local-mcp', () => saveLocalMcpServer({
+            sourceId: String(body.sourceId ?? '') as LocalMcpSourceId,
+            name: String(body.name ?? ''),
+            ...(typeof body.previousName === 'string' && body.previousName ? { previousName: body.previousName } : {}),
+            transport: (body.transport === 'http' || body.transport === 'sse' ? body.transport : 'stdio'),
+            ...(typeof body.command === 'string' ? { command: body.command } : {}),
+            ...(Array.isArray(body.args) ? { args: body.args.map((a: unknown) => String(a)) } : {}),
+            ...(typeof body.url === 'string' ? { url: body.url } : {}),
+            ...(typeof body.cwd === 'string' ? { cwd: body.cwd } : {}),
+            ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+            ...(envMap ? { env: envMap } : {}),
+            ...(headersMap ? { headers: headersMap } : {}),
+          }, opts));
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
+          return;
+        }
+        if (action === 'toggle') {
+          requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string' && typeof body.enabled === 'boolean', 'invalid', 'sourceId, name and enabled are required.');
+          const value = await this.serial('local-mcp', () => toggleLocalMcpServer({
+            sourceId: body.sourceId as LocalMcpSourceId,
+            name: body.name,
+            enabled: body.enabled,
+          }, opts));
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
+          return;
+        }
+        if (action === 'remove') {
+          requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string', 'invalid', 'sourceId and name are required.');
+          const value = await this.serial('local-mcp', () => removeLocalMcpServer({
+            sourceId: body.sourceId as LocalMcpSourceId,
+            name: body.name,
+          }, opts));
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
+          return;
+        }
+        if (action === 'sync') {
+          requireThat(typeof body.fromSourceId === 'string' && typeof body.toSourceId === 'string' && typeof body.name === 'string', 'invalid', 'fromSourceId, toSourceId and name are required.');
+          const value = await this.serial('local-mcp', () => syncLocalMcpServer({
+            fromSourceId: body.fromSourceId as LocalMcpSourceId,
+            toSourceId: body.toSourceId as LocalMcpSourceId,
+            name: body.name,
+            ...(typeof body.targetName === 'string' && body.targetName ? { targetName: body.targetName } : {}),
+          }, opts));
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
+          return;
+        }
+        if (action === 'test') {
+          requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string', 'invalid', 'sourceId and name are required.');
+          req.setTimeout(20000);
+          res.setTimeout(20000);
+          const value = await testLocalMcpServer({
+            sourceId: body.sourceId as LocalMcpSourceId,
+            name: body.name,
+          }, opts);
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
+          return;
+        }
+        requireThat(false, 'not_found', 'Unknown local MCP action.');
       }
       if (url.pathname.startsWith('/api/browser/processes/')) {
         const principal = this.authenticate(req, 'project.list');

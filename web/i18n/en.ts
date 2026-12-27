@@ -167,6 +167,7 @@ export const en = {
   settingsCaption: "Settings & tools",
   projectSettings: "Project settings",
   manageAgents: "Manage Agents",
+  mcpServers: "MCP servers",
   builtinSkills: "Built-in Rho Skills",
   rhoSkills: "Rho Skills",
   localProcesses: "Local processes",
@@ -270,6 +271,8 @@ export const en = {
   graphiteHint: "Neutral slate & cobalt",
   obsidian: "Obsidian",
   obsidianHint: "High-contrast ink & indigo",
+  customizeTheme: "Customize theme…",
+  customTheme: "Custom",
 
   // Command palette
   command: "Command",

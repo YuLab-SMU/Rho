@@ -8,6 +8,7 @@ import { clock } from './timeline-kinds.js';
 import { fileIcon } from './graph-text.js';
 import { kindOf } from './sources.js';
 import { Icon, type IconName } from './icons.js';
+import { useInspectorLayout } from './graph-inspector.js';
 import type { WorkLayers } from '../src/work-layers.js';
 
 function updateIcon(kind: GraphUpdate['kind']): IconName {
@@ -37,6 +38,7 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
 }) {
   const u = updates[index];
   const bodyRef = useRef<HTMLDivElement>(null);
+  const { wide, resizing, style, onResizeStart, resetWidth, toggleWide } = useInspectorLayout();
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
@@ -75,7 +77,22 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
   );
 
   return (
-    <aside className={'graph-inspector replay-reader' + (isError ? ' is-error' : '')} aria-label={uiText("Conversation updates")}>
+    <aside
+      className={'graph-inspector replay-reader' + (wide ? ' wide' : '') + (resizing ? ' resizing' : '') + (isError ? ' is-error' : '')}
+      style={style}
+      aria-label={uiText("Conversation updates")}
+    >
+      {!wide && (
+        <div
+          className="gi-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={uiText("Resize details panel")}
+          title={uiText("Drag to resize (double-click to reset)")}
+          onPointerDown={onResizeStart}
+          onDoubleClick={resetWidth}
+        />
+      )}
       <div className={'gr-replay-strip' + (live ? ' live' : '') + (isError ? ' bad' : '')}>
         <span className="gr-replay-badge">
           {live && <span className="pulse-dot" aria-hidden="true" />}
@@ -104,9 +121,14 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
           <small>{u.kind === 'Question' ? uiText("Prompt") : u.kind}</small>
           <h2 title={heading}>{heading}</h2>
         </div>
-        <button type="button" className="icon-button" aria-label={uiText("Close reader")} title={uiText("Hide details panel")} onClick={onClose}>
-          <Icon name="close" size={17} />
-        </button>
+        <div className="gi-head-actions">
+          <button type="button" className="icon-button" aria-pressed={wide} aria-label={wide ? uiText("Normal width") : uiText("Wide view")} title={wide ? uiText("Normal width") : uiText("Wide view")} onClick={toggleWide}>
+            <Icon name={wide ? 'collapse' : 'expand'} size={14} />
+          </button>
+          <button type="button" className="icon-button" aria-label={uiText("Close reader")} title={uiText("Hide details panel")} onClick={onClose}>
+            <Icon name="close" size={17} />
+          </button>
+        </div>
       </header>
       <div ref={bodyRef} className="graph-inspector-body">
         <section className="graph-said">

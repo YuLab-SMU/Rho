@@ -326,8 +326,12 @@ export function NotePanel({ id, hideDirectMilestone = false, footerOnly = false,
     : directMilestone
       ? [directMilestone]
       : (node.level === 'line'
-          ? (inquiry.byLine.get(id)?.turningPoints.slice(0, 1) ?? [])
+          ? (inquiry.byLine.get(id)?.turningPoints ?? [])
           : []);
+  const targetByInquiry = useMemo(
+    () => new Map(inquiry.pivots.map(p => [p.inquiry.id, p.targetId] as const)),
+    [inquiry.pivots],
+  );
 
   if (!manualNote && !draft && !relatedInquiries.length) return null;
   const body = (n: MapNote, alert?: string) => <>
@@ -344,20 +348,36 @@ export function NotePanel({ id, hideDirectMilestone = false, footerOnly = false,
     <small>{n.agent}{n.model && ' · ' + n.model} · {new Date(n.at).toLocaleDateString()}</small>
   </>;
   return <div className="map-note-panel">
-    {relatedInquiries.map(inq => <div key={inq.id} className={'gi-flat-synth kind-' + inq.kind}>
-      <div className="map-note-kind">
-        <span className={'synth-dot kind-' + inq.kind} aria-hidden="true" />
-        <span>{inq.kind === 'decision' ? uiText("Decision") : inq.kind === 'anomaly' ? uiText("Discovery") : uiText("Conclusion")}</span>
-        {web && <small style={{ marginLeft: 'auto', fontWeight: 400 }}>{web.agent}</small>}
+    {relatedInquiries.length > 1 && (
+      <div className="gi-synth-section-head">
+        <span>{uiText("Key turning points")} ({relatedInquiries.length})</span>
+        {web && <small>{web.agent}</small>}
       </div>
-      <strong>{inq.title}</strong>
-      <p>{inq.summary}</p>
-      {inq.metrics && inq.metrics.length > 0 && <p className="synth-metrics">{inq.metrics.join('  ·  ')}</p>}
-      {inq.alternative && <div className="synth-alt">
-        <b>{uiText("Alternative & trade-off")}</b>
-        <span>{inq.alternative}</span>
-      </div>}
-    </div>)}
+    )}
+    {relatedInquiries.map(inq => {
+      const jumpId = targetByInquiry.get(inq.id);
+      const canJump = !!jumpId && jumpId !== id;
+      return <div key={inq.id} className={'gi-flat-synth kind-' + inq.kind}>
+        <div className="map-note-kind">
+          <span className={'synth-dot kind-' + inq.kind} aria-hidden="true" />
+          <span>{inq.kind === 'decision' ? uiText("Decision") : inq.kind === 'anomaly' ? uiText("Discovery") : uiText("Conclusion")}</span>
+          {relatedInquiries.length === 1 && web && <small style={{ marginLeft: 'auto', fontWeight: 400 }}>{web.agent}</small>}
+          {canJump && (
+            <button type="button" className="text-button gi-synth-jump" onClick={() => select(jumpId!)}>
+              <span>{uiText("Inspect")}</span>
+              <Icon name="chevron" size={11} />
+            </button>
+          )}
+        </div>
+        <strong>{inq.title}</strong>
+        <p>{inq.summary}</p>
+        {inq.metrics && inq.metrics.length > 0 && <p className="synth-metrics">{inq.metrics.join('  ·  ')}</p>}
+        {inq.alternative && <div className="synth-alt">
+          <b>{uiText("Alternative & trade-off")}</b>
+          <span>{inq.alternative}</span>
+        </div>}
+      </div>;
+    })}
     {manualNote && <div className="map-note-card">
       <div className="map-note-kind"><Icon name="spark" size={13} />{uiText("Agent note · On map")}</div>
       {body(manualNote, issue)}
