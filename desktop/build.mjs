@@ -43,7 +43,7 @@ export function desktopBuild(feed, output = 'dist', { install, selection } = pre
       appId: 'org.yulab.rho.desktop',
       electronDist: runtime.electronDist,
       directories: { output },
-      files: ['main.cjs', 'chrome.cjs', 'language.cjs', 'preload.cjs', 'platform.cjs', 'service.cjs', 'runtime.cjs', 'updates.cjs', 'compatibility.cjs'],
+      files: ['main.cjs', 'chrome.cjs', 'language.cjs', 'preload.cjs', 'platform.cjs', 'service.cjs', 'runtime.cjs', 'verify.cjs', 'updates.cjs', 'compatibility.cjs'],
       publish: feed ? { provider: 'generic', url: feed, channel: 'latest' } : null,
       artifactName: windows ? 'Rho-${version}-win32-x64.${ext}' : 'Rho-${version}-${arch}.${ext}',
       npmRebuild: false,

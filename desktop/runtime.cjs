@@ -23,14 +23,10 @@ function* entries(root, windows, relative = '') {
   } else throw new Error('Unexpected service file.');
 }
 
-function hashEntry(hash, { header, path }, chunk, bytes) {
+function hashEntry(hash, { header, path }, chunk, opened) {
   hash.update(JSON.stringify(header));
   if (!path) return;
-  if (bytes) {
-    hash.update(bytes);
-    return;
-  }
-  const fd = fs.openSync(path, 'r');
+  const fd = opened ?? fs.openSync(path, 'r');
   try {
     for (let count; (count = fs.readSync(fd, chunk)) > 0;) hash.update(chunk.subarray(0, count));
   } finally { fs.closeSync(fd); }
@@ -43,35 +39,75 @@ function fingerprint(root, windows = process.platform === 'win32') {
   return hash.digest('hex');
 }
 
-// Cold Windows opens can each stall for milliseconds. Overlap small reads
-// but feed SHA-256 in the same order as the packager. Limit pending file
-// operations to 32 and small-file buffers to 8 MiB. Stream larger files.
-async function windowsFiles(root, copyTo, onBatch) {
-  const hash = copyTo ? null : createHash('sha256');
-  const chunk = copyTo ? null : Buffer.allocUnsafe(1024 * 1024);
+// Cold opens dominate the first Windows verification. Queue at most 96
+// descriptors per tree, including large files. Wait for the oldest at
+// capacity and stream it through one buffer in the packager's order.
+async function windowsFingerprint(root, onBatch) {
+  const hash = createHash('sha256');
+  const chunk = Buffer.allocUnsafe(1024 * 1024);
+  const pending = [];
+  let processed = 0;
+  async function consume() {
+    const { entry, fd, error } = await pending.shift();
+    if (error) throw error;
+    hashEntry(hash, entry, chunk, fd);
+    if (++processed % 32 === 0) onBatch?.(processed);
+  }
+  try {
+    for (const entry of entries(root, true)) {
+      // Store errors as results until their turn. Later opens can fail
+      // before an earlier one finishes.
+      pending.push(entry.path ? new Promise(done => {
+        fs.open(entry.path, 'r', (error, fd) => done({ entry, fd, error }));
+      }) : { entry });
+      if (pending.length === 96) await consume();
+    }
+    while (pending.length) await consume();
+    if (processed % 32) onBatch?.(processed);
+    return hash.digest('hex');
+  } finally {
+    for (const { fd, error } of await Promise.all(pending)) {
+      if (!error && fd !== undefined) fs.closeSync(fd);
+    }
+  }
+}
+
+async function copyWindows(root, copyTo, onBatch) {
   const batch = [];
   let processed = 0;
   async function flush() {
-    const results = await Promise.allSettled(batch.map(({ path, header }) => {
-      if (!path) return;
-      if (copyTo) return fs.promises.copyFile(path, join(copyTo, header[1]), fs.constants.COPYFILE_EXCL);
-      if (header[2] <= 256 * 1024) return fs.promises.readFile(path);
-    }));
-    for (const [i, result] of results.entries()) {
-      if (result.status === 'rejected') throw result.reason;
-      if (!copyTo) hashEntry(hash, batch[i], chunk, result.value);
-    }
+    const results = await Promise.allSettled(batch.map(({ path, header }) =>
+      path && fs.promises.copyFile(path, join(copyTo, header[1]), fs.constants.COPYFILE_EXCL)));
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
     processed += batch.length;
     batch.length = 0;
-    onBatch?.(processed);
+    onBatch?.();
   }
   for (const entry of entries(root, true)) {
-    if (copyTo && !entry.path) fs.mkdirSync(join(copyTo, entry.header[1]));
+    if (!entry.path) fs.mkdirSync(join(copyTo, entry.header[1]));
     batch.push(entry);
     if (batch.length === 32) await flush();
   }
   if (batch.length) await flush();
-  return copyTo ? processed : hash.digest('hex');
+  return processed;
+}
+
+async function verifyWindows(source, copy, expected, count, progress, verifyCopy) {
+  // The two digests are independent. Wait for both readers to release
+  // their files before either publishing or discarding the staging tree.
+  const completed = [0, 0];
+  const report = index => progress && (n => {
+    completed[index] = n;
+    progress(completed[0] + completed[1], expected ? count * 2 : count);
+  });
+  const [original, retained] = await Promise.allSettled([
+    expected && windowsFingerprint(source, report(0)),
+    verifyCopy(copy, report(1)),
+  ]);
+  if (original.status === 'rejected') throw original.reason;
+  if (expected && original.value !== expected) throw new Error('Bundled runtime differs from its composition.');
+  if (retained.status === 'rejected') throw retained.reason;
+  return retained.value;
 }
 
 async function publish(staging, destination, windows) {
@@ -86,7 +122,7 @@ async function publish(staging, destination, windows) {
   }
 }
 
-async function retainedRuntime(resources, profile, expected, onFirstCopy) {
+async function retainedRuntime(resources, profile, expected, onFirstCopy, verifyNewCopy = windowsFingerprint) {
   const source = join(resources, 'service');
   const windows = process.platform === 'win32';
   if (expected !== undefined && (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)))
@@ -107,16 +143,12 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy) {
     if (staging) {
       if (windows) {
         progress = await onFirstCopy?.();
-        count = await windowsFiles(source, copy, progress && (() => progress()));
+        count = await copyWindows(source, copy, progress);
       } else fs.cpSync(source, copy, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
     } else if (!fs.lstatSync(destination).isDirectory()) throw new Error('Unexpected runtime directory.');
-    // Report entries in canonical order. Only advance after all pending
-    // operations in a batch have settled, so closing can safely unwind it.
-    const verify = (tree, offset) => windowsFiles(tree, undefined,
-      progress && (n => progress(offset + n, expected ? count * 2 : count)));
-    if (windows && expected && await verify(source, 0) !== id)
-      throw new Error('Bundled runtime differs from its composition.');
-    const checked = windows ? await verify(copy, expected ? count : 0) : fingerprint(copy);
+    const checked = windows
+      ? await verifyWindows(source, copy, expected, count, progress, staging ? verifyNewCopy : windowsFingerprint)
+      : fingerprint(copy);
     if (checked !== id)
       throw new Error(staging ? 'Incomplete service copy.' : 'The retained service files changed.');
     if (staging) await publish(staging, destination, windows);
@@ -126,4 +158,4 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy) {
   return destination;
 }
 
-module.exports = { retainedRuntime, fingerprint };
+module.exports = { retainedRuntime, fingerprint, windowsFingerprint };

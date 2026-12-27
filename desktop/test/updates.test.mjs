@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { fingerprint, retainedRuntime } from '../runtime.cjs';
+import { fingerprint, retainedRuntime, windowsFingerprint } from '../runtime.cjs';
 import { macZip, desktopUpdates, canReplace } from '../updates.cjs';
 
 const zip = { url: 'Rho-0.5.39-arm64.zip', size: 1224, sha512: Buffer.alloc(64).toString('base64') };
@@ -59,6 +59,39 @@ test('separate runtime copies keep earlier service files and refuse damage', asy
   }
 });
 
+test('Windows verification hashes in packaging order and drains pending opens on error', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-open-queue-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (let i = 0; i < 210; i++) fs.writeFileSync(join(root, String(i)), Buffer.alloc(i, i));
+  fs.writeFileSync(join(root, 'large'), Buffer.alloc(2 * 1024 * 1024 + 1, 37));
+  const expected = fingerprint(root, true);
+  const open = fs.open, close = fs.closeSync;
+  const outstanding = new Set();
+  let peak = 0, started = 0, fail = false;
+  t.mock.method(fs, 'open', (file, flags, callback) => {
+    started++;
+    if (fail && file === join(root, '1')) return callback(new Error('Unreadable file'));
+    open(file, flags, (error, fd) => {
+      if (!error) outstanding.add(fd);
+      peak = Math.max(peak, outstanding.size);
+      if (file === join(root, '0')) setImmediate(callback, error, fd);
+      else callback(error, fd);
+    });
+  });
+  t.mock.method(fs, 'closeSync', fd => {
+    outstanding.delete(fd);
+    return close(fd);
+  });
+  assert.equal(await windowsFingerprint(root), expected);
+  assert.ok(peak <= 96);
+  assert.equal(outstanding.size, 0);
+  started = 0;
+  fail = true;
+  await assert.rejects(windowsFingerprint(root), /Unreadable file/);
+  assert.ok(started > 1 && started <= 97);
+  assert.equal(outstanding.size, 0);
+});
+
 test('the selected runtime matches packaging across batches and never publishes a mismatched tree', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'rho-verified-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -103,8 +136,30 @@ if (process.platform === 'win32') test('first-copy progress counts both trees an
   }
   const batches = [];
   const saved = await prepare(() => (n, total) => { if (total) batches.push([n, total]); });
-  assert.deepEqual(batches, [[32, 72], [36, 72], [68, 72], [72, 72]]);
+  // Either reader can finish a batch first. Both must report the
+  // directory and all 35 files before publication.
+  assert.deepEqual(batches.map(([n], i) => n - (batches[i - 1]?.[0] ?? 0)).sort((a, b) => a - b), [4, 4, 32, 32]);
+  assert.ok(batches.every(([, total]) => total === 72));
+  assert.deepEqual(batches.at(-1), [72, 72]);
   assert.equal(await prepare(() => assert.fail('Repeated first-copy screen')), saved);
+});
+
+if (process.platform === 'win32') test('the first Windows copy needs a matching digest even after the source passes', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-staging-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(source);
+  fs.writeFileSync(join(source, 'cli'), 'selected');
+  const expected = fingerprint(source);
+  const prepare = verify => retainedRuntime(root, root, expected, undefined, verify);
+  await assert.rejects(prepare(async copy => {
+    fs.writeFileSync(join(copy, 'cli'), 'replaced');
+    return windowsFingerprint(copy);
+  }), /Incomplete service copy/);
+  await assert.rejects(prepare(async () => { throw new Error('Verifier exited'); }), /Verifier exited/);
+  assert.deepEqual(fs.readdirSync(join(root, 'runtimes')), []);
+  const destination = await prepare(windowsFingerprint);
+  assert.equal(await prepare(() => assert.fail('Cold verifier reused')), destination);
 });
 
 if (process.platform === 'win32') test('a short Windows sharing violation retries only the verified rename', async t => {

@@ -287,7 +287,7 @@ else {
         throw new Error('Desktop composition mismatch.');
       bundled = record.rho.version;
       const resources = configured || windows
-        ? await retainedRuntime(process.resourcesPath, profile, record.serviceSha256, firstCopy)
+        ? await retainedRuntime(process.resourcesPath, profile, record.serviceSha256, firstCopy, require('./verify.cjs'))
         : process.resourcesPath;
       if (startup?.win.isDestroyed()) return app.quit();
       startup?.win.webContents.send('rho-desktop:startup', text('Connecting to service…'));
