@@ -1,0 +1,108 @@
+{
+  "apiVersion": 1,
+  "title": "YuLab Rho workspace layouts",
+  "layouts": [
+    {
+      "format": "rho.workspace-template/1",
+      "id": "bioinfo-exploration",
+      "name": "Bioinformatics Exploration",
+      "description": "Files on the left, interactive R/Python Notebook in the center, and tabbed Variables + Data flow above Plots on the right.",
+      "version": "1.0.0",
+      "author": "YuLab-SMU",
+      "tags": ["bioinformatics", "omics", "r", "plots"],
+      "defaults": { "sidePanel": "none", "studioMode": "split" },
+      "rootId": "root",
+      "nodes": [
+        { "id": "root", "kind": "group", "children": ["col-files", "col-nb", "col-inspect"], "presentation": { "mode": "split", "axis": "horizontal", "weights": [18, 46, 36] } },
+        { "id": "col-files", "kind": "group", "children": ["v-files"] },
+        { "id": "col-nb", "kind": "group", "children": ["v-nb"] },
+        { "id": "col-inspect", "kind": "group", "children": ["row-env", "row-plots"], "presentation": { "mode": "split", "axis": "vertical", "weights": [46, 54] } },
+        { "id": "row-env", "kind": "group", "children": ["v-vars", "v-flow"] },
+        { "id": "row-plots", "kind": "group", "children": ["v-plots"] },
+        { "id": "v-files", "kind": "view", "component": "rho.files", "version": "1", "props": { "title": "Files" } },
+        { "id": "v-nb", "kind": "view", "component": "rho.notebook", "version": "1", "props": { "title": "Notebook" } },
+        { "id": "v-vars", "kind": "view", "component": "rho.variables", "version": "1", "props": { "title": "Variables" } },
+        { "id": "v-flow", "kind": "view", "component": "rho.flow", "version": "1", "props": { "title": "Data flow" } },
+        { "id": "v-plots", "kind": "view", "component": "rho.plots", "version": "1", "props": { "title": "Plots" } }
+      ],
+      "recipe": "Built for differential expression, enrichment, and single-cell QC sessions where tracing object lineage (Data flow) alongside live Variables and interactive Plots saves context switching."
+    },
+    {
+      "format": "rho.workspace-template/1",
+      "id": "remote-slurm-monitor",
+      "name": "Remote Compute & Slurm",
+      "description": "Files and remote server controls paired with a live Notebook and Sessions/Servers monitor.",
+      "version": "1.0.0",
+      "author": "YuLab-SMU",
+      "tags": ["slurm", "hpc", "remote", "ssh"],
+      "defaults": { "sidePanel": "none", "studioMode": "split" },
+      "rootId": "root",
+      "nodes": [
+        { "id": "root", "kind": "group", "children": ["col-left", "col-center", "col-right"], "presentation": { "mode": "split", "axis": "horizontal", "weights": [20, 48, 32] } },
+        { "id": "col-left", "kind": "group", "children": ["v-files"] },
+        { "id": "col-center", "kind": "group", "children": ["pane-nb", "pane-cmd"], "presentation": { "mode": "split", "axis": "vertical", "weights": [66, 34] } },
+        { "id": "pane-nb", "kind": "group", "children": ["v-nb"] },
+        { "id": "pane-cmd", "kind": "group", "children": ["v-cmd"] },
+        { "id": "col-right", "kind": "group", "children": ["pane-top", "pane-plots"], "presentation": { "mode": "split", "axis": "vertical", "weights": [55, 45] } },
+        { "id": "pane-top", "kind": "group", "children": ["v-sessions", "v-servers", "v-vars"] },
+        { "id": "pane-plots", "kind": "group", "children": ["v-plots"] },
+        { "id": "v-files", "kind": "view", "component": "rho.files", "version": "1", "props": { "title": "Files" } },
+        { "id": "v-nb", "kind": "view", "component": "rho.notebook", "version": "1", "props": { "title": "Notebook" } },
+        { "id": "v-cmd", "kind": "view", "component": "rho.console", "version": "1", "props": { "title": "Commands", "form": "commands" } },
+        { "id": "v-sessions", "kind": "view", "component": "rho.sessions", "version": "1", "props": { "title": "Sessions" } },
+        { "id": "v-servers", "kind": "view", "component": "rho.servers", "version": "1", "props": { "title": "Servers" } },
+        { "id": "v-vars", "kind": "view", "component": "rho.variables", "version": "1", "props": { "title": "Variables" } },
+        { "id": "v-plots", "kind": "view", "component": "rho.plots", "version": "1", "props": { "title": "Plots" } }
+      ],
+      "recipe": "Keeps Slurm job countdowns, auto-save checkpoints, and Hoploom SSH server status permanently visible while running remote R or Python cells."
+    },
+    {
+      "format": "rho.workspace-template/1",
+      "id": "manuscript-review",
+      "name": "Manuscript & Notes Review",
+      "description": "Clean Files and Plots workspace paired with the shared Project Notes panel open on the right.",
+      "version": "1.0.0",
+      "author": "YuLab-SMU",
+      "tags": ["writing", "notes", "review", "figures"],
+      "defaults": { "sidePanel": "notes", "themePreset": "warm-paper", "studioMode": "split" },
+      "rootId": "root",
+      "nodes": [
+        { "id": "root", "kind": "group", "children": ["col-files", "col-plots"], "presentation": { "mode": "split", "axis": "horizontal", "weights": [28, 72] } },
+        { "id": "col-files", "kind": "group", "children": ["v-files"] },
+        { "id": "col-plots", "kind": "group", "children": ["v-plots"] },
+        { "id": "v-files", "kind": "view", "component": "rho.files", "version": "1", "props": { "title": "Files" } },
+        { "id": "v-plots", "kind": "view", "component": "rho.plots", "version": "1", "props": { "title": "Plots" } }
+      ],
+      "recipe": "Ideal for reviewing generated figures and reports alongside project-notes.md in a calm reading theme."
+    },
+    {
+      "format": "rho.workspace-template/1",
+      "id": "semantic-figures-workbench",
+      "name": "Semantic Figures Workbench",
+      "description": "Files and Notebook paired with the optional Semantic figures view for interactive ggtree and clusterProfiler exploration.",
+      "version": "1.0.0",
+      "author": "YuLab-SMU",
+      "tags": ["ggtree", "clusterProfiler", "plugin", "figures"],
+      "recommendedPlugins": [
+        {
+          "id": "yulab.semantic-figures",
+          "title": "Semantic figures",
+          "marketUrl": "https://raw.githubusercontent.com/YuLab-SMU/Rho/main/site/market/rho.json"
+        }
+      ],
+      "defaults": { "sidePanel": "none", "studioMode": "split" },
+      "rootId": "root",
+      "nodes": [
+        { "id": "root", "kind": "group", "children": ["col-files", "col-nb", "col-sem"], "presentation": { "mode": "split", "axis": "horizontal", "weights": [18, 42, 40] } },
+        { "id": "col-files", "kind": "group", "children": ["v-files"] },
+        { "id": "col-nb", "kind": "group", "children": ["v-nb"] },
+        { "id": "col-sem", "kind": "group", "children": ["v-sem", "v-plots"] },
+        { "id": "v-files", "kind": "view", "component": "rho.files", "version": "1", "props": { "title": "Files" } },
+        { "id": "v-nb", "kind": "view", "component": "rho.notebook", "version": "1", "props": { "title": "Notebook" } },
+        { "id": "v-sem", "kind": "view", "component": "rho.extension.html", "version": "1", "props": { "title": "Semantic figures", "pluginId": "yulab.semantic-figures", "entryId": "workbench" } },
+        { "id": "v-plots", "kind": "view", "component": "rho.plots", "version": "1", "props": { "title": "Plots" } }
+      ],
+      "recipe": "Demonstrates sharing a workspace layout that includes an optional third-party plugin panel. If yulab.semantic-figures is not installed, Rho opens Files, Notebook, and Plots cleanly and tells you how to install the optional plugin."
+    }
+  ]
+}

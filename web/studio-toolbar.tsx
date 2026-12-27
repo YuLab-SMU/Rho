@@ -169,6 +169,7 @@ export interface StudioToolsProps {
   topbarMenuOpen: boolean;
   setTopbarMenuOpen: (next: boolean | ((v: boolean) => boolean)) => void;
   studioAddMenu: ReactNode;
+  layoutTemplatesSection?: (close: () => void) => ReactNode;
   onNewWorkspace: () => void;
   showNotes: boolean;
   notesTrigger: RefObject<HTMLButtonElement | null>;
@@ -194,6 +195,7 @@ export function StudioToolbarButtons({
   topbarMenuOpen,
   setTopbarMenuOpen,
   studioAddMenu,
+  layoutTemplatesSection,
   onNewWorkspace,
   showNotes,
   notesTrigger,
@@ -231,7 +233,8 @@ export function StudioToolbarButtons({
     [nonEmptyGroups],
   );
   const hasFinder = totalWindows > 0;
-  const hasLayout = studioOpen && !!toolbar?.canSwitchLayout;
+  const hasModeSwitch = studioOpen && !!toolbar?.canSwitchLayout;
+  const hasLayout = hasModeSwitch || (studioOpen && !!layoutTemplatesSection);
   const hasReplay = studioOpen && !!toolbar?.replay;
   const hasAnyStudioTool = hasFinder || hasLayout || hasReplay || showViews;
 
@@ -394,7 +397,7 @@ export function StudioToolbarButtons({
         </div>
       )}
 
-      {hasLayout && toolbar && (
+      {hasLayout && (
         <div className="studio-tool-anchor">
           <button
             ref={layoutBtnRef}
@@ -403,7 +406,7 @@ export function StudioToolbarButtons({
             aria-haspopup="menu"
             aria-expanded={layoutOpen}
             aria-label={uiText("Studio layout")}
-            title={uiText("Studio layout · {0}", modeDisplay)}
+            title={hasModeSwitch ? uiText("Studio layout · {0}", modeDisplay) : uiText("Workspace layouts")}
             onClick={() => {
               setFinderOpen(false);
               setReplayOpen(false);
@@ -411,7 +414,7 @@ export function StudioToolbarButtons({
               setLayoutOpen(v => !v);
             }}
           >
-            <Icon name={modeIcon} size={15} />
+            <Icon name={hasModeSwitch ? modeIcon : 'layout'} size={15} />
             {!vertical && (
               <>
                 <span>{uiText("Layout")}</span>
@@ -435,59 +438,69 @@ export function StudioToolbarButtons({
             }}
             onKeyDown={menuKeyDown}
           >
-            <div className="studio-layout-head">{uiText("Studio layout")}</div>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={effectiveMode === 'split'}
-              data-item
-              className={'studio-layout-option' + (effectiveMode === 'split' ? ' active' : '')}
-              onClick={() => {
-                setLayoutOpen(false);
-                toolbar.onChangeMode('split');
-              }}
-            >
-              <Icon name="layout" size={15} />
-              <span className="studio-layout-copy">
-                <strong>{uiText("Panels")}</strong>
-                <small>{uiText("Arrange views side by side")}</small>
-              </span>
-              {effectiveMode === 'split' && <Icon name="check" size={14} stroke={2.2} />}
-            </button>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={effectiveMode === 'time'}
-              data-item
-              className={'studio-layout-option' + (effectiveMode === 'time' ? ' active' : '')}
-              onClick={() => {
-                setLayoutOpen(false);
-                toolbar.onChangeMode('time');
-              }}
-            >
-              <Icon name="list" size={15} />
-              <span className="studio-layout-copy">
-                <strong>{uiText("Timeline")}</strong>
-                <small>{uiText("Follow work in time order")}</small>
-              </span>
-              {effectiveMode === 'time' && <Icon name="check" size={14} stroke={2.2} />}
-            </button>
-            {effectiveMode === 'time' && toolbar.timelineOrder && (
+            {hasModeSwitch && toolbar && (
               <>
-                <div className="studio-layout-sep" role="separator" />
+                <div className="studio-layout-head">{uiText("Studio layout")}</div>
                 <button
                   type="button"
-                  role="menuitem"
+                  role="menuitemradio"
+                  aria-checked={effectiveMode === 'split'}
                   data-item
-                  className="studio-layout-order"
+                  className={'studio-layout-option' + (effectiveMode === 'split' ? ' active' : '')}
                   onClick={() => {
-                    toolbar.timelineOrder?.toggle();
                     setLayoutOpen(false);
+                    toolbar.onChangeMode('split');
                   }}
                 >
-                  <Icon name={toolbar.timelineOrder.newest ? 'arrow-up' : 'arrow-down'} size={14} />
-                  <span>{toolbar.timelineOrder.newest ? uiText("Order: Newest first") : uiText("Order: Oldest first")}</span>
+                  <Icon name="layout" size={15} />
+                  <span className="studio-layout-copy">
+                    <strong>{uiText("Panels")}</strong>
+                    <small>{uiText("Arrange views side by side")}</small>
+                  </span>
+                  {effectiveMode === 'split' && <Icon name="check" size={14} stroke={2.2} />}
                 </button>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={effectiveMode === 'time'}
+                  data-item
+                  className={'studio-layout-option' + (effectiveMode === 'time' ? ' active' : '')}
+                  onClick={() => {
+                    setLayoutOpen(false);
+                    toolbar.onChangeMode('time');
+                  }}
+                >
+                  <Icon name="list" size={15} />
+                  <span className="studio-layout-copy">
+                    <strong>{uiText("Timeline")}</strong>
+                    <small>{uiText("Follow work in time order")}</small>
+                  </span>
+                  {effectiveMode === 'time' && <Icon name="check" size={14} stroke={2.2} />}
+                </button>
+                {effectiveMode === 'time' && toolbar.timelineOrder && (
+                  <>
+                    <div className="studio-layout-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-item
+                      className="studio-layout-order"
+                      onClick={() => {
+                        toolbar.timelineOrder?.toggle();
+                        setLayoutOpen(false);
+                      }}
+                    >
+                      <Icon name={toolbar.timelineOrder.newest ? 'arrow-up' : 'arrow-down'} size={14} />
+                      <span>{toolbar.timelineOrder.newest ? uiText("Order: Newest first") : uiText("Order: Oldest first")}</span>
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+            {layoutOpen && layoutTemplatesSection && (
+              <>
+                {hasModeSwitch && <div className="studio-layout-sep" role="separator" />}
+                {layoutTemplatesSection(() => setLayoutOpen(false))}
               </>
             )}
           </AnchoredPopover>

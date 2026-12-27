@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 349727,
-    "sha256": "87549e6223acb75fa7587f6191d31afdc146f26ef9e5b268106a5c73668d6353"
+    "bytes": 359616,
+    "sha256": "d06940f6769732d7ae2348ac28b8da3a038ea5fefd7403c56f8b0a417228b416"
   },
   "operations": {
     "action.cancel": {
@@ -558,8 +558,8 @@
     "extension.market.change": {
       "summary": "Local person/operator: add an HTTPS plugin market index, refresh it explicitly, or remove its source. Failed refresh retains the last valid index; removal preserves installed plugins. Listing never refreshes a source.",
       "path": "operations/extension.market.change.json",
-      "bytes": 1991,
-      "sha256": "e7fdcb4a2057a195d45f0899151d13398940e1e2434831d48cc99b354a4e8cad"
+      "bytes": 1701,
+      "sha256": "9ca591f09ea6980f3fcc17e3eb27aec4079719f533671f51e88e8094ce64be96"
     },
     "extension.read": {
       "summary": "Observe an original plugin invocation, including pending or unknown outcomes. Never reruns code. Only its original caller can read it.",
@@ -734,6 +734,24 @@
       "path": "operations/kernel.stop.json",
       "bytes": 803,
       "sha256": "1062ee48a84d110bf93ad9f83156fcf9973719ad13991349ef2fa91c700d94d7"
+    },
+    "layout.template.list": {
+      "summary": "List built-in starter workspace layouts, personal saved templates, retained community layout galleries, and the configured default workspace layout. Reading makes no network requests and starts no runtime.",
+      "path": "operations/layout.template.list.json",
+      "bytes": 1190,
+      "sha256": "4aac682d61ea72818792ac33651ec48b46e6b0b634abe084bd358305f31d558b"
+    },
+    "layout.template.manage": {
+      "summary": "Save, clone, export (JSON + RECIPE.md), import, delete, or set the default Studio workspace layout template. Templates are purely declarative JSON with no executable code or project file bindings. Shipped templates are read-only; clone before editing. Changing the default or deleting personal templates belongs to the local person/operator.",
+      "path": "operations/layout.template.manage.json",
+      "bytes": 5800,
+      "sha256": "2d829aa0071475058316c75a5a14973db8122213807a2e975cf997291a9a6278"
+    },
+    "layout.template.market": {
+      "summary": "Local person/operator: add an HTTPS community layout gallery index, refresh it explicitly, or remove its source. Failed refresh retains the last valid index. Listing never fetches remote URLs.",
+      "path": "operations/layout.template.market.json",
+      "bytes": 1677,
+      "sha256": "374d728750cd65049549904f31c61e7c485e2ef0ab9c2a6a0d8f565bb6b58abe"
     },
     "media.describe": {
       "summary": "media.describe",
@@ -966,8 +984,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5374,
-      "sha256": "a117916fe6da762d8a828afcd694340a60a9baaa58d45107cf39c20b82e6c5a5"
+      "bytes": 5448,
+      "sha256": "b14d0e74f119f305735b799bd6810d835427a6e0baf3c1d2bd0d8090024f64d9"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

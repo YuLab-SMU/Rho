@@ -95,6 +95,8 @@
             "kernel.run",
             "kernel.server.skill",
             "kernel.servers",
+            "layout.template.list",
+            "layout.template.manage",
             "media.describe",
             "notes.append",
             "notes.branches",

@@ -1,0 +1,48 @@
+{
+  "method": "layout.template.list",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "includeMarkets": {
+        "type": "boolean"
+      },
+      "projectId": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "autoApplyDefault": {
+        "type": "boolean"
+      },
+      "defaultTemplateId": {
+        "type": "string"
+      },
+      "limits": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "markets": {
+        "$ref": "shared.json#/definitions/markets_92abc7d9"
+      },
+      "templates": {
+        "$ref": "shared.json#/definitions/templates_029e3ab7"
+      }
+    },
+    "required": [
+      "defaultTemplateId",
+      "autoApplyDefault",
+      "templates",
+      "markets",
+      "limits"
+    ],
+    "type": "object"
+  },
+  "description": "List built-in starter workspace layouts, personal saved templates, retained community layout galleries, and the configured default workspace layout. Reading makes no network requests and starts no runtime."
+}

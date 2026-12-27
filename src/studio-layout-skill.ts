@@ -10,7 +10,7 @@ export const studioLayoutSkill: SkillDeclaration = {
   content,
   digest: digest(content),
   intent: 'Change and recover the person-visible Studio layout without changing project work.',
-  requires: ['composition.read', 'composition.put', 'composition.apply', 'composition.undo', 'composition.delete', 'view.close', 'view.protection.set'],
+  requires: ['composition.read', 'composition.put', 'composition.apply', 'composition.undo', 'composition.delete', 'view.close', 'view.protection.set', 'layout.template.list', 'layout.template.manage'],
   example: {
     method: 'composition.apply',
     input: {

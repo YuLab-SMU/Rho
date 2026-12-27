@@ -93,10 +93,10 @@ test('Upgrade continuity: existing default grants reconcile new methods without 
     narrowFile = path.join(stateDir, 'agent-' + digest(project.id + ':narrow-agent') + '.json');
     await service.agentConnection(project.id, 'narrow-agent', narrowFile, ['document.read']);
 
-    // Simulate a pre-0.5.13 grant on disk (missing graph.read, skill.list, skill.read, and without defaultGrant flag).
+    // Simulate a pre-0.5.13 grant on disk (missing post-0.5.13 default methods and without defaultGrant flag).
     const conn = JSON.parse(await fs.readFile(defaultFile, 'utf8'));
     defaultToken = conn.token;
-    const oldMethods = conn.methods.filter(m => !['graph.read', 'skill.list', 'skill.read'].includes(m));
+    const oldMethods = conn.methods.filter(m => !['graph.read', 'skill.list', 'skill.read', 'layout.template.list', 'layout.template.manage'].includes(m));
     await fs.writeFile(defaultFile, JSON.stringify({ ...conn, methods: oldMethods }, null, 2));
     const principalsPath = path.join(stateDir, 'principals.json');
     const principals = JSON.parse(await fs.readFile(principalsPath, 'utf8'));
@@ -119,6 +119,7 @@ test('Upgrade continuity: existing default grants reconcile new methods without 
     assert.equal(afterConn.token, defaultToken, 'existing bearer token must be preserved on upgrade reconciliation');
     assert.ok(afterConn.methods.includes('graph.read'), 'reconciled default grant gains graph.read');
     assert.ok(afterConn.methods.includes('skill.list') && afterConn.methods.includes('skill.read'), 'reconciled default grant gains skill.list/skill.read');
+    assert.ok(afterConn.methods.includes('layout.template.list') && afterConn.methods.includes('layout.template.manage'), 'reconciled default grant gains layout template operations');
 
     const afterNarrow = JSON.parse(await fs.readFile(narrowFile, 'utf8'));
     assert.deepEqual(afterNarrow.methods.filter(m => !['capability.index', 'capability.resolve'].includes(m)), ['document.read'], 'narrow explicit grant must never be widened on upgrade');

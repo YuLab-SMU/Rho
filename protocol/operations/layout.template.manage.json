@@ -1,0 +1,255 @@
+{
+  "method": "layout.template.manage",
+  "inputSchema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "save"
+          },
+          "overwrite": {
+            "type": "boolean"
+          },
+          "projectId": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "template": {
+            "$ref": "shared.json#/definitions/template_32222286"
+          }
+        },
+        "required": [
+          "action",
+          "template"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "clone"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "newId": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "projectId": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sourceId": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "sourceId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "delete"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "projectId": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "setDefault"
+          },
+          "autoApplyDefault": {
+            "type": "boolean"
+          },
+          "defaultTemplateId": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "projectId": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "defaultTemplateId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "export"
+          },
+          "id": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "projectId": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "const": "import"
+          },
+          "newId": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "type": "string"
+          },
+          "overwrite": {
+            "type": "boolean"
+          },
+          "projectId": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "raw": {
+            "maxLength": 65536,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "raw"
+        ],
+        "type": "object"
+      }
+    ],
+    "properties": {
+      "action": {
+        "enum": [
+          "save",
+          "clone",
+          "delete",
+          "setDefault",
+          "export",
+          "import"
+        ]
+      },
+      "autoApplyDefault": {
+        "type": "boolean"
+      },
+      "defaultTemplateId": {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+      },
+      "id": {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+      },
+      "name": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "newId": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+        "type": "string"
+      },
+      "overwrite": {
+        "type": "boolean"
+      },
+      "projectId": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "raw": {
+        "maxLength": 65536,
+        "minLength": 2,
+        "type": "string"
+      },
+      "sourceId": {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+      },
+      "template": {
+        "$ref": "shared.json#/definitions/template_32222286"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "action": {
+        "type": "string"
+      },
+      "autoApplyDefault": {
+        "type": "boolean"
+      },
+      "defaultTemplateId": {
+        "type": "string"
+      },
+      "deletedId": {
+        "type": "string"
+      },
+      "json": {
+        "type": "string"
+      },
+      "recipe": {
+        "type": "string"
+      },
+      "template": {
+        "$ref": "shared.json#/definitions/templateItem_dabc16b0"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "type": "object"
+  },
+  "description": "Save, clone, export (JSON + RECIPE.md), import, delete, or set the default Studio workspace layout template. Templates are purely declarative JSON with no executable code or project file bindings. Shipped templates are read-only; clone before editing. Changing the default or deleting personal templates belongs to the local person/operator."
+}

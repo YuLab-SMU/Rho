@@ -37,6 +37,20 @@ lines, multi-session history, stale claims or file provenance, use `rho_graph_re
 or `graph.read` (governed by `rho.work-graph`), not Studio layout operations;
 Studio layout operations never mutate graph history.
 
+## Reusable workspace layout templates (`rho.workspace-template/1`)
+
+- Use `layout.template.list` to read built-in starter layouts (`workbench`,
+  `notebook-plots`, `files-commands`, `agent-cowork`, `blank`), personal saved
+  layouts, retained community galleries, and the active `defaultTemplateId`.
+- Use `layout.template.manage` (`save`, `clone`, `export`, `import`) or
+  `rho layout` to create, clone, or share purely declarative layout templates
+  (JSON + `RECIPE.md`) with zero executable code and zero private project file
+  bindings. Built-in templates are read-only; clone before editing.
+- To design a custom layout for the user: inspect `layout.template.list`, apply
+  your candidate arrangement with `composition.apply`, visually verify with
+  `rho visual shot`, then save a privacy-scrubbed template with
+  `layout.template.manage { action: "save", template }`.
+
 ## Native-first & focus-safe curation
 
 - **Prefer `project-notes.md` over manual tree rewrites**: Leading `keyResults` in

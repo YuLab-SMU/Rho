@@ -11,7 +11,7 @@ import { initDesktop } from './desktop.js';
 import { AnchoredPopover, easings, ActionButton } from './ui/index.js';
 import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import { localConnection, readFailureText, type ReadFailure, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
-import { type TextRequest, TableText } from './table-text.js';
+import type { TextRequest } from './table-text.js';
 import { type PanelDraft, PanelContext } from './studio-panel.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { type AgentTab, storedAgentTab, storeAgentTab } from './agent-tab.js';
@@ -50,18 +50,21 @@ import { Loading, StudioEmpty, SidePanel, ResizableNav, Overlay } from './shell-
 import { useStudioCollab } from './shell-collab.js';
 import { useCaptureExport, CaptureExportBar } from './shell-capture.js';
 import { useProjectRemoval, RemoveProjectDialog, RemovedProjectBar } from './shell-project-remove.js';
-import { buildShellCommandGroups } from './shell-commands.js';
+import type { buildShellCommandGroups } from './shell-commands.js';
 import { ConnectionContextSections, DisconnectConfirmDialog, SettingsToolsPopover, ShellNavigation, ShellTopbar } from './shell-chrome.js';
 import { ClosedWorkspaceBar, CompanionWindowBar } from './shell-studio-bars.js';
 import { useWorkspaceActions } from './shell-workspace-actions.js';
 import { useProjectObservation, useShellChromeEffects } from './shell-observation.js';
 import type { VisualPage } from '../src/visual/types.js';
+import type { WorkspaceTemplateInput } from '../src/layout-template-model.js';
+import type { LayoutGalleryTab } from './layout-gallery.js';
 import { useVisualLensSync } from './visual-lens.js';
 import { AnimatePresence, MotionConfig, LazyMotion } from 'motion/react';
 import * as motion from 'motion/react-m';
 import { createRoot } from 'react-dom/client';
 
 const ReviewDrawer = lazy(() => import('./review-drawer.js').then(module => ({ default: module.ReviewDrawer })));
+const TableText = lazy(() => import('./table-text.js').then(module => ({ default: module.TableText })));
 
 initTheme();
 initDesktop();
@@ -78,7 +81,7 @@ const NotebookPage = lazy(() => import('@rho-workspace/plugin-kernel/ui').then((
 const FormSwitch = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.FormSwitch })));
 const AgentConversation = lazy(() => import('./conversation.js').then(module => ({ default: module.AgentConversation })));
 const NotesPanel = lazy(() => import('./project-notes.js').then(module => ({ default: module.NotesPanel })));
-const CommandPalette = lazy(() => import('./commands.js').then(module => ({ default: module.CommandPalette })));
+const ShellCommandPalette = lazy(() => import('./shell-commands.js').then(module => ({ default: module.ShellCommandPalette })));
 const PluginCatalog = lazy(() => import('./plugins.js').then(module => ({ default: module.PluginCatalog })));
 const AgentRequest = lazy(() => import('./agents.js').then(module => ({ default: module.AgentRequest })));
 const ProjectSkillsPage = lazy(() => import('./project-skills.js').then(module => ({ default: module.SkillsPage })));
@@ -87,6 +90,9 @@ const ProcessStudio = lazy(() => import('./studio-process.js').then(module => ({
 const ProcessesPage = lazy(() => import('./processes.js').then(module => ({ default: module.ProcessesPage })));
 const PageAdd = lazy(() => import('./page-add.js').then(module => ({ default: module.PageAdd })));
 const StudioAgentsBar = lazy(() => import('./studio-agents-bar.js').then(module => ({ default: module.StudioAgentsBar })));
+const LayoutGalleryDialog = lazy(() => import('./layout-gallery.js').then(module => ({ default: module.LayoutGalleryDialog })));
+const StudioStarterEmpty = lazy(() => import('./layout-starter.js').then(module => ({ default: module.StudioStarterEmpty })));
+const StudioLayoutTemplateMenu = lazy(() => import('./layout-menu-section.js').then(module => ({ default: module.StudioLayoutTemplateMenu })));
 // Opening this page on this machine is the access: the service answers a same-origin request as
 // the local person, so there is no link, code or credential to carry. A narrower, expiring link
 // stays available for a shared or subfolder-scoped tab; only then does the fragment hold a code,
@@ -635,6 +641,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const toolsBtnRef = useRef<HTMLButtonElement>(null);
   const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [layoutGallery, setLayoutGallery] = useState<{ open: boolean; tab: LayoutGalleryTab }>({ open: false, tab: 'library' });
+  const autoSeededProjects = useRef<Set<string>>(new Set());
   useEffect(() => {
     setToolsMenuOpen(false);
     setTopbarMenuOpen(false);
@@ -667,7 +675,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     composition, compositionId, sharedWorkspace, layout, openLinked, showOverview, setNotice, setPrepared, setTableText, showNotes,
   });
   const conversationsList = shownConversations();
-  const groups = buildShellCommandGroups({
+  const commandPaletteProps: Parameters<typeof buildShellCommandGroups>[0] = {
     screen, project, projects, projectVisible: !!projectVisible, snapshot, link, phase, narrow, navigation, sidebarName,
     context, feedbackContext, arrangeable, sessions, canReview, studioOpen, shownProcess, composition,
     installedExtensions, conversations: conversationsList, files: files.files, layoutCommands, theme,
@@ -677,9 +685,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     openAnotherProject: () => { afterCommands.current = () => setHomeFocus(true); setScreen('home'); },
     setNavigation, toggleContext: () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); },
     showNotebook: () => showNotebook(), showVariables, sessionViewOnPage, showConsole: () => showConsole(),
-    newTerminalOnPage, showFiles, openPluginInStudio, newWorkspace, closeWorkspace, runCaptureExport,
+    newTerminalOnPage, showFiles, openPluginInStudio, newWorkspace, openLayoutGallery: (tab: LayoutGalleryTab = 'library') => setLayoutGallery({ open: true, tab }), closeWorkspace, runCaptureExport,
     switchProject, showProcess, showPath, reread, openProcesses, askDisconnect: () => askDisconnect(commandReturn()),
-  });
+  };
   // Session grants decide the access copy; older read-only sessions keep theirs.
   const edits = link ? !!link.methods?.includes('document.edit') : true, runs = link ? !!link.methods?.includes('action.submit') : true;
   // What this tab may do, and what a narrower link leaves out.
@@ -834,7 +842,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onNewWorkspace={newWorkspace} onCloseWorkspace={closeWorkspace} onBatchRemoveWorkspaces={closeWorkspacesBatch}
       onShowProcess={showProcess} onGo={go} onShowSources={showSources} onShowFile={showFile} onShowVariables={showVariables}
       onOpenObject={openObject} onAddSource={() => void addSource()} onShowSection={showSection}
-      onChooseProject={chooseProject} onPlugins={plugins} onOpenProcesses={openProcesses}
+      onChooseProject={chooseProject} onPlugins={plugins} onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined} onOpenProcesses={openProcesses}
       onRunCaptureExport={runCaptureExport} onToggleConnect={toggleConnect}
       openReviewCount={reviews}
       latestReviewLabel={latestReviewLabel}
@@ -869,6 +877,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onShowAgentPage={showAgentPage}
       onChooseProject={chooseProject}
       onPlugins={plugins}
+      onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined}
       onOpenProcesses={openProcesses}
       onRunCaptureExport={runCaptureExport}
     />
@@ -976,6 +985,63 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     if (hide) setReplay(r => ({ ...r, at: null, playing: false }));
     setReplayTimeline(!hide);
   }, [replayTimeline, replay.at, replay.playing]);
+
+  const defaultsPorts = {
+    link: !!link,
+    openAgent: () => { setAgentOpen(true); setContext(false); },
+    openNotes: () => { showNotes(true); setContext(false); },
+    setTheme: theme.setTheme,
+  };
+
+  async function applyWorkspaceTemplate(template: WorkspaceTemplateInput, createNew = false) {
+    if (!snapshot || !arrangeable) return;
+    const projectId = snapshot.project.id;
+    const mod = await import('./layout-templates-ui.js');
+    await mod.runWorkspaceTemplateAction({
+      client,
+      snapshot,
+      targetCompositionId: studioOpen && !isNewAgentWorkspace && !shownProcess ? shownId : sharedWorkspace(),
+      template,
+      createNew,
+      installedExtensions,
+      isStillCurrent: () => current.current?.id === projectId,
+      onLayout: id => layout(id),
+      onNotice: (text, pid, action) => setNotice(text, pid, action),
+      onPlugins: plugins,
+      defaultsPorts,
+    });
+  }
+
+  // Auto-seed a brand-new project's first default workspace (`workspace`) when Studio opens
+  // with no workspace yet, so first-time users immediately see a ready-to-use workbench.
+  useEffect(() => {
+    if (!studioOpen || isNewAgentWorkspace || shownProcess || shownId !== defaultWorkspace || composition) return;
+    if (!snapshot || snapshot.project.id !== project?.id || !arrangeable || link || chrome === 'stage') return;
+    if (agentNow?.running || studioAgents.operatingItems.length > 0) return;
+    if (autoSeededProjects.current.has(snapshot.project.id)) return;
+    autoSeededProjects.current.add(snapshot.project.id);
+    const projectId = snapshot.project.id;
+    void import('./layout-templates-ui.js').then(mod =>
+      mod.autoSeedDefaultWorkspace(client, snapshot, installedExtensions).then(outcome => {
+        if (!outcome || current.current?.id !== projectId) return;
+        mod.applyTemplateUiDefaults(outcome.template, true, defaultsPorts);
+      }),
+    );
+  }, [studioOpen, isNewAgentWorkspace, shownProcess, shownId, composition, snapshot, project?.id, arrangeable, link, chrome, agentNow?.running, studioAgents.operatingItems.length, client, installedExtensions]);
+
+  const layoutTemplatesSection = arrangeable && !shownProcess && !isNewAgentWorkspace
+    ? (closeMenu: () => void) => (
+      <Suspense fallback={null}>
+        <StudioLayoutTemplateMenu
+          client={client}
+          canSaveCurrent={!!(composition && !link && composition.views.length > 0)}
+          onApplyTemplate={tpl => void applyWorkspaceTemplate(tpl, false)}
+          onOpenGallery={tab => setLayoutGallery({ open: true, tab })}
+          onClose={closeMenu}
+        />
+      </Suspense>
+    )
+    : undefined;
   return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><PanelContext.Provider value={setPanelDraft}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><StudioToolbarProvider><div className="application"
     data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}
     data-rho-snapshot-loaded={snapshot && snapshot.project.id === project?.id ? 'true' : 'false'}
@@ -984,7 +1050,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     data-rho-replay-at={studioOpen && replay.at !== null ? String(replay.at) : ''}
     data-rho-chrome={chrome}>
     {tableText && client && tableText.projectId === snapshot?.project.id &&
-      <TableText client={client} projectId={tableText.projectId} request={tableText} close={() => setTableText(null)} />}
+      <Suspense fallback={null}><TableText client={client} projectId={tableText.projectId} request={tableText} close={() => setTableText(null)} /></Suspense>}
     {createProjectOpen && (
       <ProjectSheet
         client={client}
@@ -1048,7 +1114,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
             contextTrigger={contextTrigger} phase={phase} connectionNote={connectionNote} connectSummary={connectSummary}
             context={context} feedbackContext={feedbackContext} snapshot={snapshot} arrangeable={arrangeable}
             topbarOpenBtnRef={topbarOpenBtnRef} topbarMenuOpen={topbarMenuOpen} setTopbarMenuOpen={setTopbarMenuOpen}
-            studioAddMenu={addMenu(undefined, sharedWorkspace())} link={link} railDocked={railDocked} notesTrigger={notesTrigger}
+            studioAddMenu={addMenu(undefined, sharedWorkspace())} layoutTemplatesSection={layoutTemplatesSection} link={link} railDocked={railDocked} notesTrigger={notesTrigger}
             notesOpen={notesOpen} showReview={showReviewToggle} reviewTrigger={reviewTrigger} reviewOpen={reviewOpen} reviewCount={reviews}
             agentTrigger={agentTrigger} agentOpen={agentOpen}
             onToggleNavigation={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}
@@ -1179,8 +1245,10 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     onWindowCoordinator={coord => { windowCoordinatorRef.current = coord; }}
                     onRoutedAction={!companionChrome ? handleRoutedAction : undefined}
                     onWindowLayoutChanged={setWindowLayoutKey}
-                    empty={arrangeable ? <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>{uiText("This workspace is empty")}</h2><p>{uiText("Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.")}</p>{pageAdd}</div> : undefined} /></Suspense>
-                  : <StudioEmpty root={project.root} agent={agentNow} operatingCount={studioAgents.operatingItems.length} operatingNames={studioAgents.operatingItems.map(a => a.name)} following={followingHere} onAgent={() => { setAgentOpen(true); setContext(false); }} onFiles={showFiles} add={arrangeable ? pageAdd : null} />}
+                    empty={arrangeable ? <Suspense fallback={null}><StudioStarterEmpty client={client!} onApplyTemplate={tpl => applyWorkspaceTemplate(tpl, false)} onOpenGallery={(tab = 'library') => setLayoutGallery({ open: true, tab })} add={pageAdd} /></Suspense> : undefined} /></Suspense>
+                  : arrangeable && !agentNow?.running && studioAgents.operatingItems.length === 0
+                    ? <Suspense fallback={null}><StudioStarterEmpty client={client!} onApplyTemplate={tpl => applyWorkspaceTemplate(tpl, false)} onOpenGallery={(tab = 'library') => setLayoutGallery({ open: true, tab })} add={pageAdd} /></Suspense>
+                    : <StudioEmpty root={project.root} agent={agentNow} operatingCount={studioAgents.operatingItems.length} operatingNames={studioAgents.operatingItems.map(a => a.name)} following={followingHere} onAgent={() => { setAgentOpen(true); setContext(false); }} onFiles={showFiles} add={arrangeable ? pageAdd : null} />}
                 </div>
               : section === 'file' && shownFile ? (fileOnScreen ? <Suspense fallback={<Loading text={uiText("Opening file…")} />}><FilePreview client={client!} snapshot={snapshot} item={fileOnScreen} items={sources![shownFile.row]} kind={t[shownFile.row]} principalId={connection.principalId} workspace={sharedWorkspace} onExplore={canExplore(snapshot) ? exploreFile : undefined} onHistory={showFileHistory}
                   onMove={item => showFile(shownFile.row, item)} onStudio={layout} onList={() => showSources(shownFile.row)} onAbout={about} /></Suspense>
@@ -1195,7 +1263,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
               : section === 'rho-skills' ? <Suspense fallback={<Loading text={uiText("Opening Rho Skills…")} />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text={uiText("Opening the graph…")} />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} initialPath={graphPath?.path ?? null} initialPathSeq={graphPath?.seq ?? 0} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
-              : <Suspense fallback={<Loading text={t.openingProject} />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} onOpenWorkspace={openWorkspace} workspace={sharedWorkspace} onExplore={exploreFile} onFileHistory={showFileHistory} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
+              : <Suspense fallback={<Loading text={t.openingProject} />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} onOpenWorkspace={openWorkspace} onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined} workspace={sharedWorkspace} onExplore={exploreFile} onFileHistory={showFileHistory} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>
           {/* At the breakpoint the sheet takes over immediately. An exiting desktop
@@ -1214,6 +1282,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
               topbarMenuOpen={topbarMenuOpen}
               setTopbarMenuOpen={setTopbarMenuOpen}
               studioAddMenu={addMenu(undefined, sharedWorkspace())}
+              layoutTemplatesSection={layoutTemplatesSection}
               onNewWorkspace={newWorkspace}
               showNotes={!link}
               notesTrigger={notesTrigger}
@@ -1239,7 +1308,24 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     {narrow && notesOpen && notesContents && <Overlay className="context-sheet" label={t.notesPanel} returnFocus={notesTrigger} onClose={() => showNotes(false)}>{notesContents}</Overlay>}
     {narrow && reviewOpen && reviewContents && <Overlay className="context-sheet" label={uiText("Review notes panel")} returnFocus={reviewTrigger} onClose={() => showReview(false)}>{reviewContents}</Overlay>}
     {narrow && context && <Overlay className="context-sheet" label={feedbackContext ? t.question : t.context} returnFocus={contextTrigger} onClose={() => setContext(false)}><div className="drawer-heading"><h2>{feedbackContext ? t.question : t.access}</h2><button className="done-button" onClick={() => setContext(false)}>{t.done}</button></div>{contextSections}</Overlay>}
-    <dialog ref={dialog} className="commands" aria-label={t.commands} onCancel={e => { if (isDocumentImeCancelBlocked()) { e.preventDefault(); return; } setCommands(false); }} onClose={e => { if (e.currentTarget.open) return; setCommands(false); const next = afterCommands.current; afterCommands.current = null; if (next) next(); else commandReturn()?.focus(); }} onClick={e => { if (e.target === e.currentTarget) setCommands(false); }}>{commands && <Suspense fallback={null}><CommandPalette groups={groups} onRun={runCommand} /></Suspense>}</dialog>
+    <dialog ref={dialog} className="commands" aria-label={t.commands} onCancel={e => { if (isDocumentImeCancelBlocked()) { e.preventDefault(); return; } setCommands(false); }} onClose={e => { if (e.currentTarget.open) return; setCommands(false); const next = afterCommands.current; afterCommands.current = null; if (next) next(); else commandReturn()?.focus(); }} onClick={e => { if (e.target === e.currentTarget) setCommands(false); }}>{commands && <Suspense fallback={null}><ShellCommandPalette {...commandPaletteProps} onRun={runCommand} /></Suspense>}</dialog>
+    {layoutGallery.open && (
+      <Suspense fallback={null}>
+        <LayoutGalleryDialog
+          open={layoutGallery.open}
+          initialTab={layoutGallery.tab}
+          client={client}
+          snapshot={snapshot}
+          activeCompositionId={studioOpen && !isNewAgentWorkspace && !shownProcess ? shownId : null}
+          installedExtensions={installedExtensions}
+          currentTheme={{ preset: theme.preset, mode: theme.mode }}
+          canManage={!link}
+          onApplyTemplate={tpl => applyWorkspaceTemplate(tpl, false)}
+          onCreateFromTemplate={tpl => applyWorkspaceTemplate(tpl, true)}
+          onClose={() => setLayoutGallery(prev => ({ ...prev, open: false }))}
+        />
+      </Suspense>
+    )}
     <RemoveProjectDialog
       dialogRef={removeDialog}
       removing={removing}

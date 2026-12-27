@@ -5,7 +5,7 @@
 // value an accepted response carries. The service, the Node client and the browser
 // client are all written against these types; runtime validation stays with Ajv.
 //
-// Contract identity: apiVersion 2.0, schemaVersion 2, 186 operations.
+// Contract identity: apiVersion 2.0, schemaVersion 2, 189 operations.
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedKind".
@@ -1125,6 +1125,67 @@ export type RhoSharedFiles = {
   path: string;
 }[];
 /**
+ * @minItems 1
+ * @maxItems 64
+ *
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedNodes2".
+ */
+export type RhoSharedNodes2 = {
+  /**
+   * @maxItems 64
+   */
+  children?: string[];
+  component?: string;
+  id: string;
+  kind: 'group' | 'view';
+  presentation?: {
+    axis?: 'horizontal' | 'vertical';
+    mode: 'tabs' | 'split';
+    /**
+     * @minItems 1
+     * @maxItems 64
+     */
+    weights?: number[];
+  };
+  props?: {
+    [k: string]: unknown;
+  };
+  version?: string;
+}[];
+/**
+ * @maxItems 16
+ *
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedRecommendedPlugins".
+ */
+export type RhoSharedRecommendedPlugins = {
+  id: string;
+  marketUrl?: string;
+  source?: string;
+  title?: string;
+}[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedTemplates".
+ */
+export type RhoSharedTemplates = RhoSharedTemplateItem[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedMarkets2".
+ */
+export type RhoSharedMarkets2 = {
+  checkedAt: string;
+  digest: string;
+  error: string | null;
+  fetchedAt: string;
+  id: string;
+  revision: number;
+  templates: RhoSharedTemplates;
+  title: string;
+  url: string;
+}[];
+/**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedChanges".
  */
@@ -1519,10 +1580,51 @@ export type BindingOpenOutput =
       status: 'connected' | 'disconnected';
     };
 export type ExtensionMarketChangeInput =
+  | RhoSharedSchema6
   | {
-      action: 'add';
-      url: string;
+      action: 'refresh' | 'remove';
+      expectedRevision: number;
+      id: string;
+    };
+export type LayoutTemplateManageInput =
+  | {
+      action: 'save';
+      overwrite?: boolean;
+      projectId?: string;
+      template: RhoSharedTemplate;
     }
+  | {
+      action: 'clone';
+      name?: string;
+      newId?: string;
+      projectId?: string;
+      sourceId: string;
+    }
+  | {
+      action: 'delete';
+      id: string;
+      projectId?: string;
+    }
+  | {
+      action: 'setDefault';
+      autoApplyDefault?: boolean;
+      defaultTemplateId: string;
+      projectId?: string;
+    }
+  | {
+      action: 'export';
+      id: string;
+      projectId?: string;
+    }
+  | {
+      action: 'import';
+      newId?: string;
+      overwrite?: boolean;
+      projectId?: string;
+      raw: string;
+    };
+export type LayoutTemplateMarketInput =
+  | RhoSharedSchema6
   | {
       action: 'refresh' | 'remove';
       expectedRevision: number;
@@ -3310,6 +3412,14 @@ export interface RhoSharedDescribeOutput {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedSchema6".
+ */
+export interface RhoSharedSchema6 {
+  action: 'add';
+  url: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedAnnotation".
  */
 export interface RhoSharedAnnotation {
@@ -3413,9 +3523,9 @@ export interface RhoSharedReceipt3 {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedSchema6".
+ * via the `definition` "RhoSharedSchema7".
  */
-export interface RhoSharedSchema6 {
+export interface RhoSharedSchema7 {
   document: {
     documentId: string;
     from: number;
@@ -3438,7 +3548,7 @@ export interface RhoSharedReadOutput2 {
   retainedFromVersion?: number;
   scope: RhoSharedScope;
   selection:
-    | RhoSharedSchema6
+    | RhoSharedSchema7
     | {
         /**
          * @minItems 1
@@ -3689,6 +3799,77 @@ export interface RhoSharedAccess2 {
  */
 export interface RhoSharedStartOutput {
   session: RhoSharedSessionItem2;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedClonedFrom".
+ */
+export interface RhoSharedClonedFrom {
+  id: string;
+  version?: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedDefaults".
+ */
+export interface RhoSharedDefaults {
+  sidePanel?: 'agent' | 'notes' | 'none';
+  studioMode?: 'split' | 'time';
+  themeMode?: 'system' | 'light' | 'dark';
+  themePreset?: 'ink' | 'sage' | 'warm-paper' | 'graphite' | 'obsidian';
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedTemplateItem".
+ */
+export interface RhoSharedTemplateItem {
+  author?: string;
+  clonedFrom?: RhoSharedClonedFrom;
+  createdAt?: string;
+  defaults?: RhoSharedDefaults;
+  description: string;
+  format: 'rho.workspace-template/1';
+  id: string;
+  market?: {
+    digest: string;
+    id: string;
+    title: string;
+    url: string;
+  };
+  name: string;
+  nodes: RhoSharedNodes2;
+  recipe?: string;
+  recommendedPlugins?: RhoSharedRecommendedPlugins;
+  rootId: string;
+  source: 'shipped' | 'user' | 'market';
+  /**
+   * @maxItems 12
+   */
+  tags?: string[];
+  updatedAt?: string;
+  version?: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedTemplate".
+ */
+export interface RhoSharedTemplate {
+  author?: string;
+  clonedFrom?: RhoSharedClonedFrom;
+  defaults?: RhoSharedDefaults;
+  description: string;
+  format: 'rho.workspace-template/1';
+  id: string;
+  name: string;
+  nodes: RhoSharedNodes2;
+  recipe?: string;
+  recommendedPlugins?: RhoSharedRecommendedPlugins;
+  rootId: string;
+  /**
+   * @maxItems 12
+   */
+  tags?: string[];
+  version?: string;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -6137,7 +6318,7 @@ export interface InteractionSelectionSetInput {
   projectId: string;
   scope: RhoSharedScope;
   selection:
-    | RhoSharedSchema6
+    | RhoSharedSchema7
     | {
         /**
          * @minItems 1
@@ -6595,6 +6776,66 @@ export interface KernelStopInput {
   projectId: string;
   save?: boolean;
   sessionId: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "LayoutTemplateListInput".
+ */
+export interface LayoutTemplateListInput {
+  includeMarkets?: boolean;
+  projectId?: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "LayoutTemplateListOutput".
+ */
+export interface LayoutTemplateListOutput {
+  autoApplyDefault: boolean;
+  defaultTemplateId: string;
+  limits: {
+    [k: string]: unknown;
+  };
+  markets: RhoSharedMarkets2;
+  templates: RhoSharedTemplates;
+}
+export interface LayoutTemplateManageInput1 {
+  action: 'save' | 'clone' | 'delete' | 'setDefault' | 'export' | 'import';
+  autoApplyDefault?: boolean;
+  defaultTemplateId?: string;
+  id?: string;
+  name?: string;
+  newId?: string;
+  overwrite?: boolean;
+  projectId?: string;
+  raw?: string;
+  sourceId?: string;
+  template?: RhoSharedTemplate;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "LayoutTemplateManageOutput".
+ */
+export interface LayoutTemplateManageOutput {
+  action: string;
+  autoApplyDefault?: boolean;
+  defaultTemplateId?: string;
+  deletedId?: string;
+  json?: string;
+  recipe?: string;
+  template?: RhoSharedTemplateItem;
+}
+export interface LayoutTemplateMarketInput1 {
+  action: 'add' | 'refresh' | 'remove';
+  expectedRevision?: number;
+  id?: string;
+  url?: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "LayoutTemplateMarketOutput".
+ */
+export interface LayoutTemplateMarketOutput {
+  markets: RhoSharedMarkets2;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -7501,6 +7742,8 @@ export interface SessionGrantInput {
     | 'kernel.run'
     | 'kernel.server.skill'
     | 'kernel.servers'
+    | 'layout.template.list'
+    | 'layout.template.manage'
     | 'media.describe'
     | 'notes.append'
     | 'notes.branches'
@@ -8464,6 +8707,9 @@ export interface RhoOperations {
   "kernel.session.resources": { input: KernelSessionResourcesInput; output: KernelSessionResourcesOutput };
   "kernel.start": { input: KernelStartInput; output: KernelStartOutput };
   "kernel.stop": { input: KernelStopInput; output: KernelStopOutput };
+  "layout.template.list": { input: LayoutTemplateListInput; output: LayoutTemplateListOutput };
+  "layout.template.manage": { input: LayoutTemplateManageInput; output: LayoutTemplateManageOutput };
+  "layout.template.market": { input: LayoutTemplateMarketInput; output: LayoutTemplateMarketOutput };
   "media.describe": { input: MediaDescribeInput; output: MediaDescribeOutput };
   "notes.append": { input: NotesAppendInput; output: NotesAppendOutput };
   "notes.branches": { input: NotesBranchesInput; output: NotesBranchesOutput };
@@ -8536,5 +8782,5 @@ export type RhoInput<M extends RhoMethod> = RhoOperations[M]['input'];
 export type RhoOutput<M extends RhoMethod> = RhoOperations[M]['output'];
 
 /** The names a caller may pass to protocol.describe / protocol.validate. */
-export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","agent.skills.list","agent.skills.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.digest","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.connection","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.session.resources","kernel.start","kernel.stop","media.describe","notes.append","notes.branches","notes.merge","notes.propose","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.graph.synthesize","project.list","project.open","project.openFile","project.paths","project.pick","project.remove","project.restore","project.reveal","project.runs","project.source.add","project.source.pick","project.tableSnapshot","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.review","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","visual.read","visual.session.sync","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
+export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","agent.skills.list","agent.skills.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.digest","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.connection","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.session.resources","kernel.start","kernel.stop","layout.template.list","layout.template.manage","layout.template.market","media.describe","notes.append","notes.branches","notes.merge","notes.propose","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.graph.synthesize","project.list","project.open","project.openFile","project.paths","project.pick","project.remove","project.restore","project.reveal","project.runs","project.source.add","project.source.pick","project.tableSnapshot","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.review","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","visual.read","visual.session.sync","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
 export type RhoInputFor<M extends RhoMethod> = RhoOperations[M]['input'];

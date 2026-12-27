@@ -240,6 +240,7 @@ export function SettingsToolsPopover({
   onShowAgentPage,
   onChooseProject,
   onPlugins,
+  onOpenLayoutGallery,
   onOpenProcesses,
   onRunCaptureExport,
 }: {
@@ -269,6 +270,7 @@ export function SettingsToolsPopover({
   onShowAgentPage: (tab: AgentTab) => void;
   onChooseProject: (next: ProjectSummary) => void;
   onPlugins: () => void;
+  onOpenLayoutGallery?: () => void;
   onOpenProcesses: () => void;
   onRunCaptureExport: (kind: CaptureExportKind) => void;
 }) {
@@ -290,6 +292,7 @@ export function SettingsToolsPopover({
         <>
           <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>{getLanguage().t.plugins}</span></button>
           <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onShowSection('rho-skills'); })}><Icon name="book" size={15} /><span>{getLanguage().t.builtinSkills}</span></button>
+          {onOpenLayoutGallery && <button role="menuitem" className="nav-tools-item" onClick={closeTools(onOpenLayoutGallery)}><Icon name="layout" size={15} /><span>{uiText("Workspace layouts")}</span></button>}
         </>
       )}
       {!link && (
@@ -413,6 +416,7 @@ export function ShellNavigation({
   onShowSection,
   onChooseProject,
   onPlugins,
+  onOpenLayoutGallery,
   onOpenProcesses,
   onRunCaptureExport,
   onToggleConnect,
@@ -511,6 +515,7 @@ export function ShellNavigation({
   onShowSection: (section: Section) => void;
   onChooseProject: (next: ProjectSummary) => void;
   onPlugins: () => void;
+  onOpenLayoutGallery?: () => void;
   onOpenProcesses: () => void;
   onRunCaptureExport: (kind: CaptureExportKind) => void;
   onToggleConnect: () => void;
@@ -754,6 +759,7 @@ export function ShellNavigation({
               onShowAgentPage={onShowAgentPage}
               onChooseProject={onChooseProject}
               onPlugins={onPlugins}
+              onOpenLayoutGallery={onOpenLayoutGallery}
               onOpenProcesses={onOpenProcesses}
               onRunCaptureExport={onRunCaptureExport}
             />
@@ -792,6 +798,7 @@ export function ShellTopbar({
   topbarMenuOpen,
   setTopbarMenuOpen,
   studioAddMenu,
+  layoutTemplatesSection,
   link,
   railDocked = false,
   notesTrigger,
@@ -838,6 +845,7 @@ export function ShellTopbar({
   topbarMenuOpen: boolean;
   setTopbarMenuOpen: (next: boolean | ((v: boolean) => boolean)) => void;
   studioAddMenu: ReactNode;
+  layoutTemplatesSection?: (close: () => void) => ReactNode;
   link: BrowserConnection | null;
   railDocked?: boolean;
   notesTrigger: RefObject<HTMLButtonElement | null>;
@@ -970,6 +978,7 @@ export function ShellTopbar({
             topbarMenuOpen={topbarMenuOpen}
             setTopbarMenuOpen={setTopbarMenuOpen}
             studioAddMenu={studioAddMenu}
+            layoutTemplatesSection={layoutTemplatesSection}
             onNewWorkspace={onNewWorkspace}
             showNotes={!link}
             notesTrigger={notesTrigger}

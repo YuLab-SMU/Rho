@@ -24,6 +24,7 @@ import * as context from './handlers/context.js';
 import * as observation from './handlers/observation.js';
 import * as console from './handlers/console.js';
 import * as kernel from './handlers/kernel.js';
+import * as layout from './handlers/layout.js';
 import * as figure from './handlers/figure.js';
 import * as skills from './handlers/skills.js';
 
@@ -54,6 +55,7 @@ export const handlers = {
   ...observation,
   ...console,
   ...kernel,
+  ...layout,
   ...figure,
   ...skills,
 };

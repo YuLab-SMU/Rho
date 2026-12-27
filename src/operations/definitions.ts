@@ -17,6 +17,7 @@ import { figure } from './rules/figure.js';
 import { graph } from './rules/graph.js';
 import { interaction } from './rules/interaction.js';
 import { kernel } from './rules/kernel.js';
+import { layout } from './rules/layout.js';
 import { notes } from './rules/notes.js';
 import { observation } from './rules/observation.js';
 import { project } from './rules/project.js';
@@ -69,6 +70,7 @@ export const operationRules = {
   ...graph,
   ...interaction,
   ...kernel,
+  ...layout,
   ...notes,
   ...observation,
   ...project,

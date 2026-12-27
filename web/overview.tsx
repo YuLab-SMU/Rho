@@ -109,6 +109,7 @@ interface Props {
   onConsole?: (turn?: string) => void;
   onNotebook?: (notebook?: string | null) => void;
   onOpenNotes?: () => void;
+  onOpenLayoutGallery?: () => void;
   onReview?: (id: string) => void;
   onCompareStaleClaim?: (claim: ServerClaimSummary) => void;
   onFileHistory?: (path: string) => void;
@@ -202,7 +203,7 @@ function ReviewEntry({ review, openCount, onOpen }: { review: RhoOutput<'annotat
   </button>;
 }
 
-export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onOpenWorkspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim, onFileHistory }: Props) {
+export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onOpenWorkspace, onOpenLayoutGallery, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim, onFileHistory }: Props) {
   const { t } = useLanguage();
   const [inspection, setInspection] = useState<{ conversationId: string; path?: string }>();
   // A linked tab's Agent sessions with access are read only while their section is open.
@@ -288,8 +289,9 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const guideFirst = !boarded && !review && !snapshot.compositions.length;
   const browseLeads = (rootEntries ?? 0) > 0;
   const nextSteps = ([
+    { key: 'studio', label: uiText("Open Workspace"), icon: 'layout', run: () => onOpenWorkspace(), primary: !browseLeads },
     { key: 'files', label: t.browseFiles, icon: 'folder', run: () => onSection('files'), primary: browseLeads },
-    { key: 'agent', label: t.workAgent, icon: 'prompt', run: () => onAgent(), primary: !browseLeads },
+    { key: 'agent', label: t.workAgent, icon: 'prompt', run: () => onAgent(), primary: false },
   ] satisfies Array<{ key: string; label: string; icon: IconName; run: () => void; primary: boolean }>)
     .sort((left, right) => Number(right.primary) - Number(left.primary));
   async function listFolder(at = '') {
@@ -441,7 +443,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
           {snapshot.taskMap?.items.length ? <section className="project-section"><div className="section-heading"><h2>{uiText("From your Agent")}</h2></div><ul className="agent-notes">{snapshot.taskMap.items.map(item => <li key={item.id} data-fact="agent"><strong>{item.title}</strong>{item.summary && <p>{item.summary}</p>}<small>{snapshot.taskMap!.vocabulary.states[item.state]?.label ?? item.state}</small></li>)}</ul></section> : null}
         </div>
         {side && <aside className="project-side">
-          {(snapshot.compositions.length > 0 || workAllowed) && <section className="project-section"><div className="section-heading"><h2>{uiText("Continue working")}</h2></div>
+          {(snapshot.compositions.length > 0 || workAllowed) && <section className="project-section"><div className="section-heading"><h2>{uiText("Continue working")}</h2>{onOpenLayoutGallery && <button className="text-button" onClick={onOpenLayoutGallery}>{uiText("Layouts")}</button>}</div>
             <div className="workspace-grid">{sortManualWorkspaces(snapshot.compositions.filter(c => !processConversation(c.compositionId)).map(c => classifyManualWorkspace(c, snapshot, [], { name: agentDisplayName, key: brandOf }))).map(item => {
               const c = item.composition, lead = item.collaborators[0];
               return <button key={c.compositionId} className="workspace-card" onClick={() => onLayout(c.compositionId)}>

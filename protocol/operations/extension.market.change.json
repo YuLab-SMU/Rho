@@ -4,22 +4,7 @@
     "additionalProperties": false,
     "oneOf": [
       {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "const": "add"
-          },
-          "url": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "action",
-          "url"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/schema_1b53976e"
       },
       {
         "additionalProperties": false,

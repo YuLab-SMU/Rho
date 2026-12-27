@@ -2,6 +2,7 @@ import { checkDefinitions } from './operations/definitions.js';
 import { snapshotParts } from './observation-parts.js';
 import { agentAccess } from './agent-access.js';
 import { extensionOperations, extensionResponses, extensionDescriptions } from './extension-contract.js';
+import { layoutTemplateOperations, layoutTemplateResponses, layoutTemplateDescriptions } from './layout-template-contract.js';
 import { evidenceSchema } from './evidence-capture.js';
 import { ownerContracts } from './contracts/owners.generated.js';
 import { enhancementSchemas } from './enhancement-contracts.js';
@@ -64,7 +65,7 @@ for (const owner of ['documents', 'files', 'r', 'requirements', 'tables', 'media
   }
 }
 
-export const operations: Record<string, any> = { ...base.operations, ...extensionOperations,
+export const operations: Record<string, any> = { ...base.operations, ...extensionOperations, ...layoutTemplateOperations,
   'observation.snapshot': obj({ ...project, parts: { type: 'array', items: { enum: snapshotParts }, maxItems: snapshotParts.length, uniqueItems: true }, after: integer, knownCatalogDigest: digest, activityAfter: integer, includeHost: { type: 'boolean' } }, ['projectId']),
   'protocol.describe': obj({ ...project, method: text, cursor: { type: ['string', 'null'], maxLength: 128 }, limit: { type: 'integer', minimum: 1, maximum: 100 }, maxBytes: { type: 'integer', minimum: 1024, maximum: 65536 } }, []),
   'project.pick': obj({}),
@@ -527,7 +528,7 @@ const noteReview = obj({ ...noteBase, preview: digest, version: positive, revisi
   lines: array(obj({ line: positive, before: text, current: { type: 'string' }, conflict: { type: 'boolean' } })),
   blocked: { type: 'string' } });
 
-export const responses: Record<string, any> = { ...base.responses, ...ownerResponses, ...extensionResponses,
+export const responses: Record<string, any> = { ...base.responses, ...ownerResponses, ...extensionResponses, ...layoutTemplateResponses,
   'project.work.read': projectWorkSchema(sessionObservation),
   'project.open': { ...contract.projectRecordSchema, properties: { ...contract.projectRecordSchema.properties, host: contract.cliSchema }, required: [...contract.projectRecordSchema.required, 'host'] },
   'project.pick': response({ cancelled: { type: 'boolean' }, project: { anyOf: [contract.projectSummarySchema, { type: 'null' }] } }),
@@ -809,6 +810,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
 responses['session.grant'].properties.profile = operations['session.grant'].properties.profile;
 export const descriptions = {
   ...extensionDescriptions,
+  ...layoutTemplateDescriptions,
   'workspace.observe': 'Assigned presenter only: bounded layout/basis/owner summary/visibility projection. No feedback, full documents or native trace. Reading starts no model or renderer.',
   'workspace.enhance': 'Assigned presenter only: conditional display emphasis/title/plain Agent note using exact current generation, witness and observation. Does not modify business resources, feedback or protection.',
   'capability.index': 'Read a small role-narrowed index of currently authorized, enabled operations and immutable Skill/contract references.',

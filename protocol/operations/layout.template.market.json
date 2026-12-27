@@ -1,0 +1,77 @@
+{
+  "method": "layout.template.market",
+  "inputSchema": {
+    "additionalProperties": false,
+    "oneOf": [
+      {
+        "$ref": "shared.json#/definitions/schema_1b53976e"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "refresh",
+              "remove"
+            ]
+          },
+          "expectedRevision": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "expectedRevision"
+        ],
+        "type": "object"
+      }
+    ],
+    "properties": {
+      "action": {
+        "enum": [
+          "add",
+          "refresh",
+          "remove"
+        ]
+      },
+      "expectedRevision": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "id": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "url": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "action"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "markets": {
+        "$ref": "shared.json#/definitions/markets_92abc7d9"
+      }
+    },
+    "required": [
+      "markets"
+    ],
+    "type": "object"
+  },
+  "description": "Local person/operator: add an HTTPS community layout gallery index, refresh it explicitly, or remove its source. Failed refresh retains the last valid index. Listing never fetches remote URLs."
+}

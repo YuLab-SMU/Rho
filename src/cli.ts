@@ -84,6 +84,7 @@ SERVICE_STATE/rho.log and the last start's in rho.previous.log.
 
 Less common:
   rho plugin --help                          develop, install and manage independent plugins
+  rho layout --help                          list, clone, export, import and share Studio workspace layouts
   rho capture --help                         capture Rho screens and action sequences to PNG, GIF, MP4 or WebM
   rho --verify-evidence PATH                 verify a read-only evidence package
   rho --pair PRIVATE_CONNECTION_FILE [--root PROJECTS_RELATIVE_DIRECTORY] [--open]
@@ -159,6 +160,9 @@ if (command === 'storage') {
   process.exitCode = await (await import('./foundation-cli.js')).foundationCli(command!, process.argv.slice(3));
 } else if (process.argv[2] === 'plugin') {
   try { await (await import('./plugin-cli.js')).pluginCli(process.argv.slice(3)); }
+  catch (error) { process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n'); process.exitCode = 1; }
+} else if (process.argv[2] === 'layout') {
+  try { await (await import('./layout-cli.js')).layoutCli(process.argv.slice(3)); }
   catch (error) { process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n'); process.exitCode = 1; }
 } else if (process.argv[2] === 'connect') {
   process.exitCode = await (await import('./connect-cli.js')).connectCli(process.argv.slice(3));
