@@ -157,7 +157,7 @@ function legacyFallbackCss() {
   ].join('\n');
 }
 
-function chromeController({ nativeTheme, screen, profile, ipcMain, windows = process.platform === 'win32' }) {
+function chromeController({ nativeTheme, screen, profile, ipcMain, windows = process.platform === 'win32', showMenu }) {
   const themeFile = join(profile, 'theme.json');
   const boundsFile = join(profile, 'window-state.json');
   const clients = new Map();
@@ -250,6 +250,14 @@ function chromeController({ nativeTheme, screen, profile, ipcMain, windows = pro
     return snapshot(entry.win);
   });
 
+  // Windows' title bar overlay hides the native menu bar. The renderer
+  // can request the existing menu only, never select an action or window.
+  if (windows) ipcMain.on('rho-desktop:menu', event => {
+    if (!allowed(event)) return;
+    const { win } = clients.get(event.sender);
+    if (win.isFocused()) showMenu(win);
+  });
+
   ipcMain.on('rho-desktop:chrome-ready', event => {
     if (!allowed(event)) return;
     const entry = clients.get(event.sender);
@@ -335,23 +343,45 @@ function chromeController({ nativeTheme, screen, profile, ipcMain, windows = pro
       };
       clients.set(contents, entry);
       applyThemeToWindow(win);
+      // F10 also works with a compatible service predating the menu button.
+      if (windows) contents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown' || input.key !== 'F10' || input.isAutoRepeat ||
+            input.control || input.shift || input.alt || input.meta || !win.isFocused() ||
+            !localPage(contents.getURL(), target.origin)) return;
+        event.preventDefault();
+        showMenu(win);
+      });
 
+      // At fractional Windows scales getNormalBounds rounds the outer
+      // frame outwards. Feeding that width back to the constructor grows
+      // the window on every launch. Keep the logical client size and
+      // remember the last normal size across maximization/full screen.
+      let normalSize;
+      const rememberSize = () => {
+        if (!windows || !persistBounds || !win.getContentBounds || win.isDestroyed?.() ||
+            win.isMaximized?.() || win.isFullScreen?.() || win.isMinimized?.()) return;
+        const { width, height } = win.getContentBounds();
+        if (width > 0 && height > 0) normalSize = { width, height };
+      };
+      rememberSize();
       const saveBounds = () => {
         if (!persistBounds || win.isDestroyed?.()) return;
         if (typeof win.isMinimized === 'function' && win.isMinimized()) return;
+        rememberSize();
         const rect = typeof win.getNormalBounds === 'function' ? win.getNormalBounds() : win.getBounds?.();
         if (!rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) return;
         writeJson(boundsFile, {
           x: Math.round(rect.x),
           y: Math.round(rect.y),
-          width: Math.max(MIN_WIDTH, Math.round(rect.width)),
-          height: Math.max(MIN_HEIGHT, Math.round(rect.height)),
+          width: Math.max(MIN_WIDTH, Math.round(normalSize?.width ?? rect.width)),
+          height: Math.max(MIN_HEIGHT, Math.round(normalSize?.height ?? rect.height)),
           maximized: typeof win.isMaximized === 'function' ? !!win.isMaximized() : false,
         });
       };
 
       const scheduleSave = () => {
         if (!persistBounds) return;
+        rememberSize();
         if (entry.saveTimer) clearTimeout(entry.saveTimer);
         entry.saveTimer = setTimeout(() => {
           entry.saveTimer = null;

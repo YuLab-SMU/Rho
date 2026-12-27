@@ -986,6 +986,20 @@ export function ShellTopbar({
             onToggleAgent={onToggleAgent}
           />
         )}
+        {typeof window !== 'undefined' && window.rhoDesktop?.showMenu && (
+          <button
+            type="button"
+            className="icon-button desktop-menu"
+            aria-label={t.desktopMenu}
+            aria-haspopup="menu"
+            aria-keyshortcuts="F10"
+            title={t.desktopMenu + ' (F10)'}
+            onClick={() => window.rhoDesktop?.showMenu?.()}
+          >
+            <span>{t.desktopMenu}</span>
+            <Icon name="more-horizontal" size={16} />
+          </button>
+        )}
       </div>
     </header>
   );

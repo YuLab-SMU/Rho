@@ -1,6 +1,7 @@
 export const en = {
   // Language and shared controls
   windowTitle: "Rho Workspace",
+  desktopMenu: "Menu",
   language: "Language",
   followSystem: "Follow system",
   systemLanguage: "System",

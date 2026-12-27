@@ -5,7 +5,7 @@ const { serviceCommand, connect, localPage, place } = require('./service.cjs');
 const { IncompatibleService, requires } = require('./compatibility.cjs');
 const { retainedRuntime } = require('./runtime.cjs');
 const { languageController } = require('./language.cjs');
-const { chromeController } = require('./chrome.cjs');
+const { chromeController, TITLEBAR_HEIGHT } = require('./chrome.cjs');
 const { host, layout } = require('./platform.cjs');
 const { hasFeed, desktopUpdates, canReplace } = require('./updates.cjs');
 
@@ -67,6 +67,13 @@ function createWorkspace(origin, state, version) {
   const anchor = [...workspaces.keys()].at(-1);
   const { options, maximized } = chrome.workspaceOptions(anchor);
   const win = new BrowserWindow({ ...options, webPreferences });
+  if (windows) {
+    // The constructor and setBounds round the overlay frame differently.
+    // Restore the saved client dimensions before making the window visible.
+    const { width, height } = options;
+    const { x, y } = win.getBounds();
+    win.setBounds({ x: options.x ?? x, y: options.y ?? y, width, height });
+  }
   const target = { origin, state, version };
   workspaces.set(win, target);
   chrome.observe(win, target, { persistBounds: true });
@@ -76,12 +83,17 @@ function createWorkspace(origin, state, version) {
     workspaces.delete(win);
     workspaces.set(win, target);
   });
+  let lastLocation;
   win.on('close', () => {
-    if (workspaces.size > 1) return;
-    try { writeFileSync(bookmark, place(new URL(win.webContents.getURL()).hash), { mode: 0o600 }); }
+    try { lastLocation = place(new URL(win.webContents.getURL()).hash); }
+    catch { lastLocation = undefined; }
+  });
+  win.on('closed', () => {
+    workspaces.delete(win);
+    if (workspaces.size || lastLocation === undefined) return;
+    try { writeFileSync(bookmark, lastLocation, { mode: 0o600 }); }
     catch { /* Closing never depends on saving a bookmark. */ }
   });
-  win.on('closed', () => workspaces.delete(win));
   return { win, maximized };
 }
 
@@ -158,7 +170,7 @@ async function chooseProject() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => openWorkspace());
+  app.on('second-instance', () => { if (cli) void openWorkspace(); });
   app.on('open-file', (event, targetPath) => {
     event.preventDefault();
     try {
@@ -170,7 +182,7 @@ else {
   // On Windows closing the last window should release the shell executable.
   // On macOS Dock activation reopens observation. The CLI owns the service.
   app.on('window-all-closed', () => { if (windows) app.quit(); });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     let bundled, updateMenu, downloadProgress;
@@ -226,16 +238,23 @@ else {
       renderMenu();
     }
     language = languageController(app, profile, ipcMain, renderMenu);
-    chrome = chromeController({ nativeTheme, screen, profile, ipcMain, windows });
+    chrome = chromeController({
+      nativeTheme, screen, profile, ipcMain, windows,
+      showMenu: win => Menu.getApplicationMenu()?.popup({
+        window: win, x: Math.max(0, win.getContentBounds().width - 190), y: TITLEBAR_HEIGHT,
+      }),
+    });
     const configured = app.isPackaged && hasFeed(process.resourcesPath);
     try {
       const record = JSON.parse(readFileSync(join(process.resourcesPath, 'desktop-composition.json'), 'utf8'));
-      if (record.platform !== host || record.desktop.version !== app.getVersion()) throw new Error('Desktop version mismatch.');
+      if (record.platform !== host || record.desktop.version !== app.getVersion() || !record.serviceSha256)
+        throw new Error('Desktop composition mismatch.');
       bundled = record.rho.version;
-      const resources = configured || windows ? retainedRuntime(process.resourcesPath, profile, record.serviceSha256) : process.resourcesPath;
+      const resources = configured || windows ? await retainedRuntime(process.resourcesPath, profile, record.serviceSha256) : process.resourcesPath;
       cli = serviceCommand(resources, home);
-    } catch {
-      dialog.showErrorBox(text('Rho could not prepare its local service.'),
+    } catch (error) {
+      const code = /^E[A-Z0-9_]+$/.test(error.code) ? ' (' + error.code + ')' : '';
+      dialog.showErrorBox(text('Rho could not prepare its local service.') + code,
         text('Check free space and the service files in {0}. Existing services were left running.', join(profile, 'runtimes')));
       return app.quit();
     }

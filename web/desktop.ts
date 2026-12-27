@@ -23,6 +23,7 @@ declare global {
     rhoDesktop?: {
       platform: string;
       read(): Promise<DesktopWindowState | null>;
+      showMenu?(): void;
       setChromeReady(): void;
       setTheme(theme: DesktopThemePayload): void;
       subscribe(listener: (state: DesktopWindowState) => void): void;

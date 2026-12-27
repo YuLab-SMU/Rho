@@ -10,6 +10,7 @@ if (process.isMainFrame) {
   });
   contextBridge.exposeInMainWorld('rhoDesktop', {
     platform: process.platform,
+    ...(process.platform === 'win32' ? { showMenu: () => ipcRenderer.send('rho-desktop:menu') } : {}),
     read: () => ipcRenderer.invoke('rho-desktop:read'),
     setChromeReady: () => ipcRenderer.send('rho-desktop:chrome-ready'),
     setTheme: theme => ipcRenderer.send('rho-desktop:theme', theme),

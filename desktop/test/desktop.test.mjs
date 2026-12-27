@@ -328,9 +328,10 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
   assert.equal(nativeState.bg, '#090a0e');
 
   // Resize window, close app, relaunch and verify persisted dimensions and dark background restore.
-  await app.evaluate(({ BrowserWindow }) => {
+  const originalWindow = await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];
     win.setBounds({ x: 120, y: 80, width: 1120, height: 740 });
+    return win.getNormalBounds();
   });
   await page.waitForTimeout(400);
   await quit(app);
@@ -342,13 +343,15 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
   const restoredWin = await app.evaluate(({ BrowserWindow, nativeTheme }) => {
     const win = BrowserWindow.getAllWindows()[0];
     return {
-      bounds: win.getNormalBounds(),
+      bounds: process.platform === 'win32' ? win.getContentBounds() : win.getNormalBounds(),
+      frame: win.getNormalBounds(),
       bg: win.getBackgroundColor().toLowerCase(),
       themeSource: nativeTheme.themeSource,
     };
   });
   assert.equal(restoredWin.bounds.width, 1120);
   assert.equal(restoredWin.bounds.height, 740);
+  if (expectedPlatform === 'win32') assert.deepEqual(restoredWin.frame, originalWindow);
   assert.equal(restoredWin.bg, '#090a0e');
   assert.equal(restoredWin.themeSource, 'dark');
 });

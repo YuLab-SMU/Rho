@@ -93,14 +93,17 @@ test('language is a client preference across project opening, drafts and network
   catch { return t.skip('No local Chromium/Chrome binary available'); }
   t.after(() => browser.close());
   const root = await realpath(await mkdtemp(join(tmpdir(), 'rho-language-')));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  let service;
+  t.after(async () => {
+    try { await service?.close(); }
+    finally { await rm(root, { recursive: true, force: true }); }
+  });
   const folder = join(root, '项目 01');
   await mkdir(folder);
   const csv = 'name,value\n苏州,5\n';
   await writeFile(join(folder, '数据.csv'), csv);
-  const service = await new RhoService({ root, stateDir: join(root, '.state'), example: false,
+  service = await new RhoService({ root, stateDir: join(root, '.state'), example: false,
     coreBinary: '/missing', rscript: '/missing' }).start();
-  t.after(() => service.close());
   const admin = new RhoClient({ url: service.url, token: service.adminToken });
   const client = await browser.newContext({ locale: 'zh-CN', reducedMotion: 'reduce', viewport: { width: 1250, height: 820 } });
   const errors = [];
