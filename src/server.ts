@@ -1,3 +1,4 @@
+import { explainFailure } from './failure.js';
 import { openProjectRecords } from './storage/migration.js';
 import { paths as recordPaths, preflight } from './storage/format.js';
 import { hasStagedChanges, metadata, stageEvent, transactMetadata } from './storage/metadata.js';
@@ -88,29 +89,6 @@ const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
 
 const validators = Object.fromEntries(Object.entries(operations).map(([k, v]) => [k, ajv.compile<any>(v)]));
-// Filesystem and platform refusals say what to change; anything else keeps the
-// conservative "inspect its state" wording, because the effect is genuinely unknown.
-function explainFailure(e: any): [string, string, Record<string, unknown>] {
-  const code = e?.code as string | undefined, target = e?.path as string | undefined;
-  const where = target ? ` ${target}` : '';
-  switch (code) {
-    case 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH':
-    case 'CSV_RECORD_INCONSISTENT_COLUMNS':
-      return ['invalid', 'Rows have different numbers of fields. Open Text to inspect the separators and quotes.', { code }];
-    case 'CSV_QUOTE_NOT_CLOSED':
-    case 'CSV_INVALID_CLOSING_QUOTE':
-    case 'INVALID_OPENING_QUOTE':
-      return ['invalid', 'The table has inconsistent quoting. Open Text to inspect the original lines.', { code }];
-    case 'ENOENT': return ['not_found', `Nothing exists at${where || ' the requested path'}.`, { code, path: target }];
-    case 'EACCES':
-    case 'EPERM': return ['scope', `Rho may not write${where}. Check the folder's permissions, or run Rho outside a restricting sandbox.`, { code, path: target, remedy: 'Grant the process write access to that folder, or select a folder it already owns.' }];
-    case 'ENOSPC': return ['limit', 'The disk has no space left for this write.', { code, limit: 'disk' }];
-    case 'EROFS': return ['scope', `The volume holding${where} is read-only.`, { code, path: target }];
-    case 'EMFILE':
-    case 'ENFILE': return ['limit', 'Too many files are open for this process.', { code }];
-    default: return ['storage', 'The operation could not be confirmed; retain the original identity and inspect its state.', { code }];
-  }
-}
 // `x-rho-client: name/version`, each part URI-encoded: the MCP client's own name for itself.
 // Printable text only, bounded; anything else is ignored rather than shown.
 function clientOf(header: string | string[] | undefined) {

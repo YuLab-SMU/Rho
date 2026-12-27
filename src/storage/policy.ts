@@ -25,7 +25,7 @@ export function reader(file: string, format: number, identity?: string) {
   requireWal();
   const db = new (nodeSqlite().DatabaseSync)(file, { readOnly: true });
   try {
-    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA foreign_keys=ON');
+    db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=1500');
     verify(db, format, identity);
     return db;
   } catch (err) { db.close(); throw err; }

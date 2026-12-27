@@ -1,0 +1,164 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { expect } from '@playwright/test';
+import { digest } from '@rho-workspace/plugin-contracts';
+import { explainFailure } from '../dist/failure.js';
+import { RhoService } from '../dist/server.js';
+import { CheckedClient } from './checked-client.mjs';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
+
+test('explainFailure translates worker CSV, filesystem and SQLite failures without leaking internal paths', () => {
+  const root = '/tmp/project';
+  assert.deepEqual(
+    explainFailure({ code: 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH' }, { readOnly: true, root }),
+    ['invalid', 'Rows have different numbers of fields. Open Text to inspect the separators and quotes.', { code: 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH' }],
+  );
+  assert.deepEqual(
+    explainFailure({ code: 'CSV_QUOTE_NOT_CLOSED' }, { readOnly: true, root }),
+    ['invalid', 'The table has inconsistent quoting. Open Text to inspect the original lines.', { code: 'CSV_QUOTE_NOT_CLOSED' }],
+  );
+  assert.deepEqual(
+    explainFailure({ code: 'CSV_MAX_RECORD_SIZE' }, { readOnly: true, root }),
+    ['limit', 'A row exceeds the table record byte limit. Open Text to inspect the file.', { code: 'CSV_MAX_RECORD_SIZE', limit: 'maxRecordBytes' }],
+  );
+  assert.deepEqual(
+    explainFailure({ code: 'ENOENT', path: '/tmp/project/data/raw_counts.csv' }, { readOnly: true, root }),
+    ['not_found', 'The original file could not be found. Check Files before retrying.', { code: 'ENOENT', path: 'data/raw_counts.csv' }],
+  );
+  assert.deepEqual(
+    explainFailure({ code: 'ENOENT', path: '/tmp/project/.rho/plugins/snapshots/abc' }, { readOnly: true, root }),
+    ['storage', 'A retained snapshot or project record is missing. Check the original files before retrying.', { code: 'ENOENT' }],
+  );
+  assert.deepEqual(
+    explainFailure({ code: 'EACCES', path: '/tmp/project/data/raw_counts.csv' }, { readOnly: true, root }),
+    ['scope', 'Rho may not read this file. Check the folder permissions.', { code: 'EACCES', path: 'data/raw_counts.csv' }],
+  );
+  assert.deepEqual(
+    explainFailure({ errcode: 5 }, { readOnly: true, root }),
+    ['unavailable', 'Project records are temporarily busy. Try again in a moment.', { code: 'SQLITE_BUSY' }],
+  );
+  assert.deepEqual(
+    explainFailure(new Error('boom'), { readOnly: true, root, fallback: 'Project inputs could not be read. Check the original files before retrying.' }),
+    ['storage', 'Project inputs could not be read. Check the original files before retrying.', {}],
+  );
+});
+
+test('data.page worker reports actionable CSV and missing-file failures and TableView localizes them with Open as text', { timeout: 65000 }, async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-table-errors-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5 }));
+  const dir = path.join(root, 'Mouse-KO');
+  await fs.mkdir(dir);
+  const raggedCsv = 'WT_1,WT_2,KO_1\nCd74,104,98,12\nH2-Eb1,88,91,9\n';
+  const brokenCsv = 'gene,note\nCd74,"unterminated\n';
+  const vanishedCsv = 'gene,count\nCd74,104\n';
+  await fs.writeFile(path.join(dir, 'raw_counts.csv'), raggedCsv);
+  await fs.writeFile(path.join(dir, 'broken.csv'), brokenCsv);
+  await fs.writeFile(path.join(dir, 'vanished.csv'), vanishedCsv);
+
+  const service = await new RhoService({
+    root,
+    stateDir: path.join(root, '.state'),
+    example: false,
+    coreBinary: '/missing',
+    rscript: '/missing',
+  }).start();
+  t.after(() => service.close({ stopSessions: true }));
+
+  const client = new CheckedClient({ url: service.url, token: service.adminToken });
+  const project = await client.call('project.open', { path: 'Mouse-KO' });
+
+  const ragged = await client.call('agent.activity.capture', { projectId: project.id, path: 'raw_counts.csv' });
+  await assert.rejects(
+    client.call('data.page', { projectId: project.id, resource: { id: ragged.id, version: ragged.version }, offset: 0, limit: 50 }),
+    err => err?.error?.kind === 'invalid'
+      && err?.error?.message === 'Rows have different numbers of fields. Open Text to inspect the separators and quotes.'
+      && err?.error?.details?.code === 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH',
+  );
+
+  const broken = await client.call('agent.activity.capture', { projectId: project.id, path: 'broken.csv' });
+  await assert.rejects(
+    client.call('data.page', { projectId: project.id, resource: { id: broken.id, version: broken.version }, offset: 0, limit: 50 }),
+    err => err?.error?.kind === 'invalid'
+      && err?.error?.message === 'The table has inconsistent quoting. Open Text to inspect the original lines.'
+      && err?.error?.details?.code === 'CSV_QUOTE_NOT_CLOSED',
+  );
+
+  const registered = await client.call('resource.register', {
+    projectId: project.id,
+    expectedDigest: digest(vanishedCsv),
+    declaration: {
+      path: 'vanished.csv',
+      kind: 'table',
+      format: {
+        encoding: 'csv',
+        columns: [
+          { name: 'gene', type: 'string', nullValues: [] },
+          { name: 'count', type: 'number', nullValues: [] },
+        ],
+        key: null,
+      },
+    },
+  });
+  await fs.unlink(path.join(dir, 'vanished.csv'));
+  await assert.rejects(
+    client.call('data.page', { projectId: project.id, resource: { id: registered.id, version: registered.version }, offset: 0, limit: 50 }),
+    err => err?.error?.kind === 'not_found'
+      && err?.error?.message === 'The original file could not be found. Check Files before retrying.'
+      && err?.error?.details?.path === 'vanished.csv',
+  );
+
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser('auto')); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  t.after(() => browser.close());
+
+  const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'reduce', viewport: { width: 1280, height: 760 } });
+  page.setDefaultTimeout(10000);
+  const pageErrors = [];
+  page.on('pageerror', err => pageErrors.push(err.message));
+
+  await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
+  await page.getByText('raw_counts.csv', { exact: true }).first().click();
+
+  const alert = page.locator('.rho-table-alert[role="alert"]').first();
+  await expect(alert).toContainText('各行的列数不一致。请以文本打开检查分隔符和引号。');
+  await expect(page.locator('.rho-table-meta').first()).toContainText('无法读取表格');
+  await expect(page.locator('.rho-table-meta').first()).not.toContainText('正在读取行');
+
+  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'table-error-zh.png') });
+  }
+
+  // Switching to English updates the alert and header status in place.
+  await page.locator('.nav-tools-trigger').click();
+  await page.locator('.nav-tools-pop button[lang="en"]').click();
+  await page.locator('html[lang="en"]').waitFor();
+  await page.keyboard.press('Escape');
+  await expect(alert).toContainText('Rows have different numbers of fields. Open Text to inspect the separators and quotes.');
+  await expect(page.locator('.rho-table-meta').first()).toContainText('Table unreadable');
+
+  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'table-error-en.png') });
+  }
+
+  // Switching back to zh-CN and opening as text directly from the alert banner displays the raw file.
+  await page.locator('.nav-tools-trigger').click();
+  await page.locator('.nav-tools-pop button[lang="zh-CN"]').click();
+  await page.locator('html[lang="zh-CN"]').waitFor();
+  await page.keyboard.press('Escape');
+  await alert.getByRole('button', { name: '以文本打开', exact: true }).click();
+  const dialog = page.locator('dialog.table-text');
+  await expect(dialog.locator('pre')).toHaveText(raggedCsv);
+
+  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'table-error-text.png') });
+  }
+
+  assert.deepEqual(pageErrors, []);
+});

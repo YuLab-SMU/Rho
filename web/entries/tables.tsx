@@ -501,6 +501,9 @@ function Table(props: UiViewProps) {
           onOpenColumnNote={onOpenColumnNote}
           onOpenRowNote={onOpenRowNote}
           onClearPreview={previewId => void collab.clearPreview(previewId)}
+          onOpenText={tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version
+            ? () => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })
+            : undefined}
         />
         )}
       </div>

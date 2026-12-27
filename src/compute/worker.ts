@@ -1,3 +1,4 @@
+import { explainFailure } from '../failure.js';
 import { ProjectStore } from '../storage/store.js';
 import { RecordLayout } from '../storage/layout.js';
 import { ownerMetadata } from '../storage/metadata.js';
@@ -140,7 +141,11 @@ output.on('message', job => {
       output.postMessage({ value });
     }
     catch (e) {
-      const error = e instanceof Fault ? e : new Fault('storage', 'Project inputs could not be read. Check the original files before retrying.');
+      const error = e instanceof Fault ? e : new Fault(...explainFailure(e, {
+        readOnly: true,
+        root: job.project?.root,
+        fallback: 'Project inputs could not be read. Check the original files before retrying.',
+      }));
       output.postMessage({ error: { kind: error.kind, message: error.message, details: error.details } });
     }
   });
