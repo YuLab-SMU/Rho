@@ -404,7 +404,18 @@ const agentSettings = response({ version: integer, updatedAt: { anyOf: [text, { 
   agents: { type: 'object', propertyNames: agentBackend, additionalProperties: response({ found: { type: 'boolean' }, problem: text, name: { anyOf: [text, { type: 'null' }] } }, ['found']) },
   // The ACP Agents the person added, and those Rho knows that are installed here and not added yet.
   added: array(response({ backend: agentBackend, name: text, command: array(text), addedAt: text })),
-  installed: array(response({ id: text, name: text, command: array(text) })) }, ['version', 'updatedAt', 'backend', 'serviceBackend', 'choices', 'offered', 'checking']);
+  installed: array(response({ id: text, name: text, command: array(text) })),
+  // Cold-read local Agents (desktop apps and CLIs) detected on this computer, including non-ACP clients.
+  detected: array(response({
+    id: text,
+    name: text,
+    kind: { enum: ['desktop', 'cli', 'both'] },
+    configured: { type: 'boolean' },
+    hasRhoSkill: { type: 'boolean' },
+    panelBackend: { anyOf: [agentBackend, { type: 'null' }] },
+    directConnect: { anyOf: [outsideAgent, { type: 'null' }] },
+    acpCommand: array(text),
+  }, ['id', 'name', 'kind', 'configured'])) }, ['version', 'updatedAt', 'backend', 'serviceBackend', 'choices', 'offered', 'checking']);
 // A tool step keeps its original identity, the Agent's bounded human title, its ACP
 // category and one identifying input (command, path, pattern or query), for a command the
 // Agent's own few words on what it is for (purpose), when it was

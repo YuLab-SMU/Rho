@@ -53,7 +53,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/addOutput_837dd183"
+    "$ref": "shared.json#/definitions/addOutput_4ca496b9"
   },
   "description": "Person at this machine only: choose the Agent and its settings for new conversations, among the values that Agent last offered, and whether a model describes the files a message writes. A stale expectedVersion is refused."
 }

@@ -182,7 +182,7 @@
         }
       ]
     },
-    "addOutput_837dd183": {
+    "addOutput_4ca496b9": {
       "additionalProperties": true,
       "properties": {
         "added": {
@@ -292,6 +292,73 @@
             "enabled"
           ],
           "type": "object"
+        },
+        "detected": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "acpCommand": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "configured": {
+                "type": "boolean"
+              },
+              "directConnect": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "claude-code",
+                      "codex"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hasRhoSkill": {
+                "type": "boolean"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "desktop",
+                  "cli",
+                  "both"
+                ]
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "panelBackend": {
+                "anyOf": [
+                  {
+                    "pattern": "^(claude-acp|codex-acp|acp|acp:[a-z0-9][a-z0-9-]{0,39})$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "configured"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "installed": {
           "items": {

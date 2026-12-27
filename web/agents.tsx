@@ -18,8 +18,14 @@ export function abilities(agent: Agent, snapshot: WorkspaceSnapshot) {
     else if (p?.readOnly === false || /\.(edit|save|revert|undoOwn|apply|undo|create|reply|declare|register|open|close|cancel)$/.test(method)) changes = true;
     else reads = true;
   }
-  const words = [reads && 'read', changes && 'change', runs && uiText("run code")].filter(Boolean) as string[];
-  return words.length ? (uiText("Can") + " ") + (words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words[0]) : uiText("No calls granted");
+  if (reads && changes && runs) return uiText("Can read, edit, and run code");
+  if (reads && changes) return uiText("Can read and edit");
+  if (reads && runs) return uiText("Can read and run code");
+  if (changes && runs) return uiText("Can edit and run code");
+  if (reads) return uiText("Can read");
+  if (changes) return uiText("Can edit");
+  if (runs) return uiText("Can run code");
+  return uiText("No calls granted");
 }
 // The Agents with access to the project and what each may call, whichever window runs them.
 export function AgentAccess({ snapshot }: { snapshot?: WorkspaceSnapshot | null }) {

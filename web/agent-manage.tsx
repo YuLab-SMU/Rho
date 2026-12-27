@@ -1,15 +1,15 @@
 import { uiLocale, uiText } from './i18n/messages.js';
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
-import { commandText, commandWords, effortSetting, isBackend, modelSetting, ModelPicker, ordered, otherAcp, refreshAgentSettings, SettingSelect, split, useAgentSettings, valueName, when, type AgentSettingsState, type Backend, type InstalledAgent, type SettingOption, type SettingValue } from './agent-settings.js';
+import { commandText, commandWords, effortSetting, isBackend, modelSetting, ModelPicker, ordered, otherAcp, refreshAgentSettings, SettingSelect, split, useAgentSettings, valueName, when, type AgentSettingsState, type Backend, type DetectedAgent, type InstalledAgent, type SettingOption, type SettingValue } from './agent-settings.js';
 import { ConversationTurns, day } from './agent-work.js';
 import { abilities } from './agents.js';
 import { agentDisplayName, BrandMark, brandOf, ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
-import { OutsideAgents } from './outside-agents.js';
+import { AdvancedAcpActivity, OutsideAgents, rhoToolCommand } from './outside-agents.js';
 import { ActionButton, HoldButton, listRowVariants, RollingNumber, springs } from './ui/index.js';
 import './agent-manage.css';
 import { SessionRow, useExternalConversations, type ExternalSummary } from './external-conversations.js';
@@ -291,24 +291,6 @@ async function exportMarkdown(client: BrowserClient, snapshot: WorkspaceSnapshot
 const providerOf = (value: { name: string; group?: string }) => value.group ?? split(value.name).group;
 const markOf = (which: Backend) => which === 'codex-acp' ? 'codex' as const : 'claude-code' as const;
 
-// Every Agent of this project in one list, shown the same way however it works here: the Agents
-// Rho can start for new conversations, and the Agents running in their own windows that connected
-// themselves. A window is listed under the Agent it belongs to, by the name its MCP client gave
-// itself, else by the name the Agent chose for the connection. The setup prompt follows.
-function AgentsTab({ state, client, snapshot, onOpened }: { state: AgentSettingsState; client: BrowserClient; snapshot: WorkspaceSnapshot; onOpened: (compositionId: string, viewId?: string) => void }) {
-  return <div className="agents-tab">
-    <section className="agents-section" aria-labelledby="agents-here">
-      <header className="agents-section-head">
-        <h2 id="agents-here">{uiText("Agents for this project")}</h2>
-        <p>{uiText("Rho starts the Agents you can choose here for new conversations, each with its own sign-in and settings, and you talk to them in Rho's Agent panel. An Agent working in its own window, such as a terminal, an editor or its app, is listed once it connects itself to this project: it uses the project from that window, and you talk to it there. Use in Rho adds it, so Rho can start it too. Their sessions in this folder are under Conversations.")}</p>
-      </header>
-      <AgentsPanel state={state} snapshot={snapshot} />
-    </section>
-    <AddAgents state={state} snapshot={snapshot} />
-    <OutsideAgents client={client} snapshot={snapshot} onOpened={onOpened} />
-  </div>;
-}
-
 type Window = NonNullable<WorkspaceSnapshot['agents']>[number];
 // A client that leaves its MCP library's default name says nothing about the Agent:
 // Hermes sends the Python SDK's `mcp`. The session name the Agent chose names it then.
@@ -318,10 +300,21 @@ const windowName = (window: Window) => {
   return client && brandOf(client) ? client : window.label ?? client ?? uiText("Agent session");
 };
 const keyOfName = (name: string) => brandOf(name) ?? 'name:' + name.toLowerCase();
+const backendKey = (state: AgentSettingsState, which: Backend) =>
+  otherAcp(which) ? keyOfName(state.name(which)) : which === 'codex-acp' ? 'codex' : 'claude-code';
+const modelShortName = (state: AgentSettingsState, which: Backend): string => {
+  const offered = state.offered(which), choices = state.choices(which);
+  const { model } = ordered(offered?.options ?? []);
+  if (!model) return '';
+  const chosen = model.id in choices ? choices[model.id] as string : null;
+  const current = model.values?.find(v => v.value === (chosen ?? model.current));
+  return current ? split(current.name).name : '';
+};
+
 // The windows of each Agent, by Agent: those Rho starts, and the others, which connected from
 // their own windows only.
 function windowsByAgent(state: AgentSettingsState, snapshot?: WorkspaceSnapshot) {
-  const keyOf = (which: Backend) => otherAcp(which) ? keyOfName(state.name(which)) : which === 'codex-acp' ? 'codex' : 'claude-code';
+  const keyOf = (which: Backend) => backendKey(state, which);
   const windows = (snapshot?.agents ?? []).filter(agent => !agent.conversationId);
   const startable = new Set(state.list.map(keyOf));
   const others = new Map<string, Window[]>();
@@ -329,14 +322,470 @@ function windowsByAgent(state: AgentSettingsState, snapshot?: WorkspaceSnapshot)
   return { keyOf, windows, others };
 }
 
-export function AgentsPanel({ state, snapshot }: { state: AgentSettingsState; snapshot?: WorkspaceSnapshot }) {
-  const [open, setOpen] = useState<Backend | null>(null);
+interface UnifiedAgentCard {
+  key: string;
+  slug: string;
+  name: string;
+  windows: Window[];
+  liveWindows: number;
+  panelBackend: Backend | null;
+  panelFound: boolean;
+  isPanelDefault: boolean;
+  modelName: string;
+  configured: boolean;
+  hasRhoSkill: boolean;
+  kind: DetectedAgent['kind'] | null;
+  directConnect: 'claude-code' | 'codex' | null;
+  acpCommand: string[] | null;
+}
+
+function buildUnifiedCards(state: AgentSettingsState, snapshot: WorkspaceSnapshot): UnifiedAgentCard[] {
+  const map = new Map<string, UnifiedAgentCard>();
+  const ensure = (key: string, name: string, slug: string): UnifiedAgentCard => {
+    let card = map.get(key);
+    if (!card) {
+      card = {
+        key,
+        slug,
+        name: agentDisplayName(name),
+        windows: [],
+        liveWindows: 0,
+        panelBackend: null,
+        panelFound: false,
+        isPanelDefault: false,
+        modelName: '',
+        configured: false,
+        hasRhoSkill: false,
+        kind: null,
+        directConnect: null,
+        acpCommand: null,
+      };
+      map.set(key, card);
+    }
+    return card;
+  };
+
+  // 1. Connected external windows (non-conversation principals such as Antigravity, WorkBuddy, terminal Claude/Codex).
+  const externalWindows = (snapshot.agents ?? []).filter(agent => !agent.conversationId);
+  for (const win of externalWindows) {
+    const rawName = windowName(win);
+    const key = keyOfName(rawName);
+    const card = ensure(key, rawName, (brandOf(rawName) ?? win.label ?? rawName).toLowerCase().replace(/[^a-z0-9._-]+/g, '-'));
+    card.windows.push(win);
+    if (!win.ended) card.liveWindows++;
+  }
+
+  // 2. Panel-startable Agents that are actually found on this computer (or selected as default).
+  for (const which of state.list) {
+    const avail = state.available(which);
+    const found = avail?.found !== false;
+    const isDefault = which === state.backend;
+    if (!found && !isDefault) continue;
+    const name = state.name(which);
+    const key = backendKey(state, which);
+    const card = ensure(key, name, key.replace(/^name:/, ''));
+    card.panelBackend = which;
+    card.panelFound = found;
+    card.isPanelDefault = isDefault;
+    card.modelName = modelShortName(state, which);
+  }
+
+  // 3. Auto-detected locally installed & configured Agents (including non-ACP desktop apps and CLIs).
+  for (const item of state.detected) {
+    const key = keyOfName(item.name);
+    const existing = map.get(key);
+    // Keep the top grid calm: only surface newly discovered items if they are actually configured
+    // locally (or already connected/panel-ready). Unconfigured CLI-only tools stay inside the drawer.
+    if (!item.configured && !existing) continue;
+    const card = ensure(key, item.name, item.id);
+    card.slug = item.id;
+    card.configured = card.configured || item.configured;
+    card.hasRhoSkill = card.hasRhoSkill || Boolean(item.hasRhoSkill);
+    card.kind = item.kind;
+    if (item.directConnect) card.directConnect = item.directConnect;
+    if (item.acpCommand?.length) card.acpCommand = item.acpCommand;
+    if (!card.panelBackend && isBackend(item.panelBackend) && state.list.includes(item.panelBackend)) {
+      card.panelBackend = item.panelBackend;
+      card.panelFound = state.available(item.panelBackend)?.found !== false;
+      card.isPanelDefault = item.panelBackend === state.backend;
+      card.modelName = modelShortName(state, item.panelBackend);
+    }
+  }
+
+  // Fill ACP commands for installed unadded ACP agents that matched a connected window.
+  for (const inst of state.installed) {
+    const card = map.get(keyOfName(inst.name));
+    if (card && !card.acpCommand && !card.panelBackend) card.acpCommand = inst.command;
+  }
+
+  const rank = (c: UnifiedAgentCard) =>
+    c.liveWindows > 0 ? 0
+      : c.isPanelDefault ? 1
+      : c.panelBackend && c.panelFound ? 2
+      : c.configured ? 3
+      : c.windows.length > 0 ? 4
+      : 5;
+
+  return [...map.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
+// Visual Agents page: starts with an intuitive 2-mode schematic, surfaces auto-detected configured
+// local Agents & connected windows, keeps external (no-ACP) connection right at hand, and tucks
+// built-in panel & ACP configuration into a clean collapsible drawer.
+function AgentsTab({ state, client, snapshot, onOpened }: { state: AgentSettingsState; client: BrowserClient; snapshot: WorkspaceSnapshot; onOpened: (compositionId: string, viewId?: string) => void }) {
+  const [activeWay, setActiveWay] = useState<'external' | 'panel'>('external');
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [openBackend, setOpenBackend] = useState<Backend | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [showAllDetected, setShowAllDetected] = useState(false);
+  const connectRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+
+  const cards = useMemo(() => buildUnifiedCards(state, snapshot), [state.settings, state.backend, snapshot.agents]);
+  const liveExternalCards = cards.filter(c => c.liveWindows > 0);
+  const totalLiveWindows = liveExternalCards.reduce((sum, c) => sum + c.liveWindows, 0);
+  const primaryExternal = liveExternalCards[0] ?? null;
+
+  const activePanelBackend = state.list.includes(state.backend) ? state.backend : (state.list.find(b => state.available(b)?.found !== false) ?? state.backend);
+  const activePanelName = state.name(activePanelBackend);
+  const activePanelModel = modelShortName(state, activePanelBackend);
+  const readyPanelCount = state.list.filter(b => state.available(b)?.found !== false).length;
+
+  const selectedCard = selectedKey ? cards.find(c => c.key === selectedKey) ?? null : null;
+  const initialLimit = Math.max(6, liveExternalCards.length);
+  const visibleCards = showAllDetected ? cards : cards.slice(0, initialLimit);
+  const hiddenCount = Math.max(0, cards.length - visibleCards.length);
+
+  function chooseExternalMode() {
+    setActiveWay('external');
+    connectRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function choosePanelMode(focusBackend?: Backend) {
+    setActiveWay('panel');
+    setPanelOpen(true);
+    if (focusBackend) setOpenBackend(focusBackend);
+    requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }
+
+  return <div className="agents-tab">
+    {/* 1. Visual Mental Model: 2 miniature schematic cards */}
+    <section className="agents-block" aria-labelledby="agents-modes-heading">
+      <div className="agents-kicker-row">
+        <h3 id="agents-modes-heading" className="agents-kicker">{uiText("How Agents work with Rho")}</h3>
+      </div>
+      <div className="agent-mode-grid" role="group" aria-label={uiText("Ways to work with an Agent")}>
+        <button type="button" className={'agent-mode-card' + (activeWay === 'external' ? ' selected' : '')} onClick={chooseExternalMode}>
+          <div className={'mode-schematic mode-schematic-external' + (totalLiveWindows > 0 ? ' live' : '')} aria-hidden="true">
+            <div className="mini-win mini-win-agent">
+              <div className="mini-win-bar">
+                <span className="mini-dots"><i /><i /><i /></span>
+                <span className="mini-win-title">{primaryExternal ? primaryExternal.name : uiText("Your window")}</span>
+              </div>
+              <div className="mini-win-body">
+                {primaryExternal
+                  ? <div className="mini-agent-chip"><ProviderMark name={primaryExternal.name} size={13} /><span className="mini-line w70" /></div>
+                  : <div className="mini-term-line"><span className="mini-caret">&gt;</span><span className="mini-line w65" /></div>}
+                <span className="mini-line w85 muted" />
+                <span className="mini-line w50 muted" />
+              </div>
+            </div>
+            <div className="mini-bridge">
+              <span className="mini-bridge-track" />
+              <span className="mini-bridge-pill">
+                <span className="mini-bridge-dot" />
+                {uiText("MCP · CLI")}
+              </span>
+              <span className="mini-bridge-track" />
+            </div>
+            <div className="mini-win mini-win-rho">
+              <div className="mini-win-bar">
+                <span className="mini-dots"><i /><i /><i /></span>
+                <span className="mini-win-title">Rho</span>
+              </div>
+              <div className="mini-win-rho-body">
+                <div className="mini-rho-nav"><span /><span /><span /></div>
+                <div className="mini-rho-stage">
+                  <div className="mini-chart-bars"><i style={{ height: '42%' }} /><i style={{ height: '78%' }} /><i style={{ height: '62%' }} /><i style={{ height: '94%' }} /></div>
+                  <span className="mini-line w80 muted" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="mode-card-meta">
+            <div className="mode-card-head">
+              <strong>{uiText("External Window")}</strong>
+              {totalLiveWindows > 0
+                ? <span className="mode-pill verified"><span className="status-dot" aria-hidden="true" />{uiText("{0} connected", totalLiveWindows)}</span>
+                : <span className="mode-pill">{uiText("No ACP needed")}</span>}
+            </div>
+            <p>{uiText("Work in Antigravity, WorkBuddy, Cursor, or your terminal — Rho shares Notebook, files & graph.")}</p>
+          </div>
+        </button>
+
+        <button type="button" className={'agent-mode-card' + (activeWay === 'panel' ? ' selected' : '')} onClick={() => choosePanelMode()}>
+          <div className="mode-schematic mode-schematic-panel" aria-hidden="true">
+            <div className="mini-win mini-win-unified">
+              <div className="mini-win-bar">
+                <span className="mini-dots"><i /><i /><i /></span>
+                <span className="mini-win-title">Rho · {uiText("Workspace")}</span>
+              </div>
+              <div className="mini-unified-body">
+                <div className="mini-rho-nav"><span /><span /><span /></div>
+                <div className="mini-rho-stage">
+                  <div className="mini-chart-bars"><i style={{ height: '55%' }} /><i style={{ height: '86%' }} /><i style={{ height: '48%' }} /><i style={{ height: '72%' }} /></div>
+                  <span className="mini-line w75 muted" />
+                </div>
+                <div className="mini-chat-pane">
+                  <div className="mini-chat-head">
+                    {otherAcp(activePanelBackend)
+                      ? <ProviderMark name={activePanelName} size={12} />
+                      : <BrandMark brand={markOf(activePanelBackend)} size={12} />}
+                    <span className="mini-line w60" />
+                  </div>
+                  <div className="mini-bubble user" />
+                  <div className="mini-bubble agent" />
+                  <div className="mini-composer"><span className="mini-composer-send" /></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="mode-card-meta">
+            <div className="mode-card-head">
+              <strong>{uiText("Rho Panel")}</strong>
+              <span className="mode-pill accent">
+                {otherAcp(activePanelBackend)
+                  ? <ProviderMark name={activePanelName} size={12} />
+                  : <BrandMark brand={markOf(activePanelBackend)} size={12} />}
+                <span>{activePanelName}</span>
+              </span>
+            </div>
+            <p>{uiText("Start and chat with a local Agent right beside your Notebook and files.")}</p>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    {/* 2. Auto-detected locally configured & connected Agents */}
+    <section className="agents-block" aria-labelledby="agents-detected-heading">
+      <div className="agents-kicker-row">
+        <div className="agents-kicker-group">
+          <h3 id="agents-detected-heading" className="agents-kicker">{uiText("Detected on this computer")}</h3>
+          {cards.length > 0 && <span className="tab-count">{cards.length}</span>}
+        </div>
+        {cards.length > initialLimit && <button type="button" className="agents-more-btn" onClick={() => setShowAllDetected(v => !v)}>
+          {showAllDetected ? uiText("Show fewer") : uiText("Show all ({0})", cards.length)}
+        </button>}
+      </div>
+      {!state.settings ? (
+        <p className="muted" role={state.problem ? 'alert' : 'status'}>{state.problem || uiText("Reading…")}</p>
+      ) : cards.length === 0 ? (
+        <p className="agents-empty-note">{uiText("No locally configured Agents detected yet. Connect any external Agent below.")}</p>
+      ) : <>
+        <div className="detected-grid">
+          {visibleCards.map(card => {
+            const isSelected = selectedCard?.key === card.key;
+            const tone = card.liveWindows > 0 ? 'verified' : card.isPanelDefault ? 'accent' : card.panelBackend && card.panelFound ? 'ready' : card.windows.length > 0 ? 'warn' : 'muted';
+            const statusText = card.liveWindows > 0
+              ? (card.windows[0]?.last ? uiText("Connected") + ' · ' + day(card.windows[0].last.at).toLowerCase() : uiText("Connected"))
+              : card.isPanelDefault
+                ? uiText("Panel default") + (card.modelName ? ' · ' + card.modelName : '')
+                : card.panelBackend && card.panelFound
+                  ? (card.modelName || uiText("Ready in panel"))
+                  : card.windows.length > 0
+                    ? uiText("Access ended")
+                    : card.hasRhoSkill
+                      ? uiText("Configured locally") + ' · ' + uiText("Rho Skill")
+                      : uiText("Configured locally");
+            return <button key={card.key} type="button" className={'detected-card' + (isSelected ? ' selected' : '') + (card.liveWindows > 0 ? ' live' : '')} aria-expanded={isSelected} onClick={() => setSelectedKey(current => current === card.key ? null : card.key)}>
+              <span className="detected-card-mark"><ProviderMark name={card.name} size={22} /></span>
+              <span className="detected-card-body">
+                <span className="detected-card-top">
+                  <strong>{card.name}</strong>
+                  <span className={'detected-dot ' + tone} aria-hidden="true" />
+                </span>
+                <span className={'detected-card-sub ' + tone} title={statusText}>{statusText}</span>
+              </span>
+            </button>;
+          })}
+        </div>
+        {selectedCard && <SelectedAgentInspector
+          card={selectedCard}
+          client={client}
+          snapshot={snapshot}
+          state={state}
+          onClose={() => setSelectedKey(null)}
+          onOpenPanelSettings={backend => choosePanelMode(backend)}
+        />}
+      </>}
+      {state.problem && <p className="inline-error" role="alert">{state.problem}</p>}
+    </section>
+
+    {/* 3. Quick Connect for any external Agent (no ACP required) */}
+    <div ref={connectRef}>
+      <OutsideAgents client={client} snapshot={snapshot} focusAgent={selectedCard ? { id: selectedCard.slug, name: selectedCard.name } : null} />
+    </div>
+
+    {/* 4. Collapsible Drawer: Built-in Rho Panel & ACP Agents (collapsed by default) */}
+    <section ref={panelRef} className={'panel-drawer' + (panelOpen ? ' open' : '')} aria-labelledby="agents-panel-drawer">
+      <button type="button" id="agents-panel-drawer" className="panel-drawer-head" aria-expanded={panelOpen} onClick={() => setPanelOpen(v => !v)}>
+        <span className="panel-drawer-left">
+          <span className="panel-drawer-icon"><Icon name="chat" size={16} /></span>
+          <span className="panel-drawer-title">
+            <strong>{uiText("Rho Panel & ACP")}</strong>
+            <span className="panel-drawer-counts">
+              <span>{uiText("{0} ready", readyPanelCount)}</span>
+              {state.installed.length > 0 && <span>{uiText("+{0} ACP", state.installed.length)}</span>}
+            </span>
+          </span>
+        </span>
+        <span className="panel-drawer-right">
+          <span className="panel-drawer-active">
+            {otherAcp(activePanelBackend)
+              ? <ProviderMark name={activePanelName} size={15} />
+              : <BrandMark brand={markOf(activePanelBackend)} size={15} />}
+            <span>{activePanelName}{activePanelModel ? ' · ' + activePanelModel : ''}</span>
+          </span>
+          <span className="panel-drawer-chevron"><Icon name="chevron" size={15} /></span>
+        </span>
+      </button>
+
+      {panelOpen && <div className="panel-drawer-body">
+        <p className="panel-drawer-intro">{uiText("Choose which local Agent Rho starts inside the right-hand panel for new conversations.")}</p>
+        <AgentsPanel state={state} snapshot={snapshot} controlledOpen={openBackend} onOpenChange={setOpenBackend} panelOnly />
+        <details className="acp-add-disclosure">
+          <summary>
+            <span className="acp-add-chevron" aria-hidden="true"><Icon name="chevron" size={14} /></span>
+            <span>{uiText("Add more ACP Agents")}</span>
+            {state.installed.length > 0 && <span className="tab-count">{uiText("{0} found on PATH", state.installed.length)}</span>}
+          </summary>
+          <div className="acp-add-body">
+            <AddAgents state={state} snapshot={snapshot} />
+          </div>
+        </details>
+        <AdvancedAcpActivity client={client} snapshot={snapshot} onOpened={onOpened} />
+      </div>}
+    </section>
+  </div>;
+}
+
+function SelectedAgentInspector({ card, client, snapshot, state, onClose, onOpenPanelSettings }: {
+  card: UnifiedAgentCard;
+  client: BrowserClient;
+  snapshot: WorkspaceSnapshot;
+  state: AgentSettingsState;
+  onClose: () => void;
+  onOpenPanelSettings: (backend: Backend) => void;
+}) {
+  const [connecting, setConnecting] = useState(false);
+  const [connectMessage, setConnectMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [copied, setCopied] = useState<'prompt' | 'cli' | null>(null);
+
+  useEffect(() => { setConnectMessage(null); setCopied(null); }, [card.key]);
+
+  const acpKey = card.acpCommand ? JSON.stringify(card.acpCommand) : '';
+  const addingAcp = Boolean(acpKey && state.adding.has(acpKey));
+  const addAcpProblem = acpKey ? state.addProblem[acpKey] : undefined;
+  const alreadyAddedDirect = card.directConnect && card.windows.some(w => !w.ended && w.added?.agent === card.directConnect);
+
+  async function directConnect() {
+    if (!card.directConnect || connecting) return;
+    setConnecting(true); setConnectMessage(null);
+    try {
+      await client.call('session.connect', { projectId: snapshot.project.id, agent: card.directConnect });
+      setConnectMessage({ tone: 'ok', text: uiText("MCP connected to this project. Start a new session in {0} to use it.", card.name) });
+    } catch (error) {
+      setConnectMessage({ tone: 'error', text: error instanceof Error ? error.message : uiText("Could not connect {0}.", card.name) });
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function copyPrompt() {
+    try {
+      const info = await client.call('session.instructions', { projectId: snapshot.project.id });
+      await navigator.clipboard.writeText(info.prompt);
+      setCopied('prompt');
+      setTimeout(() => setCopied(c => c === 'prompt' ? null : c), 2000);
+    } catch {
+      setConnectMessage({ tone: 'error', text: uiText("Could not copy. Open “Full setup prompt” below, then select and copy the text.") });
+    }
+  }
+
+  async function copyCli() {
+    try {
+      await navigator.clipboard.writeText(rhoToolCommand(snapshot.project.root, card.slug));
+      setCopied('cli');
+      setTimeout(() => setCopied(c => c === 'cli' ? null : c), 2000);
+    } catch { /* ignore */ }
+  }
+
+  const kindLabel = card.kind === 'both' ? uiText("Desktop & CLI") : card.kind === 'desktop' ? uiText("Desktop app") : card.kind === 'cli' ? uiText("CLI") : null;
+
+  return <div className="detected-inspector" role="region" aria-label={card.name}>
+    <div className="detected-inspector-head">
+      <div className="detected-inspector-title">
+        <ProviderMark name={card.name} size={20} />
+        <strong>{card.name}</strong>
+        {kindLabel && <span className="detected-tag">{kindLabel}</span>}
+        {card.hasRhoSkill && <span className="detected-tag verified">{uiText("Rho Skill")}</span>}
+        {card.isPanelDefault && <span className="detected-tag accent">{uiText("Panel default")}</span>}
+      </div>
+      <button type="button" className="icon-button" aria-label={uiText("Close details")} title={uiText("Close details")} onClick={onClose}><Icon name="close" size={14} /></button>
+    </div>
+
+    {card.windows.length > 0 && <AgentWindows windows={card.windows} snapshot={snapshot} />}
+
+    <div className="detected-inspector-actions">
+      {card.directConnect && !alreadyAddedDirect && <button type="button" className="primary small-button" disabled={connecting} onClick={() => void directConnect()}>
+        <Icon name="link" size={14} />
+        {connecting ? uiText("Connecting…") : uiText("Connect MCP")}
+      </button>}
+      <button type="button" className="small-button" onClick={() => void copyPrompt()}>
+        <Icon name={copied === 'prompt' ? 'check' : 'copy'} size={14} />
+        {copied === 'prompt' ? uiText("Copied") : uiText("Copy setup prompt")}
+      </button>
+      <button type="button" className="small-button" onClick={() => void copyCli()}>
+        <Icon name={copied === 'cli' ? 'check' : 'prompt'} size={14} />
+        {copied === 'cli' ? uiText("Copied") : uiText("Copy rho tool")}
+      </button>
+      {card.panelBackend && card.panelFound && <>
+        {!card.isPanelDefault && <button type="button" className="small-button" onClick={() => void state.chooseAgent(card.panelBackend!)}>
+          {uiText("Use in Rho panel")}
+        </button>}
+        <button type="button" className="text-button" onClick={() => onOpenPanelSettings(card.panelBackend!)}>
+          {uiText("Model & settings…")}
+        </button>
+      </>}
+      {!card.panelBackend && card.acpCommand && <button type="button" className="text-button" disabled={addingAcp} onClick={() => void state.add(card.acpCommand!)}>
+        {addingAcp ? uiText("Adding…") : uiText("Enable in Rho panel (ACP)")}
+      </button>}
+    </div>
+
+    {connectMessage && <p className={connectMessage.tone === 'error' ? 'inline-error' : 'connect-copy-status'} role={connectMessage.tone === 'error' ? 'alert' : 'status'}>{connectMessage.text}</p>}
+    {addAcpProblem && <p className="inline-error" role="alert">{addAcpProblem}</p>}
+  </div>;
+}
+
+export function AgentsPanel({ state, snapshot, controlledOpen, onOpenChange, panelOnly }: {
+  state: AgentSettingsState;
+  snapshot?: WorkspaceSnapshot;
+  controlledOpen?: Backend | null;
+  onOpenChange?: (next: Backend | null) => void;
+  panelOnly?: boolean;
+}) {
+  const [localOpen, setLocalOpen] = useState<Backend | null>(null);
+  const open = controlledOpen !== undefined ? controlledOpen : localOpen;
+  const setOpen = (next: Backend | null) => {
+    if (onOpenChange) onOpenChange(next);
+    else setLocalOpen(next);
+  };
   if (!state.settings) return <p className="muted" role={state.problem ? 'alert' : 'status'}>{state.problem || uiText("Reading…")}</p>;
   const shown = state.list, { keyOf, windows, others } = windowsByAgent(state, snapshot);
   return <>
     <ul className="agent-rows" role="radiogroup" aria-label={uiText("Agent for new conversations")}>
-      {shown.map(which => <AgentRow key={which} which={which} state={state} snapshot={snapshot} windows={windows.filter(w => keyOfName(windowName(w)) === keyOf(which))} open={open === which} onToggle={() => setOpen(current => current === which ? null : which)} />)}
-      {snapshot && [...others].map(([key, list]) => <WindowsRow key={list[0].principal} windows={list} snapshot={snapshot} state={state} installed={state.installed.find(agent => keyOfName(agent.name) === key) ?? null} />)}
+      {shown.map(which => <AgentRow key={which} which={which} state={state} snapshot={snapshot} windows={panelOnly ? [] : windows.filter(w => keyOfName(windowName(w)) === keyOf(which))} open={open === which} onToggle={() => setOpen(open === which ? null : which)} />)}
+      {!panelOnly && snapshot && [...others].map(([key, list]) => <WindowsRow key={list[0].principal} windows={list} snapshot={snapshot} state={state} installed={state.installed.find(agent => keyOfName(agent.name) === key) ?? null} />)}
     </ul>
     {state.problem && <p className="inline-error" role="alert">{state.problem}</p>}
   </>;
@@ -404,17 +853,12 @@ function WindowsRow({ windows, snapshot, state, installed }: { windows: Window[]
 function AddAgents({ state, snapshot }: { state: AgentSettingsState; snapshot: WorkspaceSnapshot }) {
   const [line, setLine] = useState('');
   if (!state.settings) return null;
-  // An Agent connected from its own window is added from its row above.
-  const above = windowsByAgent(state, snapshot).others;
-  const installed = state.installed.filter(agent => !above.has(keyOfName(agent.name)));
+  const installed = state.installed;
   const typed = commandWords(line), key = typed?.length ? JSON.stringify(typed) : '';
   const typedAdding = !!key && state.adding.has(key), typedProblem = key ? state.addProblem[key] : undefined;
   async function addTyped() { if (typed?.length && await state.add(typed)) setLine(''); }
-  return <section className="agents-section" aria-labelledby="agents-add">
-    <header className="agents-section-head">
-      <h2 id="agents-add">{uiText("Add an Agent")}</h2>
-      <p>{uiText("Rho can start any Agent that speaks ACP, the Agent Client Protocol, so you talk to it in Rho as you do to Claude Code. Adding one starts it once in this project to check that it answers and to read the models it offers; no message is sent. It is then offered for new conversations in every project.")}</p>
-    </header>
+  return <div className="acp-add-inner">
+    <p className="acp-add-note">{uiText("Only needed if you want Rho itself to launch another ACP-compatible CLI inside the right-hand panel.")}</p>
     {installed.length > 0 && <ul className="agent-rows agent-install-rows" aria-label={uiText("Installed on this computer")}>{installed.map(agent => {
       const key = JSON.stringify(agent.command), adding = state.adding.has(key), problem = state.addProblem[key];
       return <li key={agent.id} className="agent-row installable">
@@ -440,7 +884,7 @@ function AddAgents({ state, snapshot }: { state: AgentSettingsState; snapshot: W
       {typedProblem && <p className="inline-error" role="alert">{typedProblem}</p>}
       <small>{uiText("Its own documentation names the command, such as")} <code>goose acp</code> {uiText("or")} <code>gemini --acp</code>{uiText(". A program on PATH, or the path to one.")}</small>
     </form>
-  </section>;
+  </div>;
 }
 
 // Each window's own session name, what its grant allows and its latest call to Rho.

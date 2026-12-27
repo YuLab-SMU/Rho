@@ -19,7 +19,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/addOutput_837dd183"
+    "$ref": "shared.json#/definitions/addOutput_4ca496b9"
   },
   "description": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time."
 }

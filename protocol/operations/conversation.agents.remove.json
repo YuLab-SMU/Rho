@@ -19,7 +19,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/addOutput_837dd183"
+    "$ref": "shared.json#/definitions/addOutput_4ca496b9"
   },
   "description": "Person at this machine only: remove an added ACP Agent from the Agents new conversations can use. Its conversations stay and continue with the command they started with."
 }
