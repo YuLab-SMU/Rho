@@ -10,6 +10,8 @@ import {
   tableEntry,
   tableForms,
   type TableColumnOverlay,
+  type TableLoadErrorInfo,
+  type TableParseNoteInfo,
   type TablePlannedColumn,
   type TableRowDisposition,
   type TableRowNoteMark,
@@ -64,11 +66,12 @@ function Table(props: UiViewProps) {
   const tablePath = (resource?.provenance as { originalPath?: string } | undefined)?.originalPath ?? resource?.path ?? null;
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
 
-  const [tableData, setTableData] = useState<{ columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[] }>({
+  const [tableData, setTableData] = useState<{ columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[]; parseNote?: TableParseNoteInfo | null }>({
     columns: [],
     entityKey: null,
     total: 0,
     rows: [],
+    parseNote: null,
   });
   const tableKeyInfo = (resource?.format as { key?: { column?: string; namespace?: string } | null } | undefined)?.key ?? null;
   const linkedFigure = useActiveFigureSelection(props.projectId, {
@@ -84,9 +87,11 @@ function Table(props: UiViewProps) {
   const [compareBusy, setCompareBusy] = useState(false);
   const [compareError, setCompareError] = useState('');
   const [compareTarget, setCompareTarget] = useState<{ left: { id: string; version: string }; label: string; intent?: TableCompareIntent } | null>(null);
-  const [inlineFallback, setInlineFallback] = useState<{ kind?: string; code?: string; message: string } | null>(null);
+  const [inlineFallback, setInlineFallback] = useState<TableLoadErrorInfo | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const noteBtnRef = useRef<HTMLButtonElement>(null);
   const compareWrapRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { setInlineFallback(null); }, [props.projectId, ref?.id, ref?.version]);
+  useEffect(() => { setInlineFallback(null); setNoteOpen(false); }, [props.projectId, ref?.id, ref?.version]);
   const [plotOpen, setPlotOpen] = useState(false);
   const [plotX, setPlotX] = useState('');
   const [plotY, setPlotY] = useState('');
@@ -202,8 +207,8 @@ function Table(props: UiViewProps) {
     return subscribeTableCompare(applyPending);
   }, [props.projectId, tablePath, ref?.id, ref?.version]);
 
-  const onTableData = useCallback((info: { columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[] }) => {
-    setTableData(info);
+  const onTableData = useCallback((info: { columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[]; parseNote?: TableParseNoteInfo | null }) => {
+    setTableData(prev => ({ ...info, parseNote: info.parseNote !== undefined ? info.parseNote : prev.parseNote }));
   }, []);
 
   const matchesTable = useCallback((candidate?: { resource?: { id?: string }; path?: string }) => {
@@ -455,7 +460,7 @@ function Table(props: UiViewProps) {
     });
   }, [ref?.id, ref?.version, tablePath, canAnnotate, tableData.columns, tableData.entityKey]);
 
-  const onLoadError = useCallback((error: { kind?: string; code?: string; message: string } | null) => {
+  const onLoadError = useCallback((error: TableLoadErrorInfo | null) => {
     if (!error) { setInlineFallback(null); return; }
     if (ref?.id && ref.version && tablePath && isTablePath(tablePath) && ['invalid', 'limit', 'condition'].includes(error.kind ?? '')) {
       setInlineFallback(error);
@@ -491,8 +496,7 @@ function Table(props: UiViewProps) {
             projectId={props.projectId}
             path={tablePath}
             resource={{ id: ref.id, version: ref.version }}
-            code={inlineFallback.code}
-            problem={inlineFallback.message}
+            issue={inlineFallback}
             active={props.active}
             headerTarget={props.headerTarget}
             onRetryTable={() => setInlineFallback(null)}
@@ -530,6 +534,59 @@ function Table(props: UiViewProps) {
         />
         )}
       </div>
+      {props.active && props.headerTarget && !compareTarget && !inlineFallback && tableData.parseNote && createPortal(
+        <>
+          <button
+            ref={noteBtnRef}
+            type="button"
+            className={'rho-view-notes-btn' + (noteOpen ? ' open has-open' : '')}
+            aria-haspopup="dialog"
+            aria-expanded={noteOpen}
+            title={uiText("Inspect how this table header and delimiter were parsed")}
+            onClick={() => { setCompareOpen(false); setPlotOpen(false); setNoteOpen(v => !v); }}
+          >
+            <span className="table-note-dot" aria-hidden="true" />
+            <span>{uiText("Format note")}</span>
+          </button>
+          <AnchoredPopover
+            open={noteOpen}
+            anchor={noteBtnRef.current}
+            placement="bottom-end"
+            role="dialog"
+            label={uiText("Format note")}
+            className="rho-view-notes-pop table-note-pop"
+            onClose={() => setNoteOpen(false)}
+          >
+            <div className="rho-view-notes-pop-head">
+              <strong>{uiText("Format note")}</strong>
+              <span>{tablePath?.split('/').at(-1) ?? uiText("Table")}</span>
+            </div>
+            <p className="table-note-summary">
+              {tableData.parseNote.kind === 'rowname-header'
+                ? (tableData.parseNote.trimmedLeadingTab
+                    ? uiText("Header has {0} fields above {1}-column rows. Aligned column 1 as “{2}” and trimmed a leading tab before “{3}”.",
+                        tableData.parseNote.headerFields, tableData.parseNote.rowFields, tableData.parseNote.addedColumn ?? 'row',
+                        (tableData.parseNote.rawFirstHeader ?? '').replace(/^\t+/, ''))
+                    : uiText("Header has {0} fields above {1}-column rows. Aligned column 1 as “{2}” (R row-name convention).",
+                        tableData.parseNote.headerFields, tableData.parseNote.rowFields, tableData.parseNote.addedColumn ?? 'row'))
+                : uiText("Read as tab-delimited text ({0} columns) even though the filename ends in .csv.", tableData.parseNote.rowFields)}
+            </p>
+            <dl className="table-note-facts">
+              <dt>{uiText("Delimiter")}</dt><dd>{tableData.parseNote.delimiter === '\t' ? uiText("Tab") : uiText("Comma")}</dd>
+              {tableData.parseNote.rawFirstHeader && <><dt>{uiText("Raw header")}</dt><dd>{JSON.stringify(tableData.parseNote.rawFirstHeader)}</dd></>}
+              {ref?.version && <><dt>{uiText("Version")}</dt><dd>{ref.version.slice(0, 12)}</dd></>}
+            </dl>
+            {tools && tablePath && ref?.id && ref.version && (
+              <div className="table-note-actions">
+                <button type="button" className="small-button" onClick={() => { setNoteOpen(false); tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } }); }}>
+                  {uiText("Inspect raw text")}
+                </button>
+              </div>
+            )}
+          </AnchoredPopover>
+        </>,
+        props.headerTarget,
+      )}
       {props.active && props.headerTarget && !compareTarget && !inlineFallback && tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version && createPortal(
         <button type="button" className="rho-view-notes-btn" title={uiText("Read the exact table version as text")}
           onClick={() => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })}>{uiText("Text")}</button>, props.headerTarget)}

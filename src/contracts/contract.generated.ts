@@ -5420,6 +5420,15 @@ export interface DataPageOutput {
   nextOffset: number;
   offset: number;
   openAnnotations?: RhoSharedOpenAnnotations;
+  parseNote?: {
+    addedColumn?: string;
+    delimiter: ',' | '\t';
+    headerFields: number;
+    kind: 'rowname-header' | 'tab-in-csv';
+    rawFirstHeader?: string;
+    rowFields: number;
+    trimmedLeadingTab?: boolean;
+  };
   resource: RhoSharedResource2;
   rows: {
     [k: string]: string | number | boolean | null;

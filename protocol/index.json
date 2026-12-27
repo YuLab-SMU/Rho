@@ -438,8 +438,8 @@
     "data.page": {
       "summary": "data.page",
       "path": "operations/data.page.json",
-      "bytes": 3653,
-      "sha256": "38bb8d30bd3787023837509413e5ee060bf8a9851e27ab0ba96e6944d94229aa"
+      "bytes": 4579,
+      "sha256": "6fa03fb57da27ed6c36662d5e009fa516cd92fa807b57de0a049e16b262fe852"
     },
     "data.plot": {
       "summary": "data.plot",

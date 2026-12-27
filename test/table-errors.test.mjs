@@ -135,39 +135,54 @@ test('R row-name count matrices open as real tables and truly unparseable CSVs f
 
   await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
 
-  // Opening raw_counts_mouseKO.csv renders the real interactive grid with zero warnings!
+  // Opening raw_counts_mouseKO.csv renders the real interactive grid with zero warnings
+  // and offers a quiet pull-based Format note popover for scientists who want to verify alignment.
   await page.getByText('raw_counts_mouseKO.csv', { exact: true }).first().click();
   await expect(page.locator('.ag-root').first()).toContainText('ENSMUSG00000000001');
   await expect(page.locator('.rho-table-meta').first()).toContainText('2 行 · 9 列');
   assert.equal(await page.locator('.rho-table-alert').count(), 0);
+  await page.getByRole('button', { name: '解析说明', exact: true }).click();
+  const formatPop = page.getByRole('dialog', { name: '解析说明' });
+  await expect(formatPop).toContainText('表头含 8 列，数据行含 9 列');
+  await expect(formatPop).toContainText('"\\tKO1"');
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'raw-counts-table-dark.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'raw-counts-format-note-dark.png') });
   }
+  await page.keyboard.press('Escape');
 
-  // Opening truly unparseable broken.csv automatically displays the raw text inline with a calm notice (no blank red error!).
+  // Opening truly unparseable broken.csv displays calm line-numbered text with line 2 marked
+  // and a pull-based Parse details popover (no blank void, no red warning banner).
   await page.getByText('broken.csv', { exact: true }).first().click();
   const inlineText = page.locator('.table-text-inline').first();
-  await expect(inlineText.locator('pre')).toHaveText(brokenCsv);
-  await expect(page.locator('.table-text-inline-reason').first()).toContainText('已自动以文本显示 · 引号不匹配');
+  await expect(inlineText.locator('.table-text-line[data-line="2"].marked')).toContainText('Cd74,"unterminated');
+  await expect(page.locator('.table-text-inline-reason').first()).toContainText('文本视图');
   assert.equal(await page.locator('.rho-table-alert').count(), 0);
+  await page.getByRole('button', { name: '解析详情', exact: true }).click();
+  const detailsPop = page.getByRole('dialog', { name: '解析详情' });
+  await expect(detailsPop).toContainText('第 2 行：引号不匹配');
+  await expect(detailsPop).toContainText('CSV_QUOTE_NOT_CLOSED');
+  await expect(detailsPop.getByRole('button', { name: '定位到第 2 行', exact: true })).toBeVisible();
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-inline-text-zh-dark.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-parse-details-zh-dark.png') });
   }
+  await page.keyboard.press('Escape');
 
-  // Switching to English updates the inline status bar in place.
+  // Switching to English updates the inline view and pull-based popover in place.
   await page.locator('.nav-tools-trigger').click();
   await page.locator('.nav-tools-pop button[lang="en"]').click();
   await page.locator('html[lang="en"]').waitFor();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.table-text-inline-reason').first()).toContainText('Showing as text · Inconsistent quoting');
+  await expect(page.locator('.table-text-inline-reason').first()).toContainText('Text view');
+  await page.getByRole('button', { name: 'Parse details', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Parse details' })).toContainText('Line 2: Inconsistent quoting');
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-inline-text-en-dark.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-parse-details-en-dark.png') });
   }
 
   assert.deepEqual(pageErrors, []);

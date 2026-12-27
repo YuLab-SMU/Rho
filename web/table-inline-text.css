@@ -8,15 +8,45 @@
   color: var(--color-meta); background: var(--color-surface-subtle);
   border-bottom: 1px solid var(--color-hairline);
 }
-.table-text-inline-reason { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--color-meta); }
-.table-text-inline-ver { font-family: var(--font-mono); font-size: 11px; color: var(--color-meta); white-space: nowrap; }
-.table-text-inline pre {
-  flex: 1; min-height: 0; margin: 0; padding: 12px 14px; overflow: auto;
+.table-text-inline-reason { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--color-meta); }
+.table-text-lines {
+  flex: 1; min-height: 0; overflow: auto; padding: 8px 0;
   background: var(--color-surface); color: var(--color-ink);
-  white-space: pre; overflow-wrap: normal; font: 12.5px/1.65 var(--font-mono); tab-size: 8;
+  font: 12.5px/1.65 var(--font-mono); tab-size: 8;
 }
+.table-text-line {
+  display: flex; align-items: baseline; padding: 0 14px 0 0; min-width: max-content;
+}
+.table-text-line.marked {
+  background: color-mix(in srgb, var(--color-accent, #5b7cfa) 10%, transparent);
+}
+.table-text-ln {
+  flex: none; width: 44px; padding-right: 12px; text-align: right; user-select: none;
+  color: var(--color-meta); opacity: 0.6; font-size: 11px;
+}
+.table-text-line.marked .table-text-ln {
+  color: var(--color-accent, #5b7cfa); opacity: 1; font-weight: 600;
+}
+.table-text-code { white-space: pre; }
 .table-text-inline footer {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 8px 12px; font-size: 12px; color: var(--color-meta);
   border-top: 1px solid var(--color-hairline); background: var(--color-surface-subtle);
 }
+
+.table-note-dot {
+  width: 6px; height: 6px; border-radius: 999px; flex: none;
+  background: var(--color-accent, #5b7cfa); opacity: 0.8;
+}
+.table-note-pop { width: 320px; padding: 10px 12px; }
+.table-note-summary {
+  margin: 6px 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--color-ink);
+}
+.table-note-facts {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 10px;
+  margin: 0 0 10px; padding: 8px 10px; border-radius: 6px;
+  background: var(--color-surface-subtle); font-size: 11.5px;
+}
+.table-note-facts dt { color: var(--color-meta); white-space: nowrap; }
+.table-note-facts dd { margin: 0; font-family: var(--font-mono); color: var(--color-ink); word-break: break-all; }
+.table-note-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }

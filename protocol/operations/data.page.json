@@ -143,6 +143,48 @@
       "openAnnotations": {
         "$ref": "shared.json#/definitions/openAnnotations_4d82402f"
       },
+      "parseNote": {
+        "additionalProperties": false,
+        "properties": {
+          "addedColumn": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "delimiter": {
+            "enum": [
+              ",",
+              "\t"
+            ]
+          },
+          "headerFields": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "rowname-header",
+              "tab-in-csv"
+            ]
+          },
+          "rawFirstHeader": {
+            "type": "string"
+          },
+          "rowFields": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "trimmedLeadingTab": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "headerFields",
+          "rowFields",
+          "delimiter"
+        ],
+        "type": "object"
+      },
       "resource": {
         "$ref": "shared.json#/definitions/resource"
       },

@@ -2896,6 +2896,20 @@ export const ownerContracts: OwnerContractSnapshot = {
               "namespace": { "type": ["string", "null"] },
               "nextOffset": { "minimum": 0, "type": "integer" },
               "offset": { "minimum": 0, "type": "integer" },
+              "parseNote": {
+                "additionalProperties": false,
+                "properties": {
+                  "addedColumn": { "minLength": 1, "type": "string" },
+                  "delimiter": { "enum": [",", "\t"] },
+                  "headerFields": { "minimum": 1, "type": "integer" },
+                  "kind": { "enum": ["rowname-header", "tab-in-csv"] },
+                  "rawFirstHeader": { "type": "string" },
+                  "rowFields": { "minimum": 1, "type": "integer" },
+                  "trimmedLeadingTab": { "type": "boolean" }
+                },
+                "required": ["kind", "headerFields", "rowFields", "delimiter"],
+                "type": "object"
+              },
               "resource": _s_49e2d0706b,
               "rows": { "items": { "type": "object" }, "type": "array" },
               "total": { "minimum": 0, "type": "integer" }
@@ -5313,9 +5327,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.4",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-tables/dist/operations.js",
-      "entrySha256": "f2a43174b033807c7035b11a55d19ae4a0010e4dbdfb3703f688e942a943cc95",
+      "entrySha256": "dac710e338eec224351936dce13ecd66b3fdcbcbfae9a938b909afdd32172f02",
       "exports": {
-        "operationContracts": "c1b1d3277bb3504ba9c7e893753f18f9e032f0d7c74108a7dd7a60a53ec14338"
+        "operationContracts": "ed40cecfd82fcbd9e8aed0cfcedb55ada13c7f5fc0a87351f3728dc46b542056"
       }
     },
     "media": {
