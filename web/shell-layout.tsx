@@ -78,7 +78,12 @@ export function ResizableNav({ label, children }: { label: string; children: Rea
   const [dragging, setDragging] = useState(false);
   const [, setViewportTick] = useState(0);
   useEffect(() => {
-    const onResize = () => setViewportTick(v => v + 1);
+    let lastWidth = innerWidth;
+    const onResize = () => {
+      if (innerWidth === lastWidth) return;
+      lastWidth = innerWidth;
+      setViewportTick(v => v + 1);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);

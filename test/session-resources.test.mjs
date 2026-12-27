@@ -114,7 +114,7 @@ esac
     const local = menu.getByRole('button', { name: 'This machine' });
     await local.waitFor();
     await local.click({ trial: true });
-    await menu.getByRole('button', { name: 'Research', exact: true }).click({ trial: true });
+    await menu.getByRole('button', { name: /^Research\b/ }).click({ trial: true });
     const rect = await menu.boundingBox();
     assert.ok(rect.x >= 0 && rect.x + rect.width <= width && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height);
     await page.keyboard.press('Escape');

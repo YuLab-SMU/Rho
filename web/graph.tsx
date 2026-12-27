@@ -690,18 +690,27 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
   const viewNow = useRef(view); viewNow.current = view;
   const touched = useRef(false);
   const glide = (next: View) => { setGliding(true); setView(next); setTimeout(() => setGliding(false), 380); };
+  const inspectorReserve = useCallback((boxWidth: number, openNow = inspectorOpen) => {
+    if (!openNow || boxWidth < 860) return 0;
+    const inspEl = canvas.current?.parentElement?.querySelector('.graph-inspector') as HTMLElement | null;
+    const measured = inspEl ? Math.round(inspEl.getBoundingClientRect().width) : 0;
+    const width = measured > 0 ? measured : (boxWidth >= 980 ? 480 : 380);
+    return Math.min(width + 24, Math.round(boxWidth * 0.52));
+  }, [inspectorOpen]);
   const fit = useCallback((animate = true) => {
     const box = canvas.current?.getBoundingClientRect();
     if (!box || !scene.width) return;
-    // Leave generous top clearance (56px for focus/replay pills) and bottom clearance (80px for Zoom/Legend).
+    // Leave generous top clearance (56px for focus/replay pills), bottom clearance (80px for Zoom/Legend),
+    // and right clearance for the floating Inspector / live updates reader when open.
     const padX = 56, padTop = 56, padBottom = 80;
-    const whole = Math.max(zoomLimits.min, Math.min(1, (box.width - padX) / scene.width, (box.height - padTop - padBottom) / scene.height));
-    const across = Math.max(zoomLimits.min, Math.min(1, (box.width - padX) / scene.width));
+    const usableW = Math.max(260, box.width - inspectorReserve(box.width));
+    const whole = Math.max(zoomLimits.min, Math.min(1, (usableW - padX) / scene.width, (box.height - padTop - padBottom) / scene.height));
+    const across = Math.max(zoomLimits.min, Math.min(1, (usableW - padX) / scene.width));
     const next = whole < 0.48 && across >= pageAt
-      ? { k: across, x: Math.max(28, (box.width - scene.width * across) / 2), y: padTop }
-      : { k: whole, x: Math.max(28, (box.width - scene.width * whole) / 2), y: Math.max(padTop, padTop + (box.height - padTop - padBottom - scene.height * whole) / 2) };
+      ? { k: across, x: Math.max(24, (usableW - scene.width * across) / 2), y: padTop }
+      : { k: whole, x: Math.max(24, (usableW - scene.width * whole) / 2), y: Math.max(padTop, padTop + (box.height - padTop - padBottom - scene.height * whole) / 2) };
     if (animate) glide(next); else setView(next);
-  }, [scene]);
+  }, [scene, inspectorReserve]);
   // One thing brought into view: whole when it fits at a readable size, else from its top left.
   const bring = (id: string, animate = true) => {
     const p = items.get(id), box = canvas.current?.getBoundingClientRect();
@@ -731,14 +740,16 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     if (touched.current || cursor !== null || !scene.items.length || loading) return;
     const box = canvas.current?.getBoundingClientRect();
     if (!box) return;
-    const readingPosition = positions.get(uiText("Work"));
+    const reserve = inspectorReserve(box.width);
+    const readingPosition = reserve === 0 ? positions.get(uiText("Work")) : undefined;
     if (readingPosition) { setView(readingPosition); return; }
     const padX = 56, padTop = 56, padBottom = 80;
-    const whole = Math.min(1, (box.width - padX) / scene.width, (box.height - padTop - padBottom) / scene.height);
-    const across = Math.min(1, (box.width - padX) / scene.width);
-    if (whole < 0.85 && across >= pageAt) { setView({ k: across, x: Math.max(28, (box.width - scene.width * across) / 2), y: padTop }); return; }
-    if (whole >= wholeAt) fit(false); else { const k = Math.max(wholeAt, Math.min(1, (box.width - padX) / scene.width)); setView({ k, x: Math.max(28, (box.width - scene.width * k) / 2), y: padTop }); }
-  }, [shape, loading, canvasWidth]);
+    const usableW = Math.max(260, box.width - reserve);
+    const whole = Math.min(1, (usableW - padX) / scene.width, (box.height - padTop - padBottom) / scene.height);
+    const across = Math.min(1, (usableW - padX) / scene.width);
+    if (whole < 0.85 && across >= pageAt) { setView({ k: across, x: Math.max(24, (usableW - scene.width * across) / 2), y: padTop }); return; }
+    if (whole >= wholeAt) fit(false); else { const k = Math.max(wholeAt, Math.min(1, (usableW - padX) / scene.width)); setView({ k, x: Math.max(24, (usableW - scene.width * k) / 2), y: padTop }); }
+  }, [shape, loading, canvasWidth, inspectorOpen, inspectorReserve, fit]);
   // What is chosen stays on screen when its details float as a compact top-right HUD card over the canvas.
   useEffect(() => {
     if (!selected) return;
@@ -805,12 +816,12 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     if (!seeking || !items.has(seeking)) return;
     const p = items.get(seeking)!, box = canvas.current?.getBoundingClientRect();
     if (box) {
-      const free = box.width >= 760 ? box.width - 358 : box.width;
+      const free = Math.max(260, box.width - inspectorReserve(box.width, true));
       const k = Math.max(viewNow.current.k, readable);
       glide({ k, x: free / 2 - (p.x + p.width / 2) * k, y: box.height / 2 - (p.y + p.height / 2) * k });
     }
     setSeeking(null);
-  }, [seeking, items]);
+  }, [seeking, items, inspectorReserve]);
 
   // Spotlight Replay camera: smoothly track the executing line or step so the person never loses visual focus.
   useEffect(() => {
@@ -836,11 +847,12 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     // viewport. Keep the current message readable when it folds back up.
     const targetK = followReplay ? Math.max(v.k, stop ? 0.9 : frameReadable) : Math.max(v.k, 0.72);
     const left = p.x * v.k + v.x, top = p.y * v.k + v.y, w = p.width * v.k, h = p.height * v.k;
-    const padX = Math.min(96, box.width * 0.16), padY = Math.min(84, box.height * 0.18);
-    if (targetK > v.k || lineChanged || left < padX || top < padY || left + w > box.width - padX || top + h > box.height - padY) {
+    const freeW = Math.max(260, box.width - inspectorReserve(box.width));
+    const padX = Math.min(96, freeW * 0.16), padY = Math.min(84, box.height * 0.18);
+    if (targetK > v.k || lineChanged || left < padX || top < padY || left + w > freeW - padX || top + h > box.height - padY) {
       glide({
         k: targetK,
-        x: box.width / 2 - (p.x + p.width / 2) * targetK,
+        x: freeW / 2 - (p.x + p.width / 2) * targetK,
         y: box.height / 2 - (p.y + p.height / 2) * targetK,
       });
     }

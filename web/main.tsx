@@ -199,7 +199,13 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   useEffect(() => {
     const el = appContentRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setAppContentWidth(Math.round(el.clientWidth));
+    let published = 0;
+    const measure = () => {
+      const next = Math.round(el.clientWidth);
+      if (next === published) return;
+      published = next;
+      setAppContentWidth(next);
+    };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     measure();

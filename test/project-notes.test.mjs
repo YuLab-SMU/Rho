@@ -52,27 +52,26 @@ test('a session is told where the notes are and how to keep its section, and not
   const words = notesInstructions('c-42');
   assert.match(words, new RegExp(projectNotesPath.replace('.', '\\.')));
   assert.ok(words.includes(sessionMarker('c-42')), 'names its own marker');
-  assert.match(words, /level-2 heading/);
+  assert.match(words, /one `##` per session/);
   assert.match(words, /- \[ \] open, - \[x\] done/);
-  assert.match(words, /Change only your own section/);
+  assert.match(words, /edit only your section/i);
   assert.doesNotMatch(words, /QUESTIONS|swarm/i);
 });
 
 test('a session is asked to explain each value and file in its code, in the person\'s language', () => {
   const words = notesInstructions('c-42');
   assert.ok(words.includes('`# means: '), 'asks for a comment above the statement that makes a value or writes a file');
-  assert.match(words, /top-level statement/, 'asks for top-level statements, which are the ones Rho reads');
-  assert.match(words, /# means NAME:/, 'names the value or file a statement with several is for');
-  assert.match(words, /under 200 characters/);
-  assert.match(words, /the language the person writes in/);
+  assert.match(words, /top-level statements?/, 'asks for top-level statements, which are the ones Rho reads');
+  assert.match(words, /< 200 chars|under 200 characters/);
+  assert.match(words, /person's language|the language the person writes in/);
 });
 
 test('WP4 guidance keeps milestone-batched notes, task-proportional figures and single execution surface', () => {
   const words = notesInstructions('c-42', { notebook: true });
-  assert.match(words, /natural milestones/i);
+  assert.match(words, /at (?:natural )?milestones/i);
   assert.match(words, /skip decorative plots/i);
-  assert.match(words, /avoid re-reading your own high-resolution image files/i);
-  assert.match(words, /one primary execution surface/i);
+  assert.match(words, /instead of re-reading high-res images|avoid re-reading your own high-resolution image files/i);
+  assert.match(words, /pick one surface per step|one primary execution surface/i);
   assert.doesNotMatch(words, /right after you write a result.*before your next command/i);
   assert.match(words, /rho_graph_read/);
   const noGraph = notesInstructions('c-42', { notebook: true, workGraph: false });

@@ -335,10 +335,19 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
   assert.equal(nativeState.bg, '#090a0e');
 
   // Resize window, close app, relaunch and verify persisted dimensions and dark background restore.
-  const originalWindow = await app.evaluate(({ BrowserWindow }) => {
+  // Pick dimensions above MIN_WIDTH/MIN_HEIGHT (760x540) that fit inside 1024x768 CI VM displays.
+  const resized = await app.evaluate(({ BrowserWindow, screen }) => {
     const win = BrowserWindow.getAllWindows()[0];
-    win.setBounds({ x: 120, y: 80, width: 1120, height: 740 });
-    return win.getNormalBounds();
+    const area = screen.getPrimaryDisplay().workArea;
+    const width = Math.max(760, Math.min(920, area.width - 40));
+    const height = Math.max(540, Math.min(660, area.height - 40));
+    const x = area.x + Math.max(0, Math.min(40, area.width - width));
+    const y = area.y + Math.max(0, Math.min(40, area.height - height));
+    win.setBounds({ x, y, width, height });
+    return {
+      target: { width, height },
+      frame: win.getNormalBounds(),
+    };
   });
   await page.waitForTimeout(400);
   await quit(app);
@@ -356,9 +365,9 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
       themeSource: nativeTheme.themeSource,
     };
   });
-  assert.equal(restoredWin.bounds.width, 1120);
-  assert.equal(restoredWin.bounds.height, 740);
-  if (expectedPlatform === 'win32') assert.deepEqual(restoredWin.frame, originalWindow);
+  assert.equal(restoredWin.bounds.width, resized.target.width);
+  assert.equal(restoredWin.bounds.height, resized.target.height);
+  if (expectedPlatform === 'win32') assert.deepEqual(restoredWin.frame, resized.frame);
   assert.equal(restoredWin.bg, '#090a0e');
   assert.equal(restoredWin.themeSource, 'dark');
 });

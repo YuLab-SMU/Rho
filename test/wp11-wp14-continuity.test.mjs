@@ -146,11 +146,11 @@ test('WP11 + WP14: 1-step operation-only preseeded rho_call, defaulted data.page
         'action.lookup': 'd'.repeat(64),
       },
     });
-    assert.match(instr, /operation: "data\.page".*offset: 0, limit: 50/);
+    assert.match(instr, /`data\.page`.*offset: 0, limit: 50/);
     assert.match(instr, /rho_kernel_run/);
     assert.match(instr, /operation: "notes\.append"/);
-    assert.match(instr, /operation: "action\.lookup"/);
-    assert.match(instr, /preserve `"unknown"` honestly/);
+    assert.match(instr, /`action\.lookup`.*operationId/);
+    assert.match(instr, /`execution: "unknown"` honest/);
     assert.ok(!/[a-f0-9]{64}/.test(instr), 'no raw 64-hex contractRef hashes in prompt prose');
   } finally {
     await client?.close().catch(() => {});
