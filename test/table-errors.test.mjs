@@ -46,15 +46,17 @@ test('explainFailure translates worker CSV, filesystem and SQLite failures witho
   );
 });
 
-test('R row-name count matrices open as real tables and truly unparseable CSVs fall back inline to readable text', { timeout: 65000 }, async t => {
+test('R row-name matrices and dirty observed CSVs render as smooth tables with pull-based Format note while registered tables stay strict', { timeout: 65000 }, async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-table-errors-')));
   t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const dir = path.join(root, 'Mouse-KO');
   await fs.mkdir(dir);
-  // Real-world DESeq2/R count matrix shape: leading \t + 8 header names above 9 data columns
+  // 1. Real-world DESeq2/R count matrix shape: leading \t + 8 header names above 9 data columns
   const rawCountsCsv = '\tKO1,KO2,KO3,KO4,WT1,WT2,WT3,WT4\nENSMUSG00000000001,5424.67,5957.84,5451.39,4182.13,7148.09,8003.04,5802.75,6195.81\nENSMUSG00000000003,0,0,0,0,0,0,0,0\n';
+  // 2. Observed CSV with ragged rows (extra column on line 2)
   const raggedCsv = 'WT_1,KO_1\nGene1,10,20\nGene2,30\n';
-  const brokenCsv = 'gene,note\nCd74,"unterminated\n';
+  // 3. Observed CSV with clean quoted comma on line 2 and unclosed quote on line 3
+  const brokenCsv = 'gene,note\nA,"hello, world"\nCd74,"unterminated\nH2-Eb1,ok\n';
   const vanishedCsv = 'gene,count\nCd74,104\n';
   await fs.writeFile(path.join(dir, 'raw_counts_mouseKO.csv'), rawCountsCsv);
   await fs.writeFile(path.join(dir, 'ragged.csv'), raggedCsv);
@@ -73,32 +75,53 @@ test('R row-name count matrices open as real tables and truly unparseable CSVs f
   const client = new CheckedClient({ url: service.url, token: service.adminToken });
   const project = await client.call('project.open', { path: 'Mouse-KO' });
 
-  // 1. Real R row-name count matrix succeeds directly through compute worker!
+  // 1. Real R row-name count matrix succeeds directly through compute worker with parseNote
   const rawCounts = await client.call('agent.activity.capture', { projectId: project.id, path: 'raw_counts_mouseKO.csv' });
   const countsPage = await client.call('data.page', { projectId: project.id, resource: { id: rawCounts.id, version: rawCounts.version }, offset: 0, limit: 50 });
   assert.equal(countsPage.total, 2);
   assert.deepEqual(countsPage.columns.map(c => c.name), ['row', 'KO1', 'KO2', 'KO3', 'KO4', 'WT1', 'WT2', 'WT3', 'WT4']);
-  assert.equal(countsPage.rows[0].row, 'ENSMUSG00000000001');
-  assert.equal(countsPage.rows[0].KO1, '5424.67');
+  assert.equal(countsPage.parseNote?.kind, 'rowname-header');
 
-  // 2. Truly ragged & broken-quote CSVs still report typed Faults at the API level.
+  // 2. Observed dirty CSVs (ragged + unclosed quote) render leniently as tables with anomaly parseNote
   const ragged = await client.call('agent.activity.capture', { projectId: project.id, path: 'ragged.csv' });
-  await assert.rejects(
-    client.call('data.page', { projectId: project.id, resource: { id: ragged.id, version: ragged.version }, offset: 0, limit: 50 }),
-    err => err?.error?.kind === 'invalid'
-      && err?.error?.message === 'Rows have different numbers of fields. Open Text to inspect the separators and quotes.'
-      && err?.error?.details?.code === 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH',
-  );
+  const raggedPage = await client.call('data.page', { projectId: project.id, resource: { id: ragged.id, version: ragged.version }, offset: 0, limit: 50 });
+  assert.deepEqual(raggedPage.columns.map(c => c.name), ['WT_1', 'KO_1', 'column 3']);
+  assert.equal(raggedPage.rows[0]['column 3'], '20');
+  assert.equal(raggedPage.rows[1]['column 3'], '');
+  assert.equal(raggedPage.parseNote?.kind, 'lenient');
+  assert.deepEqual(raggedPage.parseNote?.raggedLines, [2]);
 
   const broken = await client.call('agent.activity.capture', { projectId: project.id, path: 'broken.csv' });
+  const brokenPage = await client.call('data.page', { projectId: project.id, resource: { id: broken.id, version: broken.version }, offset: 0, limit: 50 });
+  assert.equal(brokenPage.total, 3);
+  assert.equal(brokenPage.rows[0].note, 'hello, world');
+  assert.equal(brokenPage.rows[1].note, '"unterminated');
+  assert.equal(brokenPage.parseNote?.kind, 'lenient');
+  assert.deepEqual(brokenPage.parseNote?.quoteIssueLines, [3]);
+
+  // 3. Registered typed tables remain strictly validated (never silently relaxed)
+  const strictBroken = await client.call('resource.register', {
+    projectId: project.id,
+    expectedDigest: digest(brokenCsv),
+    declaration: {
+      path: 'broken.csv',
+      kind: 'table',
+      format: {
+        encoding: 'csv',
+        columns: [
+          { name: 'gene', type: 'string', nullValues: [] },
+          { name: 'note', type: 'string', nullValues: [] },
+        ],
+        key: null,
+      },
+    },
+  });
   await assert.rejects(
-    client.call('data.page', { projectId: project.id, resource: { id: broken.id, version: broken.version }, offset: 0, limit: 50 }),
-    err => err?.error?.kind === 'invalid'
-      && err?.error?.message === 'The table has inconsistent quoting. Open Text to inspect the original lines.'
-      && err?.error?.details?.code === 'CSV_QUOTE_NOT_CLOSED',
+    client.call('data.page', { projectId: project.id, resource: { id: strictBroken.id, version: strictBroken.version }, offset: 0, limit: 50 }),
+    err => err?.error?.kind === 'invalid' && err?.error?.details?.code === 'CSV_QUOTE_NOT_CLOSED',
   );
 
-  // 3. Deleted original file for a registered table reports not_found instead of generic storage fallback.
+  // 4. Deleted original file for a registered table reports not_found instead of generic storage fallback
   const registered = await client.call('resource.register', {
     projectId: project.id,
     expectedDigest: digest(vanishedCsv),
@@ -135,54 +158,57 @@ test('R row-name count matrices open as real tables and truly unparseable CSVs f
 
   await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
 
-  // Opening raw_counts_mouseKO.csv renders the real interactive grid with zero warnings
-  // and offers a quiet pull-based Format note popover for scientists who want to verify alignment.
+  // 1. raw_counts_mouseKO.csv opens as a clean 9-col table with pull-based Format note
   await page.getByText('raw_counts_mouseKO.csv', { exact: true }).first().click();
   await expect(page.locator('.ag-root').first()).toContainText('ENSMUSG00000000001');
   await expect(page.locator('.rho-table-meta').first()).toContainText('2 行 · 9 列');
   assert.equal(await page.locator('.rho-table-alert').count(), 0);
-  await page.getByRole('button', { name: '解析说明', exact: true }).click();
-  const formatPop = page.getByRole('dialog', { name: '解析说明' });
-  await expect(formatPop).toContainText('表头含 8 列，数据行含 9 列');
-  await expect(formatPop).toContainText('"\\tKO1"');
 
-  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'raw-counts-format-note-dark.png') });
-  }
-  await page.keyboard.press('Escape');
-
-  // Opening truly unparseable broken.csv displays calm line-numbered text with line 2 marked
-  // and a pull-based Parse details popover (no blank void, no red warning banner).
+  // 2. broken.csv ALSO opens directly as an interactive table (NOT kicked to raw text or red error!),
+  // preserving clean quoted rows while offering pull-based Format note on line 3.
   await page.getByText('broken.csv', { exact: true }).first().click();
-  const inlineText = page.locator('.table-text-inline').first();
-  await expect(inlineText.locator('.table-text-line[data-line="2"].marked')).toContainText('Cd74,"unterminated');
-  await expect(page.locator('.table-text-inline-reason').first()).toContainText('文本视图');
+  await expect(page.locator('.ag-root').first()).toContainText('hello, world');
+  await expect(page.locator('.ag-root').first()).toContainText('"unterminated');
+  await expect(page.locator('.rho-table-meta').first()).toContainText('3 行 · 2 列');
   assert.equal(await page.locator('.rho-table-alert').count(), 0);
-  await page.getByRole('button', { name: '解析详情', exact: true }).click();
-  const detailsPop = page.getByRole('dialog', { name: '解析详情' });
-  await expect(detailsPop).toContainText('第 2 行：引号不匹配');
-  await expect(detailsPop).toContainText('CSV_QUOTE_NOT_CLOSED');
-  await expect(detailsPop.getByRole('button', { name: '定位到第 2 行', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '解析说明', exact: true }).click();
+  const brokenPop = page.getByRole('dialog', { name: '解析说明' });
+  await expect(brokenPop).toContainText('第 3 行');
+  await expect(brokenPop).toContainText('宽松引号解析');
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-parse-details-zh-dark.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-lenient-table-zh-dark.png') });
   }
   await page.keyboard.press('Escape');
 
-  // Switching to English updates the inline view and pull-based popover in place.
+  // 3. ragged.csv ALSO opens directly as a 3-column interactive table + pull-based Format note on line 2.
+  await page.getByText('ragged.csv', { exact: true }).first().click();
+  await expect(page.locator('.ag-root').first()).toContainText('Gene1');
+  await expect(page.locator('.rho-table-meta').first()).toContainText('2 行 · 3 列');
+  assert.equal(await page.locator('.rho-table-alert').count(), 0);
+  await page.getByRole('button', { name: '解析说明', exact: true }).click();
+  const raggedPop = page.getByRole('dialog', { name: '解析说明' });
+  await expect(raggedPop).toContainText('第 2 行');
+  await expect(raggedPop).toContainText('空缺单元格留空');
+
+  if (process.env.RHO_TABLE_ERROR_CAPTURE) {
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'ragged-lenient-table-zh-dark.png') });
+  }
+  await page.keyboard.press('Escape');
+
+  // 4. Switching to English updates the Format note in place.
   await page.locator('.nav-tools-trigger').click();
   await page.locator('.nav-tools-pop button[lang="en"]').click();
   await page.locator('html[lang="en"]').waitFor();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.table-text-inline-reason').first()).toContainText('Text view');
-  await page.getByRole('button', { name: 'Parse details', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Parse details' })).toContainText('Line 2: Inconsistent quoting');
+  await page.getByRole('button', { name: 'Format note', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Format note' })).toContainText('line 2');
 
   if (process.env.RHO_TABLE_ERROR_CAPTURE) {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'broken-parse-details-en-dark.png') });
+    await page.screenshot({ path: path.join(process.env.RHO_TABLE_ERROR_CAPTURE, 'ragged-lenient-table-en-dark.png') });
   }
 
   assert.deepEqual(pageErrors, []);

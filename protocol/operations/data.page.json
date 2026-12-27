@@ -163,11 +163,47 @@
           "kind": {
             "enum": [
               "rowname-header",
-              "tab-in-csv"
+              "tab-in-csv",
+              "lenient"
             ]
+          },
+          "maxRowFields": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minRowFields": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quoteIssueLines": {
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "quoteIssueRows": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "raggedLines": {
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "raggedRows": {
+            "minimum": 1,
+            "type": "integer"
           },
           "rawFirstHeader": {
             "type": "string"
+          },
+          "relaxedQuotes": {
+            "type": "boolean"
           },
           "rowFields": {
             "minimum": 1,

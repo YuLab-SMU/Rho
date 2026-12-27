@@ -3363,4 +3363,13 @@ export const zhCN = {
   "Comma": "逗号 (,)",
   "Tab": "制表符 (Tab)",
   "Error code": "错误码",
+  "line {0}": "第 {0} 行",
+  "Lenient quoting applied on {0} (original file unchanged; clean rows kept standard quoting).": "已在{0}启用宽松引号解析（其余正常行保持标准引号规则，原始文件未改动）。",
+  "Lenient quoting applied on 1 row (original file unchanged).": "已对 1 行启用宽松引号解析（原始文件未改动）。",
+  "Lenient quoting applied on {0} rows (original file unchanged).": "已对 {0} 行启用宽松引号解析（原始文件未改动）。",
+  "1 row differed from the {0}-column header ({1} fields); short cells are blank and extra fields are kept.": "有 1 行列数与 {0} 列表头不一致（实际 {1} 列）；空缺单元格留空，多余列已保留。",
+  "{0} rows differed from the {1}-column header ({2} fields); short cells are blank and extra fields are kept.": "共 {0} 行列数与 {1} 列表头不一致（实际 {2} 列）；空缺单元格留空，多余列已保留。",
+  "Aligned column 1 as “{0}”.": "已将第 1 列对齐为“{0}”。",
+  "Quote lines": "引号异常行",
+  "Ragged lines": "列数差异行",
 };

@@ -562,18 +562,45 @@ function Table(props: UiViewProps) {
               <span>{tablePath?.split('/').at(-1) ?? uiText("Table")}</span>
             </div>
             <p className="table-note-summary">
-              {tableData.parseNote.kind === 'rowname-header'
-                ? (tableData.parseNote.trimmedLeadingTab
-                    ? uiText("Header has {0} fields above {1}-column rows. Aligned column 1 as “{2}” and trimmed a leading tab before “{3}”.",
-                        tableData.parseNote.headerFields, tableData.parseNote.rowFields, tableData.parseNote.addedColumn ?? 'row',
-                        (tableData.parseNote.rawFirstHeader ?? '').replace(/^\t+/, ''))
-                    : uiText("Header has {0} fields above {1}-column rows. Aligned column 1 as “{2}” (R row-name convention).",
-                        tableData.parseNote.headerFields, tableData.parseNote.rowFields, tableData.parseNote.addedColumn ?? 'row'))
-                : uiText("Read as tab-delimited text ({0} columns) even though the filename ends in .csv.", tableData.parseNote.rowFields)}
+              {tableData.parseNote.kind === 'lenient'
+                ? (() => {
+                    const n = tableData.parseNote;
+                    const parts: string[] = [];
+                    if (n.relaxedQuotes) {
+                      const count = n.quoteIssueRows ?? 1;
+                      parts.push(n.quoteIssueLines?.length
+                        ? uiText("Lenient quoting applied on {0} (original file unchanged; clean rows kept standard quoting).", uiText("line {0}", n.quoteIssueLines.join(', ')))
+                        : count === 1
+                          ? uiText("Lenient quoting applied on 1 row (original file unchanged).")
+                          : uiText("Lenient quoting applied on {0} rows (original file unchanged).", count));
+                    }
+                    if (n.raggedRows) {
+                      const span = n.minRowFields !== undefined && n.maxRowFields !== undefined && n.minRowFields !== n.maxRowFields
+                        ? `${n.minRowFields}–${n.maxRowFields}`
+                        : String(n.maxRowFields ?? n.rowFields);
+                      parts.push(n.raggedRows === 1
+                        ? uiText("1 row differed from the {0}-column header ({1} fields); short cells are blank and extra fields are kept.", n.headerFields, span)
+                        : uiText("{0} rows differed from the {1}-column header ({2} fields); short cells are blank and extra fields are kept.", n.raggedRows, n.headerFields, span));
+                    }
+                    if (n.addedColumn) {
+                      parts.push(uiText("Aligned column 1 as “{0}”.", n.addedColumn));
+                    }
+                    return parts.join(' ');
+                  })()
+                : tableData.parseNote.kind === 'rowname-header'
+                  ? (tableData.parseNote.trimmedLeadingTab
+                      ? uiText("Header has {0} fields above {1}-column rows. Aligned column 1 as “{2}” and trimmed a leading tab before “{3}”.",
+                          tableData.parseNote.headerFields, tableData.parseNote.rowFields, tableData.parseNote.addedColumn ?? 'row',
+                          (tableData.parseNote.rawFirstHeader ?? '').replace(/^\t+/, ''))
+                      : uiText("Header has {0} fields above {1}-column rows. Aligned column 1 as “{2}” (R row-name convention).",
+                          tableData.parseNote.headerFields, tableData.parseNote.rowFields, tableData.parseNote.addedColumn ?? 'row'))
+                  : uiText("Read as tab-delimited text ({0} columns) even though the filename ends in .csv.", tableData.parseNote.rowFields)}
             </p>
             <dl className="table-note-facts">
               <dt>{uiText("Delimiter")}</dt><dd>{tableData.parseNote.delimiter === '\t' ? uiText("Tab") : uiText("Comma")}</dd>
               {tableData.parseNote.rawFirstHeader && <><dt>{uiText("Raw header")}</dt><dd>{JSON.stringify(tableData.parseNote.rawFirstHeader)}</dd></>}
+              {tableData.parseNote.quoteIssueLines?.length ? <><dt>{uiText("Quote lines")}</dt><dd>{uiText("line {0}", tableData.parseNote.quoteIssueLines.join(', '))}</dd></> : null}
+              {tableData.parseNote.raggedLines?.length ? <><dt>{uiText("Ragged lines")}</dt><dd>{uiText("line {0}", tableData.parseNote.raggedLines.join(', '))}</dd></> : null}
               {ref?.version && <><dt>{uiText("Version")}</dt><dd>{ref.version.slice(0, 12)}</dd></>}
             </dl>
             {tools && tablePath && ref?.id && ref.version && (

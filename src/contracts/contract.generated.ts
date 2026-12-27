@@ -5424,8 +5424,21 @@ export interface DataPageOutput {
     addedColumn?: string;
     delimiter: ',' | '\t';
     headerFields: number;
-    kind: 'rowname-header' | 'tab-in-csv';
+    kind: 'rowname-header' | 'tab-in-csv' | 'lenient';
+    maxRowFields?: number;
+    minRowFields?: number;
+    /**
+     * @maxItems 5
+     */
+    quoteIssueLines?: number[];
+    quoteIssueRows?: number;
+    /**
+     * @maxItems 5
+     */
+    raggedLines?: number[];
+    raggedRows?: number;
     rawFirstHeader?: string;
+    relaxedQuotes?: boolean;
     rowFields: number;
     trimmedLeadingTab?: boolean;
   };
