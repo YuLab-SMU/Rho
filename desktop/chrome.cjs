@@ -137,6 +137,30 @@ function frameOptions(windows, theme) {
   };
 }
 
+// Only the normalized desktop theme enters this document. The isolated
+// preload supplies localized text and progress without exposing an API.
+function startupPage({ chrome, ink, scheme }) {
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <title>Rho</title>
+    <style>
+      body { margin:0; min-height:100vh; display:grid; place-items:center; text-align:center;
+        background:${chrome}; color:${ink}; color-scheme:${scheme}; font:14px system-ui,sans-serif }
+      header { position:fixed; inset:0 0 auto; height:${TITLEBAR_HEIGHT}px; -webkit-app-region:drag }
+      h1 { display:flex; align-items:center; justify-content:center; gap:12px; font-size:28px; font-weight:600 }
+      span { background:#5046c8; color:white; border-radius:11px; width:44px; font:31px/42px Georgia,serif; padding-bottom:2px }
+      p { margin:16px auto 12px; opacity:.8 }
+      progress { width:228px; height:6px; accent-color:${scheme === 'dark' ? '#a49bff' : '#5046c8'} }
+    </style>
+    <header></header>
+    <main>
+      <h1><span aria-hidden="true">ρ</span>Rho</h1>
+      <p id="stage" role="status"></p>
+      <progress aria-labelledby="stage"></progress>
+    </main>`);
+}
+
 function legacyFallbackCss() {
   return [
     'html:not([data-rho-desktop]) .application {',
@@ -437,6 +461,7 @@ module.exports = {
   normalizeBounds,
   cascadeBounds,
   frameOptions,
+  startupPage,
   legacyFallbackCss,
   chromeController,
 };

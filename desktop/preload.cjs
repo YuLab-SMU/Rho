@@ -1,6 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-if (process.isMainFrame) {
+if (process.isMainFrame && location.protocol === 'data:') {
+  ipcRenderer.on('rho-desktop:startup', (_event, label, done, total) => {
+    const stage = document.getElementById('stage');
+    const bar = document.querySelector('progress');
+    if (stage.textContent !== label) stage.textContent = label;
+    if (total) {
+      bar.max = total;
+      bar.value = done;
+    } else bar.removeAttribute('value');
+  });
+} else if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('rhoLanguage', {
     read: previous => ipcRenderer.invoke('rho-language:read', previous),
     set: mode => ipcRenderer.send('rho-language:set', mode),

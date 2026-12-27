@@ -87,6 +87,26 @@ test('the selected runtime matches packaging across batches and never publishes 
   }
 });
 
+if (process.platform === 'win32') test('first-copy progress counts both trees and closing discards an unfinished copy', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-preparation-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(source);
+  for (let i = 0; i < 35; i++) fs.writeFileSync(join(source, String(i)), 'data');
+  const digest = fingerprint(source);
+  const prepare = start => retainedRuntime(root, root, digest, start);
+  for (const stage of ['copy', 'verify']) {
+    await assert.rejects(prepare(() => (_n, total) => {
+      if (stage === 'copy' || total) throw new Error('Closed');
+    }), /Closed/);
+    assert.deepEqual(fs.readdirSync(join(root, 'runtimes')), []);
+  }
+  const batches = [];
+  const saved = await prepare(() => (n, total) => { if (total) batches.push([n, total]); });
+  assert.deepEqual(batches, [[32, 72], [36, 72], [68, 72], [72, 72]]);
+  assert.equal(await prepare(() => assert.fail('Repeated first-copy screen')), saved);
+});
+
 if (process.platform === 'win32') test('a short Windows sharing violation retries only the verified rename', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'rho-sharing-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

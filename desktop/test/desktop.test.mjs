@@ -9,9 +9,16 @@ import { _electron as electron } from 'playwright-core';
 import { connect, localPage, place, serviceOrigin } from '../service.cjs';
 import { host, launcher, layout } from '../platform.cjs';
 
-// Windows verifies and retains the service before creating its first window.
-// Keep that file-copy budget separate from the UI interaction timeouts.
+// The Windows preparation page becomes the workspace in the same window.
+// Keep the existing startup budget separate from UI interaction timeouts.
 const firstWindow = { timeout: host === 'win32-x64' ? 120000 : 15000 };
+async function workspace(app) {
+  const page = await app.firstWindow(firstWindow);
+  if (host === 'win32-x64') {
+    await page.waitForURL(url => url.hostname === '127.0.0.1' && localPage(url.href, url.origin), firstWindow);
+  }
+  return page;
+}
 
 const selectLanguage = (app, mode) => app.evaluate(({ Menu }, mode) => {
   Menu.getApplicationMenu().getMenuItemById('language-' + mode).click();
@@ -90,7 +97,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   });
   assert.equal(status().running, false);
   app = await launch();
-  const page = await app.firstWindow(firstWindow);
+  const page = await workspace(app);
   page.setDefaultTimeout(10000);
   await page.locator('.nav-tools-trigger').first().waitFor();
   await selectLanguage(app, 'en');
@@ -190,7 +197,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   run('open', project, '--no-browser', '--json');
   const before = run('--status').status;
   app = await launch();
-  const page = await app.firstWindow(firstWindow);
+  const page = await workspace(app);
   // A compatible CLI supplies its own WebUI, including the pre-rail connection control.
   await page.locator('.connect-trigger.live, .rail-connect-btn.live').first().waitFor({ timeout: 10000 });
   assert.equal(new URL(page.url()).origin, before.url);
@@ -234,7 +241,7 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
   run('open', project, '--no-browser', '--json');
 
   app = await launch();
-  const page = await app.firstWindow(firstWindow);
+  const page = await workspace(app);
   page.setDefaultTimeout(10000);
   const expectedPlatform = process.platform === 'win32' ? 'win32' : 'darwin';
   await page.locator(`html[data-rho-desktop="${expectedPlatform}"]`).waitFor({ timeout: 10000 });
