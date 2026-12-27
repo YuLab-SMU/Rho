@@ -5,7 +5,7 @@ import { extensionText, uiText } from './messages.js';
 // notebook identifier, user paths and titles of document/data views stay intact.
 const defaults = {
   'rho.sessions': 'Sessions', 'rho.variables': 'Variables', 'rho.plots': 'Plots', 'rho.flow': 'Data flow',
-  'rho.servers': 'Servers', 'rho.files': 'Files',
+  'rho.servers': 'Servers', 'rho.files': 'Files', 'rho.agent-activity': 'Agent Activity',
 } as const;
 const sources = ['Data', 'Code', 'Results & figures', 'Notes', 'Workflows', 'Reports', 'References', 'Environment'] as const;
 

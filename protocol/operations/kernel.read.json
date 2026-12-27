@@ -43,7 +43,7 @@
       },
       "sessions": {
         "items": {
-          "$ref": "shared.json#/definitions/sessionItem_d37a273c"
+          "$ref": "shared.json#/definitions/sessionItem_93d8cad5"
         },
         "type": "array"
       }

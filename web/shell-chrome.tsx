@@ -228,6 +228,13 @@ export function SettingsToolsPopover({
   link,
   processAttn,
   processSummary,
+  phase = 'connecting',
+  readAt = null,
+  offlineAt = null,
+  connectionNote = '',
+  connectSummary,
+  onReread,
+  onToggleConnect,
   projectVisible,
   snapshot,
   canExportCapture,
@@ -258,6 +265,13 @@ export function SettingsToolsPopover({
   link: BrowserConnection | null;
   processAttn: number;
   processSummary: BrowserProcessReport['summary'] | null;
+  phase?: Phase;
+  readAt?: Date | null;
+  offlineAt?: Date | null;
+  connectionNote?: string;
+  connectSummary?: ReturnType<typeof useConnectSummary>;
+  onReread?: () => void;
+  onToggleConnect?: () => void;
   projectVisible: boolean;
   snapshot: WorkspaceSnapshot | null;
   canExportCapture: boolean;
@@ -275,6 +289,15 @@ export function SettingsToolsPopover({
   onRunCaptureExport: (kind: CaptureExportKind) => void;
 }) {
   const { t } = useLanguage();
+  const statusHeading = phase === 'live' ? t.connected : phase === 'offline' ? t.unreachable : t.connecting;
+  const externalCount = phase === 'live' ? (connectSummary?.badgeAgents.length ?? 0) : 0;
+  const statusDetail = phase === 'live'
+    ? (externalCount > 0
+        ? t.connectedCount(externalCount)
+        : readAt ? t.synced(clock(readAt)) : t.liveUpdates)
+    : phase === 'offline'
+      ? (offlineAt ? t.offlineSince(clock(offlineAt)) : t.notReached)
+      : t.reading;
   return (
     <AnchoredPopover
       open={open}
@@ -286,6 +309,39 @@ export function SettingsToolsPopover({
       className="nav-tools-pop"
       onClose={refocus => { setToolsMenuOpen(false); if (refocus) anchorRef.current?.focus({ preventScroll: true }); }}
     >
+      {onToggleConnect && (
+        <>
+          <div className={'nav-tools-conn ' + phase}>
+            <button
+              type="button"
+              role="menuitem"
+              className="nav-tools-conn-main"
+              aria-description={connectionNote}
+              title={t.access + (connectionNote ? ' · ' + connectionNote : '')}
+              onClick={closeTools(onToggleConnect)}
+            >
+              <span className={'rail-status-dot ' + phase} aria-hidden="true" />
+              <span className="nav-tools-conn-copy">
+                <strong>{statusHeading}</strong>
+                <small>{statusDetail}</small>
+              </span>
+              <span className="nav-tools-conn-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
+            </button>
+            {onReread && (
+              <button
+                type="button"
+                className={'icon-button nav-tools-conn-refresh' + (phase === 'offline' ? ' offline' : '')}
+                aria-label={phase === 'offline' ? t.reconnect : t.refresh}
+                title={phase === 'offline' ? t.reconnect : t.refresh}
+                onClick={onReread}
+              >
+                <Icon name="refresh" size={13} />
+              </button>
+            )}
+          </div>
+          <div className="nav-tools-sep" role="separator" />
+        </>
+      )}
       {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => onShowSection('settings'))}><Icon name="context" size={15} /><span>{getLanguage().t.projectSettings}</span></button>}
       {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => onShowAgentPage('agents'))}><Icon name="spark" size={15} /><span>{getLanguage().t.manageAgents}</span></button>}
       {(inProject || projects.length > 0) && (
@@ -376,10 +432,13 @@ export function ShellNavigation({
   shownProcess,
   contextTrigger,
   phase,
+  readAt,
+  offlineAt,
   connectionNote,
   connectSummary,
   context,
   feedbackContext,
+  onReread,
   sessionTitle,
   pick,
   closeTools,
@@ -475,10 +534,13 @@ export function ShellNavigation({
   shownProcess: string | null;
   contextTrigger: RefObject<HTMLButtonElement | null>;
   phase: Phase;
+  readAt: Date | null;
+  offlineAt: Date | null;
   connectionNote: string;
   connectSummary: ReturnType<typeof useConnectSummary>;
   context: boolean;
   feedbackContext: boolean;
+  onReread: () => void;
   sessionTitle: (c: { conversationId: string; agentTitle?: string | null; title: string }) => string;
   pick: (run: () => void) => () => void;
   closeTools: (run: () => void) => () => void;
@@ -717,9 +779,11 @@ export function ShellNavigation({
             <button
               ref={toolsBtnRef}
               type="button"
-              className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')}
+              className={'nav-row nav-tools-trigger rail-settings-btn ' + phase + (toolsActive ? ' active' : '')}
+              data-rho-connection={phase}
               aria-haspopup="menu"
               aria-expanded={toolsMenuOpen}
+              aria-description={connectionNote}
               aria-label={t.settings}
               onClick={() => setToolsMenuOpen(v => !v)}
             >
@@ -730,6 +794,7 @@ export function ShellNavigation({
                   <RollingNumber value={processAttn} />
                 </span>
               )}
+              <span className={'rail-status-dot ' + phase} aria-hidden="true" />
               <span className="nav-tools-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
             </button>
             <SettingsToolsPopover
@@ -747,6 +812,13 @@ export function ShellNavigation({
               link={link}
               processAttn={processAttn}
               processSummary={processSummary}
+              phase={phase}
+              readAt={readAt}
+              offlineAt={offlineAt}
+              connectionNote={connectionNote}
+              connectSummary={connectSummary}
+              onReread={onReread}
+              onToggleConnect={pick(onToggleConnect)}
               projectVisible={projectVisible}
               snapshot={snapshot}
               canExportCapture={canExportCapture}
@@ -763,9 +835,6 @@ export function ShellNavigation({
               onOpenProcesses={onOpenProcesses}
               onRunCaptureExport={onRunCaptureExport}
             />
-          </div>
-          <div className="nav-status">
-            <ConnectTrigger buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={pick(onToggleConnect)} />
           </div>
         </div>
       )}

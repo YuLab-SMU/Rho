@@ -187,6 +187,17 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .nav-tools-item[aria-current=page] > svg { color: var(--color-accent); }
 .nav-tools-sep { height: 1px; margin: 5px 4px; background: var(--color-divider); }
 .nav-tools-label { padding: 3px 8px 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--color-meta); }
+.nav-tools-conn { display: flex; align-items: center; gap: 4px; padding: 2px; border-radius: 8px; }
+.nav-tools-conn.offline { background: color-mix(in srgb, var(--color-hue-rose) 55%, transparent); }
+.nav-tools-conn-main { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; min-height: 36px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-ink); text-align: left; }
+.nav-tools-conn-main:hover { background: var(--color-hover); }
+.nav-tools-conn-copy { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.nav-tools-conn-copy strong { font-size: 12.5px; font-weight: 600; line-height: 1.25; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-tools-conn-copy small { font-size: 11px; color: var(--color-meta); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-tools-conn-caret { flex: none; display: inline-flex; color: var(--color-meta); }
+.nav-tools-conn-refresh { flex: none; width: 28px; height: 28px; min-height: 28px; border-radius: 7px; color: var(--color-meta); }
+.nav-tools-conn-refresh:hover { background: var(--color-hover); color: var(--color-ink); }
+.nav-tools-conn-refresh.offline { color: var(--color-hue-rose-ink); }
 .nav-status { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 0; }
 .nav-status .icon-button { width: 28px; height: 28px; min-height: 28px; color: var(--color-meta); }
 /* Highlighted code: the classes web/languages.ts gives each kind of token. */
@@ -708,9 +719,28 @@ button.activity-row { justify-content: flex-start; width: 100%; gap: 12px; paddi
 .source-folder-name small { color: var(--color-meta); }
 .source-empty { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px; border: 1px dashed var(--color-control-border); border-radius: 10px; color: var(--color-meta); }
 .source-add { background: var(--color-surface); }
-.project-location-modes { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 4px; }
-.project-mode-option { display: inline-flex; flex-direction: row; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 400; color: var(--color-ink); cursor: pointer; }
-.project-mode-option input { width: auto; min-height: 0; padding: 0; border: 0; margin: 0; flex: none; accent-color: var(--color-accent); }
+.project-name-group { display: flex; align-items: stretch; border: 1px solid var(--color-control-border); border-radius: 10px; background: var(--color-well); transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background-color var(--dur-fast) ease; }
+.project-name-group:focus-within { border-color: var(--color-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 22%, transparent); background: var(--color-surface); }
+.project-name-group.invalid { border-color: var(--color-failed); }
+.project-name-group > input { flex: 1; min-width: 0; border: 0; border-radius: 0 9px 9px 0; background: transparent; box-shadow: none; padding-inline: 12px; }
+.project-name-group > input:focus { outline: none; box-shadow: none; }
+.project-folder-card { width: 100%; border: 1px solid var(--color-hairline); border-radius: 12px; background: color-mix(in srgb, var(--color-well) 70%, var(--color-surface)); padding: 18px 16px; }
+.project-folder-card.has-folder { padding: 12px 14px; background: var(--color-surface); }
+.project-folder-drop { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.project-folder-prompt { margin: 0; font-size: 13px; color: var(--color-muted); }
+.project-folder-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.project-folder-actions .source-add { border-radius: 999px; padding-inline: 14px; font-weight: 500; }
+.project-folder-actions .source-open-existing { border-radius: 999px; padding-inline: 14px; background: transparent; border-color: var(--color-hairline-strong); color: var(--color-muted); }
+.project-folder-actions .source-open-existing:hover:not(:disabled) { background: var(--color-hover); color: var(--color-ink); }
+.project-folder-picked { display: flex; flex-direction: column; gap: 10px; }
+.project-folder-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.project-folder-row > svg { flex: none; color: var(--color-meta); }
+.project-location-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border: 1px solid var(--color-hairline); border-radius: 9px; background: var(--color-well); }
+.project-mode-option { position: relative; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 4px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--color-muted); cursor: pointer; transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease; }
+.project-mode-option:hover { color: var(--color-ink); }
+.project-mode-option.active { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm); }
+.project-mode-option:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.project-mode-option input { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
 .project-path-preview { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--color-hairline); border-radius: 8px; background: var(--color-well); font-size: 12px; color: var(--color-muted); }
 .project-path-preview code { font-family: var(--font-mono); font-size: 12px; color: var(--color-ink); overflow-wrap: anywhere; }
 .project-extra-sources { border-top: 1px solid var(--color-divider); padding-top: 12px; }

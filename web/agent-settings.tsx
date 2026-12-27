@@ -102,6 +102,32 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
       catch (error) { store.addProblem[key] = message(error, uiText("Rho couldn't add this Agent.")); return false; }
       finally { store.adding.delete(key); changed(); }
     },
+    async addAndChoose(command: string[]): Promise<Backend | null> {
+      const key = JSON.stringify(command);
+      if (store.adding.has(key)) return null;
+      store.adding.add(key); delete store.addProblem[key]; changed();
+      try {
+        const before = new Set((store.value?.added ?? []).map(a => a.backend));
+        const next = await client.call('conversation.agents.add', { projectId, command });
+        store.value = next;
+        const matched = next.added?.find(a =>
+          a.command.length === command.length && a.command.every((w, i) => w === command[i]),
+        ) ?? next.added?.find(a => !before.has(a.backend));
+        changed();
+        if (matched && isBackend(matched.backend)) {
+          const ok = await update(() => ({ backend: matched.backend as Backend }));
+          return ok ? (matched.backend as Backend) : null;
+        }
+        return null;
+      } catch (error) {
+        store.addProblem[key] = message(error, uiText("Rho couldn't add this Agent."));
+        return null;
+      } finally {
+        store.adding.delete(key);
+        changed();
+      }
+    },
+    refresh: () => refreshAgentSettings(client, projectId),
     async remove(which: Backend) {
       try { store.value = await client.call('conversation.agents.remove', { projectId, backend: which }); store.problem = ''; }
       catch (error) { store.problem = message(error, uiText("Rho couldn't remove this Agent.")); }

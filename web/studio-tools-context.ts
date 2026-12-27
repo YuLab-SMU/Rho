@@ -2,7 +2,11 @@ import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { createContext, useEffect, useReducer, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import type { ConnectSummary } from '../src/connection-activity.js';
 import type { KernelPlacesOutput } from '../src/contracts/contract.generated.js';
+import type { StudioAgentsSummary } from '../src/studio-agents.js';
+import type { AgentNow } from './agent-now.js';
+import type { ExternalSummary } from './external-conversations.js';
 import type { ProjectFiles, ResourceRef, SourceItem, SourceRow } from './sources.js';
 
 // Pure context & types for Studio project tools, separated from `studio-tools.tsx` so `main.tsx`
@@ -24,6 +28,16 @@ export interface StudioTools {
   consoleTurn: string | null;
   // The project path currently focused in Studio, if any, so Files highlights it.
   activePath?: string | null;
+  // Live multi-Agent & multi-session observations for the unified Agent Activity view.
+  externalSessions?: readonly ExternalSummary[];
+  runningSessions?: readonly AgentNow[];
+  studioAgents?: StudioAgentsSummary | null;
+  connectSummary?: ConnectSummary | null;
+  notesTitles?: ReadonlyMap<string, string>;
+  openConversationStudio?(conversationId: string): void;
+  openAgentsPage?(tab?: 'conversations' | 'agents'): void;
+  newConversation?(): void;
+  openWorkspaceView?(compositionId: string, viewId?: string): void;
 }
 
 export const StudioToolsContext = createContext<StudioTools | null>(null);
@@ -115,8 +129,10 @@ export function useServerSources(client: BrowserClient, snapshot: WorkspaceSnaps
     setTarget({ projectId, placeId, folder: parts.join('/'), focus });
   }
   return {
-    enabled: !!projectId, places: data?.places ?? [], copies: data?.copies ?? [], target: selected, connection,
+    enabled: !!projectId, places: data?.places ?? [], use: data?.use ?? { r: 'local', python: 'local' },
+    copies: data?.copies ?? [], target: selected, connection,
     problem, refresh, select, canCopy: !!available('kernel.place.copy'),
+    canManage: !!available('kernel.place.set'), canCheck: !!available('kernel.place.check'), localBrowser,
     folder: (folder: string) => { if (selected) setTarget({ ...selected, folder, focus: undefined }); },
   };
 }

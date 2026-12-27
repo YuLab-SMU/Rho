@@ -147,7 +147,7 @@ export function StudioAgentsBar({
       <button
         type="button"
         className="text-button studio-agents-more"
-        title={uiText("Open Connection & access drawer to see all external Agents and recent operations")}
+        title={uiText("Open unified Agent Activity window to monitor all Agents and parallel sessions")}
         onClick={() => { setSelectedId(null); setAnchorEl(null); onOpenConnect(); }}
       >
         <span>{uiText("Activity")}{totalOps > 0 ? <> (<RollingNumber value={totalOps} />)</> : ''}</span>

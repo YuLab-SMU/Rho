@@ -1,6 +1,6 @@
 import { getLanguage } from '../i18n/index.js';
 import { pluralSuffix, uiText } from '../i18n/messages.js';
-import { Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'motion/react';
@@ -42,6 +42,8 @@ import { useStudioCollab } from '../studio-collab.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 import { hudVariants, RollingNumber, springs } from '../ui/index.js';
 import './shell.css';
+
+const AgentActivityHub = lazy(() => import('../agent-activity-hub.js').then(m => ({ default: m.AgentActivityHub })));
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
 // A file's name shortens in its stem and keeps its extension, so a script, its figure and its
@@ -1075,6 +1077,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       return process ? <CommandPane client={client} snapshot={snapshot} /> : <ConsoleView client={client} snapshot={snapshot} view={view} headerTarget={isVisible ? ownHeader(id) : null} onProps={props => saveProps(id, props)} onNewTerminal={onNewTerminal} />;
     }
     if (view.component === 'rho.files') return <FilesView client={client} snapshot={snapshot} />;
+    if (view.component === 'rho.agent-activity') return <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Opening Agent Activity…")}</p>}><AgentActivityHub client={client} snapshot={snapshot} /></Suspense>;
     if (view.component === 'rho.sources') return <KindView kind={String(view.props.kind ?? 'data') as SourceRow} snapshot={snapshot} />;
     if (view.component === 'rho.figure-table') return <FigureTablePane viewId={id} view={view} client={client} projectId={snapshot.project.id} active={isVisible} headerTarget={isVisible ? ownHeader(id) : null} />;
     if (view.component === 'rho.execution') {

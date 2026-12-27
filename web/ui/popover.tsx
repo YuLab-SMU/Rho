@@ -214,10 +214,10 @@ export function AnchoredPopover({
       }
     };
     document.addEventListener('pointerdown', onPointer, true);
-    document.addEventListener('keydown', onEscape);
+    document.addEventListener('keydown', onEscape, true);
     return () => {
       document.removeEventListener('pointerdown', onPointer, true);
-      document.removeEventListener('keydown', onEscape);
+      document.removeEventListener('keydown', onEscape, true);
     };
   }, [open, anchor, onClose]);
 

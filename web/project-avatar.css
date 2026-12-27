@@ -1,5 +1,6 @@
-/* Unified refined project avatars (translucent tinted squircle + crisp vector icon or monogram)
-   and the Project settings icon/color picker popover. */
+/* Unified refined project avatars: calm neutral monochrome by default (clean borderless duotone
+   folder in expanded lists, crisp architectural monogram tile in compact icon rail, sleek elevated
+   squircle on Home), with an optional studio-calibrated 8-tone palette & picker. */
 
 .pa-avatar {
   --pa-ink: var(--color-muted);
@@ -8,57 +9,131 @@
   place-items: center;
   flex: none;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--pa-ink) 13%, var(--color-surface));
-  border: 1px solid color-mix(in srgb, var(--pa-ink) 24%, transparent);
+  background: color-mix(in srgb, var(--pa-ink) 10%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--pa-ink) 19%, transparent);
   color: var(--pa-ink);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1;
   user-select: none;
-  transition: border-color var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo), border-radius var(--dur-fast) var(--ease-out-expo), box-shadow var(--dur-fast) var(--ease-out-expo);
+  transition: color var(--dur-fast) var(--ease-out-expo), border-color var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo), border-radius var(--dur-fast) var(--ease-out-expo), box-shadow var(--dur-fast) var(--ease-out-expo);
 }
 
 :root[data-rho-scheme="dark"] .pa-avatar {
-  background: color-mix(in srgb, var(--pa-ink) 15%, var(--color-well));
-  border-color: color-mix(in srgb, var(--pa-ink) 28%, transparent);
+  background: color-mix(in srgb, var(--pa-ink) 12%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--pa-ink) 22%, transparent);
 }
 
-/* Curated 8-tone palette calibrated for crisp legibility on both light & dark surfaces */
-.pa-avatar.tone-neutral, .pa-icon-opt.tone-neutral, .pa-swatch.tone-neutral { --pa-ink: #57606a; --pa-swatch: #e5e7eb; }
-.pa-avatar.tone-coral,   .pa-icon-opt.tone-coral,   .pa-swatch.tone-coral   { --pa-ink: #dc4c46; --pa-swatch: #ff6b63; }
-.pa-avatar.tone-orange,  .pa-icon-opt.tone-orange,  .pa-swatch.tone-orange  { --pa-ink: #d46b1f; --pa-swatch: #f58d42; }
-.pa-avatar.tone-amber,   .pa-icon-opt.tone-amber,   .pa-swatch.tone-amber   { --pa-ink: #b8820e; --pa-swatch: #f2c444; }
-.pa-avatar.tone-emerald, .pa-icon-opt.tone-emerald, .pa-swatch.tone-emerald { --pa-ink: #1e9661; --pa-swatch: #46cc84; }
-.pa-avatar.tone-sky,     .pa-icon-opt.tone-sky,     .pa-swatch.tone-sky     { --pa-ink: #257cd4; --pa-swatch: #4caeff; }
-.pa-avatar.tone-iris,    .pa-icon-opt.tone-iris,    .pa-swatch.tone-iris    { --pa-ink: #7254df; --pa-swatch: #a48bfa; }
-.pa-avatar.tone-rose,    .pa-icon-opt.tone-rose,    .pa-swatch.tone-rose    { --pa-ink: #cc4485; --pa-swatch: #f47cb4; }
+/* Default neutral aesthetic: clean elevated studio slate tile (no neon borders or muddy fills) */
+.pa-avatar.tone-neutral {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface) 92%, var(--color-ink) 3%),
+    color-mix(in srgb, var(--color-well) 88%, var(--color-surface))
+  );
+  border-color: var(--color-hairline);
+  color: var(--color-muted);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 7%, transparent);
+}
+:root[data-rho-scheme="light"] .pa-avatar.tone-neutral {
+  background: linear-gradient(180deg, var(--color-surface), var(--color-well));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* Uncustomized compact sidebar / switcher icons: crisp borderless duotone folder, zero box clutter */
+.pa-avatar.is-plain {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-meta);
+}
+:root[data-rho-scheme="dark"] .pa-avatar.is-plain,
+:root[data-rho-scheme="light"] .pa-avatar.is-plain {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:is(.rail-project, .project-switcher-item, .nav-project):hover .pa-avatar.is-plain {
+  color: var(--color-ink);
+}
+:is(.rail-project.active, .project-switcher-item.active, .nav-project.active) .pa-avatar.is-plain {
+  color: var(--color-accent-strong);
+}
+
+/* Uncustomized collapsed-rail monogram tile: crisp geometric initials on calm slate squircle */
+.pa-avatar.is-monogram {
+  color: color-mix(in srgb, var(--color-ink) 82%, var(--color-muted));
+  font-weight: 640;
+  letter-spacing: -0.025em;
+}
+.rail-project:hover .pa-avatar.is-monogram {
+  border-color: var(--color-hairline-strong);
+  color: var(--color-ink);
+}
+.rail-project.active .pa-avatar.is-monogram {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+  color: var(--color-accent-strong);
+}
+
+/* Studio-calibrated 8-tone palette for user-customized project avatars */
+.pa-avatar.tone-neutral, .pa-icon-opt.tone-neutral, .pa-swatch.tone-neutral { --pa-ink: #5b6472; --pa-swatch: #9ca3af; }
+.pa-avatar.tone-coral,   .pa-icon-opt.tone-coral,   .pa-swatch.tone-coral   { --pa-ink: #cf524c; --pa-swatch: #e56b65; }
+.pa-avatar.tone-orange,  .pa-icon-opt.tone-orange,  .pa-swatch.tone-orange  { --pa-ink: #c66a2b; --pa-swatch: #e58e49; }
+.pa-avatar.tone-amber,   .pa-icon-opt.tone-amber,   .pa-swatch.tone-amber   { --pa-ink: #a87b1a; --pa-swatch: #d9ac3c; }
+.pa-avatar.tone-emerald, .pa-icon-opt.tone-emerald, .pa-swatch.tone-emerald { --pa-ink: #27885e; --pa-swatch: #4ab283; }
+.pa-avatar.tone-sky,     .pa-icon-opt.tone-sky,     .pa-swatch.tone-sky     { --pa-ink: #2e77c7; --pa-swatch: #59a2ec; }
+.pa-avatar.tone-iris,    .pa-icon-opt.tone-iris,    .pa-swatch.tone-iris    { --pa-ink: #6a56cf; --pa-swatch: #9785ea; }
+.pa-avatar.tone-rose,    .pa-icon-opt.tone-rose,    .pa-swatch.tone-rose    { --pa-ink: #bd4c82; --pa-swatch: #df77a9; }
 
 :root[data-rho-scheme="dark"] .pa-avatar.tone-neutral,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-neutral { --pa-ink: #c6cad6; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-neutral { --pa-ink: #a4adbc; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-coral,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-coral   { --pa-ink: #ff827b; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-coral   { --pa-ink: #e8847e; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-orange,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-orange  { --pa-ink: #f7a25c; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-orange  { --pa-ink: #e59e67; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-amber,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-amber   { --pa-ink: #f2ca5c; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-amber   { --pa-ink: #dfbe68; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-emerald,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-emerald { --pa-ink: #5bd694; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-emerald { --pa-ink: #6bc499; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-sky,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-sky     { --pa-ink: #6ec0ff; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-sky     { --pa-ink: #7cb6f2; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-iris,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-iris    { --pa-ink: #b29cff; }
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-iris    { --pa-ink: #aba0f2; }
 :root[data-rho-scheme="dark"] .pa-avatar.tone-rose,
-:root[data-rho-scheme="dark"] .pa-icon-opt.tone-rose    { --pa-ink: #f58ec0; }
-
-.pa-avatar.tone-neutral {
-  background: var(--color-well);
-  border-color: var(--color-hairline-strong);
-}
+:root[data-rho-scheme="dark"] .pa-icon-opt.tone-rose    { --pa-ink: #e38eb8; }
 
 /* Size scale */
 .pa-tiny { width: 20px; height: 20px; border-radius: 6px; font-size: 9px; }
 .pa-sm   { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; }
 .pa-md   { width: 30px; height: 30px; border-radius: 9px; font-size: 11px; }
-.pa-lg   { width: 42px; height: 42px; border-radius: 12px; font-size: 15px; }
+.pa-lg   { width: 40px; height: 40px; border-radius: 11px; font-size: 14.5px; }
+
+/* Inline icon picker embedded in the Create Project name input */
+.pa-inline-picker {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 100%;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--color-hairline);
+  border-radius: 9px 0 0 9px;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.pa-inline-picker:hover:not(:disabled),
+.pa-inline-picker.open {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+.pa-inline-picker:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
 
 .pa-avatar.has-image {
   padding: 0;

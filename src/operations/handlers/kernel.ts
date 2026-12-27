@@ -95,9 +95,15 @@ export async function kernelPlaceSet(this: ServicePorts, { method, principal, b,
       'unauthorized',
       'Only the local browser or operator chooses Slurm resources.',
     );
+  if (b.force)
+    requireThat(
+      principal.id === localBrowserId || principal.id === 'operator',
+      'unauthorized',
+      'Only the local browser or operator force-removes an environment.',
+    );
   await capabilities.assertAvailable(method, principal);
   const host = this.hosts.kernelFor(p);
-  return await host.setPlace({ place: b.place, remove: b.remove, use: b.use }, principal.id);
+  return await host.setPlace({ place: b.place, remove: b.remove, force: b.force, use: b.use }, principal.id);
 }
 
 export async function kernelPlaces(this: ServicePorts, { method, principal, p, capabilities }: ProjectCall) {

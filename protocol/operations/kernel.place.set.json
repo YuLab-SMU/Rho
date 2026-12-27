@@ -4,6 +4,9 @@
     "additionalProperties": false,
     "minProperties": 1,
     "properties": {
+      "force": {
+        "type": "boolean"
+      },
       "place": {
         "additionalProperties": false,
         "properties": {
@@ -83,7 +86,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/setOutput_0a876003"
+    "$ref": "shared.json#/definitions/setOutput_52b33c5d"
   },
   "description": "Name a place on a remote server for live sessions (reached through Hoploom or SSH, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server's own skill (kernel.servers) for its folder and setup."
 }

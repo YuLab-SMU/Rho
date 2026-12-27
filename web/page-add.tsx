@@ -10,11 +10,11 @@ import type { SourceItem, SourceRow } from './sources.js';
 // a quiet disclosure so the first screen stays uncluttered, and the project's files by kind.
 export const pageAddLimits = { filesPerKind: 6 };
 const rows: SourceRow[] = ['results', 'data', 'code', 'reports', 'workflows', 'notes', 'references', 'environment'];
-export function PageAdd({ sources, notebook, sessions = 'unavailable', variables = 'unavailable', plots = 'unavailable', flow = 'unavailable', servers = 'unavailable', console: commands = 'unavailable', files = 'unavailable', onTool, onNotebook, onSessionView, onFile, onAll }: {
+export function PageAdd({ sources, notebook, sessions = 'unavailable', variables = 'unavailable', plots = 'unavailable', flow = 'unavailable', servers = 'unavailable', console: commands = 'unavailable', files = 'unavailable', agents = 'unavailable', onTool, onNotebook, onSessionView, onFile, onAll }: {
   sources: Record<SourceRow, SourceItem[]> | null; notebook: 'absent' | 'present' | 'unavailable';
   sessions?: 'absent' | 'present' | 'unavailable'; variables?: 'absent' | 'present' | 'unavailable'; plots?: 'absent' | 'present' | 'unavailable'; flow?: 'absent' | 'present' | 'unavailable'; servers?: 'absent' | 'present' | 'unavailable';
-  // The project's own tools: its Console and its folders.
-  console?: 'absent' | 'present' | 'unavailable'; files?: 'absent' | 'present' | 'unavailable'; onTool?: (tool: 'console' | 'files') => void;
+  // The project's own tools: its Console, its folders, and the unified Agent Activity monitor.
+  console?: 'absent' | 'present' | 'unavailable'; files?: 'absent' | 'present' | 'unavailable'; agents?: 'absent' | 'present' | 'unavailable'; onTool?: (tool: 'console' | 'files' | 'agents') => void;
   onNotebook: () => void; onSessionView?: (kind: 'sessions' | 'variables' | 'plots' | 'flow' | 'servers') => void; onFile: (path: string) => void; onAll: (row: SourceRow) => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -43,6 +43,9 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
     </button>}
     {commands !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('console'))}>
       <Icon name="prompt" size={17} /><span><strong>{commands === 'present' ? uiText("New terminal") : uiText("Terminal")}</strong><small>{commands === 'present' ? uiText("Another shell in the project folder") : uiText("Your shell in the project folder, and the commands the Agent ran")}</small></span>
+    </button>}
+    {agents !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('agents'))}>
+      <Icon name="spark" size={17} /><span><strong>{uiText("Agent Activity")}</strong><small>{agents === 'present' ? uiText("On this page") : uiText("Monitor all Agents, parallel sessions, and live activity in one window")}</small></span>
     </button>}
     {toolCount > 0 && onSessionView && <div className="page-add-more">
       <button type="button" className="page-add-more-toggle" aria-expanded={moreOpen} onClick={event => {

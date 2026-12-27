@@ -56,8 +56,6 @@ export function ProjectRail({
   onGoHome,
   onProject,
   onCreateProject,
-  onOpenFolder,
-  pickingFolder = false,
   onNewConversation,
   onSettings,
   onReveal,
@@ -76,11 +74,8 @@ export function ProjectRail({
   processAttn,
   orphanedCount = 0,
   toolsPopover,
-  contextTrigger,
   phase,
   connectionNote,
-  contextOpen,
-  onToggleConnect,
 }: {
   projects: ProjectSummary[];
   current: string | null;
@@ -93,8 +88,6 @@ export function ProjectRail({
   onGoHome: () => void;
   onProject: (project: ProjectSummary) => void;
   onCreateProject: () => void;
-  onOpenFolder?: () => void;
-  pickingFolder?: boolean;
   onNewConversation?: (project: ProjectSummary) => void;
   onSettings: (project: ProjectSummary) => void;
   onReveal?: (project: ProjectSummary) => void;
@@ -113,11 +106,8 @@ export function ProjectRail({
   processAttn?: number;
   orphanedCount?: number;
   toolsPopover?: ReactNode;
-  contextTrigger?: RefObject<HTMLButtonElement | null>;
   phase?: Phase;
   connectionNote?: string;
-  contextOpen?: boolean;
-  onToggleConnect?: () => void;
 }) {
   const [menuProjectId, setMenuProjectId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -193,7 +183,7 @@ export function ProjectRail({
           onFocus={e => showTip(e.currentTarget, name, subtitle)}
           onBlur={hideTip}
         >
-          <ProjectAvatar project={project} size={expanded ? 'sm' : 'md'} mark={marks.get(project.id)} className="rail-avatar">
+          <ProjectAvatar project={project} size={expanded ? 'sm' : 'md'} mark={marks.get(project.id)} monogramWhenDefault={!expanded} className="rail-avatar">
             {!expanded && (
               isCopied ? <span className="rail-badge copied"><Icon name="check" size={9} stroke={2.8} /></span>
                 : project.missingRoot ? <span className="rail-badge missing">!</span>
@@ -302,22 +292,6 @@ export function ProjectRail({
           <span className="rail-action-icon" aria-hidden="true"><Icon name="plus" size={16} stroke={1.9} /></span>
           <span className="rail-label">{getLanguage().t.newProject}</span>
         </button>
-        {onOpenFolder && (
-          <button
-            type="button"
-            className="rail-action-btn"
-            disabled={pickingFolder}
-            aria-label={uiText("Open folder as project")}
-            onClick={() => { hideTip(); onOpenFolder(); }}
-            onMouseEnter={e => showTip(e.currentTarget, getLanguage().t.openFolder)}
-            onMouseLeave={hideTip}
-            onFocus={e => showTip(e.currentTarget, getLanguage().t.openFolder)}
-            onBlur={hideTip}
-          >
-            <span className="rail-action-icon" aria-hidden="true"><Icon name="folder-plus" size={15} /></span>
-            <span className="rail-label">{getLanguage().t.openFolder}</span>
-          </button>
-        )}
       </div>
 
       <div className="rail-footer">
@@ -359,57 +333,69 @@ export function ProjectRail({
                 <span className="rail-label">{resolvedScheme === 'dark' ? uiText("Light mode") : uiText("Dark mode")}</span>
               </button>
             )}
-            {onToggleTools && (
-              <div className="rail-tools-wrap">
-                <button
-                  ref={toolsBtnRef}
-                  type="button"
-                  className={'rail-action-btn nav-tools-trigger' + (toolsActive ? ' active' : '')}
-                  aria-haspopup="menu"
-                  aria-expanded={!!toolsMenuOpen}
-                  aria-label={getLanguage().t.settings}
-                  onClick={() => { hideTip(); onToggleTools(); }}
-                  onMouseEnter={e => showTip(e.currentTarget, getLanguage().t.settingsCaption, processAttn ? uiText("{0} issue(s) need attention", processAttn) : undefined)}
-                  onMouseLeave={hideTip}
-                  onFocus={e => showTip(e.currentTarget, getLanguage().t.settingsCaption, processAttn ? uiText("{0} issue(s) need attention", processAttn) : undefined)}
-                  onBlur={hideTip}
-                >
-                  <span className="rail-action-icon" aria-hidden="true">
-                    <Icon name="tool" size={16} />
-                    {!expanded && (processAttn ?? 0) > 0 && (
-                      <span className={'rail-attn-dot ' + (orphanedCount > 0 ? 'alert' : 'warn')} />
-                    )}
-                  </span>
-                  <span className="rail-label">{uiText("Settings &amp; tools")}</span>
-                  {expanded && (processAttn ?? 0) > 0 && (
-                    <span className={'process-nav-badge ' + (orphanedCount > 0 ? 'alert' : 'warn')}>
-                      <RollingNumber value={processAttn!} />
+            {onToggleTools && (() => {
+              const effectivePhase = phase ?? 'connecting';
+              const phaseLabel = effectivePhase === 'live'
+                ? getLanguage().t.connected
+                : effectivePhase === 'offline'
+                  ? getLanguage().t.unreachable
+                  : getLanguage().t.connecting;
+              const tipParts = [phaseLabel];
+              if (processAttn) tipParts.push(uiText("{0} issue(s) need attention", processAttn));
+              const tipSubtitle = tipParts.join(' · ');
+              return (
+                <div className="rail-tools-wrap">
+                  <button
+                    ref={toolsBtnRef}
+                    type="button"
+                    className={'rail-action-btn nav-tools-trigger rail-settings-btn ' + effectivePhase + (toolsActive ? ' active' : '')}
+                    data-rho-connection={effectivePhase}
+                    aria-haspopup="menu"
+                    aria-expanded={!!toolsMenuOpen}
+                    aria-description={connectionNote}
+                    aria-label={getLanguage().t.settings}
+                    onClick={() => { hideTip(); onToggleTools(); }}
+                    onMouseEnter={e => showTip(e.currentTarget, getLanguage().t.settingsCaption, tipSubtitle)}
+                    onMouseLeave={hideTip}
+                    onFocus={e => showTip(e.currentTarget, getLanguage().t.settingsCaption, tipSubtitle)}
+                    onBlur={hideTip}
+                  >
+                    <span className="rail-action-icon" aria-hidden="true">
+                      <Icon name="tool" size={16} />
+                      {!expanded && (
+                        <span className={'rail-icon-status-dot ' + effectivePhase} />
+                      )}
+                      {!expanded && (processAttn ?? 0) > 0 && (
+                        <span className={'rail-attn-dot ' + (orphanedCount > 0 ? 'alert' : 'warn')} />
+                      )}
                     </span>
-                  )}
-                </button>
-                {toolsPopover}
-              </div>
-            )}
-            {onToggleConnect && (
-              <button
-                ref={contextTrigger}
-                type="button"
-                className={'rail-action-btn rail-connect-btn ' + (phase ?? 'connecting')}
-                aria-expanded={!!contextOpen}
-                aria-description={connectionNote}
-                aria-label={phase === 'live' ? uiText("Connected · Connection and access") : phase === 'offline' ? getLanguage().t.unreachable : getLanguage().t.connecting}
-                onClick={() => { hideTip(); onToggleConnect(); }}
-                onMouseEnter={e => showTip(e.currentTarget, phase === 'live' ? getLanguage().t.connected : phase === 'offline' ? getLanguage().t.unreachable : getLanguage().t.connecting, connectionNote)}
-                onMouseLeave={hideTip}
-                onFocus={e => showTip(e.currentTarget, phase === 'live' ? getLanguage().t.connected : phase === 'offline' ? getLanguage().t.unreachable : getLanguage().t.connecting, connectionNote)}
-                onBlur={hideTip}
-              >
-                <span className="rail-action-icon" aria-hidden="true">
-                  <span className={'rail-status-dot ' + (phase ?? 'connecting')} />
-                </span>
-                <span className="rail-label">{phase === 'live' ? getLanguage().t.connected : phase === 'offline' ? getLanguage().t.offline : getLanguage().t.connecting}</span>
-              </button>
-            )}
+                    <span className="rail-label">{uiText("Settings &amp; tools")}</span>
+                    {expanded && (
+                      <span className="rail-settings-tail">
+                        {(processAttn ?? 0) > 0 && (
+                          <span className={'process-nav-badge ' + (orphanedCount > 0 ? 'alert' : 'warn')}>
+                            <RollingNumber value={processAttn!} />
+                          </span>
+                        )}
+                        {effectivePhase === 'offline' ? (
+                          <span className="rail-status-pill offline">
+                            <span className="rail-status-dot offline" aria-hidden="true" />
+                            <span>{getLanguage().t.offline}</span>
+                          </span>
+                        ) : (
+                          <span
+                            className={'rail-status-dot ' + effectivePhase}
+                            title={phaseLabel + (connectionNote ? ' · ' + connectionNote : '')}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                    )}
+                  </button>
+                  {toolsPopover}
+                </div>
+              );
+            })()}
             <div className="rail-sep inner" role="separator" />
           </>
         )}

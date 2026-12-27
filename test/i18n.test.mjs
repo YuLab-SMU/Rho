@@ -134,7 +134,7 @@ test('language is a client preference across project opening, drafts and network
     await changeSystem(page, 'zh-SG');
     await language(page, 'en');
     await page.reload();
-    await button(page, 'Open folder…').waitFor();
+    await button(page, 'New project').first().waitFor();
     await language(page, 'en');
     await pick(page, 'Follow system');
     await language(page, 'zh-CN');
@@ -155,7 +155,10 @@ test('language is a client preference across project opening, drafts and network
   });
   await t.test('the system picker can cancel, fail and retry through the real project endpoint', async () => {
     let calls = 0;
-    const open = button(page, '打开文件夹…');
+    await button(page, '新建项目').first().click();
+    const sheet = page.locator('dialog.project-sheet');
+    await sheet.waitFor();
+    const open = button(sheet, '打开文件夹…');
     let resume;
     const gate = new Promise(resolve => { resume = resolve; });
     // Replace just the host dialog. No native window should steal focus in CI.
@@ -166,14 +169,14 @@ test('language is a client preference across project opening, drafts and network
       return folder;
     };
     await open.click();
-    await page.getByText(zhCN.pickerHint).waitFor();
+    await sheet.getByText(zhCN.pickerHint).waitFor();
     await capture(page, 'choosing');
     resume();
     await open.waitFor();
     await page.waitForFunction(() => document.activeElement?.textContent.includes('打开文件夹'));
     await open.click();
-    await page.getByRole('alert').filter({ hasText: zhCN.chooseFailed }).waitFor();
-    await page.getByText(/Picker diagnostic/).waitFor();
+    await sheet.getByRole('alert').filter({ hasText: zhCN.chooseFailed }).waitFor();
+    await sheet.getByText(/Picker diagnostic/).waitFor();
     await capture(page, 'picker-failure');
     await open.click();
     await page.getByText('数据.csv', { exact: true }).first().waitFor();
@@ -190,7 +193,7 @@ test('language is a client preference across project opening, drafts and network
   await t.test('same-origin windows follow, another client stays independent and drafts survive', async () => {
     const peer = await client.newPage();
     await peer.goto(page.url());
-    await peer.locator('.rail-connect-btn.live').first().waitFor();
+    await peer.locator('.rail-settings-btn.live').first().waitFor();
     const other = await browser.newPage({ locale: 'en-US' });
     other.setDefaultTimeout(8500);
     await other.goto(page.url());
@@ -205,11 +208,11 @@ test('language is a client preference across project opening, drafts and network
     const url = page.url();
     await pick(page, 'English');
     await language(peer, 'en');
-    await button(peer, 'Connected · Connection and access').first().waitFor();
+    await button(peer, 'Settings and tools').first().waitFor();
     await pick(page, '简体中文');
     await language(peer, 'zh-CN');
     await language(other, 'en');
-    await button(other, 'Connected · Connection and access').first().waitFor();
+    await button(other, 'Settings and tools').first().waitFor();
     assert.equal(await before.evaluate(el => el.isConnected), true);
     assert.deepEqual(await draft.evaluate(el => [el.value, el.selectionStart, el.selectionEnd]), [text, 2, 5]);
     assert.equal(page.url(), url);
@@ -220,10 +223,12 @@ test('language is a client preference across project opening, drafts and network
     await other.close();
   });
   await t.test('offline labels switch in place and reconnect only reads', async () => {
-    const status = page.locator('.rail-connect-btn').first();
+    const status = page.locator('.rail-settings-btn').first();
     await status.click();
+    await page.locator('.nav-tools-conn-main').click();
+    await page.locator('.nav-tools-pop').waitFor({ state: 'hidden' });
     await page.getByText('已同步', { exact: true }).waitFor();
-    assert.match(await status.getAttribute('aria-label'), /已连接/);
+    assert.equal(await status.getAttribute('data-rho-connection'), 'live');
     assert.match(await status.getAttribute('aria-description'), /读取/);
     await capture(page, 'connection');
     await client.setOffline(true);
@@ -239,14 +244,14 @@ test('language is a client preference across project opening, drafts and network
     await closeMenu(page);
     await writeFile(join(folder, '断线时新增.csv'), 'value\n2\n');
     await client.setOffline(false);
-    await page.locator('.rail-connect-btn.live').first().waitFor();
+    await page.locator('.rail-settings-btn.live').first().waitFor();
     await page.getByText('断线时新增.csv', { exact: true }).first().waitFor();
     await alert.waitFor({ state: 'hidden' });
     await capture(page, 'recovered');
     assert.equal(await page.evaluate(() => performance.timeOrigin), epoch);
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('project'), project.id);
     assert.equal(await readFile(join(folder, '数据.csv'), 'utf8'), csv);
-    await status.click();
+    await button(page, '关闭上下文面板').click();
     // An unpaired local client also observes the list of places and live variables.
     assert.deepEqual(requests.filter(m => /^(action\.|kernel\.|conversation\.send|project\.(pick|open|create))/.test(m)
       && !['kernel.read', 'kernel.places'].includes(m)), []);
@@ -268,7 +273,7 @@ test('language is a client preference across project opening, drafts and network
     const scoped = await browser.newPage({ locale: 'en-US', reducedMotion: 'reduce' });
     scoped.setDefaultTimeout(8500);
     await scoped.goto(service.url + '/#project=' + project.id + '&pair=' + code);
-    await scoped.locator('.rail-connect-btn.live').first().waitFor();
+    await scoped.locator('.rail-settings-btn.live').first().waitFor();
     await scoped.getByText('数据.csv', { exact: true }).first().waitFor();
     const sessionId = await scoped.evaluate(() => JSON.parse(sessionStorage.getItem('rho.browser.session.v1')).principalId);
     assert.notEqual(sessionId, 'browser:local');
@@ -288,7 +293,7 @@ test('language is a client preference across project opening, drafts and network
       try { localStorage.setItem('rho.language.v1', 'unsupported'); } catch {}
     });
     await fresh.goto(service.url);
-    await button(fresh, 'Open folder…').waitFor();
+    await button(fresh, 'New project').first().waitFor();
     await language(fresh, 'en');
     await fresh.addInitScript(() => Object.defineProperty(window, 'localStorage', {
       get() { throw new DOMException('Unavailable', 'SecurityError'); },
@@ -296,7 +301,7 @@ test('language is a client preference across project opening, drafts and network
     await fresh.reload();
     await pick(fresh, '简体中文');
     await language(fresh, 'zh-CN');
-    await button(fresh, '打开文件夹…').waitFor();
+    await button(fresh, '新建项目').first().waitFor();
     await closeMenu(fresh);
     await button(fresh, '项目操作：项目 01').first().click();
     await fresh.getByRole('menuitem', { name: zhCN.removeProject('项目 01'), exact: true }).click();

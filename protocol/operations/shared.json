@@ -4155,14 +4155,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_0b372d9e": {
+    "decideOutput_2b4e35ad": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_2d0b57dd"
+          "$ref": "shared.json#/definitions/turn_d253e3e1"
         }
       },
       "required": [
@@ -11313,135 +11313,7 @@
       ],
       "type": "object"
     },
-    "sessionItem_a9183645": {
-      "additionalProperties": false,
-      "properties": {
-        "agentRole": {
-          "type": "string"
-        },
-        "bytes": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "continueWith": {
-          "anyOf": [
-            {
-              "enum": [
-                "claude-acp",
-                "codex-acp",
-                "acp",
-                null
-              ]
-            },
-            {
-              "pattern": "^acp:[a-z0-9][a-z0-9-]{0,39}$",
-              "type": "string"
-            }
-          ]
-        },
-        "conversationId": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^x-[a-f0-9]{64}$",
-          "type": "string"
-        },
-        "inputOwner": {
-          "const": "external"
-        },
-        "lastAt": {
-          "type": "string"
-        },
-        "observedAt": {
-          "type": "string"
-        },
-        "omittedTurns": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "open": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "pid": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "since": {
-                  "type": "string"
-                },
-                "where": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "where"
-              ],
-              "type": "object"
-            }
-          ]
-        },
-        "parentSessionId": {
-          "type": "string"
-        },
-        "problem": {
-          "type": "string"
-        },
-        "producer": {
-          "type": "string"
-        },
-        "resume": {
-          "type": "string"
-        },
-        "sessionId": {
-          "type": "string"
-        },
-        "sourceCursor": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "state": {
-          "enum": [
-            "running",
-            "completed",
-            "failed",
-            "stopped",
-            "unknown"
-          ]
-        },
-        "subagent": {
-          "type": "boolean"
-        },
-        "title": {
-          "type": "string"
-        },
-        "turns": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "where": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "producer",
-        "sessionId",
-        "title",
-        "lastAt",
-        "observedAt",
-        "state",
-        "turns",
-        "sourceCursor",
-        "omittedTurns"
-      ],
-      "type": "object"
-    },
-    "sessionItem_d37a273c": {
+    "sessionItem_93d8cad5": {
       "additionalProperties": false,
       "properties": {
         "cells": {
@@ -11504,6 +11376,17 @@
           "enum": [
             "r",
             "python"
+          ]
+        },
+        "lastHeartbeatAt": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "loginHost": {
@@ -11718,7 +11601,135 @@
       ],
       "type": "object"
     },
-    "setOutput_0a876003": {
+    "sessionItem_a9183645": {
+      "additionalProperties": false,
+      "properties": {
+        "agentRole": {
+          "type": "string"
+        },
+        "bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "continueWith": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-acp",
+                "codex-acp",
+                "acp",
+                null
+              ]
+            },
+            {
+              "pattern": "^acp:[a-z0-9][a-z0-9-]{0,39}$",
+              "type": "string"
+            }
+          ]
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^x-[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "inputOwner": {
+          "const": "external"
+        },
+        "lastAt": {
+          "type": "string"
+        },
+        "observedAt": {
+          "type": "string"
+        },
+        "omittedTurns": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "pid": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "since": {
+                  "type": "string"
+                },
+                "where": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "where"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "parentSessionId": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        },
+        "producer": {
+          "type": "string"
+        },
+        "resume": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "sourceCursor": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "completed",
+            "failed",
+            "stopped",
+            "unknown"
+          ]
+        },
+        "subagent": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turns": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "producer",
+        "sessionId",
+        "title",
+        "lastAt",
+        "observedAt",
+        "state",
+        "turns",
+        "sourceCursor",
+        "omittedTurns"
+      ],
+      "type": "object"
+    },
+    "setOutput_52b33c5d": {
       "additionalProperties": false,
       "properties": {
         "copies": {
@@ -11761,6 +11772,17 @@
               "label": {
                 "minLength": 1,
                 "type": "string"
+              },
+              "lastHeartbeatAt": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "placeId": {
                 "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$",
@@ -12244,11 +12266,11 @@
       },
       "type": "array"
     },
-    "startOutput_01f8b8cd": {
+    "startOutput_4ebcc7a4": {
       "additionalProperties": false,
       "properties": {
         "session": {
-          "$ref": "shared.json#/definitions/sessionItem_d37a273c"
+          "$ref": "shared.json#/definitions/sessionItem_93d8cad5"
         }
       },
       "required": [
@@ -12900,7 +12922,7 @@
       ],
       "type": "object"
     },
-    "turn_2d0b57dd": {
+    "turn_d253e3e1": {
       "additionalProperties": true,
       "properties": {
         "by": {
@@ -13863,6 +13885,76 @@
               "minimum": 0,
               "type": "integer"
             },
+            "executionEnvironment": {
+              "additionalProperties": false,
+              "properties": {
+                "destination": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "explicit": {
+                  "type": "boolean"
+                },
+                "folder": {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                "label": {
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "lastHeartbeatAt": {
+                  "anyOf": [
+                    {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "placeId": {
+                  "pattern": "^[a-z][a-z0-9-]{0,31}$",
+                  "type": "string"
+                },
+                "problem": {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                "slurm": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "enum": [
+                    "online",
+                    "offline",
+                    "unchecked"
+                  ]
+                },
+                "via": {
+                  "enum": [
+                    "local",
+                    "ssh",
+                    "hoploom",
+                    "serverctl"
+                  ]
+                }
+              },
+              "required": [
+                "placeId",
+                "label",
+                "via",
+                "status",
+                "explicit"
+              ],
+              "type": "object"
+            },
+            "executionPlace": {
+              "pattern": "^[a-z][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
             "figure": {
               "$ref": "shared.json#/definitions/figure_1d99e5c1"
             },
@@ -14061,7 +14153,7 @@
         }
       ]
     },
-    "uiContext_d99b171f": {
+    "uiContext_ec3df741": {
       "additionalProperties": false,
       "properties": {
         "compositionId": {
@@ -14071,6 +14163,10 @@
         "compositionVersion": {
           "minimum": 0,
           "type": "integer"
+        },
+        "executionPlace": {
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "type": "string"
         },
         "figure": {
           "$ref": "shared.json#/definitions/figure_1d99e5c1"

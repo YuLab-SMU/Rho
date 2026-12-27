@@ -368,7 +368,8 @@ export class RhoService {
       // observation is frozen, before the conversation is recorded or launched.
       uiContext: (project, location, limits) => captureUiContext(project, location,
         id => this.runtimes.get(project).base.workspace.read(id), limits,
-        this.plugins.optional('figures') ? (ref, selectionId, rows) => this.hosts.figuresFor(project).brief(ref, selectionId, rows) : undefined),
+        this.plugins.optional('figures') ? (ref, selectionId, rows) => this.hosts.figuresFor(project).brief(ref, selectionId, rows) : undefined,
+        this.plugins.optional('kernel') ? () => this.hosts.readPlaces(project) : undefined),
       context: async (project, id) => {
         const context = await this.plugins.project(project.root, project.id).need('agent').peekContext(id);
         requireThat(context.projectId === project.id, 'scope', 'The context belongs to another project.');

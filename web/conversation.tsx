@@ -41,6 +41,10 @@ import {
   formatConversationMarkdown, PromptStashBar, QueuedMessagesPanel, SelectionQuoteButton,
   TurnResourceCards, type QueuedMessage, type TurnRailEntry,
 } from './conversation-tools.js';
+import {
+  ConversationEnvPicker, defaultPlaceIdOf, detectHostFailure, EnvFailureBanner,
+  loadConversationEnv, saveConversationEnv, type KernelEnvironmentsState,
+} from './conversation-env.js';
 
 // A conversation with an Agent in this project: the person's messages, the Agent's words as they
 // arrive, the actions it takes and how each message ended. A session started in a terminal, an
@@ -278,6 +282,8 @@ function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll, forceW
   const resources = !running ? extractTurnResources(activities) : [];
   const model = turn.model ? valueName(modelSetting(observation?.config?.options), turn.model) : '';
   const placeLabel = turn.uiContext?.workspace ? studioPlaceLabel(turn.uiContext.workspace, conversationId, resolveConversationTitle) : null;
+  const turnEnv = turn.uiContext?.executionEnvironment;
+  const showTurnEnv = Boolean(turnEnv && (turnEnv.explicit || turnEnv.placeId !== 'local'));
   const tccBlocked = !running && hasMacOsTccDenial(turn);
   const completedQuiet = !running && turn.state === 'completed';
   return <li className={'turn ' + turn.state + (isFindMatch ? ' is-find-match' : '') + (isFindActive ? ' is-find-active' : '') + (isJumpHit ? ' is-turn-jump' : '')} data-turn-idx={turnIdx}>
@@ -289,6 +295,17 @@ function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll, forceW
           <button type="button" className="icon-button copy-button" aria-label={uiText("Quote message")} title={uiText("Quote in reply")} onClick={() => onQuote('You', turn.text, turn.id)}><Icon name="quote" size={12} /></button>
           <button type="button" className="icon-button copy-button" aria-label={uiText("Reuse in composer")} title={uiText("Reuse in composer")} onClick={() => askAgain(turn.text)}><Icon name="retry" size={13} /></button>
         </span>
+        {showTurnEnv && turnEnv && (
+          <small
+            className={'turn-env-badge is-' + turnEnv.status}
+            title={turnEnv.placeId === 'local'
+              ? uiText("Execution environment: This machine")
+              : `${uiText("Execution environment")}: ${turnEnv.label}${turnEnv.destination ? ` (${turnEnv.destination})` : ''}`}
+          >
+            <Icon name={turnEnv.placeId === 'local' ? 'monitor' : 'server'} size={11} />
+            <span>{turnEnv.placeId === 'local' ? uiText("This machine") : turnEnv.label}</span>
+          </small>
+        )}
         {placeLabel && <small className="turn-place" title={placeLabel}>{placeLabel}</small>}
       </div>
       {figureNote(turn.uiContext?.figureSelection)}
@@ -535,7 +552,7 @@ function figureNote(brief: any) {
   const where = brief.plot !== undefined ? uiText("plot {0}{1}", brief.plot, brief.cell ? (" " + uiText("of cell") + " ") + brief.cell : '') : `${brief.path ?? uiText("a saved figure")}${brief.cell ? (uiText(", saved by cell") + " ") + brief.cell : ''}`;
   return <small className="turn-place">{brief.unavailable ? uiText("Rho couldn't read this figure selection") : uiText("{0} selected mark{1} · {2}", brief.count, brief.count === 1 ? '' : 's', where)}</small>;
 }
-export function AgentConversation({ snapshot, client, uiContext, panelDraft, removePanel, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, files, values, remotePlaces, onPath, onReviewPath, insertSkill, onInsertedSkill, question, onInsertedQuestion }: {
+export function AgentConversation({ snapshot, client, uiContext, panelDraft, removePanel, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, files, values, remotePlaces, kernelPlaces, onOpenServers, onManageAgents, onOpenActivity, activeAgentsCount = 0, onPath, onReviewPath, insertSkill, onInsertedSkill, question, onInsertedQuestion }: {
   snapshot: WorkspaceSnapshot; client: BrowserClient; selectedId?: string | null; onSelected?: () => void; onOpen?: (id: string | null) => void;
   notesTitles?: ReadonlyMap<string, string>;
   // The conversation on show, said whenever it changes and null when the panel goes; and whether the
@@ -547,6 +564,11 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   files?: readonly ProjectFile[];
   values?: LiveValues | null;
   remotePlaces?: readonly RemotePlaceRef[];
+  kernelPlaces?: KernelEnvironmentsState;
+  onOpenServers?: () => void;
+  onManageAgents?: () => void;
+  onOpenActivity?: () => void;
+  activeAgentsCount?: number;
   onPath?: (path: string) => void;
   onReviewPath?: (path: string) => void;
   uiContext?: UiLocation;
@@ -571,6 +593,9 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   const [following, setFollowing] = useState(true), [unseen, setUnseen] = useState(false), [scrolled, setScrolled] = useState(false);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [gaugeOpen, setGaugeOpen] = useState(false);
+  const [envPickerOpen, setEnvPickerOpen] = useState(false);
+  const [manualPlaceId, setManualPlaceId] = useState<string | null>(() => loadConversationEnv(projectId, selectedId ? (selectedId === 'new' ? null : selectedId) : stored(openKey)));
+  const [dismissedFailureKey, setDismissedFailureKey] = useState<string | null>(null);
   // Alma-grade interactive features: @ context references, quote-reply, queue, stash, in-chat find, turn rail, fold-all, inline rename.
   const [refs, setRefs] = useState<ContextRefItem[]>([]);
   const [refPickerOpen, setRefPickerOpen] = useState(false);
@@ -652,6 +677,9 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     historyIdxRef.current = null;
     setComposerExpanded(false);
     setGaugeOpen(false);
+    setEnvPickerOpen(false);
+    setManualPlaceId(loadConversationEnv(projectId, openId));
+    setDismissedFailureKey(null);
     setRefs([]);
     setReplyQuote(null);
     setRefPickerOpen(false);
@@ -661,7 +689,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     setWorkFoldAll(null);
     setRenaming(false);
     sendNextAfterStopRef.current = false;
-  }, [draftKey, queueKey]);
+  }, [draftKey, queueKey, projectId, openId]);
   useEffect(() => { saveQueue(queueKey, queue); }, [queueKey, queue]);
   // 'new' asks for the composer of a new conversation.
   useEffect(() => { if (selectedId) { open(selectedId === 'new' ? null : selectedId); onSelected?.(); if (selectedId === 'new') setTimeout(() => input.current?.focus()); } }, [selectedId]);
@@ -734,6 +762,21 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   function edit(text: string) { setDraft(text); if (!store(draftKey, text)) setProblem(uiText("Browser storage couldn't save this draft — send or copy it before closing this panel.")); }
   function askAgain(text: string) { setFollowing(true); edit(text); input.current?.focus(); }
   const last = read?.turns.at(-1), answering = !!openId && (last?.state === 'running' || summary?.state === 'running');
+  const defaultPlaceId = kernelPlaces ? defaultPlaceIdOf(kernelPlaces.use) : 'local';
+  const validManualPlace = manualPlaceId && (manualPlaceId === 'local' || kernelPlaces?.places.some(p => p.placeId === manualPlaceId)) ? manualPlaceId : null;
+  const selectedPlaceId = validManualPlace ?? defaultPlaceId;
+  const isManualEnv = Boolean(validManualPlace);
+  function chooseExecutionEnv(placeId: string, manual: boolean) {
+    const next = manual ? placeId : null;
+    setManualPlaceId(next);
+    saveConversationEnv(projectId, openId, next);
+    setDismissedFailureKey(null);
+  }
+  const detectedHostFailure = useMemo(
+    () => (kernelPlaces?.enabled ? detectHostFailure(selectedPlaceId, kernelPlaces.places, last) : null),
+    [kernelPlaces?.enabled, kernelPlaces?.places, selectedPlaceId, last],
+  );
+  const hostFailure = detectedHostFailure && detectedHostFailure.key !== dismissedFailureKey ? detectedHostFailure : null;
   // The request identity is chosen once, kept until the service answers, and reused by Retry,
   // so a lost reply never turns one message into two.
   async function deliver(next: Pending) {
@@ -746,6 +789,10 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
       setPending(null); store(pendingKey, null);
       if (!next.continuationOf) { store(draftKey, null); setDraft(''); }
       if (panel && next.uiContext?.panelSelection === panel.selection) removePanel?.(panel);
+      if (next.kind === 'start' && validManualPlace) {
+        saveConversationEnv(projectId, reply.conversation.conversationId, validManualPlace);
+        saveConversationEnv(projectId, null, null);
+      }
       onStarted?.(reply.conversation.conversationId);
       if (next.kind === 'start') { if (next.continue) store('rho.conversation.draft.v1:' + projectId + ':' + next.continue.session, null); open(reply.conversation.conversationId); }
       else setRead(current => current && current.conversation.conversationId === reply.conversation.conversationId ? { ...current, conversation: reply.conversation, turns: [...current.turns.filter(t => t.id !== reply.turn.id), reply.turn] } : current);
@@ -762,20 +809,24 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   function dispatchText(payload: string) {
     const clean = payload.trim() ? payload : '';
     if (!clean || panel?.problem) return;
-    const location = panel?.selection && uiContext ? { ...uiContext, panelSelection: panel.selection } : uiContext;
+    const includeEnv = Boolean(kernelPlaces?.enabled && (isManualEnv || selectedPlaceId !== 'local'));
+    const envCtx: UiLocation | undefined = uiContext
+      ? { ...uiContext, ...(includeEnv ? { executionPlace: selectedPlaceId } : {}) }
+      : (includeEnv ? { page: 'overview', executionPlace: selectedPlaceId } : undefined);
+    const location = panel?.selection && envCtx ? { ...envCtx, panelSelection: panel.selection } : envCtx;
     setFollowing(true); setUnseen(false); setComposerExpanded(false); historyIdxRef.current = null; onSent?.();
     void deliver(sessionOpen
       ? {
           kind: 'start',
           changeId: 'm-' + crypto.randomUUID(),
           text: clean,
-          uiContext,
+          uiContext: envCtx,
           ...(useContextFork ? { backend: settings.backend } : {}),
           continue: useContextFork
             ? { session: openId!, copy: true, mode: 'context-fork' }
             : { session: openId!, copy, mode: 'native' },
         }
-      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: location } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext });
+      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: location } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: envCtx });
     if (attachment) onDetach?.();
   }
   function send() {
@@ -1236,6 +1287,18 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
       )}
       {answering && <span className="conversation-head-live" aria-label={uiText("Agent is working")} title={uiText("Agent is working")} />}
       <span className="conversation-head-actions">
+        {onOpenActivity && (
+          <button
+            type="button"
+            className={'icon-button conv-activity-btn' + (activeAgentsCount > 0 ? ' has-live' : '')}
+            aria-label={activeAgentsCount > 0 ? uiText("Agent Activity ({0} active)", activeAgentsCount) : uiText("Agent Activity")}
+            title={uiText("Open unified Agent Activity window (all Agents & sessions)")}
+            onClick={onOpenActivity}
+          >
+            <Icon name="spark" size={14} />
+            {activeAgentsCount > 0 && <span className="conv-activity-badge">{activeAgentsCount}</span>}
+          </button>
+        )}
         {openId && items.length > 0 && <button type="button" className={'icon-button' + (findOpen ? ' is-active' : '')} aria-label={uiText("Find in conversation")} aria-pressed={findOpen} title={uiText("Find in conversation ({0})", isMac ? '⌘F' : 'Ctrl+F')} onClick={() => setFindOpen(v => !v)}><Icon name="search" size={14} /></button>}
         {openId && <button type="button" className="icon-button" aria-label={uiText("New conversation")} title={uiText("New conversation")} onClick={() => { open(null); setTimeout(() => input.current?.focus()); }}><Icon name="plus" size={15} /></button>}
         {(openId || onAll) && <ConversationMoreMenu
@@ -1349,6 +1412,23 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
         onRestore={restoreStash}
         onDelete={deleteStash}
       />
+      {hostFailure && kernelPlaces && (
+        <EnvFailureBanner
+          client={client}
+          projectId={projectId}
+          failure={hostFailure}
+          environments={kernelPlaces}
+          onSwitchHost={chooseExecutionEnv}
+          onOpenPicker={() => {
+            setGaugeOpen(false);
+            setPickerOpen(false);
+            setRefPickerOpen(false);
+            setEnvPickerOpen(true);
+          }}
+          onRetryPrompt={prompt => { if (!draft.trim()) edit(prompt); requestAnimationFrame(() => input.current?.focus()); }}
+          onDismiss={() => setDismissedFailureKey(hostFailure.key)}
+        />
+      )}
       {read?.observation && <PlanStrip observation={read.observation} />}
       <div
         ref={composerBoxRef}
@@ -1592,10 +1672,31 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
           </button>}
         </div>
         <div className="composer-bar">
-          {sessionOpen ? (useContextFork && !waiting ? <ComposerSettings state={settings} /> : <span />) : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
+          {sessionOpen ? (useContextFork && !waiting ? <ComposerSettings state={settings} onManageAgents={onManageAgents} /> : <span />) : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
             disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}
             onChoose={(id, value) => void configure(id, value)} />)
-            : !waiting && <ComposerSettings state={settings} />}
+            : !waiting && <ComposerSettings state={settings} onManageAgents={onManageAgents} />}
+          {kernelPlaces?.enabled && !waiting && !blocked && (
+            <ConversationEnvPicker
+              client={client}
+              projectId={projectId}
+              environments={kernelPlaces}
+              selectedPlaceId={selectedPlaceId}
+              isManualOverride={isManualEnv}
+              disabled={busy}
+              open={envPickerOpen}
+              onOpenChange={next => {
+                if (next) {
+                  setGaugeOpen(false);
+                  setPickerOpen(false);
+                  setRefPickerOpen(false);
+                }
+                setEnvPickerOpen(next);
+              }}
+              onSelect={chooseExecutionEnv}
+              onOpenServers={onOpenServers}
+            />
+          )}
           <span className="composer-bar-right">
             {composerExpanded && <span className="composer-expand-hint" aria-hidden="true">{isMac ? '⌘↵' : 'Ctrl+↵'}</span>}
             {!waiting && !blocked && (

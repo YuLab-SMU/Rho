@@ -42,16 +42,6 @@ export const PROJECT_AVATAR_COLORS: readonly ProjectAvatarColorDef[] = [
   { id: 'rose', label: 'Rose' },
 ];
 
-const CHROMATIC_DEFAULTS: readonly ProjectAvatarColor[] = [
-  'emerald',
-  'sky',
-  'iris',
-  'amber',
-  'coral',
-  'orange',
-  'rose',
-];
-
 export type ProjectAvatarCategory = 'all' | 'science' | 'business' | 'dev';
 
 export interface ProjectAvatarIconDef {
@@ -64,7 +54,7 @@ export interface ProjectAvatarIconDef {
 
 export const PROJECT_AVATAR_ICONS: readonly ProjectAvatarIconDef[] = [
   // General & Development
-  { id: 'folder', label: 'Folder', category: 'dev', keywords: 'folder directory project general workspace', path: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
+  { id: 'folder', label: 'Folder', category: 'dev', keywords: 'folder directory project general workspace', path: 'M3.5 7.5a2 2 0 0 1 2-2h3.7a1.8 1.8 0 0 1 1.35.6l1.1 1.25c.34.38.82.6 1.33.6H18.5a2 2 0 0 1 2 2v6.55a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2z' },
   { id: 'code', label: 'Code', category: 'dev', keywords: 'code script programming software dev engineering', path: 'M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.5 5.5 10.5 18.5' },
   { id: 'braces', label: 'Braces', category: 'dev', keywords: 'braces json notebook python r script function', path: 'M8.5 4.5c-2 0-2.5 1-2.5 2.75v2C6 10.5 5.25 11.5 3.5 12c1.75.5 2.5 1.5 2.5 2.75v2c0 1.75.5 2.75 2.5 2.75M15.5 4.5c2 0 2.5 1 2.5 2.75v2c0 1.25.75 2.25 2.5 2.75-1.75.5-2.5 1.5-2.5 2.75v2c0 1.75-.5 2.75-2.5 2.75' },
   { id: 'terminal', label: 'Terminal', category: 'dev', keywords: 'terminal shell console cli bash command demo', path: 'M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM7.5 9.5 10.5 12l-3 2.5M12.5 14.5h4' },
@@ -214,26 +204,11 @@ export function useProjectAvatars(): Record<string, ProjectAvatarConfig> {
   return avatars;
 }
 
-export function defaultProjectColor(seed: string): ProjectAvatarColor {
-  let total = 0;
-  for (let i = 0; i < seed.length; i++) total = (total * 33 + seed.charCodeAt(i)) % 9973;
-  return CHROMATIC_DEFAULTS[total % CHROMATIC_DEFAULTS.length]!;
+export function defaultProjectColor(_seed: string): ProjectAvatarColor {
+  return 'neutral';
 }
 
-export function defaultProjectIcon(name: string): string {
-  const s = name.toLowerCase();
-  if (/(?:scrna|single[-_ ]?cell|organoid)/i.test(s)) return 'cell';
-  if (/(?:umap|tsne|pca|cluster)/i.test(s)) return 'scatter';
-  if (/(?:bio|gene|rna|dna|seq|omics|genome)/i.test(s)) return 'dna';
-  if (/(?:drug|compound|chem|mol|ligand|pharm)/i.test(s)) return 'molecule';
-  if (/(?:lab|analysis|assay|exp|trial|study|clinic)/i.test(s)) return 'flask';
-  if (/(?:co2|climate|earth|geo|map|ocean|weather|mauna)/i.test(s)) return 'globe';
-  if (/(?:revenue|growth|kpi|sales|market|forecast|stock)/i.test(s)) return 'trending';
-  if (/(?:budget|grant|finance|billing|pricing)/i.test(s)) return 'dollar';
-  if (/(?:bike|demand|metric|stat|data|survey|bench|order)/i.test(s)) return 'chart';
-  if (/(?:llm|agent|model|neural|brain|ml\b|ai\b)/i.test(s)) return 'brain';
-  if (/(?:code|app|web|cli|api|sdk|dev|repo|demo|orb)/i.test(s)) return 'terminal';
-  if (/(?:paper|note|book|doc|thesis|write|review|manuscript)/i.test(s)) return 'book';
+export function defaultProjectIcon(_name: string): string {
   return 'folder';
 }
 
@@ -296,52 +271,103 @@ async function compressAvatarFile(file: File): Promise<string> {
 
 function AvatarGlyphSvg({ iconId, size }: { iconId: string; size: number }) {
   const def = iconMap.get(iconId) ?? PROJECT_AVATAR_ICONS[0]!;
+  const isFolder = def.id === 'folder';
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={isFolder ? '1.65' : '1.75'} strokeLinecap="round" strokeLinejoin="round">
+      {isFolder && <path d={def.path} fill="currentColor" fillOpacity="0.14" stroke="none" />}
       <path d={def.path} />
     </svg>
   );
 }
 
 const iconSizes: Record<'tiny' | 'sm' | 'md' | 'lg', number> = {
-  tiny: 12,
-  sm: 13,
+  tiny: 14,
+  sm: 15,
   md: 15,
   lg: 20,
 };
 
-export function ProjectAvatar({
-  project,
+export function avatarInitials(name: string): string {
+  return name.split(/[\s_.-]+/).filter(Boolean).slice(0, 2).map(w => [...w][0]!.toUpperCase()).join('') || 'P';
+}
+
+export function ProjectAvatarVisual({
+  color,
+  icon,
+  glyph,
+  image,
+  customized = false,
   size = 'md',
-  mark,
+  mark = 'P',
+  monogramWhenDefault = false,
   className = '',
   children,
 }: {
-  project: ProjectSummary;
+  color: ProjectAvatarColor;
+  icon?: string;
+  glyph?: string;
+  image?: string;
+  customized?: boolean;
   size?: 'tiny' | 'sm' | 'md' | 'lg';
   mark?: string;
+  monogramWhenDefault?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
-  const avatars = useProjectAvatars();
-  const { color, icon, glyph, image } = resolveProjectAvatar(project, avatars[project.id]);
-  const fallbackMark = mark ?? (projectName(project).split(/[\s_.-]+/).filter(Boolean).slice(0, 2).map(w => [...w][0]!.toUpperCase()).join('') || 'P');
+  const usePlainFolder = !customized && !image && !glyph && (!icon || icon === 'folder') && (size === 'sm' || size === 'tiny');
+  const useDefaultMonogram = monogramWhenDefault && !customized && !image && !glyph && (!icon || icon === 'folder');
+  const effectiveIcon = useDefaultMonogram ? 'initials' : icon;
   return (
     <span
-      className={`pa-avatar pa-${size} tone-${color}${image ? ' has-image' : ''}${className ? ' ' + className : ''}`}
+      className={`pa-avatar pa-${size} tone-${color}${image ? ' has-image' : ''}${usePlainFolder ? ' is-plain' : ''}${useDefaultMonogram ? ' is-monogram' : ''}${className ? ' ' + className : ''}`}
       aria-hidden="true"
     >
       {image ? (
         <img className="pa-image" src={image} alt="" />
       ) : glyph ? (
         <span className="pa-glyph">{glyph}</span>
-      ) : icon === 'initials' ? (
-        <span className="pa-initials">{fallbackMark}</span>
+      ) : effectiveIcon === 'initials' ? (
+        <span className="pa-initials">{mark}</span>
       ) : (
-        <AvatarGlyphSvg iconId={icon ?? 'folder'} size={iconSizes[size]} />
+        <AvatarGlyphSvg iconId={effectiveIcon ?? 'folder'} size={iconSizes[size]} />
       )}
       {children}
     </span>
+  );
+}
+
+export function ProjectAvatar({
+  project,
+  size = 'md',
+  mark,
+  monogramWhenDefault = false,
+  className = '',
+  children,
+}: {
+  project: ProjectSummary;
+  size?: 'tiny' | 'sm' | 'md' | 'lg';
+  mark?: string;
+  monogramWhenDefault?: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const avatars = useProjectAvatars();
+  const { color, icon, glyph, image, customized } = resolveProjectAvatar(project, avatars[project.id]);
+  const fallbackMark = mark ?? avatarInitials(projectName(project));
+  return (
+    <ProjectAvatarVisual
+      color={color}
+      icon={icon}
+      glyph={glyph}
+      image={image}
+      customized={customized}
+      size={size}
+      mark={fallbackMark}
+      monogramWhenDefault={monogramWhenDefault}
+      className={className}
+    >
+      {children}
+    </ProjectAvatarVisual>
   );
 }
 
@@ -352,25 +378,42 @@ const categoryTabs: ReadonlyArray<{ id: ProjectAvatarCategory; label: string }> 
   { id: 'dev', get label() { return uiText("Dev"); } },
 ];
 
-export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }) {
-  const avatars = useProjectAvatars();
-  const custom = avatars[project.id];
-  const resolved = resolveProjectAvatar(project, custom);
-  const name = projectName(project);
-  const [open, setOpen] = useState(false);
+export function ProjectAvatarPickerPopover({
+  open,
+  anchor,
+  portal = true,
+  value,
+  initialsMark,
+  uploading,
+  uploadError,
+  onClose,
+  onPickColor,
+  onPickIcon,
+  onChangeGlyph,
+  onRequestUpload,
+  onReset,
+}: {
+  open: boolean;
+  anchor: HTMLElement | null;
+  portal?: boolean;
+  value: { color: ProjectAvatarColor; icon?: string; glyph?: string; image?: string; customized: boolean };
+  initialsMark: string;
+  uploading: boolean;
+  uploadError: string;
+  onClose: (refocus: boolean) => void;
+  onPickColor: (color: ProjectAvatarColor) => void;
+  onPickIcon: (iconId: string) => void;
+  onChangeGlyph: (glyph: string) => void;
+  onRequestUpload: () => void;
+  onReset: () => void;
+}) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ProjectAvatarCategory>('all');
-  const [uploadError, setUploadError] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const initialsMark = name.split(/[\s_.-]+/).filter(Boolean).slice(0, 2).map(w => [...w][0]!.toUpperCase()).join('') || 'P';
 
   useEffect(() => {
     if (open) {
       setQuery('');
-      setUploadError('');
       requestAnimationFrame(() => searchRef.current?.focus());
     }
   }, [open]);
@@ -383,6 +426,263 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
       return item.label.toLowerCase().includes(q) || item.id.includes(q) || item.keywords.includes(q) || item.category.includes(q);
     });
   }, [query, category]);
+
+  return (
+    <AnchoredPopover
+      open={open}
+      anchor={anchor}
+      portal={portal}
+      placement="bottom-start"
+      role="dialog"
+      label={uiText("Choose project icon, color, or image")}
+      className="pa-popover"
+      onClose={onClose}
+    >
+      <div className="pa-search-wrap">
+        <Icon name="search" size={14} />
+        <input
+          ref={searchRef}
+          type="search"
+          className="pa-search-input"
+          placeholder={uiText("Search icons (dna, umap, finance…)")}
+          aria-label={uiText("Search icons")}
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+        />
+      </div>
+
+      <div className="pa-swatches" role="group" aria-label={uiText("Avatar color")}>
+        {PROJECT_AVATAR_COLORS.map(c => {
+          const active = value.color === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              className={'pa-swatch tone-' + c.id + (active ? ' active' : '')}
+              aria-label={c.label}
+              aria-pressed={active}
+              title={c.label}
+              onClick={() => onPickColor(c.id)}
+            />
+          );
+        })}
+      </div>
+
+      {!query.trim() && (
+        <div className="pa-cat-tabs" role="tablist" aria-label={uiText("Icon category")}>
+          {categoryTabs.map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={category === tab.id}
+              className={'pa-cat-tab' + (category === tab.id ? ' active' : '')}
+              onClick={() => setCategory(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="pa-icon-grid" role="group" aria-label={uiText("Avatar icon")}>
+        {filteredIcons.map(item => {
+          const active = !value.image && !value.glyph && value.icon === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={'pa-icon-opt' + (active ? ' active tone-' + value.color : '')}
+              aria-label={item.label}
+              aria-pressed={active}
+              title={item.label}
+              onClick={() => onPickIcon(item.id)}
+            >
+              <AvatarGlyphSvg iconId={item.id} size={17} />
+            </button>
+          );
+        })}
+        {filteredIcons.length === 0 && (
+          <p className="pa-icon-empty">{uiText("No matching icons")}</p>
+        )}
+      </div>
+
+      {uploadError && <p className="inline-error pa-upload-err" role="alert">{uploadError}</p>}
+
+      <div className="pa-popover-foot">
+        <button
+          type="button"
+          className={'pa-mode-chip' + (value.image ? ' active' : '')}
+          disabled={uploading}
+          onClick={onRequestUpload}
+        >
+          <Icon name="image" size={12} />
+          <span>{uploading ? '…' : uiText("Upload")}</span>
+        </button>
+        <button
+          type="button"
+          className={'pa-mode-chip' + (!value.image && !value.glyph && value.icon === 'initials' ? ' active' : '')}
+          aria-pressed={!value.image && !value.glyph && value.icon === 'initials'}
+          onClick={() => onPickIcon('initials')}
+        >
+          {initialsMark}
+        </button>
+        <input
+          type="text"
+          className="pa-glyph-input"
+          placeholder={uiText("Emoji / text")}
+          aria-label={uiText("Custom emoji or text")}
+          maxLength={6}
+          value={value.glyph ?? ''}
+          onChange={e => onChangeGlyph(e.target.value)}
+        />
+        {value.customized && (
+          <button type="button" className="text-button pa-reset-btn" onClick={onReset}>
+            {uiText("Reset")}
+          </button>
+        )}
+      </div>
+    </AnchoredPopover>
+  );
+}
+
+export function ProjectAvatarPickerButton({
+  value,
+  name,
+  disabled = false,
+  onChange,
+  onOpenChange,
+}: {
+  value: ProjectAvatarConfig | null;
+  name: string;
+  disabled?: boolean;
+  onChange: (next: ProjectAvatarConfig | null) => void;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const setPickerOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    setOpen(prev => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      if (value !== prev) onOpenChange?.(value);
+      return value;
+    });
+  };
+  const initialsMark = avatarInitials(name || 'P');
+  const resolved = {
+    color: value?.color ?? 'neutral',
+    image: value?.image,
+    glyph: value?.image ? undefined : value?.glyph,
+    icon: value?.image || value?.glyph ? undefined : (value?.icon ?? 'folder'),
+    customized: Boolean(value && (value.color || value.icon || value.glyph || value.image)),
+  };
+
+  function mergePatch(patch: ProjectAvatarConfig | null) {
+    setUploadError('');
+    if (!patch) { onChange(null); return; }
+    const merged: ProjectAvatarConfig = { ...(value ?? {}), ...patch };
+    if (patch.image !== undefined) {
+      if (patch.image) { delete merged.icon; delete merged.glyph; } else delete merged.image;
+    }
+    if (patch.glyph !== undefined) {
+      const trimmed = [...patch.glyph.trim()].slice(0, 2).join('');
+      if (trimmed) { merged.glyph = trimmed; delete merged.icon; delete merged.image; } else delete merged.glyph;
+    }
+    if (patch.icon !== undefined) {
+      merged.icon = patch.icon;
+      delete merged.glyph;
+      delete merged.image;
+    }
+    onChange(!merged.color && !merged.icon && !merged.glyph && !merged.image ? null : merged);
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      mergePatch({ image: dataUrl });
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Could not use that image.');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        className="visually-hidden"
+        aria-label={uiText("Upload project avatar image")}
+        onChange={e => void handleFileChange(e)}
+      />
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        className={'pa-inline-picker' + (open ? ' open' : '')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={uiText("Choose project icon, color, or image")}
+        title={uiText("Click to change project icon, color, or image")}
+        onClick={() => setPickerOpen(v => !v)}
+      >
+        <ProjectAvatarVisual
+          color={resolved.color}
+          icon={resolved.icon}
+          glyph={resolved.glyph}
+          image={resolved.image}
+          customized={resolved.customized}
+          size="sm"
+          mark={initialsMark}
+        />
+      </button>
+      <ProjectAvatarPickerPopover
+        open={open}
+        anchor={triggerRef.current}
+        portal={false}
+        value={resolved}
+        initialsMark={initialsMark}
+        uploading={uploading}
+        uploadError={uploadError}
+        onClose={refocus => {
+          setPickerOpen(false);
+          if (refocus) triggerRef.current?.focus({ preventScroll: true });
+        }}
+        onPickColor={color => mergePatch({ color })}
+        onPickIcon={icon => mergePatch({ icon })}
+        onChangeGlyph={glyph => mergePatch({ glyph })}
+        onRequestUpload={() => fileInputRef.current?.click()}
+        onReset={() => mergePatch(null)}
+      />
+    </>
+  );
+}
+
+export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }) {
+  const avatars = useProjectAvatars();
+  const custom = avatars[project.id];
+  const resolved = resolveProjectAvatar(project, custom);
+  const name = projectName(project);
+  const [open, setOpen] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const initialsMark = avatarInitials(name);
+
+  useEffect(() => {
+    if (open) setUploadError('');
+  }, [open]);
 
   const activeColorLabel = PROJECT_AVATAR_COLORS.find(c => c.id === resolved.color)?.label ?? 'Default';
   const activeIconLabel = resolved.image
@@ -472,123 +772,24 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
       </div>
       {uploadError && !open && <p className="inline-error pa-upload-err" role="alert">{uploadError}</p>}
 
-      <AnchoredPopover
+      <ProjectAvatarPickerPopover
         open={open}
         anchor={triggerRef.current}
-        placement="bottom-start"
-        role="dialog"
-        label={uiText("Choose project icon, color, or image")}
-        className="pa-popover"
+        portal={false}
+        value={resolved}
+        initialsMark={initialsMark}
+        uploading={uploading}
+        uploadError={uploadError}
         onClose={refocus => {
           setOpen(false);
           if (refocus) triggerRef.current?.focus({ preventScroll: true });
         }}
-      >
-        <div className="pa-search-wrap">
-          <Icon name="search" size={14} />
-          <input
-            ref={searchRef}
-            type="search"
-            className="pa-search-input"
-            placeholder={uiText("Search icons (dna, umap, finance…)")}
-            aria-label={uiText("Search icons")}
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-          />
-        </div>
-
-        <div className="pa-swatches" role="group" aria-label={uiText("Avatar color")}>
-          {PROJECT_AVATAR_COLORS.map(c => {
-            const active = resolved.color === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                className={'pa-swatch tone-' + c.id + (active ? ' active' : '')}
-                aria-label={c.label}
-                aria-pressed={active}
-                title={c.label}
-                onClick={() => pickColor(c.id)}
-              />
-            );
-          })}
-        </div>
-
-        {!query.trim() && (
-          <div className="pa-cat-tabs" role="tablist" aria-label={uiText("Icon category")}>
-            {categoryTabs.map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={category === tab.id}
-                className={'pa-cat-tab' + (category === tab.id ? ' active' : '')}
-                onClick={() => setCategory(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="pa-icon-grid" role="group" aria-label={uiText("Avatar icon")}>
-          {filteredIcons.map(item => {
-            const active = !resolved.image && !resolved.glyph && resolved.icon === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={'pa-icon-opt' + (active ? ' active tone-' + resolved.color : '')}
-                aria-label={item.label}
-                aria-pressed={active}
-                title={item.label}
-                onClick={() => pickIcon(item.id)}
-              >
-                <AvatarGlyphSvg iconId={item.id} size={17} />
-              </button>
-            );
-          })}
-          {filteredIcons.length === 0 && (
-            <p className="pa-icon-empty">{uiText("No matching icons")}</p>
-          )}
-        </div>
-
-        {uploadError && <p className="inline-error pa-upload-err" role="alert">{uploadError}</p>}
-
-        <div className="pa-popover-foot">
-          <button
-            type="button"
-            className={'pa-mode-chip' + (resolved.image ? ' active' : '')}
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Icon name="image" size={12} />
-            <span>{uploading ? '…' : 'Upload'}</span>
-          </button>
-          <button
-            type="button"
-            className={'pa-mode-chip' + (!resolved.image && !resolved.glyph && resolved.icon === 'initials' ? ' active' : '')}
-            aria-pressed={!resolved.image && !resolved.glyph && resolved.icon === 'initials'}
-            onClick={() => pickIcon('initials')}
-          >
-            {initialsMark}
-          </button>
-          <input
-            type="text"
-            className="pa-glyph-input"
-            placeholder={uiText("Emoji / text")}
-            aria-label={uiText("Custom emoji or text")}
-            maxLength={6}
-            value={custom?.glyph ?? ''}
-            onChange={e => { setUploadError(''); setProjectAvatar(project.id, { glyph: e.target.value }); }}
-          />
-          {resolved.customized && (
-            <button type="button" className="text-button pa-reset-btn" onClick={() => { setUploadError(''); setProjectAvatar(project.id, null); }}>
-              {uiText("Reset")}
-            </button>
-          )}
-        </div>
-      </AnchoredPopover>
+        onPickColor={pickColor}
+        onPickIcon={pickIcon}
+        onChangeGlyph={glyph => { setUploadError(''); setProjectAvatar(project.id, { glyph }); }}
+        onRequestUpload={() => fileInputRef.current?.click()}
+        onReset={() => { setUploadError(''); setProjectAvatar(project.id, null); }}
+      />
     </div>
   );
 }

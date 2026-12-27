@@ -3173,6 +3173,19 @@ export interface RhoSharedTurn {
     capturedAt: string;
     compositionId?: string;
     compositionVersion?: number;
+    executionEnvironment?: {
+      destination?: string;
+      explicit: boolean;
+      folder?: string;
+      label: string;
+      lastHeartbeatAt?: string | null;
+      placeId: string;
+      problem?: string;
+      slurm?: boolean;
+      status: 'online' | 'offline' | 'unchecked';
+      via: 'local' | 'ssh' | 'hoploom' | 'serverctl';
+    };
+    executionPlace?: string;
     figure?: RhoSharedFigure;
     figureSelection?: {};
     page: string;
@@ -3231,6 +3244,7 @@ export interface RhoSharedRestoreOutput {
 export interface RhoSharedUiContext {
   compositionId?: string;
   compositionVersion?: number;
+  executionPlace?: string;
   figure?: RhoSharedFigure;
   page: string;
   panelSelection?: RhoSharedPanelSelection;
@@ -3725,6 +3739,7 @@ export interface RhoSharedSetOutput {
     destination: string;
     folder: string;
     label: string;
+    lastHeartbeatAt?: string | null;
     placeId: string;
     setup: string;
     slurm?: RhoSharedSlurm;
@@ -3747,6 +3762,7 @@ export interface RhoSharedSessionItem2 {
   host?: string | null;
   jobId?: string;
   language: 'r' | 'python';
+  lastHeartbeatAt?: string | null;
   loginHost?: string;
   notebook?: string;
   pid: number | null;
@@ -6579,6 +6595,7 @@ export interface KernelPlaceListOutput {
  * via the `definition` "KernelPlaceSetInput".
  */
 export interface KernelPlaceSetInput {
+  force?: boolean;
   place?: {
     destination: string;
     folder: string;

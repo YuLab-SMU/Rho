@@ -742,6 +742,23 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const fileOnScreen = section === 'file' && shownFile ? sources?.[shownFile.row].find(item => item.key === shownFile.key) : undefined;
   const here = screen === 'plugins' ? 'plugins' : screen !== 'project' ? '' : studioOpen ? 'studio:' + (composition?.compositionId ?? compositionId) : section === 'sources' ? 'sources:' + category : section === 'file' && shownFile ? 'file:' + shownFile.row + ':' + shownFile.key : section === 'documents' ? 'files' : section === 'agent' ? 'agents' : section;
   const openConversation = (id: string) => { setSelectedConversation(id); setAgentOpen(true); setContext(false); };
+  const showAgentActivity = () => {
+    if (arrangeable) toolOnPage(sharedWorkspace(), 'agents');
+    else showAgentPage('conversations');
+  };
+  const activeAgentsCount = useMemo(() => {
+    const runningIds = new Set<string>();
+    for (const c of snapshot?.conversations ?? []) {
+      if (!c.trashedAt && (c.state === 'running' || c.waitingPermission)) runningIds.add('conv:' + c.conversationId);
+    }
+    for (const s of externalConversations.sessions) {
+      if (!s.conversationId && (s.state === 'running' || s.open)) runningIds.add('conv:' + s.id);
+    }
+    for (const a of studioAgents.operatingItems) {
+      runningIds.add(a.conversationId ? 'conv:' + a.conversationId : 'api:' + a.id);
+    }
+    return runningIds.size;
+  }, [snapshot?.conversations, externalConversations.sessions, studioAgents.operatingItems]);
   // What can be put on the page: where Rho places it, or into the group the person chose.
   const addMenu = (into?: string, pageId = shownId) => {
     if (!snapshot) return null;
@@ -749,7 +766,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     return <Suspense fallback={null}><PageAdd sources={sources} notebook={!sessions ? 'unavailable' : notebookOn(targetViews) ? 'present' : 'absent'}
       sessions={!sessions ? 'unavailable' : sessionViewOn('sessions', targetViews) ? 'present' : 'absent'} variables={!sessions ? 'unavailable' : sessionViewOn('variables', targetViews) ? 'present' : 'absent'} plots={!sessions ? 'unavailable' : sessionViewOn('plots', targetViews) ? 'present' : 'absent'} flow={!sessions ? 'unavailable' : sessionViewOn('flow', targetViews) ? 'present' : 'absent'}
       servers={!sessions ? 'unavailable' : sessionViewOn('servers', targetViews) ? 'present' : 'absent'}
-      console={toolOn('console', targetViews) ? 'present' : 'absent'} files={toolOn('files', targetViews) ? 'present' : 'absent'} onTool={tool => { if (tool === 'files') { setFilesFilter('all'); toolOnPage(pageId, tool, into); } else if (tool === 'console' && toolOn('console', targetViews)) newTerminalOnPage(pageId, into); else toolOnPage(pageId, tool, into); }}
+      console={toolOn('console', targetViews) ? 'present' : 'absent'} files={toolOn('files', targetViews) ? 'present' : 'absent'} agents={toolOn('agents', targetViews) ? 'present' : 'absent'} onTool={tool => { if (tool === 'files') { setFilesFilter('all'); toolOnPage(pageId, tool, into); } else if (tool === 'console' && toolOn('console', targetViews)) newTerminalOnPage(pageId, into); else toolOnPage(pageId, tool, into); }}
       onNotebook={() => notebookOn(targetViews) ? newNotebookOnPage(pageId, into) : notebookOnPage(pageId, into)} onSessionView={kind => sessionViewOnPage(pageId, kind, into)} onFile={path => openIn(pageId, path, into)} onAll={row => { setFilesFilter(row); toolOnPage(pageId, 'files', into); }} /></Suspense>;
   };
   const pageAdd = addMenu();
@@ -824,7 +841,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       toolsBtnRef={toolsBtnRef} toolsMenuOpen={toolsMenuOpen} setToolsMenuOpen={setToolsMenuOpen} toolsActive={toolsActive}
       processAttn={processAttn} processSummary={processSummary} canExportCapture={canExportCapture} captureExport={captureExport}
       studioOpen={studioOpen} shownProcess={shownProcess} contextTrigger={contextTrigger} phase={phase}
-      connectionNote={connectionNote} connectSummary={connectSummary} context={context} feedbackContext={feedbackContext}
+      readAt={readAt} offlineAt={offlineAt} connectionNote={connectionNote} connectSummary={connectSummary} context={context} feedbackContext={feedbackContext} onReread={reread}
       sessionTitle={sessionTitle} pick={pick} closeTools={closeTools} onGoHome={goHome} onOpenCommands={() => setCommands(true)}
       onCreateProject={() => openCreateProject()} onOpenProjectFolder={() => void openProjectFolder()}
       onToggleProjectsCollapsed={toggleProjectsCollapsed} onTogglePinProject={target => togglePin(target.id)}
@@ -865,6 +882,13 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       link={link}
       processAttn={processAttn}
       processSummary={processSummary}
+      phase={phase}
+      readAt={readAt}
+      offlineAt={offlineAt}
+      connectionNote={connectionNote}
+      connectSummary={connectSummary}
+      onReread={reread}
+      onToggleConnect={toggleConnect}
       projectVisible={!!projectVisible}
       snapshot={snapshot}
       canExportCapture={canExportCapture}
@@ -899,7 +923,17 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     files, remote, openRemote: remote.enabled ? showRemoteFiles : undefined,
     openServerFile: remote.enabled && connection.principalId === 'browser:local' ? async target => { await openIn(sharedWorkspace(), target); } : undefined,
     manageServers: arrangeable && sessions ? () => sessionViewOnPage(sharedWorkspace(), 'servers') : undefined,
-    sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
+    sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath,
+    externalSessions: externalConversations.sessions,
+    runningSessions: agentSessions.all,
+    studioAgents,
+    connectSummary,
+    notesTitles: notes.titles,
+    openConversationStudio: cid => showProcess(processComposition(cid)),
+    openAgentsPage: tab => showAgentPage(tab ?? 'agents'),
+    newConversation: !link ? () => talk('new') : undefined,
+    openWorkspaceView: (compId, viewId) => layout(compId, viewId),
+  };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.
@@ -924,6 +958,19 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
         }}
         replayOf={processConversation(shownId)} replayAt={studioOpen ? replay.at : null} onNow={() => setReplay(r => ({ ...r, at: null, playing: false }))}
         files={files.files} values={values} remotePlaces={remote.places}
+        kernelPlaces={{
+          enabled: remote.enabled,
+          places: remote.places,
+          use: remote.use,
+          canManage: remote.canManage,
+          canCheck: remote.canCheck,
+          localBrowser: remote.localBrowser,
+          refresh: remote.refresh,
+        }}
+        onOpenServers={studioTools.manageServers}
+        onManageAgents={() => { showAgentPage('agents'); if (narrow) setAgentOpen(false); }}
+        onOpenActivity={() => { showAgentActivity(); if (narrow) setAgentOpen(false); }}
+        activeAgentsCount={activeAgentsCount}
         onReviewPath={canReview ? async targetPath => {
           showPath(targetPath);
           const existing = [...snapshot.resources].reverse().find(r => reviewPath(r) === targetPath);
@@ -1075,8 +1122,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           onGoHome={goHome}
           onProject={switchProject}
           onCreateProject={() => openCreateProject()}
-          onOpenFolder={() => void openProjectFolder()}
-          pickingFolder={pickingProjectFolder}
           onNewConversation={link ? undefined : openProjectNewConversation}
           onSettings={openProjectSettings}
           onReveal={link ? undefined : target => void revealProject(target)}
@@ -1091,15 +1136,12 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           toolsBtnRef={toolsBtnRef}
           toolsMenuOpen={toolsMenuOpen}
           onToggleTools={() => setToolsMenuOpen(v => !v)}
-          toolsActive={toolsActive}
+          toolsActive={toolsActive || (context && !feedbackContext)}
           processAttn={processAttn}
           orphanedCount={processSummary?.orphaned ?? 0}
           toolsPopover={railToolsPopover}
-          contextTrigger={contextTrigger}
           phase={phase}
           connectionNote={connectionNote}
-          contextOpen={context && !feedbackContext}
-          onToggleConnect={toggleConnect}
         />
       )}
       {!stageChrome && !narrow && navigation && inProject && (
@@ -1208,7 +1250,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                   onOpenConsole={() => showConsole()}
                   onOpenGraph={showGraph}
                   onOpenSkills={() => go('skills')}
-                  onOpenConnect={toggleConnect}
+                  onOpenConnect={arrangeable ? showAgentActivity : toggleConnect}
                 /></Suspense>}
                 {isNewAgentWorkspace ? (
                   <div className="studio-empty studio-draft-empty">

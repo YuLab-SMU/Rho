@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import * as motion from 'motion/react-m';
 import { agentLabel, effortSetting, modelSetting, ModelList, NotAsked, split, valueName, type AgentSettingsState, type Backend, type SettingOption, type SettingValue } from './agent-settings.js';
-import { ProviderMark } from './brand-marks.js';
+import { agentDisplayName, ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { isImeComposing } from './platform.js';
 import { directionalSlideVariants, popoverVariants, stepFocus, useOutside } from './ui/index.js';
@@ -19,9 +19,34 @@ const labelOf = (option: SettingOption) => option.category === 'thought_level' ?
 const switchOf = (option: SettingOption) => option.type === 'boolean'
   || (option.values?.length === 2 && option.values.map(v => v.value.toLowerCase()).sort().join() === 'off,on');
 
+export interface InstallableMenuAgent {
+  id: string;
+  name: string;
+  command: string[];
+  adding: boolean;
+  problem?: string;
+}
+
+export interface ExternalMenuAgent {
+  id: string;
+  name: string;
+  kind: 'desktop' | 'cli' | 'both';
+}
+
 export function SettingsMenu({ agent, options, values, allowDefault, disabled, disabledNote, agents, checking, checkProblem, onCheck, onChoose, describe, showMark }: {
   agent: string; options: SettingOption[] | null; values: Record<string, SettingValue>; allowDefault: boolean;
-  disabled?: boolean; disabledNote?: string; agents?: { current: Backend; choose: (which: Backend) => void; offered: Backend[]; name?: (which: Backend) => string };
+  disabled?: boolean; disabledNote?: string;
+  agents?: {
+    current: Backend;
+    choose: (which: Backend) => void;
+    offered: Backend[];
+    name?: (which: Backend) => string;
+    installable?: InstallableMenuAgent[];
+    onEnableInstalled?: (command: string[]) => Promise<boolean>;
+    externalOnly?: ExternalMenuAgent[];
+    onManageAgents?: () => void;
+    onRefreshAgents?: () => void;
+  };
   checking?: boolean; checkProblem?: string; onCheck?: () => void;
   onChoose: (id: string, value: SettingValue | null) => void; describe: string; showMark?: boolean;
 }) {
@@ -113,8 +138,14 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
               exit="exit"
             >
               {view.kind === 'root' ? <>
-                {agents && <><button data-item data-row="agent" data-opens="1" className="menu-row" onClick={() => go({ kind: 'agent' }, 'agent')}>
-                  <span className="menu-label">Agent</span><span className="menu-value">{mark && <ProviderMark name={mark} size={13} />}<span>{agent}</span></span><Icon name="chevron" size={12} />
+                {agents && <><button data-item data-row="agent" data-opens="1" className="menu-row" onClick={() => { agents.onRefreshAgents?.(); go({ kind: 'agent' }, 'agent'); }}>
+                  <span className="menu-label">Agent</span>
+                  <span className="menu-value">
+                    {mark && <ProviderMark name={mark} size={13} />}
+                    <span>{agent}</span>
+                    {!!agents.installable?.length && <span className="menu-count-pill" title={uiText("{0} more local Agents ready to enable", agents.installable.length)}>+{agents.installable.length}</span>}
+                  </span>
+                  <Icon name="chevron" size={12} />
                 </button><div className="menu-divider" role="separator" /></>}
                 {options?.length ? <>
                   {model && row(model)}
@@ -124,11 +155,75 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
                 </> : offersNone ? <div className="model-unknown"><p>{agent} {uiText("offers no model or setting to choose here; it uses its own.")}</p></div>
                   : <NotAsked agent={agent} checking={checking} checkProblem={checkProblem} onCheck={onCheck} />}
               </> : <>
-                <div className="menu-head"><button data-item className="menu-back" aria-label={uiText("Back")} title={uiText("Back")} onClick={back}><Icon name="back" size={14} /></button><span>{view.kind === 'agent' ? 'Agent' : option ? labelOf(option) : ''}</span></div>
-                {view.kind === 'agent' && agents ? <div className="menu-choices" role="radiogroup" aria-label="Agent">{agents.offered.map(which => <button key={which} data-item role="radio" aria-checked={which === agents.current} className="menu-choice"
-                  onClick={() => { if (which !== agents.current) agents.choose(which); back(); }}>
-                  <ProviderMark name={agents.name?.(which) ?? agentLabel(which)} size={14} /><span className="menu-choice-text">{agents.name?.(which) ?? agentLabel(which)}</span>{which === agents.current && <Icon name="check" size={14} />}
-                </button>)}</div>
+                <div className="menu-head">
+                  <button data-item className="menu-back" aria-label={uiText("Back")} title={uiText("Back")} onClick={back}><Icon name="back" size={14} /></button>
+                  <span className="menu-head-title">{view.kind === 'agent' ? 'Agent' : option ? labelOf(option) : ''}</span>
+                  {view.kind === 'agent' && agents?.onRefreshAgents && (
+                    <button type="button" className="menu-head-refresh" aria-label={uiText("Refresh detected Agents")} title={uiText("Refresh detected Agents")} onClick={() => agents.onRefreshAgents?.()}>
+                      <Icon name="refresh" size={12} />
+                    </button>
+                  )}
+                </div>
+                {view.kind === 'agent' && agents ? <div className="menu-choices" role="radiogroup" aria-label="Agent">
+                  {agents.offered.map(which => <button key={which} data-item role="radio" aria-checked={which === agents.current} className="menu-choice"
+                    onClick={() => { if (which !== agents.current) agents.choose(which); back(); }}>
+                    <ProviderMark name={agents.name?.(which) ?? agentLabel(which)} size={14} />
+                    <span className="menu-choice-text">{agents.name?.(which) ?? agentLabel(which)}</span>
+                    {which === agents.current && <Icon name="check" size={14} />}
+                  </button>)}
+                  {!!agents.installable?.length && <>
+                    <div className="menu-divider" role="separator" />
+                    <div className="menu-section-label">{uiText("Installed locally · click to enable")}</div>
+                    {agents.installable.map(item => (
+                      <div key={item.id + ':' + item.command.join(' ')} className="menu-install-wrap">
+                        <button
+                          type="button"
+                          data-item
+                          className="menu-choice menu-choice-install"
+                          disabled={item.adding}
+                          title={item.command.join(' ')}
+                          onClick={async () => {
+                            if (!agents.onEnableInstalled) return;
+                            const ok = await agents.onEnableInstalled(item.command);
+                            if (ok) back();
+                          }}
+                        >
+                          <ProviderMark name={item.name} size={14} />
+                          <span className="menu-choice-text">
+                            {item.name}
+                            <small>{item.adding ? uiText("Connecting via ACP…") : item.command.map((p, i) => i === 0 ? p.split(/[\\/]/).at(-1) : p).join(' ')}</small>
+                          </span>
+                          <span className="menu-choice-tag">{item.adding ? uiText("Enabling…") : uiText("Enable")}</span>
+                        </button>
+                        {item.problem && <p className="menu-choice-error" role="alert">{item.problem}</p>}
+                      </div>
+                    ))}
+                  </>}
+                  {!!agents.externalOnly?.length && <>
+                    <div className="menu-divider" role="separator" />
+                    <div className="menu-section-label">{uiText("External window · MCP / CLI")}</div>
+                    {agents.externalOnly.map(item => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-item
+                        className="menu-choice menu-choice-external"
+                        title={uiText("Connect {0} from its own window via MCP or rho tool", item.name)}
+                        onClick={() => {
+                          show(false);
+                          agents.onManageAgents?.();
+                        }}
+                      >
+                        <ProviderMark name={item.name} size={14} />
+                        <span className="menu-choice-text">
+                          {item.name}
+                          <small>{uiText("Connect from its own window")}</small>
+                        </span>
+                        <span className="menu-choice-tag is-muted">{uiText("Connect")}</span>
+                      </button>
+                    ))}
+                  </>}
+                </div>
                   : option && option === model && model.values?.length ? <ModelList option={model} value={chosen(model) as string | null ?? (allowDefault ? null : model.current as string)} agent={agent} allowDefault={allowDefault}
                     onChoose={value => pick(model, value)} onEscape={back} />
                   : option ? <div className="menu-choices" role="radiogroup" aria-label={labelOf(option)}>
@@ -142,6 +237,21 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
                       </button>;
                     })}
                   </div> : null}
+                {view.kind === 'agent' && agents?.onManageAgents && <>
+                  <div className="menu-divider" role="separator" />
+                  <button
+                    type="button"
+                    data-item
+                    className="menu-row menu-manage-link"
+                    onClick={() => {
+                      show(false);
+                      agents.onManageAgents?.();
+                    }}
+                  >
+                    <span className="menu-label">{uiText("All Agents & setup…")}</span>
+                    <Icon name="arrow-up-right" size={12} />
+                  </button>
+                </>}
               </>}
             </motion.div>
           </AnimatePresence>
@@ -152,14 +262,67 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
 }
 
 // For a new conversation: the saved Agent and its choices, kept for every project.
-export function ComposerSettings({ state }: { state: AgentSettingsState }) {
+// Surfaces ready panel Agents alongside locally installed ACP CLIs (1-click enable) and
+// locally detected external-window desktop Agents so installed Agents are never hidden.
+export function ComposerSettings({ state, onManageAgents }: { state: AgentSettingsState; onManageAgents?: () => void }) {
   const { backend } = state, agent = state.name(backend);
   if (!state.settings) return null;
   // Only the Agents this service can start, and the one already chosen.
   const offered = state.list.filter(which => which === backend || state.available(which)?.found !== false);
   if (!offered.includes(backend)) offered.unshift(backend);
+
+  const readyNames = new Set(offered.map(which => state.name(which).toLowerCase()));
+  const addedCommands = new Set((state.settings.added ?? []).map(a => JSON.stringify(a.command)));
+
+  // Combine `state.installed` (known ACP CLIs found on this computer) and any `state.detected`
+  // local Agents carrying an ACP command that are not yet added to the panel.
+  const installableMap = new Map<string, InstallableMenuAgent>();
+  const addInstallable = (id: string, rawName: string, command: string[]) => {
+    const cmdKey = JSON.stringify(command);
+    if (addedCommands.has(cmdKey)) return;
+    const display = agentDisplayName(rawName);
+    const dedupKey = display.toLowerCase();
+    if (readyNames.has(dedupKey) || installableMap.has(dedupKey)) return;
+    installableMap.set(dedupKey, {
+      id,
+      name: display,
+      command,
+      adding: state.adding.has(cmdKey),
+      problem: state.addProblem[cmdKey],
+    });
+  };
+  for (const inst of state.installed) addInstallable(inst.id, inst.name, inst.command);
+  for (const det of state.detected) {
+    if (!det.panelBackend && det.acpCommand?.length) addInstallable(det.id, det.name, det.acpCommand);
+  }
+  const installable = [...installableMap.values()];
+
+  // Locally installed desktop/non-ACP Agents (e.g. Antigravity, WorkBuddy, CodeBuddy) that work
+  // from their own window via MCP / `rho tool`.
+  const externalOnly: ExternalMenuAgent[] = [];
+  const seenExt = new Set<string>();
+  for (const det of state.detected) {
+    const display = agentDisplayName(det.name);
+    const key = display.toLowerCase();
+    if (det.panelBackend || det.acpCommand?.length || readyNames.has(key) || installableMap.has(key) || seenExt.has(key)) continue;
+    if (!det.configured && det.kind !== 'desktop') continue;
+    seenExt.add(key);
+    externalOnly.push({ id: det.id, name: display, kind: det.kind });
+  }
+
   return <SettingsMenu agent={agent} options={state.offered(backend)?.options ?? null} values={state.choices(backend)} allowDefault
-    agents={{ current: backend, choose: which => void state.chooseAgent(which), offered, name: state.name }} checking={state.checking.has(backend)} checkProblem={state.checkProblem[backend]}
+    agents={{
+      current: backend,
+      choose: which => void state.chooseAgent(which),
+      offered,
+      name: state.name,
+      installable,
+      onEnableInstalled: async command => Boolean(await state.addAndChoose(command)),
+      externalOnly,
+      onManageAgents,
+      onRefreshAgents: state.refresh,
+    }}
+    checking={state.checking.has(backend)} checkProblem={state.checkProblem[backend]}
     onCheck={() => void state.check(backend)} onChoose={(id, value) => void state.choose(backend, id, value)} describe={uiText("Settings for a new conversation")} />;
 }
 

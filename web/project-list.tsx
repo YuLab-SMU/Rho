@@ -350,18 +350,6 @@ export function ProjectList({
           <span className="section-label">{getLanguage().t.projects}</span>
         )}
         <div className="nav-heading-actions">
-          {onOpenFolder && (
-            <button
-              type="button"
-              className="icon-button nav-add"
-              disabled={pickingFolder}
-              aria-label={uiText("Open folder as project")}
-              title={uiText("Open existing folder…")}
-              onClick={onOpenFolder}
-            >
-              <Icon name="folder-plus" size={14} />
-            </button>
-          )}
           <button
             type="button"
             className="icon-button nav-add"
@@ -576,11 +564,6 @@ export function ProjectSwitcher({
           {onAdd && (
             <button type="button" role="menuitem" className="project-switcher-action primary-action" onClick={() => { setOpen(false); onAdd(); }}>
               <Icon name="plus" size={14} /><span>{uiText("New project…")}</span>
-            </button>
-          )}
-          {onOpenFolder && (
-            <button type="button" role="menuitem" className="project-switcher-action" disabled={pickingFolder} onClick={() => { setOpen(false); onOpenFolder(); }}>
-              <Icon name="folder-plus" size={14} /><span>{getLanguage().t.openFolder}</span>
             </button>
           )}
           <button type="button" role="menuitem" className="project-switcher-action" onClick={() => { setOpen(false); onHome(); }}>

@@ -187,18 +187,21 @@ export const addSessionView = (client: BrowserClient, projectId: string, composi
 // one kind of its files as a list. One of each per page. The Console takes a strip along the
 // page's foot, as a terminal does; the explorer and the lists share one group of tabs along its
 // left side, so the files chosen in them open beside them.
-export type Tool = 'console' | 'files' | `kind:${string}`;
-export const toolComponents = { console: 'rho.console', files: 'rho.files', kind: 'rho.sources' } as const;
+export type Tool = 'console' | 'files' | 'agents' | `kind:${string}`;
+export const toolComponents = { console: 'rho.console', files: 'rho.files', agents: 'rho.agent-activity', kind: 'rho.sources' } as const;
 const toolKind = (tool: Tool) => tool.startsWith('kind:') ? tool.slice(5) : null;
-const isTool = (tool: Tool) => (n: LayoutNode) => n.kind !== 'group' && (toolKind(tool) ? n.component === toolComponents.kind && (n.props as { kind?: string } | undefined)?.kind === toolKind(tool) : n.component === toolComponents[tool as 'console' | 'files']);
+const isTool = (tool: Tool) => (n: LayoutNode) => n.kind !== 'group' && (toolKind(tool) ? n.component === toolComponents.kind && (n.props as { kind?: string } | undefined)?.kind === toolKind(tool) : n.component === toolComponents[tool as 'console' | 'files' | 'agents']);
 export const isBrowser = (n: { kind?: string; component?: unknown }) => n.kind !== 'group' && (n.component === toolComponents.files || n.component === toolComponents.kind);
 export const toolView = (tool: Tool, title: string): LayoutNode =>
-  ({ id: tool.replace(':', '-'), kind: 'view', component: toolKind(tool) ? toolComponents.kind : toolComponents[tool as 'console' | 'files'], version: '1', props: { title, ...(toolKind(tool) ? { kind: toolKind(tool) } : {}) }, bindings: {} });
+  ({ id: tool.replace(':', '-'), kind: 'view', component: toolKind(tool) ? toolComponents.kind : toolComponents[tool as 'console' | 'files' | 'agents'], version: '1', props: { title, ...(toolKind(tool) ? { kind: toolKind(tool) } : {}) }, bindings: {} });
 export const toolOn = (tool: Tool, nodes: unknown[] | undefined) => (nodes as LayoutNode[] | undefined)?.find(isTool(tool))?.id ?? null;
 export function withTool(tree: LayoutTree | null, tool: Tool, title: string): LayoutTree | null {
   const view = toolView(tool, title);
   if (!tree) return { rootId: 'root', nodes: [{ id: 'root', kind: 'group', children: [view.id] }, view] };
   if (toolOn(tool, tree.nodes) || tree.nodes.some(n => n.id === view.id)) return null;
+  if (tool === 'agents') {
+    return addAtEdge(tree, view as never, 'right', newId, 0.38);
+  }
   const other = tree.nodes.find(isBrowser);
   const holder = other && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(other.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
   if (tool === 'console') {

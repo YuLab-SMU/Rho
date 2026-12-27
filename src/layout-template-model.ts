@@ -28,6 +28,7 @@ export const ALLOWED_TEMPLATE_COMPONENTS = new Set([
   'rho.flow',
   'rho.servers',
   'rho.console',
+  'rho.agent-activity',
   'rho.extension.html',
 ]);
 
@@ -149,6 +150,7 @@ function sanitizeViewProps(component: string, raw: Record<string, unknown> | und
     component === 'rho.flow' ? 'Data flow' :
     component === 'rho.servers' ? 'Servers' :
     component === 'rho.console' ? 'Commands' :
+    component === 'rho.agent-activity' ? 'Agent Activity' :
     component === 'rho.sources' ? 'Sources' :
     'View';
   const title = typeof src.title === 'string' && src.title.trim() ? src.title.trim().slice(0, 80) : fallbackTitle;

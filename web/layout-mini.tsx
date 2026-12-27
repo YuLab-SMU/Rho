@@ -13,6 +13,7 @@ function componentIcon(component: string): IconName {
   if (component === 'rho.flow') return 'workflow';
   if (component === 'rho.servers') return 'server';
   if (component === 'rho.console') return 'prompt';
+  if (component === 'rho.agent-activity') return 'spark';
   if (component === 'rho.extension.html') return 'plugins';
   return 'layout';
 }
@@ -27,6 +28,7 @@ function componentShortLabel(component: string, rawTitle: string): string {
   if (rawTitle === 'Sessions') return uiText('Sessions');
   if (rawTitle === 'Data flow') return uiText('Data flow');
   if (rawTitle === 'Servers') return uiText('Servers');
+  if (rawTitle === 'Agent Activity') return uiText('Agent Activity');
   if (rawTitle) return rawTitle;
   return component.replace(/^rho\./, '');
 }

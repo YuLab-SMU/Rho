@@ -927,7 +927,7 @@
 }
 
 .conversation .composer-bar .composer-settings {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -1156,6 +1156,26 @@
 .conversation .conversation-head .icon-button.is-active {
   background: var(--color-selected);
   color: var(--color-accent-strong);
+}
+
+.conv-activity-btn {
+  position: relative;
+  width: auto !important;
+  min-width: 28px;
+  padding: 0 6px !important;
+  gap: 4px;
+}
+
+.conv-activity-btn.has-live {
+  background: var(--color-verified-soft);
+  color: var(--color-verified-text);
+}
+
+.conv-activity-badge {
+  font-size: 11px;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .conv-rename-input {
@@ -2046,16 +2066,577 @@
 }
 
 /* ---------------------------------------------------------------------------
+ * Execution environment switcher in Conversation composer + failure recovery
+ * --------------------------------------------------------------------------- */
+.composer-env-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 170px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px 0 7px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.composer-env-btn:hover:not(:disabled),
+.composer-env-btn.is-open {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.composer-env-btn.is-manual {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-line);
+  color: var(--color-accent-strong);
+}
+
+.composer-env-btn.is-offline {
+  background: var(--color-failed-soft);
+  border-color: var(--color-failed-line);
+  color: var(--color-failed-strong);
+}
+
+.composer-env-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-offline);
+}
+
+.composer-env-dot.is-online {
+  background: var(--color-verified);
+}
+
+.composer-env-dot.is-offline {
+  background: var(--color-failed);
+}
+
+.composer-env-dot.is-unchecked {
+  background: var(--color-amber);
+}
+
+.composer-env-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-env-offline-tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-failed) 16%, transparent);
+  color: var(--color-failed-strong);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.composer-env-chev {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-meta);
+  transform: rotate(90deg);
+}
+
+/* Environment Switcher Popover (portaled via AnchoredPopover) */
+.env-pop {
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(368px, calc(100vw - 24px));
+  padding: 0;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: var(--color-shadow-md);
+  color: var(--color-ink);
+  overflow: hidden;
+}
+
+.env-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 9px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.env-pop-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.env-pop-title strong {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--color-ink);
+}
+
+.env-pop-title span {
+  font-size: 11px;
+  color: var(--color-meta);
+}
+
+.env-pop-head-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.env-pop-head-btn:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.env-pop-error {
+  margin: 0;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--color-failed-line);
+  background: var(--color-failed-soft);
+  color: var(--color-failed-strong);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.env-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 6px 8px;
+  overflow-y: auto;
+  max-height: 356px;
+}
+
+.env-pop-item {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.env-pop-item:hover {
+  background: var(--color-hover);
+}
+
+.env-pop-item.is-selected {
+  background: var(--color-selected);
+  border-color: var(--color-accent-line);
+}
+
+.env-pop-item.is-offline {
+  border-color: color-mix(in srgb, var(--color-failed-line) 75%, transparent);
+}
+
+.env-pop-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 7px 8px 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.env-pop-main:hover,
+.env-pop-main:active {
+  background: transparent;
+}
+
+.env-pop-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 6px;
+  background: var(--color-well);
+  color: var(--color-muted);
+}
+
+.env-pop-item.is-selected .env-pop-icon {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.env-pop-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.env-pop-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.env-pop-name-row strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.env-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  height: 17px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 560;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.env-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.env-badge.is-default {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.env-badge.is-online {
+  background: var(--color-verified-soft);
+  color: var(--color-verified-text);
+}
+
+.env-badge.is-offline {
+  background: var(--color-failed-soft);
+  color: var(--color-failed-strong);
+}
+
+.env-badge.is-unchecked {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+
+.env-badge.is-neutral {
+  background: var(--color-well);
+  color: var(--color-muted);
+}
+
+.env-pop-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--color-meta);
+  min-width: 0;
+}
+
+.env-pop-dest {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.env-pop-hb {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--color-meta);
+  white-space: nowrap;
+}
+
+.env-pop-problem {
+  font-size: 11px;
+  color: var(--color-failed-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-pop-check {
+  flex: none;
+  color: var(--color-accent-strong);
+  margin-top: 3px;
+}
+
+.env-pop-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 8px 6px 40px;
+}
+
+.env-pop-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.env-pop-act {
+  min-height: 21px;
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.env-pop-act:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.env-pop-act.is-danger {
+  border-color: var(--color-failed-line);
+  color: var(--color-failed-strong);
+}
+
+.env-pop-act.is-danger:hover:not(:disabled) {
+  background: var(--color-failed-soft);
+}
+
+.env-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-surface-subtle);
+}
+
+.env-pop-hint {
+  font-size: 11px;
+  color: var(--color-meta);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.env-pop-manage {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-accent-strong);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+
+.env-pop-manage:hover {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-line);
+}
+
+/* Inline Host Failure Recovery Bar above composer */
+.conv-env-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 9px 11px;
+  border: 1px solid var(--color-failed-line);
+  border-radius: 12px;
+  background: var(--color-failed-soft);
+  color: var(--color-ink);
+  font-size: 12px;
+}
+
+.conv-env-recovery-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.conv-env-recovery-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-failed);
+}
+
+.conv-env-recovery-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.conv-env-recovery-text strong {
+  font-size: 12.25px;
+  font-weight: 620;
+  color: var(--color-failed-strong);
+}
+
+.conv-env-recovery-detail {
+  font-size: 11.5px;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.conv-env-recovery-notice {
+  font-size: 11.5px;
+  color: var(--color-verified-text);
+  font-weight: 500;
+}
+
+.conv-env-recovery-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  border-radius: 6px;
+  color: var(--color-muted);
+}
+
+.conv-env-recovery-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.conv-env-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 7px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 11.5px;
+  font-weight: 520;
+}
+
+.conv-env-act:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+
+.conv-env-act.is-primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.conv-env-act.is-primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.conv-env-act.is-danger {
+  border-color: var(--color-failed-line);
+  color: var(--color-failed-strong);
+}
+
+.conv-env-act.is-danger:hover:not(:disabled) {
+  background: var(--color-surface);
+  border-color: var(--color-failed);
+}
+
+/* Turn environment provenance badge */
+.turn-env-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-env-badge.is-offline {
+  background: var(--color-failed-soft);
+  color: var(--color-failed-strong);
+}
+
+/* ---------------------------------------------------------------------------
  * Container-query responsive breakpoints (kept last so overrides always win)
  * --------------------------------------------------------------------------- */
 @container (max-width: 580px) {
   .conversation .composer-bar .summary-group {
     display: none;
   }
+
+  .composer-env-btn {
+    max-width: 132px;
+  }
 }
 
 @container (max-width: 460px) {
-  .conversation .composer-skills-btn .composer-skills-label {
+  .conversation .composer-skills-btn .composer-skills-label,
+  .conversation .composer-skills-btn .composer-skills-btn-count {
+    display: none;
+  }
+
+  .composer-env-btn {
+    max-width: 132px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .composer-env-offline-tag {
     display: none;
   }
 }
@@ -2079,8 +2660,16 @@
     display: none;
   }
 
+  .composer-env-btn {
+    max-width: 124px;
+  }
+
+  .composer-env-btn > svg {
+    display: none;
+  }
+
   .conversation .composer-bar .summary-model {
-    max-width: clamp(72px, calc(100cqw - 210px), 160px);
+    max-width: clamp(56px, calc(100cqw - 245px), 120px);
   }
 }
 
