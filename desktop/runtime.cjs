@@ -1,7 +1,10 @@
 // The resident CLI, its child processes and the WebUI it serves outlive the
 // .app that launched them. Never switch the files under an existing process.
 const { createHash } = require('node:crypto');
-const fs = require('node:fs');
+// The Windows service is a physical tree beside app.asar. Use the same
+// filesystem semantics as the packager, including for names ending in .asar.
+const fs = process.platform === 'win32' && process.versions.electron
+  ? require('original-fs') : require('node:fs');
 const { join, resolve, sep, isAbsolute } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -92,22 +95,21 @@ async function copyWindows(root, copyTo, onBatch) {
   return processed;
 }
 
-async function verifyWindows(source, copy, expected, count, progress, verifyCopy) {
+async function windowsFingerprints([source, copy], progress) {
   // The two digests are independent. Wait for both readers to release
   // their files before either publishing or discarding the staging tree.
   const completed = [0, 0];
   const report = index => progress && (n => {
     completed[index] = n;
-    progress(completed[0] + completed[1], expected ? count * 2 : count);
+    progress(completed[0] + completed[1]);
   });
   const [original, retained] = await Promise.allSettled([
-    expected && windowsFingerprint(source, report(0)),
-    verifyCopy(copy, report(1)),
+    windowsFingerprint(source, report(0)),
+    windowsFingerprint(copy, report(1)),
   ]);
   if (original.status === 'rejected') throw original.reason;
-  if (expected && original.value !== expected) throw new Error('Bundled runtime differs from its composition.');
   if (retained.status === 'rejected') throw retained.reason;
-  return retained.value;
+  return [original.value, retained.value];
 }
 
 async function publish(staging, destination, windows) {
@@ -122,7 +124,7 @@ async function publish(staging, destination, windows) {
   }
 }
 
-async function retainedRuntime(resources, profile, expected, onFirstCopy, verifyNewCopy = windowsFingerprint) {
+async function retainedRuntime(resources, profile, expected, onFirstCopy, verifyNewRuntime = windowsFingerprints) {
   const source = join(resources, 'service');
   const windows = process.platform === 'win32';
   if (expected !== undefined && (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)))
@@ -146,9 +148,13 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy, verify
         count = await copyWindows(source, copy, progress);
       } else fs.cpSync(source, copy, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
     } else if (!fs.lstatSync(destination).isDirectory()) throw new Error('Unexpected runtime directory.');
-    const checked = windows
-      ? await verifyWindows(source, copy, expected, count, progress, staging ? verifyNewCopy : windowsFingerprint)
-      : fingerprint(copy);
+    let checked;
+    if (windows) {
+      const verify = staging ? verifyNewRuntime : windowsFingerprints;
+      const [original, retained] = await verify([source, copy], progress && (n => progress(n, count * 2)));
+      if (original !== id) throw new Error('Bundled runtime differs from its composition.');
+      checked = retained;
+    } else checked = fingerprint(copy);
     if (checked !== id)
       throw new Error(staging ? 'Incomplete service copy.' : 'The retained service files changed.');
     if (staging) await publish(staging, destination, windows);
@@ -158,4 +164,4 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy, verify
   return destination;
 }
 
-module.exports = { retainedRuntime, fingerprint, windowsFingerprint };
+module.exports = { retainedRuntime, fingerprint, windowsFingerprint, windowsFingerprints };

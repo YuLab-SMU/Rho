@@ -1,20 +1,20 @@
 // Only the first Windows copy needs a wider I/O pool. Run the packaged
 // verifier in Electron's own utility process. Never execute a staged file.
 if (process.parentPort) {
-  const { windowsFingerprint } = require('./runtime.cjs');
+  const { windowsFingerprints } = require('./runtime.cjs');
   const port = process.parentPort;
-  port.once('message', async ({ data: root }) => {
+  port.once('message', async ({ data: roots }) => {
     // Exit normally once the parent has received the final message.
     port.once('message', () => process.exit(0));
     try {
-      const digest = await windowsFingerprint(root, processed => port.postMessage({ processed }));
-      port.postMessage({ digest });
+      const digests = await windowsFingerprints(roots, processed => port.postMessage({ processed }));
+      port.postMessage({ digests });
     } catch (error) {
       port.postMessage({ error: error.message, code: error.code });
     }
   });
 } else {
-  module.exports = async function verifyNewCopy(root, report) {
+  module.exports = async function verifyNewRuntime(roots, report) {
     const { utilityProcess } = require('electron');
     return new Promise((resolve, reject) => {
       const child = utilityProcess.fork(__filename, [], {
@@ -22,7 +22,7 @@ if (process.parentPort) {
         env: { ...process.env, UV_THREADPOOL_SIZE: '32' },
       });
       let result, failure;
-      child.once('spawn', () => child.postMessage(root));
+      child.once('spawn', () => child.postMessage(roots));
       child.once('error', () => { failure = new Error('Service verification failed.'); });
       child.on('message', message => {
         if (result || failure) return;
@@ -31,8 +31,9 @@ if (process.parentPort) {
           catch (error) { failure = error; child.kill(); return; }
         } else if (message.error) {
           failure = Object.assign(new Error(message.error), { code: message.code });
-        } else if (typeof message.digest === 'string') {
-          result = message.digest;
+        } else if (Array.isArray(message.digests) && message.digests.length === 2 &&
+          message.digests.every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) {
+          result = message.digests;
         } else failure = new Error('Invalid verification response.');
         child.postMessage('received');
       });

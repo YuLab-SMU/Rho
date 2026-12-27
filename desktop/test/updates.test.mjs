@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { fingerprint, retainedRuntime, windowsFingerprint } from '../runtime.cjs';
+import { fingerprint, retainedRuntime, windowsFingerprint, windowsFingerprints } from '../runtime.cjs';
 import { macZip, desktopUpdates, canReplace } from '../updates.cjs';
 
 const zip = { url: 'Rho-0.5.39-arm64.zip', size: 1224, sha512: Buffer.alloc(64).toString('base64') };
@@ -144,7 +144,7 @@ if (process.platform === 'win32') test('first-copy progress counts both trees an
   assert.equal(await prepare(() => assert.fail('Repeated first-copy screen')), saved);
 });
 
-if (process.platform === 'win32') test('the first Windows copy needs a matching digest even after the source passes', async t => {
+if (process.platform === 'win32') test('first Windows publication requires both digests from the verifier', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'rho-staging-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = join(root, 'service');
@@ -152,13 +152,15 @@ if (process.platform === 'win32') test('the first Windows copy needs a matching 
   fs.writeFileSync(join(source, 'cli'), 'selected');
   const expected = fingerprint(source);
   const prepare = verify => retainedRuntime(root, root, expected, undefined, verify);
-  await assert.rejects(prepare(async copy => {
-    fs.writeFileSync(join(copy, 'cli'), 'replaced');
-    return windowsFingerprint(copy);
+  await assert.rejects(prepare(async roots => {
+    fs.writeFileSync(join(roots[1], 'cli'), 'replaced');
+    return windowsFingerprints(roots);
   }), /Incomplete service copy/);
+  await assert.rejects(prepare(async () => ['0'.repeat(64), expected]), /differs/);
+  await assert.rejects(prepare(async () => [expected]), /Incomplete service copy/);
   await assert.rejects(prepare(async () => { throw new Error('Verifier exited'); }), /Verifier exited/);
   assert.deepEqual(fs.readdirSync(join(root, 'runtimes')), []);
-  const destination = await prepare(windowsFingerprint);
+  const destination = await prepare(windowsFingerprints);
   assert.equal(await prepare(() => assert.fail('Cold verifier reused')), destination);
 });
 
