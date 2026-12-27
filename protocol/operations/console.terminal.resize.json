@@ -31,7 +31,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/closeOutput_5270acc2"
+    "$ref": "shared.json#/definitions/closeOutput_4f81a0c1"
   },
   "description": "Person at this machine only: tell the terminal how many columns and rows are shown."
 }

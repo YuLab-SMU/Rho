@@ -221,19 +221,36 @@ export const toolShares = { console: 0.34, browser: browserShares.first };
 export const addTool = (client: BrowserClient, projectId: string, compositionId: string, tool: Tool, title: string, into?: string) =>
   addToPage(client, projectId, compositionId, nodes => toolOn(tool, nodes), into ? intoGroup(toolView(tool, title), into) : tree => withTool(tree, tool, title), 'tool');
 
-type ConsoleNode = LayoutNode & { props?: { title?: string; terminal?: string; form?: string } };
+type ConsoleNode = LayoutNode & { props?: { title?: string; terminal?: string; form?: string; target?: import('./studio-tools-context.js').TerminalTarget } };
 const consoleNodes = (nodes: unknown[] | undefined) => ((nodes as ConsoleNode[] | undefined) ?? []).filter(n => n.kind !== 'group' && n.component === toolComponents.console);
 export function nextTerminalTitle(nodes: unknown[] | undefined) {
   const names = new Set(consoleNodes(nodes).map(n => String(n.props?.title ?? 'Terminal')));
   if (!names.has('Terminal')) return 'Terminal';
   for (let number = 2; ; number++) if (!names.has('Terminal ' + number)) return 'Terminal ' + number;
 }
-// Another Terminal tab on the page, with a shell of its own: joins the existing Terminals' group,
-// goes into the group the person chose, or takes the strip along the page's foot if none is open.
-export function addNewTerminal(client: BrowserClient, projectId: string, compositionId: string, into?: string): Promise<string> {
+export function nextRemoteTerminalTitle(nodes: unknown[] | undefined, baseLabel: string) {
+  const clean = baseLabel.trim() || 'Remote';
+  const names = new Set(consoleNodes(nodes).map(n => String(n.props?.title ?? 'Terminal')));
+  if (!names.has(clean)) return clean;
+  for (let number = 2; ; number++) if (!names.has(`${clean} ${number}`)) return `${clean} ${number}`;
+}
+// Another Terminal tab on the page, with a shell of its own (local or remote): joins the existing
+// Terminals' group, goes into the group the person chose, or takes the strip along the page's foot
+// if none is open.
+export function addNewTerminal(
+  client: BrowserClient,
+  projectId: string,
+  compositionId: string,
+  into?: string,
+  target?: import('./studio-tools-context.js').TerminalTarget,
+): Promise<string> {
   const id = 'console-' + crypto.randomUUID().slice(0, 8);
   return addToPage(client, projectId, compositionId, nodes => (nodes as ConsoleNode[] | undefined)?.find(n => n.id === id)?.id ?? null, tree => {
-    const view: LayoutNode = { id, kind: 'view', component: toolComponents.console, version: '1', props: { title: nextTerminalTitle(tree?.nodes), form: 'terminal' }, bindings: {} };
+    const isRemote = !!target && target.kind !== 'local';
+    const remoteLabel = target && target.kind === 'place' ? target.label : target && target.kind === 'host' ? (target.label || target.host) : '';
+    const title = isRemote ? nextRemoteTerminalTitle(tree?.nodes, remoteLabel) : nextTerminalTitle(tree?.nodes);
+    const props: Record<string, unknown> = isRemote ? { title, form: 'terminal', target } : { title, form: 'terminal' };
+    const view: LayoutNode = { id, kind: 'view', component: toolComponents.console, version: '1', props, bindings: {} };
     if (into || !tree) return intoGroup(view, into ?? '')(tree);
     const last = consoleNodes(tree.nodes).at(-1);
     const holder = last && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(last.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');

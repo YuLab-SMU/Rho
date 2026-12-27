@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 362242,
-    "sha256": "0da05cb84333a17b48b8405bf0134f93415b0468e44f9cb4a85ed574d7bdc698"
+    "bytes": 363312,
+    "sha256": "2e5e9a39ad8835bc1d2289cec5e5caa04be895b91fced5fc088be4dd4ad93438"
   },
   "operations": {
     "action.cancel": {
@@ -271,7 +271,7 @@
       "summary": "Hang up the terminal's shell, as closing a terminal window does. An Agent closes only the terminals it opened.",
       "path": "operations/console.terminal.close.json",
       "bytes": 624,
-      "sha256": "5d41e07799d026f7e56fa648664a6c63a57ec59d2f65c597422801bd0fb0bd1b"
+      "sha256": "55a8bb7d810c28155290cac9e1db0b0a361fae1d09876db9012ed11b4d5c9711"
     },
     "console.terminal.commands": {
       "summary": "The commands run in the project's terminals, newest first from offset, as their shell (zsh, bash, fish, sh, dash or ksh93) marked them: who typed each (the person, an Agent or both), the folder, the exit status and the start of what it printed. Kept across restarts of Rho.",
@@ -283,13 +283,13 @@
       "summary": "The open terminals in this project, with who opened each, who else last typed there, each one's size, how much it has printed and whether its shell has ended.",
       "path": "operations/console.terminal.list.json",
       "bytes": 598,
-      "sha256": "78c06de475d26bf3aeacf5f3ad999a5ed9ea7c1ac79432c131af64b8f27098e1"
+      "sha256": "473085be5ff41d8c8fa15c692d7b9faeab347364db002b4672f814e78245c4f9"
     },
     "console.terminal.open": {
       "summary": "Start a shell on a pseudo-terminal in the project folder (or a folder inside it), at the size given; the person and Agents may both use it. It lives while Rho runs; a project keeps a few at once. Not available on Windows yet.",
       "path": "operations/console.terminal.open.json",
-      "bytes": 921,
-      "sha256": "f3c6d78513eb6b131109c5c335cb7501e3094b8a3fcacf1e03e90a185b71b923"
+      "bytes": 1335,
+      "sha256": "84c568ceffccabee946cfe7bea4b172aeaa4adb9e3ae962d3713f1be18bc4b60"
     },
     "console.terminal.output": {
       "summary": "All a terminal command printed that is kept, in pages from a character offset: its start and its end, with a gap where the middle was not kept, and the last full screens a program drew in it.",
@@ -301,19 +301,19 @@
       "summary": "Person at this machine only, for the page that draws it: the bytes a terminal printed after an offset, in base64, waiting up to waitMs when there is nothing new. Bytes older than the kept scrollback are counted in dropped.",
       "path": "operations/console.terminal.read.json",
       "bytes": 1580,
-      "sha256": "f8f8b8e278c60db7c2f26f3e1d4bc170769ffadf5b66d229ed668aa7e3cb9eb0"
+      "sha256": "1eb83c51356245f7a9e02624bf75f4ae8527c2517d8c21d8b8d08c3749405514"
     },
     "console.terminal.resize": {
       "summary": "Person at this machine only: tell the terminal how many columns and rows are shown.",
       "path": "operations/console.terminal.resize.json",
       "bytes": 820,
-      "sha256": "a098720c1a5eb15f43be0da9c74ae675b40f313742139e24b131f2266aed9bd8"
+      "sha256": "2cc0769261fd53b7526d5eb3b1fb0084759bfc0258068d7f3b0171407fedccf5"
     },
     "console.terminal.screen": {
       "summary": "What a terminal shows now as text: its last lines, the cursor and whether a full-screen program has the screen. Given after (the offset a write returned) and waitMs, it first waits for the output past it to come and stop.",
       "path": "operations/console.terminal.screen.json",
       "bytes": 1996,
-      "sha256": "d7b61e4fae2b872463d75a84dcb4f0ae92ba841fb2416003833df4f725a5e9f8"
+      "sha256": "23d5f080cbd7addb54c67ec4f55e8eba0abb5338c4900dd87c440746b5c10e94"
     },
     "console.terminal.write": {
       "summary": "Send typed text to the terminal's shell, as if typed there (a command ends with \\r). The person sees it; an Agent's input is recorded as its activity. Returns the offset printed so far.",

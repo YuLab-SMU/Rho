@@ -1,0 +1,249 @@
+/* Full-width dedicated App view and Add/Edit local app modal */
+
+.app-view-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--color-canvas);
+}
+
+.app-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  min-height: 40px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-surface);
+}
+
+.app-view-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-view-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--color-well);
+  border: 1px solid var(--color-hairline);
+  color: var(--color-ink);
+  flex: none;
+}
+
+.app-view-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-view-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 550;
+  background: var(--color-well);
+  color: var(--color-muted);
+  flex: none;
+}
+.app-view-status.running {
+  background: var(--color-verified-soft);
+  color: var(--color-verified-text);
+}
+.app-view-status.starting {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+.app-view-status.error {
+  background: var(--color-hue-rose);
+  color: var(--color-hue-rose-ink);
+}
+
+.app-view-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.app-view-hint {
+  font-size: 11.5px;
+  color: var(--color-meta);
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.app-view-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.app-view-actions .small-button.active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.app-view-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-view-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--color-surface);
+}
+
+.app-view-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: 1;
+  padding: 32px 24px;
+  text-align: center;
+}
+.app-view-state h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.app-view-state p {
+  margin: 0;
+  max-width: 480px;
+  font-size: 13px;
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+.app-view-error-log {
+  margin: 10px 0 0;
+  width: min(640px, 100%);
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.app-view-logs {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 180px;
+  border-top: 1px solid var(--color-hairline);
+  background: var(--color-surface);
+}
+.app-view-logs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-meta);
+}
+.app-view-logs pre {
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Add / Edit Local App Dialog */
+.app-dialog-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.app-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.app-preset-chip:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.app-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.app-icon-choice {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-well);
+  color: var(--color-muted);
+}
+.app-icon-choice:hover {
+  color: var(--color-ink);
+  background: var(--color-hover);
+}
+.app-icon-choice.active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+@media (max-width: 760px) {
+  .app-view-hint { display: none; }
+}

@@ -573,7 +573,71 @@
   padding: 2px 6px;
 }
 
+/* Sidebar Apps section (embedded local web apps like Hoploom & custom apps) */
+.nav-apps {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-hairline);
+}
+.nav-app-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.nav-app-row > .nav-app-btn {
+  flex: 1;
+  min-width: 0;
+}
+.nav-app-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  margin-left: auto;
+}
+.nav-app-dot.running { background: var(--color-verified); }
+.nav-app-dot.starting { background: var(--color-amber); }
+.nav-app-dot.error { background: var(--color-failed); }
+.nav-app-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-meta);
+  transform: translateY(-50%) scale(0.92);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out-expo), transform var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.nav-app-row:is(:hover, :focus-within, .menu-open) > .nav-app-more,
+.nav-app-more:focus-visible {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+.nav-app-more:hover,
+.nav-app-row.menu-open > .nav-app-more {
+  background: var(--color-chrome-pressed);
+  color: var(--color-ink);
+}
+.nav-app-row:is(:hover, :focus-within, .menu-open) > .nav-app-btn {
+  padding-right: 28px;
+}
+.nav-app-row:is(:hover, :focus-within, .menu-open) > .nav-app-btn .nav-app-dot {
+  visibility: hidden;
+}
+.nav-app-empty {
+  color: var(--color-meta);
+  font-size: 12.5px;
+}
+
 @media (hover: none) {
+  .nav-app-more { opacity: 1; transform: translateY(-50%) scale(1); }
+  .nav-app-row > .nav-app-btn { padding-right: 28px; }
   .nav-ws-actions {
     opacity: 1;
     transform: translateY(-50%) scale(1);

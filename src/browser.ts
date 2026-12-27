@@ -144,6 +144,44 @@ export interface BrowserProcessRestartReply {
   url: string;
   buildId?: string;
 }
+export type LocalAppIcon =
+  | 'grid'
+  | 'server'
+  | 'chart'
+  | 'prompt'
+  | 'globe'
+  | 'layers'
+  | 'spark'
+  | 'monitor'
+  | 'workflow';
+export interface LocalAppSummary {
+  id: string;
+  kind: 'builtin-hoploom' | 'custom';
+  name: string;
+  description: string;
+  icon: LocalAppIcon;
+  available: boolean;
+  unavailableReason?: string;
+  url?: string;
+  command?: string;
+  cwd?: string;
+  status: 'stopped' | 'starting' | 'running' | 'error';
+  managed: boolean;
+  pid?: number;
+  startedAt?: string;
+  lastError?: string;
+  logsTail?: string;
+  embedUrl?: string;
+}
+export interface SaveLocalAppInput {
+  id?: string;
+  name: string;
+  url: string;
+  command?: string;
+  cwd?: string;
+  icon?: LocalAppIcon;
+  description?: string;
+}
 // The error half of the envelope comes from the contract's published error object.
 
 // Owner paths carry the host separator, so a Windows root arrives as C:\work\atlas.
@@ -204,6 +242,21 @@ export class BrowserClient {
   }
   async restartService(input: { ifStale?: boolean; stopSessions?: boolean } = {}, signal?: AbortSignal): Promise<BrowserProcessRestartReply> {
     return this.browserPost('/api/browser/processes/restart', input, signal);
+  }
+  async localAppsList(signal?: AbortSignal): Promise<{ apps: LocalAppSummary[] }> {
+    return this.browserPost('/api/browser/apps/list', {}, signal);
+  }
+  async localAppOpen(input: { id: string; projectId?: string; restart?: boolean }, signal?: AbortSignal): Promise<{ app: LocalAppSummary; embedUrl?: string }> {
+    return this.browserPost('/api/browser/apps/open', input, signal);
+  }
+  async localAppStop(input: { id: string }, signal?: AbortSignal): Promise<{ app: LocalAppSummary | null; apps: LocalAppSummary[] }> {
+    return this.browserPost('/api/browser/apps/stop', input, signal);
+  }
+  async localAppSave(input: SaveLocalAppInput, signal?: AbortSignal): Promise<{ app: LocalAppSummary; apps: LocalAppSummary[] }> {
+    return this.browserPost('/api/browser/apps/save', input as unknown as Record<string, unknown>, signal);
+  }
+  async localAppRemove(input: { id: string }, signal?: AbortSignal): Promise<{ apps: LocalAppSummary[] }> {
+    return this.browserPost('/api/browser/apps/remove', input, signal);
   }
   private async browserPost<T>(pathname: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     const fetcher = this.fetcher;

@@ -150,7 +150,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .project-sections { display: flex; flex-direction: column; gap: 14px; }
 .project-sections > * { flex: none; }
 .project-nav .side-scroll > .project-sections { flex: 1 1 auto; min-height: 0; }
-.project-nav .project-sections > .nav-sources { flex: 1 1 auto; min-height: 150px; margin: 0 -4px 0 -2px; padding: 0 4px 2px 2px; overflow-y: auto; scrollbar-width: thin; }
+.project-nav .project-sections > .nav-sources { flex: 0 1 auto; min-height: 0; margin: 0 -4px 0 -2px; padding: 0 4px 2px 2px; overflow-y: auto; scrollbar-width: thin; }
 .brand { justify-content: flex-start; gap: 9px; min-height: 34px; padding: 2px 8px 2px 4px; border: 0; background: transparent; font-size: 16px; letter-spacing: -.3px; }
 .brand:hover { background: var(--color-hover); }
 .brand-mark { width: 26px; height: 26px; display: grid; place-content: center; background: var(--color-accent); color: var(--color-on-accent); border-radius: 8px; }

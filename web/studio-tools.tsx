@@ -7,8 +7,9 @@ import { Icon, type IconName } from './icons.js';
 import { fileIcon, size, sourceLabels, type Entry } from './project.js';
 import { agentDisplayName } from './brand-marks.js';
 import { folderName, kindOf, sourceRowOrder, tablePath, type SourceItem, type SourceRow } from './sources.js';
-import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
+import { parseTerminalTarget, StudioToolsContext, type StudioTools, type TerminalTarget } from './studio-tools-context.js';
 import { readPreview } from './previews.js';
+import { AnchoredPopover } from './ui/popover.js';
 import './studio-tools.css';
 
 export { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
@@ -18,14 +19,242 @@ const ConsolePage = lazy(() => import('./console.js').then(m => ({ default: m.Co
 const TerminalPane = lazy(() => import('./terminal.js').then(m => ({ default: m.TerminalPane })));
 const outside = () => <p className="tool-note">{uiText("This view shows in a Studio workspace.")}</p>;
 
-// The Terminal view has two forms. Terminal is a shell in the project folder, which the person and
-// the Agent can both use.
+type SavedServersResponse = {
+  tool: { program: string; version?: string; ok: boolean; problem: string | null };
+  servers: Array<{ server: string; system: string | null; tags: string[]; skills: Array<{ name: string }> }>;
+};
+
+function TerminalNewButton({
+  client,
+  snapshot,
+  tools,
+  onSelect,
+}: {
+  client: BrowserClient;
+  snapshot: WorkspaceSnapshot;
+  tools: StudioTools;
+  onSelect: (target?: TerminalTarget) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [servers, setServers] = useState<SavedServersResponse | null>(null);
+  const [loadingServers, setLoadingServers] = useState(false);
+  const loadedForProject = useRef<string | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const projectId = snapshot.project.id;
+  const canReadServers = tools.remote.localBrowser
+    && snapshot.catalog.operations.some(o => o.method === 'kernel.servers' && o.authorized && o.state === 'available');
+
+  useEffect(() => {
+    setServers(null);
+    loadedForProject.current = null;
+    setQuery('');
+  }, [projectId]);
+
+  const fetchServers = () => {
+    if (!canReadServers) return;
+    setLoadingServers(true);
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(5000)
+      : undefined;
+    void client.call('kernel.servers', { projectId }, signal)
+      .then(res => {
+        setServers(res as unknown as SavedServersResponse);
+        loadedForProject.current = projectId;
+      }, () => {
+        setServers({ tool: { program: 'hoploom', ok: false, problem: null }, servers: [] });
+        loadedForProject.current = projectId;
+      })
+      .finally(() => setLoadingServers(false));
+  };
+
+  useEffect(() => {
+    if (!open || !canReadServers || loadedForProject.current === projectId || loadingServers) return;
+    fetchServers();
+  }, [open, canReadServers, projectId]);
+
+  const places = tools.remote.places;
+  const legacyCli = /(?:^|[\\/])serverctl(?:\.exe)?$/i.test(servers?.tool.program ?? '');
+  const savedHosts = useMemo(() => {
+    if (!servers?.tool.ok) return [];
+    const registered = new Set(places.filter(p => p.via !== 'ssh').map(p => p.destination.toLowerCase()));
+    return servers.servers.filter(s => !registered.has(s.server.toLowerCase()));
+  }, [servers, places]);
+  const needle = query.trim().toLocaleLowerCase();
+  const filteredPlaces = needle
+    ? places.filter(p => [p.label, p.destination, p.folder].join(' ').toLocaleLowerCase().includes(needle))
+    : places;
+  const filteredHosts = needle
+    ? savedHosts.filter(h => [h.server, h.system ?? '', ...h.tags].join(' ').toLocaleLowerCase().includes(needle))
+    : savedHosts;
+  const showSearch = places.length + savedHosts.length > 5;
+
+  const choose = (target: TerminalTarget) => {
+    setOpen(false);
+    setQuery('');
+    onSelect(target);
+  };
+
+  return <>
+    <button
+      ref={btnRef}
+      type="button"
+      className={'terminal-new-btn' + (open ? ' open' : '')}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label={uiText("New terminal")}
+      title={uiText("Open a local or remote terminal tab")}
+      onClick={() => setOpen(v => !v)}
+    >
+      <Icon name="plus" size={13} stroke={2} />
+      <span>{uiText("New")}</span>
+      <span className="terminal-new-caret" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>
+    </button>
+    <AnchoredPopover
+      open={open}
+      anchor={btnRef.current}
+      placement="bottom-end"
+      role="menu"
+      label={uiText("New terminal")}
+      className="terminal-new-menu"
+      autoFocusFirst={!showSearch}
+      onClose={refocus => {
+        setOpen(false);
+        if (refocus) btnRef.current?.focus({ preventScroll: true });
+      }}
+    >
+      <div className="terminal-menu-section">
+        <button type="button" role="menuitem" className="terminal-menu-item" onClick={() => choose({ kind: 'local' })}>
+          <span className="terminal-menu-dot online" aria-hidden="true" />
+          <Icon name="monitor" size={14} stroke={1.8} />
+          <span className="terminal-menu-copy">
+            <strong>{uiText("This machine")}</strong>
+            <small>{uiText("Local shell")}</small>
+          </span>
+        </button>
+      </div>
+
+      {showSearch && (
+        <div className="terminal-menu-search">
+          <Icon name="search" size={13} />
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            placeholder={uiText("Filter hosts…")}
+            aria-label={uiText("Filter hosts…")}
+            spellCheck={false}
+            onChange={e => setQuery(e.target.value)}
+          />
+        </div>
+      )}
+
+      {places.length > 0 && (
+        <div className="terminal-menu-section">
+          <div className="terminal-menu-head">
+            <span>{uiText("Project servers")}</span>
+          </div>
+          {filteredPlaces.map(place => {
+            const online = Boolean(place.check?.ok || place.lastHeartbeatAt);
+            const offline = Boolean(place.check && !place.check.ok);
+            return (
+              <button
+                key={place.placeId}
+                type="button"
+                role="menuitem"
+                className="terminal-menu-item"
+                onClick={() => choose({ kind: 'place', placeId: place.placeId, label: place.label, host: place.destination, via: place.via, folder: place.folder })}
+              >
+                <span className={'terminal-menu-dot ' + (offline ? 'offline' : online ? 'online' : 'idle')} aria-hidden="true" />
+                <Icon name="server" size={14} stroke={1.8} />
+                <span className="terminal-menu-copy">
+                  <span className="terminal-menu-line">
+                    <strong>{place.label}</strong>
+                    <span className="terminal-menu-badge">{place.via === 'ssh' ? 'SSH' : place.via === 'serverctl' ? 'serverctl' : 'Hoploom'}</span>
+                  </span>
+                  <small>{place.destination}{place.folder ? ` · ${place.folder}` : ''}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {canReadServers && (loadingServers || savedHosts.length > 0) && (
+        <div className="terminal-menu-section">
+          <div className="terminal-menu-head">
+            <span>{legacyCli ? 'serverctl' : uiText("Hoploom hosts")}</span>
+            <button
+              type="button"
+              className="terminal-menu-refresh"
+              aria-label={uiText("Refresh saved hosts")}
+              title={uiText("Refresh saved hosts")}
+              disabled={loadingServers}
+              onClick={e => { e.stopPropagation(); fetchServers(); }}
+            >
+              <Icon name="refresh" size={11} stroke={1.9} />
+            </button>
+          </div>
+          {loadingServers && !savedHosts.length ? (
+            <p className="terminal-menu-note">{uiText("Reading hosts…")}</p>
+          ) : (
+            <div className="terminal-menu-scroll">
+              {filteredHosts.map(host => (
+                <button
+                  key={host.server}
+                  type="button"
+                  role="menuitem"
+                  className="terminal-menu-item"
+                  onClick={() => choose({ kind: 'host', host: host.server, label: host.server, via: legacyCli ? 'serverctl' : 'hoploom' })}
+                >
+                  <span className="terminal-menu-dot idle" aria-hidden="true" />
+                  <Icon name="server" size={14} stroke={1.8} />
+                  <span className="terminal-menu-copy">
+                    <span className="terminal-menu-line">
+                      <strong>{host.server}</strong>
+                      <span className="terminal-menu-badge">{legacyCli ? 'serverctl' : 'Hoploom'}</span>
+                    </span>
+                    <small>{[host.system, ...host.tags].filter(Boolean).join(' · ') || uiText("Saved host")}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {needle && !filteredPlaces.length && !filteredHosts.length && (
+        <p className="terminal-menu-note">{uiText("No matching hosts.")}</p>
+      )}
+      {!places.length && !savedHosts.length && !loadingServers && (
+        <p className="terminal-menu-note">{uiText("Add a server to open remote terminals.")}</p>
+      )}
+
+      {tools.manageServers && (
+        <div className="terminal-menu-foot-wrap">
+          <button
+            type="button"
+            role="menuitem"
+            className="terminal-menu-foot"
+            onClick={() => { setOpen(false); tools.manageServers!(); }}
+          >
+            <Icon name="server" size={13} stroke={1.8} />
+            <span>{uiText("Manage servers…")}</span>
+          </button>
+        </div>
+      )}
+    </AnchoredPopover>
+  </>;
+}
+
+// The Terminal view has two forms. Terminal is a shell in the project folder or on a remote host,
+// which the person and the Agent can both use.
 // Commands is the record: the Agent's commands by message, the person's single commands between
 // them, and a line to run one. The view keeps its form and its terminal with the page.
 export type TerminalForm = 'terminal' | 'commands';
 export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onNewTerminal }: {
   client: BrowserClient; snapshot: WorkspaceSnapshot; view: { id?: string; props: Record<string, unknown> };
-  headerTarget?: HTMLElement | null; onProps?: (props: Record<string, unknown>) => void; onNewTerminal?: () => void;
+  headerTarget?: HTMLElement | null; onProps?: (props: Record<string, unknown>) => void; onNewTerminal?: (target?: TerminalTarget) => void;
 }) {
   const tools = useContext(StudioToolsContext);
   // The person at this machine draws a terminal; another tab reads the commands.
@@ -36,6 +265,7 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onN
   // A message's commands, asked for from the board, show in the record.
   useEffect(() => { if (tools?.consoleTurn) setForm('commands'); }, [tools?.consoleTurn]);
   if (!tools) return outside();
+  const target = parseTerminalTarget(view.props.target);
   const choose = (next: TerminalForm) => { setForm(next); onProps?.({ form: next }); };
   const toolbar = headerTarget ? (controls: import('react').ReactNode) => createPortal(controls, headerTarget, 'term-bar-' + (view.id ?? 'console')) : undefined;
   return <>
@@ -43,9 +273,9 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onN
       <button type="button" aria-pressed={form === 'terminal'} title={uiText("A shell in the project folder, which you and the Agent can both use")} onClick={() => choose('terminal')}>{uiText("Terminal")}</button>
       <button type="button" aria-pressed={form === 'commands'} title={uiText("The commands the Agent ran, by message, and single commands of your own")} onClick={() => choose('commands')}>{uiText("Commands")}</button>
     </div>, headerTarget, 'term-form-' + (view.id ?? 'console'))}
-    {headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" aria-label={uiText("New terminal")} onClick={onNewTerminal} title={uiText("Open another terminal tab")}><Icon name="plus" size={13} stroke={2} /><span>{uiText("New")}</span></button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
+    {headerTarget && onNewTerminal && createPortal(<TerminalNewButton client={client} snapshot={snapshot} tools={tools} onSelect={onNewTerminal} />, headerTarget, 'term-new-' + (view.id ?? 'console'))}
     {form === 'terminal'
-      ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Opening terminal…")}</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
+      ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Opening terminal…")}</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} target={target} onTarget={next => onProps?.({ target: next, ...(next.kind === 'local' ? { title: 'Terminal' } : {}) })} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
           toolbar={toolbar}
           cursor={refreshKey(snapshot, 'console.changed')} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? uiText("An Agent"))} /></Suspense>
       : <div className="tool-pane tool-console"><Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Opening console…")}</p>}><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></Suspense></div>}

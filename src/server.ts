@@ -13,6 +13,7 @@ import { walkProjectFiles } from './project-walk.js';
 import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
+import { LocalApps, localAppLimits } from './local-apps.js';
 import { LayoutTemplates, layoutTemplateLimits } from './layout-templates.js';
 import { evidenceExportLimits } from './evidence-export.js';
 import { VisualLensService } from './visual/index.js';
@@ -84,7 +85,7 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { figures?: Partial<import('@rho-workspace/plugin-figures').FigureLimits>; storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; layoutTemplates?: Partial<typeof layoutTemplateLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { figures?: Partial<import('@rho-workspace/plugin-figures').FigureLimits>; storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; localApps?: Partial<typeof localAppLimits>; layoutTemplates?: Partial<typeof layoutTemplateLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -101,7 +102,7 @@ function clientOf(header: string | string[] | undefined) {
   } catch { return null; }
 }
 export class RhoService {
-  extensions: Extensions; layoutTemplates: LayoutTemplates; plugins: Plugins; state: State; bridge: CoreBridge; url = ''; adminToken = ''; server: http.Server;
+  extensions: Extensions; localApps: LocalApps; layoutTemplates: LayoutTemplates; plugins: Plugins; state: State; bridge: CoreBridge; url = ''; adminToken = ''; server: http.Server;
   // What the start did about the project Rho ships, if anything.
   example: ExampleSeed | null = null;
   private barrier = new ProjectWriteBarrier();
@@ -303,6 +304,12 @@ export class RhoService {
       if (typeof value === 'number') requireThat(Number.isSafeInteger(value) && (key === 'port' ? value >= 0 && value <= 65535 : value > 0), 'invalid', 'Invalid service budget.', { field: key });
     }
     this.extensions = new Extensions(path.join(config.stateDir, 'plugins'), config.extensions);
+    this.localApps = new LocalApps(path.join(config.stateDir, 'local-apps.json'), {
+      stateDir: config.stateDir,
+      hoploom: config.hoploom ?? config.serverctl,
+      rhoOrigin: () => this.url,
+      limits: config.localApps,
+    });
     this.layoutTemplates = new LayoutTemplates(path.join(config.stateDir, 'layouts'), config.layoutTemplates);
     this.plugins = new Plugins(config);
     this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId), id => this.plugins.records.get(id));
@@ -583,6 +590,7 @@ export class RhoService {
     await this.state.init();
     for (const project of this.state.projects) this.deferred.add(project.id);
     await this.extensions.init();
+    await this.localApps.init();
     await this.layoutTemplates.init();
     // A person who starts Rho on a fresh state sees one finished study beside their own work.
     // It is copied into the projects folder once and is otherwise an ordinary project.
@@ -764,7 +772,7 @@ export class RhoService {
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     res.setHeader('cache-control', 'no-store'); res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
-    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob: http://127.0.0.1:*; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     res.setHeader('cross-origin-opener-policy', 'same-origin');
     res.setHeader('cross-origin-resource-policy', 'same-origin');
     let apiVersion = '2.0';
@@ -778,6 +786,57 @@ export class RhoService {
         const body = await this.readBody(req, 1024);
         requireThat(body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1 && 'code' in body, 'invalid', 'Pairing accepts only the one-time code.');
         this.json(res, 200, { apiVersion: '2.0', ok: true, value: await this.serial('browser:sessions', () => this.browser.pair(body.code)) }); return;
+      }
+      if (url.pathname.startsWith('/api/browser/apps/')) {
+        const principal = this.authenticate(req, 'project.list');
+        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Embedded local apps belong to the person at this machine.');
+        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Local app requests use a same-origin JSON POST without URL credentials.');
+        const body = await this.readBody(req, 16384);
+        requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Request body must be a JSON object.');
+        const action = url.pathname.slice('/api/browser/apps/'.length);
+        if (action === 'list') {
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value: { apps: await this.localApps.list() } });
+          return;
+        }
+        if (action === 'open') {
+          requireThat(typeof body.id === 'string' && body.id.trim().length > 0, 'invalid', 'App id is required.');
+          req.setTimeout(30000);
+          res.setTimeout(30000);
+          let projectRoot: string | undefined;
+          if (typeof body.projectId === 'string' && body.projectId) {
+            const p = await this.state.project(body.projectId, principal).catch(() => null);
+            if (p) projectRoot = p.root;
+          }
+          const result = await this.localApps.open(body.id, { projectRoot, restart: Boolean(body.restart) });
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
+          return;
+        }
+        if (action === 'stop') {
+          requireThat(typeof body.id === 'string' && body.id.trim().length > 0, 'invalid', 'App id is required.');
+          const result = await this.localApps.stop(body.id);
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
+          return;
+        }
+        if (action === 'save') {
+          const result = await this.localApps.saveCustom({
+            ...(typeof body.id === 'string' && body.id ? { id: body.id } : {}),
+            name: String(body.name ?? ''),
+            url: String(body.url ?? ''),
+            ...(typeof body.command === 'string' ? { command: body.command } : {}),
+            ...(typeof body.cwd === 'string' ? { cwd: body.cwd } : {}),
+            ...(typeof body.icon === 'string' ? { icon: body.icon } : {}),
+            ...(typeof body.description === 'string' ? { description: body.description } : {}),
+          });
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
+          return;
+        }
+        if (action === 'remove') {
+          requireThat(typeof body.id === 'string' && body.id.trim().length > 0, 'invalid', 'App id is required.');
+          const result = await this.localApps.removeCustom(body.id);
+          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
+          return;
+        }
+        requireThat(false, 'not_found', 'Unknown local app action.');
       }
       if (url.pathname.startsWith('/api/browser/processes/')) {
         const principal = this.authenticate(req, 'project.list');
@@ -1366,6 +1425,7 @@ export class RhoService {
     // A message being answered is stopped and recorded as stopped; the conversation continues
     // after the next start, and nothing is sent again on its behalf.
     const cleanup = new Shutdown();
+    await cleanup.attempt(() => this.localApps.close());
     await cleanup.attempt(() => this.graphSynthesizer.close());
     await cleanup.attempt(() => this.conversations.close());
     // Commands the person started keep running; the next start records how each is found.

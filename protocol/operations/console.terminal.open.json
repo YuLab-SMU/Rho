@@ -12,6 +12,20 @@
         "maxLength": 1024,
         "type": "string"
       },
+      "host": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "label": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "placeId": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,47}$",
+        "type": "string"
+      },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -20,6 +34,13 @@
         "maximum": 300,
         "minimum": 1,
         "type": "integer"
+      },
+      "via": {
+        "enum": [
+          "hoploom",
+          "serverctl",
+          "ssh"
+        ]
       }
     },
     "required": [
@@ -30,7 +51,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/closeOutput_5270acc2"
+    "$ref": "shared.json#/definitions/closeOutput_4f81a0c1"
   },
   "description": "Start a shell on a pseudo-terminal in the project folder (or a folder inside it), at the size given; the person and Agents may both use it. It lives while Rho runs; a project keeps a few at once. Not available on Windows yet."
 }

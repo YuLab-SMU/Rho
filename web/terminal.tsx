@@ -6,6 +6,7 @@ import '@xterm/xterm/css/xterm.css';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
 import { Icon } from './icons.js';
 import { platform } from './platform.js';
+import type { TerminalTarget } from './studio-tools-context.js';
 import { getThemeState, subscribeTheme } from './theme.js';
 import './terminal.css';
 
@@ -19,7 +20,14 @@ import './terminal.css';
 // request; the page keeps this many lines of scrollback (the service keeps the last megabyte).
 export const terminalViewLimits = { waitMs: 20000, typeBatchMs: 4, scrollbackLines: 10000, resizeMs: 80, retryMs: 1500 };
 
-interface TerminalFacts { terminalId: string; by: string; typedBy?: { by: string; at: string } | null; shell: string; cwd: string; cols: number; rows: number; endedAt: string | null; exit: { code: number | null; signal: string | null } | null; bytes: number; kept: number; problem: string | null; windowsPty?: { backend: 'conpty'; buildNumber: number } | null }
+interface TerminalRemoteFacts {
+  via: 'hoploom' | 'serverctl' | 'ssh';
+  host: string;
+  label: string;
+  placeId?: string;
+  folder?: string;
+}
+interface TerminalFacts { terminalId: string; by: string; typedBy?: { by: string; at: string } | null; shell: string; cwd: string; cols: number; rows: number; endedAt: string | null; exit: { code: number | null; signal: string | null } | null; bytes: number; kept: number; problem: string | null; remote?: TerminalRemoteFacts | null; windowsPty?: { backend: 'conpty'; buildNumber: number } | null }
 type State = { kind: 'starting' } | { kind: 'live' } | { kind: 'ended'; how: string } | { kind: 'refused'; why: string; others: TerminalFacts[] } | { kind: 'lost' };
 
 // The machine's own monospace face; a prompt drawn with a Nerd Font finds its symbols when one
@@ -49,21 +57,54 @@ function theme(element: HTMLElement) {
     brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01', brightBlue: '#218bff', brightMagenta: '#a475f9', brightCyan: '#3192aa', brightWhite: '#8c959f',
   };
 }
-const ending = (facts: TerminalFacts) => facts.problem ?? (facts.exit?.signal ? uiText("The shell was ended ({0}).", facts.exit.signal) : facts.exit?.code ? uiText("The shell ended with exit code {0}.", facts.exit.code) : uiText("The shell ended."));
+const ending = (facts: TerminalFacts) => {
+  if (facts.problem) return facts.problem;
+  if (facts.remote) {
+    return facts.exit?.signal
+      ? uiText("The connection to {0} ended ({1}).", facts.remote.label, facts.exit.signal)
+      : facts.exit?.code
+        ? uiText("The connection to {0} ended with exit code {1}.", facts.remote.label, facts.exit.code)
+        : uiText("The connection to {0} ended.", facts.remote.label);
+  }
+  return facts.exit?.signal ? uiText("The shell was ended ({0}).", facts.exit.signal) : facts.exit?.code ? uiText("The shell ended with exit code {0}.", facts.exit.code) : uiText("The shell ended.");
+};
 // A shell's name from its path, a Windows path too.
 const shellName = (shell: string) => shell.split(/[\\/]/).at(-1) ?? '';
+const remoteFromTarget = (target: TerminalTarget | null | undefined): TerminalRemoteFacts | null => {
+  if (!target || target.kind === 'local') return null;
+  if (target.kind === 'place') {
+    return {
+      via: target.via ?? 'hoploom',
+      host: target.host ?? target.label,
+      label: target.label,
+      placeId: target.placeId,
+      ...(target.folder ? { folder: target.folder } : {}),
+    };
+  }
+  return { via: target.via, host: target.host, label: target.label ?? target.host };
+};
+const targetFromRemote = (remote: TerminalRemoteFacts | null | undefined): TerminalTarget => {
+  if (!remote) return { kind: 'local' };
+  if (remote.placeId) {
+    return { kind: 'place', placeId: remote.placeId, label: remote.label, host: remote.host, via: remote.via, ...(remote.folder ? { folder: remote.folder } : {}) };
+  }
+  return { kind: 'host', host: remote.host, label: remote.label, via: remote.via };
+};
+const viaLabel = (via: TerminalRemoteFacts['via']) => via === 'ssh' ? 'SSH' : via === 'serverctl' ? 'serverctl' : 'Hoploom';
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const shortCwd = (cwd?: string) => cwd ? cwd.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~') : '';
 const OPTION_AS_META_KEY = 'rho.terminal.optionAsMeta';
 const readOptionAsMeta = () => { try { return localStorage.getItem(OPTION_AS_META_KEY) === 'true'; } catch { return false; } };
-export function TerminalPane({ client, projectId, terminalId, onTerminal, onCommands, toolbar, onNewTerminal, cursor, who }: {
+export function TerminalPane({ client, projectId, terminalId, target, onTarget, onTerminal, onCommands, toolbar, onNewTerminal, cursor, who }: {
   client: BrowserClient; projectId: string;
   // The project's record position, read again when it moves (an Agent typed or opened a terminal),
   // and an Agent's name by its principal.
   cursor?: number; who?: (principal: string) => string;
   // The terminal this view keeps, and how it keeps another.
   terminalId: string | null; onTerminal: (terminalId: string) => void;
+  // Optional remote target (project server place or saved Hoploom host) for this view.
+  target?: TerminalTarget | null; onTarget?: (next: TerminalTarget) => void;
   // The record of commands, offered where a terminal cannot be opened.
   onCommands?: () => void;
   // Unified 36px view toolbar slot from the host shell, and action to open another Terminal tab.
@@ -78,15 +119,20 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   const [state, setState] = useState<State>({ kind: 'starting' });
   const [shell, setShell] = useState('');
   const [cwd, setCwd] = useState('');
+  const [remoteInfo, setRemoteInfo] = useState<TerminalRemoteFacts | null>(() => remoteFromTarget(target));
   // Each start counts, so an older terminal's reads stop when a new shell is asked for.
   const [round, setRound] = useState(0);
   // The project's terminals as last listed, for who typed here and the Agents' own terminals.
   const [listed, setListed] = useState<TerminalFacts[]>([]);
   const [current, setCurrent] = useState<string | null>(terminalId);
   const wanted = useRef<string | null>(terminalId), seen = useRef(terminalId), fresh = useRef(false), saved = useRef(onTerminal);
+  const activeTarget = useRef<TerminalTarget | null>(target ?? null);
   saved.current = onTerminal;
   // The page's word on which terminal this is, when it changes (another tab started a new shell).
   if (seen.current !== terminalId) { seen.current = terminalId; if (terminalId) wanted.current = terminalId; }
+  useEffect(() => {
+    if (target) activeTarget.current = target;
+  }, [target]);
 
   useEffect(() => {
     const element = box.current;
@@ -120,11 +166,22 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
 
     void (async () => {
       try {
-        // The view's own terminal when the service still has it; otherwise a new shell.
+        // The view's own terminal when the service still has it; otherwise a new shell (local or remote).
         const { terminals } = await call<{ terminals: TerminalFacts[] }>('console.terminal.list', {});
         let facts = !fresh.current ? terminals.find(t => t.terminalId === wanted.current) : undefined;
         if (!facts) {
-          try { facts = (await call<{ terminal: TerminalFacts }>('console.terminal.open', { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) })).terminal; }
+          const openTarget = activeTarget.current;
+          const openInput: Record<string, unknown> = { cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) };
+          if (openTarget?.kind === 'place') {
+            openInput.placeId = openTarget.placeId;
+            if (openTarget.label) openInput.label = openTarget.label;
+          } else if (openTarget?.kind === 'host') {
+            openInput.host = openTarget.host;
+            openInput.via = openTarget.via;
+            if (openTarget.label) openInput.label = openTarget.label;
+          }
+          setRemoteInfo(remoteFromTarget(openTarget));
+          try { facts = (await call<{ terminal: TerminalFacts }>('console.terminal.open', openInput)).terminal; }
           catch (error) {
             if (stop.signal.aborted) return;
             setState({ kind: 'refused', why: said(error), others: kindOf(error) === 'limit' ? terminals : [] }); return;
@@ -132,6 +189,8 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
           fresh.current = false; wanted.current = facts.terminalId; saved.current(facts.terminalId);
         } else if (!facts.endedAt && (facts.cols !== term.cols || facts.rows !== term.rows)) void call('console.terminal.resize', { terminalId: facts.terminalId, cols: Math.max(2, term.cols), rows: Math.max(1, term.rows) }).catch(() => {});
         id = facts.terminalId; live = !facts.endedAt; setCurrent(id);
+        setRemoteInfo(facts.remote ?? null);
+        activeTarget.current = targetFromRemote(facts.remote);
         // On Windows the console host draws the screen and repaints it when the size changes.
         if (facts.windowsPty) term.options.windowsPty = facts.windowsPty;
         setShell(shellName(facts.shell)); setCwd(facts.cwd ?? ''); setState(live ? { kind: 'live' } : { kind: 'ended', how: ending(facts) });
@@ -162,10 +221,17 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
     return () => { alive = false; };
   }, [client, projectId, cursor, current]);
   const here = listed.find(t => t.terminalId === current);
+  const activeRemote = here?.remote ?? remoteInfo;
   const agentTyped = here?.typedBy && here.typedBy.by.startsWith('agent:') ? here.typedBy : null;
   // An Agent's own terminals are offered here; showing one, the person's own are offered back.
   const agentOwn = listed.filter(t => t.terminalId !== current && !t.endedAt && (t.by.startsWith('agent:') || !!here?.by.startsWith('agent:')));
   const again = () => { fresh.current = true; setState({ kind: 'starting' }); setRound(n => n + 1); };
+  const openLocal = () => {
+    activeTarget.current = { kind: 'local' };
+    setRemoteInfo(null);
+    onTarget?.({ kind: 'local' });
+    again();
+  };
   const restart = () => {
     const old = current;
     if (old && state.kind === 'live') {
@@ -182,36 +248,43 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
       return next;
     });
   };
+  const displayFolder = activeRemote?.folder ?? (here?.cwd || cwd);
   const barControls = <>
-    <span className="terminal-status" data-toolbar-lead="">
+    <span className="terminal-status" data-toolbar-lead="" data-remote={activeRemote ? 'true' : 'false'}>
       <span className={'status-dot' + (state.kind === 'live' ? ' live' : '')} aria-hidden="true" />
-      <strong>{state.kind === 'starting' ? uiText("Starting…") : shell || uiText("Shell")}</strong>
-      {(here?.cwd || cwd) && <code title={here?.cwd || cwd}>{shortCwd(here?.cwd || cwd)}</code>}
+      <Icon name={activeRemote ? 'server' : 'monitor'} size={13} stroke={1.8} />
+      <strong>
+        {activeRemote
+          ? (state.kind === 'starting' ? uiText("Connecting to {0}…", activeRemote.label) : activeRemote.label)
+          : (state.kind === 'starting' ? uiText("Starting…") : shell || uiText("Shell"))}
+      </strong>
+      {activeRemote && <span className="terminal-host-badge" title={uiText("Connected to {0} via {1}", activeRemote.host, viaLabel(activeRemote.via))}>{viaLabel(activeRemote.via)}</span>}
+      {displayFolder && <code title={displayFolder}>{activeRemote ? displayFolder : shortCwd(displayFolder)}</code>}
     </span>
     <span className="terminal-bar-actions">
       {platform === 'macos' && <button type="button" className={'terminal-opt-btn' + (optionAsMeta ? ' active' : '')} aria-pressed={optionAsMeta} onClick={toggleOptionAsMeta} title={optionAsMeta ? uiText("Option key sends Meta (click to restore native Option characters & IME shortcuts)") : uiText("Option key uses native characters (click to send Option as Meta)")}>Opt=Meta</button>}
       {onNewTerminal && <button type="button" className="terminal-new-btn" aria-label={uiText("New terminal")} onClick={onNewTerminal} title={uiText("Open another terminal tab")}><Icon name="plus" size={13} stroke={2} /><span>{uiText("New")}</span></button>}
-      <button type="button" className="terminal-restart-btn" aria-label={uiText("Restart shell")} onClick={restart} title={uiText("Close this shell and start a fresh one")}><Icon name="refresh" size={13} stroke={1.9} /><span>{uiText("Restart")}</span></button>
+      <button type="button" className="terminal-restart-btn" aria-label={activeRemote ? uiText("Reconnect") : uiText("Restart shell")} onClick={restart} title={activeRemote ? uiText("Close this remote connection and reconnect to {0}", activeRemote.label) : uiText("Close this shell and start a fresh one")}><Icon name="refresh" size={13} stroke={1.9} /><span>{activeRemote ? uiText("Reconnect") : uiText("Restart")}</span></button>
     </span>
   </>;
-  return <div className="terminal-pane" data-state={state.kind}>
+  return <div className="terminal-pane" data-state={state.kind} data-remote={activeRemote ? activeRemote.host : 'local'}>
     {state.kind !== 'refused' && (toolbar ? toolbar(barControls) : <div className="terminal-bar">{barControls}</div>)}
     {(agentTyped || agentOwn.length > 0 || here?.by.startsWith('agent:')) && <p className="terminal-who" role="status">
       {agentTyped && <span>{who?.(agentTyped.by) ?? uiText("An Agent")} {uiText("typed here at")} {clock(agentTyped.at)}</span>}
       {here?.by.startsWith('agent:') && <span>{who?.(here.by) ?? uiText("An Agent")}{uiText("'s terminal")}</span>}
-      {agentOwn.map(other => <span key={other.terminalId}>{other.by.startsWith('agent:') ? uiText("{0} opened a terminal", who?.(other.by) ?? uiText("An Agent")) : uiText("Your terminal")}{other.cwd ? (" " + uiText("in") + " ") + other.cwd : ''} <button className="text-button" onClick={() => attach(other.terminalId)}>{uiText("Show it here")}</button></span>)}
+      {agentOwn.map(other => <span key={other.terminalId}>{other.by.startsWith('agent:') ? uiText("{0} opened a terminal", who?.(other.by) ?? uiText("An Agent")) : uiText("Your terminal")}{other.remote ? ` (${other.remote.label})` : other.cwd ? (" " + uiText("in") + " ") + other.cwd : ''} <button className="text-button" onClick={() => attach(other.terminalId)}>{uiText("Show it here")}</button></span>)}
     </p>}
-    <div className="terminal-screen" ref={box} aria-label={shell ? uiText("Terminal, {0}", shell) : uiText("Terminal")} hidden={state.kind === 'refused'} />
-    {state.kind === 'ended' && <p className="terminal-note" role="status">{state.how} <button className="text-button" onClick={again}>{uiText("Start a new shell")}</button></p>}
-    {state.kind === 'lost' && <p className="terminal-note" role="status">{uiText("This terminal was closed, or Rho was started again since.")} <button className="text-button" onClick={again}>{uiText("Start a new shell")}</button></p>}
+    <div className="terminal-screen" ref={box} aria-label={activeRemote ? uiText("Remote terminal, {0}", activeRemote.label) : shell ? uiText("Terminal, {0}", shell) : uiText("Terminal")} hidden={state.kind === 'refused'} />
+    {state.kind === 'ended' && <p className="terminal-note" role="status">{state.how} <button className="text-button" onClick={again}>{activeRemote ? uiText("Reconnect") : uiText("Start a new shell")}</button></p>}
+    {state.kind === 'lost' && <p className="terminal-note" role="status">{uiText("This terminal was closed, or Rho was started again since.")} <button className="text-button" onClick={again}>{activeRemote ? uiText("Reconnect") : uiText("Start a new shell")}</button></p>}
     {state.kind === 'refused' && <div className="terminal-refused" role="alert">
       <p>{state.why}</p>
       {state.others.length > 0 && <ul>{state.others.map(other => <li key={other.terminalId}>
-        <span>{shellName(other.shell)}{other.cwd ? (" " + uiText("in") + " ") + other.cwd : ''} · {other.endedAt ? uiText("ended") : uiText("open")}</span>
+        <span>{other.remote ? `${other.remote.label} (${viaLabel(other.remote.via)})` : `${shellName(other.shell)}${other.cwd ? (" " + uiText("in") + " ") + other.cwd : ''}`} · {other.endedAt ? uiText("ended") : uiText("open")}</span>
         <button className="text-button" onClick={() => attach(other.terminalId)}>{uiText("Show it here")}</button>
         <button className="text-button" onClick={() => close(other.terminalId)}>{uiText("Close it")}</button>
       </li>)}</ul>}
-      <p><button className="text-button" onClick={again}>{uiText("Try again")}</button>{onCommands && <button className="text-button" onClick={onCommands}>{uiText("Show the commands instead")}</button>}</p>
+      <p><button className="text-button" onClick={again}>{uiText("Try again")}</button>{activeRemote && <button className="text-button" onClick={openLocal}>{uiText("Open local shell")}</button>}{onCommands && <button className="text-button" onClick={onCommands}>{uiText("Show the commands instead")}</button>}</p>
     </div>}
   </div>;
 }

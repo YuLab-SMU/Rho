@@ -105,3 +105,34 @@ li:hover > .file-copy, .file-copy:focus-visible { opacity: 1; color: var(--color
 .files-row:has(+ .file-text):has(~ .file-origin) { padding-right: 94px; }
 .file-text:has(~ .file-origin) { right: 52px; }
 @container (max-width: 180px) { .files-location > svg { display: none; } }
+
+/* New Terminal target picker (+ New ▾) in the Console/Terminal header slot. */
+.terminal-new-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 8px; border: 1px solid var(--color-control-border) !important; border-radius: 6px; background: var(--color-surface) !important; color: var(--color-ink) !important; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.terminal-new-btn:hover, .terminal-new-btn.open { background: var(--color-hover) !important; border-color: var(--color-hairline-strong) !important; }
+.terminal-new-caret { display: inline-flex; align-items: center; color: var(--color-meta); transform: rotate(90deg); transition: transform .12s ease; }
+.terminal-new-btn.open .terminal-new-caret { transform: rotate(270deg); }
+.terminal-new-menu { width: 296px; padding: 6px; border: 1px solid var(--color-hairline-strong); border-radius: 10px; background: var(--color-surface); box-shadow: 0 12px 32px rgb(0 0 0 / 22%); display: flex; flex-direction: column; gap: 4px; z-index: 40; }
+.terminal-menu-section { display: flex; flex-direction: column; gap: 2px; }
+.terminal-menu-section + .terminal-menu-section { padding-top: 4px; border-top: 1px solid var(--color-divider); }
+.terminal-menu-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 3px; font-size: 11px; font-weight: 600; color: var(--color-meta); letter-spacing: 0.01em; }
+.terminal-menu-refresh { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--color-meta); cursor: pointer; }
+.terminal-menu-refresh:hover:not(:disabled) { background: var(--color-hover); color: var(--color-ink); }
+.terminal-menu-search { display: flex; align-items: center; gap: 6px; margin: 2px 4px; padding: 0 8px; height: 28px; border-radius: 7px; border: 1px solid var(--color-hairline); background: var(--color-well); color: var(--color-meta); }
+.terminal-menu-search:focus-within { border-color: var(--color-accent); }
+.terminal-menu-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--color-ink); font-size: 12px; padding: 0; }
+.terminal-menu-scroll { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.terminal-menu-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; font-size: 12.5px; }
+.terminal-menu-item:hover, .terminal-menu-item:focus-visible { background: var(--color-hover); outline: none; }
+.terminal-menu-item > svg { flex: none; color: var(--color-meta); }
+.terminal-menu-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; background: var(--color-meta); opacity: 0.55; }
+.terminal-menu-dot.online { background: var(--color-verified); opacity: 1; }
+.terminal-menu-dot.offline { background: var(--color-failed); opacity: 1; }
+.terminal-menu-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.terminal-menu-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.terminal-menu-copy strong { font-size: 12.5px; font-weight: 560; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-menu-copy small { font-size: 11px; color: var(--color-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-menu-badge { flex: none; padding: 0 5px; border-radius: 999px; background: var(--color-well); border: 1px solid var(--color-hairline); color: var(--color-meta); font-size: 10px; line-height: 15px; font-weight: 550; }
+.terminal-menu-note { margin: 2px 8px 4px; font-size: 11.5px; color: var(--color-meta); }
+.terminal-menu-foot-wrap { padding-top: 4px; border-top: 1px solid var(--color-divider); }
+.terminal-menu-foot { display: flex; align-items: center; justify-content: flex-start; gap: 7px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-muted); font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; }
+.terminal-menu-foot:hover, .terminal-menu-foot:focus-visible { background: var(--color-hover); color: var(--color-ink); outline: none; }

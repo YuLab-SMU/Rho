@@ -576,6 +576,82 @@ const _s_2fa04ee9f6: unknown = {
   "required": ["column", "descending"],
   "type": "object"
 };
+const _s_b694c7055f: unknown = {
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+        "signal": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "required": ["code", "signal"],
+      "type": "object"
+    },
+    { "type": "null" }
+  ]
+};
+const _s_713a3b93af: unknown = {
+  "anyOf": [
+    {
+      "additionalProperties": false,
+      "properties": { "at": { "minLength": 1, "type": "string" }, "by": { "minLength": 1, "type": "string" } },
+      "required": ["by", "at"],
+      "type": "object"
+    },
+    { "type": "null" }
+  ]
+};
+const _s_30449af24d: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "by": { "minLength": 1, "type": "string" },
+    "bytes": { "minimum": 0, "type": "integer" },
+    "cols": { "maximum": 500, "minimum": 2, "type": "integer" },
+    "cwd": { "type": "string" },
+    "endedAt": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
+    "exit": _s_b694c7055f,
+    "kept": { "minimum": 0, "type": "integer" },
+    "problem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "recording": { "type": "boolean" },
+    "remote": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "folder": { "maxLength": 1024, "type": "string" },
+            "host": { "minLength": 1, "type": "string" },
+            "label": { "minLength": 1, "type": "string" },
+            "placeId": { "maxLength": 64, "minLength": 1, "type": "string" },
+            "via": { "enum": ["hoploom", "serverctl", "ssh"] }
+          },
+          "required": ["via", "host", "label"],
+          "type": "object"
+        },
+        { "type": "null" }
+      ]
+    },
+    "rows": { "maximum": 300, "minimum": 1, "type": "integer" },
+    "shell": { "minLength": 1, "type": "string" },
+    "startedAt": { "minLength": 1, "type": "string" },
+    "terminalId": { "pattern": "^t-[a-f0-9]{16}$", "type": "string" },
+    "typedBy": _s_713a3b93af
+  },
+  "required": [
+    "terminalId",
+    "by",
+    "shell",
+    "cwd",
+    "cols",
+    "rows",
+    "startedAt",
+    "endedAt",
+    "exit",
+    "bytes",
+    "kept",
+    "problem"
+  ],
+  "type": "object"
+};
 const _s_34f5821dba: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -818,17 +894,6 @@ const _s_5cf2815cf6: unknown = {
     { "type": "null" }
   ]
 };
-const _s_713a3b93af: unknown = {
-  "anyOf": [
-    {
-      "additionalProperties": false,
-      "properties": { "at": { "minLength": 1, "type": "string" }, "by": { "minLength": 1, "type": "string" } },
-      "required": ["by", "at"],
-      "type": "object"
-    },
-    { "type": "null" }
-  ]
-};
 const _s_93d8cad51d: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -925,6 +990,12 @@ const _s_4ebcc7a44a: unknown = {
   "required": ["session"],
   "type": "object"
 };
+const _s_4f81a0c1d8: unknown = {
+  "additionalProperties": false,
+  "properties": { "terminal": _s_30449af24d },
+  "required": ["terminal"],
+  "type": "object"
+};
 const _s_52021ffc36: unknown = {
   "items": {
     "additionalProperties": false,
@@ -933,60 +1004,6 @@ const _s_52021ffc36: unknown = {
     "type": "object"
   },
   "type": "array"
-};
-const _s_b694c7055f: unknown = {
-  "anyOf": [
-    {
-      "additionalProperties": false,
-      "properties": {
-        "code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
-        "signal": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
-      },
-      "required": ["code", "signal"],
-      "type": "object"
-    },
-    { "type": "null" }
-  ]
-};
-const _s_5ec046a6ef: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "by": { "minLength": 1, "type": "string" },
-    "bytes": { "minimum": 0, "type": "integer" },
-    "cols": { "maximum": 500, "minimum": 2, "type": "integer" },
-    "cwd": { "type": "string" },
-    "endedAt": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
-    "exit": _s_b694c7055f,
-    "kept": { "minimum": 0, "type": "integer" },
-    "problem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-    "recording": { "type": "boolean" },
-    "rows": { "maximum": 300, "minimum": 1, "type": "integer" },
-    "shell": { "minLength": 1, "type": "string" },
-    "startedAt": { "minLength": 1, "type": "string" },
-    "terminalId": { "pattern": "^t-[a-f0-9]{16}$", "type": "string" },
-    "typedBy": _s_713a3b93af
-  },
-  "required": [
-    "terminalId",
-    "by",
-    "shell",
-    "cwd",
-    "cols",
-    "rows",
-    "startedAt",
-    "endedAt",
-    "exit",
-    "bytes",
-    "kept",
-    "problem"
-  ],
-  "type": "object"
-};
-const _s_5270acc246: unknown = {
-  "additionalProperties": false,
-  "properties": { "terminal": _s_5ec046a6ef },
-  "required": ["terminal"],
-  "type": "object"
 };
 const _s_74eadcae93: unknown = {
   "additionalProperties": false,
@@ -4141,7 +4158,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["terminalId"],
             "type": "object"
           },
-          "outputSchema": _s_5270acc246,
+          "outputSchema": _s_4f81a0c1d8,
           "requires": []
         },
         "console.terminal.commands": {
@@ -4215,7 +4232,7 @@ export const ownerContracts: OwnerContractSnapshot = {
           "inputSchema": { "additionalProperties": false, "properties": {}, "required": [], "type": "object" },
           "outputSchema": {
             "additionalProperties": false,
-            "properties": { "terminals": { "items": _s_5ec046a6ef, "type": "array" } },
+            "properties": { "terminals": { "items": _s_30449af24d, "type": "array" } },
             "required": ["terminals"],
             "type": "object"
           },
@@ -4228,12 +4245,16 @@ export const ownerContracts: OwnerContractSnapshot = {
             "properties": {
               "cols": { "maximum": 500, "minimum": 2, "type": "integer" },
               "cwd": { "maxLength": 1024, "type": "string" },
-              "rows": { "maximum": 300, "minimum": 1, "type": "integer" }
+              "host": { "maxLength": 200, "minLength": 1, "type": "string" },
+              "label": { "maxLength": 80, "minLength": 1, "type": "string" },
+              "placeId": { "pattern": "^[a-z0-9][a-z0-9_-]{0,47}$", "type": "string" },
+              "rows": { "maximum": 300, "minimum": 1, "type": "integer" },
+              "via": { "enum": ["hoploom", "serverctl", "ssh"] }
             },
             "required": ["cols", "rows"],
             "type": "object"
           },
-          "outputSchema": _s_5270acc246,
+          "outputSchema": _s_4f81a0c1d8,
           "requires": []
         },
         "console.terminal.output": {
@@ -4308,7 +4329,7 @@ export const ownerContracts: OwnerContractSnapshot = {
               "more": { "type": "boolean" },
               "nextOffset": { "minimum": 0, "type": "integer" },
               "offset": { "minimum": 0, "type": "integer" },
-              "terminal": _s_5ec046a6ef
+              "terminal": _s_30449af24d
             },
             "required": ["data", "offset", "nextOffset", "dropped", "more", "terminal"],
             "type": "object"
@@ -4327,7 +4348,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["terminalId", "cols", "rows"],
             "type": "object"
           },
-          "outputSchema": _s_5270acc246,
+          "outputSchema": _s_4f81a0c1d8,
           "requires": []
         },
         "console.terminal.screen": {
@@ -4357,7 +4378,7 @@ export const ownerContracts: OwnerContractSnapshot = {
               "offset": { "minimum": 0, "type": "integer" },
               "omitted": { "minimum": 0, "type": "integer" },
               "quiet": { "type": "boolean" },
-              "terminal": _s_5ec046a6ef
+              "terminal": _s_30449af24d
             },
             "required": ["lines", "omitted", "cursor", "fullScreen", "offset", "quiet", "terminal"],
             "type": "object"
@@ -5419,9 +5440,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.3.9",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-console/dist/operations.js",
-      "entrySha256": "a74dbb5005a0160a0e474fa4009ba2d061759dead8adc0fa8be3a482161a2abc",
+      "entrySha256": "ee5b711ff522c5e3055fc97b5e3fa073a5aa23d5a7b0ec2c102fd663db44601e",
       "exports": {
-        "operationContracts": "863982da784d0762b2e351c731dca436bdf07b274c8701300d7c642fb6f24934"
+        "operationContracts": "4c3475ea9f75ae80440ec1f3763e89b6737133b3104fbefa517780e0916c0530"
       }
     },
     "kernel": {

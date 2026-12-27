@@ -2926,11 +2926,11 @@
       ],
       "type": "object"
     },
-    "closeOutput_5270acc2": {
+    "closeOutput_4f81a0c1": {
       "additionalProperties": false,
       "properties": {
         "terminal": {
-          "$ref": "shared.json#/definitions/terminal_5ec046a6"
+          "$ref": "shared.json#/definitions/terminal_30449af2"
         }
       },
       "required": [
@@ -12835,7 +12835,7 @@
       },
       "type": "array"
     },
-    "terminal_5ec046a6": {
+    "terminal_30449af2": {
       "additionalProperties": false,
       "properties": {
         "by": {
@@ -12884,6 +12884,48 @@
         },
         "recording": {
           "type": "boolean"
+        },
+        "remote": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "folder": {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                "host": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "label": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "placeId": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "via": {
+                  "enum": [
+                    "hoploom",
+                    "serverctl",
+                    "ssh"
+                  ]
+                }
+              },
+              "required": [
+                "via",
+                "host",
+                "label"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "rows": {
           "maximum": 300,

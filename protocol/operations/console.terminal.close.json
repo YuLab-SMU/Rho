@@ -19,7 +19,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/closeOutput_5270acc2"
+    "$ref": "shared.json#/definitions/closeOutput_4f81a0c1"
   },
   "description": "Hang up the terminal's shell, as closing a terminal window does. An Agent closes only the terminals it opened."
 }

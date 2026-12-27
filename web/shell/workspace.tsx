@@ -1069,9 +1069,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     // A conversation's Studio shows that conversation's commands; a workspace shows the project's.
     if (view.component === 'rho.console') {
       const paneGroup = groupOf(root, id);
-      const onNewTerminal = canArrange ? () => {
+      const onNewTerminal = canArrange ? (target?: import('../studio-tools-context.js').TerminalTarget) => {
         setLayoutProblem('');
-        addNewTerminal(client, snapshot.project.id, layout.compositionId, paneGroup ? groupNode(paneGroup.id) : undefined)
+        addNewTerminal(client, snapshot.project.id, layout.compositionId, paneGroup ? groupNode(paneGroup.id) : undefined, target)
           .then(nextId => { onPersonMoved?.(); setOpening(nextId); }, refusal);
       } : undefined;
       return process ? <CommandPane client={client} snapshot={snapshot} /> : <ConsoleView client={client} snapshot={snapshot} view={view} headerTarget={isVisible ? ownHeader(id) : null} onProps={props => saveProps(id, props)} onNewTerminal={onNewTerminal} />;

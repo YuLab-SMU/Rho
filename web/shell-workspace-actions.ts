@@ -320,9 +320,9 @@ export function useWorkspaceActions({
     addNewNotebook(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice(uiText("Rho couldn't add a new Notebook. ") + (error instanceof Error ? error.message : '')));
   }
 
-  function newTerminalOnPage(page: string, into?: string) {
+  function newTerminalOnPage(page: string, into?: string, target?: import('./studio-tools-context.js').TerminalTarget) {
     if (!snapshot) return;
-    addNewTerminal(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice(uiText("Rho couldn't add a new Terminal. ") + (error instanceof Error ? error.message : '')));
+    addNewTerminal(client, snapshot.project.id, page, into, target).then(id => layout(page, id), error => setNotice(uiText("Rho couldn't add a new Terminal. ") + (error instanceof Error ? error.message : '')));
   }
 
   function sessionViewOnPage(page: string, kind: SessionView, into?: string) {

@@ -2769,6 +2769,13 @@ export interface RhoSharedTerminal {
   kept: number;
   problem: string | null;
   recording?: boolean;
+  remote?: {
+    folder?: string;
+    host: string;
+    label: string;
+    placeId?: string;
+    via: 'hoploom' | 'serverctl' | 'ssh';
+  } | null;
   rows: number;
   shell: string;
   startedAt: string;
@@ -5159,8 +5166,12 @@ export interface ConsoleTerminalListOutput {
 export interface ConsoleTerminalOpenInput {
   cols: number;
   cwd?: string;
+  host?: string;
+  label?: string;
+  placeId?: string;
   projectId: string;
   rows: number;
+  via?: 'hoploom' | 'serverctl' | 'ssh';
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema

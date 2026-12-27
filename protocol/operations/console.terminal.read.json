@@ -54,7 +54,7 @@
         "type": "integer"
       },
       "terminal": {
-        "$ref": "shared.json#/definitions/terminal_5ec046a6"
+        "$ref": "shared.json#/definitions/terminal_30449af2"
       }
     },
     "required": [

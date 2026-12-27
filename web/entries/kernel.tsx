@@ -61,7 +61,7 @@ function Flow({ view, client, snapshot, shell }: UiViewProps) {
 }
 function Servers({ client, snapshot, shell }: UiViewProps) {
   const tools = useContext(StudioToolsContext);
-  return <ServersPane client={client} snapshot={snapshot} shell={shell} onPath={shell?.openPath} onBrowse={tools?.openRemote} />;
+  return <ServersPane client={client} snapshot={snapshot} shell={shell} onPath={shell?.openPath} onBrowse={tools?.openRemote} onOpenTerminal={tools?.openTerminal} />;
 }
 // One value of a live session; what reaches into it waits in the Notebook's line.
 function Value({ viewId, view, client, snapshot, headerTarget, shell }: UiViewProps) {

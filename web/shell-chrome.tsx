@@ -3,7 +3,7 @@ import { uiText } from './i18n/messages.js';
 import { LanguageSwitcher } from './i18n/language-switcher.js';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import * as motion from 'motion/react-m';
-import type { BrowserClient, BrowserConnection, BrowserProcessReport, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
+import type { BrowserClient, BrowserConnection, BrowserProcessReport, LocalAppSummary, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
 import type { buildStudioAgents, StudioAgentItem } from '../src/studio-agents.js';
 import type { useAgentSessionsNow } from './agent-now.js';
 import type { AgentTab } from './agent-tab.js';
@@ -479,6 +479,14 @@ export function ShellNavigation({
   onOpenProcesses,
   onRunCaptureExport,
   onToggleConnect,
+  localApps,
+  onOpenApp,
+  onRestartApp,
+  onStopApp,
+  onAddApp,
+  onEditApp,
+  onRemoveApp,
+  onOpenExtensionApp,
   openReviewCount = 0,
   latestReviewLabel,
   onOpenReviews,
@@ -581,6 +589,14 @@ export function ShellNavigation({
   onOpenProcesses: () => void;
   onRunCaptureExport: (kind: CaptureExportKind) => void;
   onToggleConnect: () => void;
+  localApps?: readonly LocalAppSummary[];
+  onOpenApp?: (id: string) => void;
+  onRestartApp?: (id: string) => void;
+  onStopApp?: (id: string) => void;
+  onAddApp?: () => void;
+  onEditApp?: (app: LocalAppSummary) => void;
+  onRemoveApp?: (id: string) => void;
+  onOpenExtensionApp?: (pluginId: string) => void;
   openReviewCount?: number;
   latestReviewLabel?: string;
   onOpenReviews?: () => void;
@@ -756,6 +772,15 @@ export function ShellNavigation({
               values={readsValues ? values : null}
               onValue={(language, valueName, notebook) => pick(() => onOpenObject(language, valueName, notebook))()}
               onAddSource={onAddSource}
+              localApps={!link ? localApps : undefined}
+              extensionApps={!link ? installedExtensions : undefined}
+              onOpenApp={!link && onOpenApp ? id => pick(() => onOpenApp(id))() : undefined}
+              onRestartApp={!link ? onRestartApp : undefined}
+              onStopApp={!link ? onStopApp : undefined}
+              onAddApp={!link ? onAddApp : undefined}
+              onEditApp={!link ? onEditApp : undefined}
+              onRemoveApp={!link ? onRemoveApp : undefined}
+              onOpenExtensionApp={!link && onOpenExtensionApp ? id => pick(() => onOpenExtensionApp(id))() : undefined}
             />
           </Suspense>
         ))}

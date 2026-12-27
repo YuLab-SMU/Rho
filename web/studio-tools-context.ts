@@ -9,12 +9,44 @@ import type { AgentNow } from './agent-now.js';
 import type { ExternalSummary } from './external-conversations.js';
 import type { ProjectFiles, ResourceRef, SourceItem, SourceRow } from './sources.js';
 
+export type TerminalTarget =
+  | { kind: 'local' }
+  | { kind: 'place'; placeId: string; label: string; host?: string; via?: 'hoploom' | 'serverctl' | 'ssh'; folder?: string }
+  | { kind: 'host'; host: string; label?: string; via: 'hoploom' | 'serverctl' | 'ssh' };
+
+export function parseTerminalTarget(raw: unknown): TerminalTarget | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.kind === 'local') return { kind: 'local' };
+  const via = obj.via === 'hoploom' || obj.via === 'serverctl' || obj.via === 'ssh' ? obj.via : undefined;
+  if (obj.kind === 'place' && typeof obj.placeId === 'string' && obj.placeId.trim()) {
+    return {
+      kind: 'place',
+      placeId: obj.placeId.trim(),
+      label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : obj.placeId.trim(),
+      ...(typeof obj.host === 'string' && obj.host.trim() ? { host: obj.host.trim() } : {}),
+      ...(via ? { via } : {}),
+      ...(typeof obj.folder === 'string' && obj.folder.trim() ? { folder: obj.folder.trim() } : {}),
+    };
+  }
+  if (obj.kind === 'host' && typeof obj.host === 'string' && obj.host.trim()) {
+    return {
+      kind: 'host',
+      host: obj.host.trim(),
+      label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : obj.host.trim(),
+      via: via ?? 'hoploom',
+    };
+  }
+  return null;
+}
+
 // Pure context & types for Studio project tools, separated from `studio-tools.tsx` so `main.tsx`
 // never pulls ConsolePage or TerminalPane (`@xterm/xterm`) into the initial entry bundle.
 export interface StudioTools {
   files: ProjectFiles;
   remote: ReturnType<typeof useServerSources>;
   openRemote?(placeId: string, file?: string): void;
+  openTerminal?(target?: TerminalTarget): void;
   manageServers?(): void;
   openServerFile?(target: import('./canvas.js').ServerFileTarget): Promise<void>;
   sources: Record<SourceRow, SourceItem[]> | null;
