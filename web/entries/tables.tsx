@@ -57,7 +57,6 @@ function notePreviewText(thread: any, agentInfo: (p: string) => { name: string }
 
 function Table(props: UiViewProps) {
   const tools = useContext(StudioToolsContext);
-  const linkedFigure = useActiveFigureSelection(props.projectId);
   const collab = useStudioCollab();
   const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
   const resource = props.snapshot.resources.find(r => r.id === ref?.id && r.version === ref?.version);
@@ -69,6 +68,12 @@ function Table(props: UiViewProps) {
     entityKey: null,
     total: 0,
     rows: [],
+  });
+  const tableKeyInfo = (resource?.format as { key?: { column?: string; namespace?: string } | null } | undefined)?.key ?? null;
+  const linkedFigure = useActiveFigureSelection(props.projectId, {
+    ...(ref?.id && ref?.version ? { resource: { id: ref.id, version: ref.version } } : {}),
+    ...(tableKeyInfo?.namespace ? { namespace: tableKeyInfo.namespace } : {}),
+    ...(tableData.entityKey ?? tableKeyInfo?.column ? { keyColumn: tableData.entityKey ?? tableKeyInfo?.column } : {}),
   });
   const [composer, setComposer] = useState<{ anchor: Record<string, unknown>; label: string; spot: StickyAnchorSpot | null } | null>(null);
   const sticky = useFloatingStickyNotes();

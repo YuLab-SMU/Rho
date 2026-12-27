@@ -7,6 +7,7 @@ import { readSupport } from './graph-support.js';
 import { readSearch, type SearchDoc, tokenizeGraphText } from './graph-search.js';
 import { formatDigest } from './graph-digest.js';
 import type { OpenAnnotationSummary, ColdAnnotationThread } from '@rho-workspace/plugin-annotations';
+import type { FigureIndexEntry } from '@rho-workspace/plugin-figures';
 import type { PendingManagedOperation, GraphProjectPathInput, HotGraphExtras, ClaimSummary, StaleFileReport, GraphProjectPaths, GraphReadInput, DerivedSubsetWarning } from './graph-read-types.js';
 import { type TableProfile, type WorkbookProfile, tableDigest, verifiedKeySubset } from './table-profile.js';
 import type { ScriptAstSummary, GraphNode } from '../work-graph.js';
@@ -40,6 +41,7 @@ export class HotWorkGraph {
       get compactPaths() { return host.compactPaths.bind(host); },
       get decodeCursor() { return host.decodeCursor.bind(host); },
       get encodeCursor() { return host.encodeCursor.bind(host); },
+      get figureRevisions() { return host.figureRevisions; },
       get filesTruncated() { return host.filesTruncated; },
       get graph() { return host.graph; },
       get hasExternalPipelineFiles() { return host.hasExternalPipelineFiles.bind(host); },
@@ -71,6 +73,7 @@ export class HotWorkGraph {
   readonly searchDocs = new Map<string, SearchDoc>();
   readonly revision: string;
   readonly openNotes: ReadonlyArray<OpenAnnotationSummary>;
+  readonly figureRevisions: ReadonlyArray<FigureIndexEntry>;
   readonly notesTotalLines: number;
   readonly pendingOperations: ReadonlyArray<PendingManagedOperation>;
   readonly tableProfiles: ReadonlyMap<string, TableProfile>;
@@ -92,6 +95,7 @@ export class HotWorkGraph {
   ) {
     this.revision = shortHash8(revisionSeed);
     this.openNotes = extras.openNotes ?? [];
+    this.figureRevisions = extras.figureRevisions ?? [];
     this.notesTotalLines = extras.notesTotalLines ?? 0;
     this.pendingOperations = extras.pendingOperations ?? [];
     this.tableProfiles = extras.tableProfiles ?? new Map();
@@ -263,13 +267,13 @@ export class HotWorkGraph {
   ): Record<string, unknown> {
     this.lastAccessedAt = Date.now();
     const inferredMode: NonNullable<GraphReadInput['mode']> = rawInput.mode
-      ?? (rawInput.nodeId ? 'node' : rawInput.claimId || rawInput.path ? 'support' : rawInput.query ? 'search' : 'overview');
+      ?? (rawInput.nodeId ? 'node' : rawInput.claimId || rawInput.path || rawInput.figureRevision || rawInput.entity || rawInput.inputResource ? 'support' : rawInput.query ? 'search' : 'overview');
     const limit = Math.max(1, Math.min(200, rawInput.limit ?? 50));
     const beforeMs = rawInput.before ? Date.parse(rawInput.before) : Infinity;
     const cutoff = Number.isFinite(beforeMs) ? beforeMs : Infinity;
 
     if (inferredMode === 'node') return this.readNode(rawInput.nodeId ?? 'w', limit, rawInput.cursor, cutoff, coldNoteThread);
-    if (inferredMode === 'support') return this.readSupport(rawInput.claimId, rawInput.path, limit, rawInput.cursor, cutoff);
+    if (inferredMode === 'support') return this.readSupport(rawInput.claimId, rawInput.path, limit, rawInput.cursor, cutoff, rawInput.figureRevision, rawInput.inputResource);
     if (inferredMode === 'search') return this.readSearch(rawInput.query ?? '', limit, rawInput.cursor, coldFallbackSearch);
     return this.readOverview(limit, rawInput.cursor, cutoff, rawInput.limit !== undefined);
   }

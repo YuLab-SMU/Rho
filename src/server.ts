@@ -82,7 +82,7 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { figures?: Partial<import('@rho-workspace/plugin-figures').FigureLimits>; storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -1228,7 +1228,7 @@ export class RhoService {
   private async openAnnotationHints(
     owners: ReturnType<Plugins['project']>,
     principalId: string,
-    target: { documentId?: string; resource?: { id: string; version: string }; path?: string; figure?: { cellId?: string; plot?: number; path?: string; sha256?: string } },
+    target: { documentId?: string; resource?: { id: string; version: string }; path?: string; figure?: { revision?: string; cellId?: string; plot?: number; path?: string; sha256?: string; page?: number } },
   ) {
     if (!owners.annotations) return [];
     let all: any[];
@@ -1238,11 +1238,16 @@ export class RhoService {
       if (t.status === 'resolved') continue;
       const a = t.anchor ?? {};
       const aPath = a.path ?? t.source?.path ?? t.source?.source?.path ?? t.source?.metadata?.path;
+      const pageMismatch = target.figure && a.kind === 'figure'
+        && (target.figure.page !== undefined || a.figure?.page !== undefined)
+        && (target.figure.page ?? 1) !== (a.figure?.page ?? 1);
       const matches = (target.documentId && a.kind === 'document' && a.documentId === target.documentId)
         || (target.resource && (a.kind === 'table' || a.kind === 'media' || a.kind === 'resource') && a.resource?.id === target.resource.id)
         || (target.path && aPath && aPath === target.path)
-        || (target.figure && a.kind === 'figure' && (
-          (target.figure.sha256 && a.figure?.sha256 === target.figure.sha256)
+        || (target.figure && a.kind === 'figure' && !pageMismatch && (
+          (target.figure.revision && a.figure?.revision === target.figure.revision)
+          || (!target.figure.revision && target.figure.sha256 && a.figure?.sha256 === target.figure.sha256)
+          || (!a.figure?.revision && target.figure.sha256 && a.figure?.sha256 === target.figure.sha256)
           || (target.figure.path && a.figure?.path === target.figure.path)
           || (target.figure.cellId && a.figure?.cellId === target.figure.cellId && a.figure?.plot === target.figure.plot)
         ));

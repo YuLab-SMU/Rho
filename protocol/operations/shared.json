@@ -684,7 +684,7 @@
         }
       ]
     },
-    "anchor_f2069dfa": {
+    "anchor_bd590492": {
       "oneOf": [
         {
           "additionalProperties": false,
@@ -913,6 +913,14 @@
                   "minLength": 1,
                   "type": "string"
                 },
+                "occurrenceId": {
+                  "pattern": "^fo-[a-f0-9]{24}$",
+                  "type": "string"
+                },
+                "page": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
                 "path": {
                   "maxLength": 4096,
                   "minLength": 1,
@@ -921,6 +929,10 @@
                 "plot": {
                   "minimum": 1,
                   "type": "integer"
+                },
+                "revision": {
+                  "pattern": "^fr-[a-f0-9]{32}$",
+                  "type": "string"
                 },
                 "sha256": {
                   "pattern": "^[a-f0-9]{64}$",
@@ -3522,11 +3534,11 @@
       ],
       "type": "object"
     },
-    "createOutput_d7046da6": {
+    "createOutput_fbc48cf3": {
       "additionalProperties": false,
       "properties": {
         "anchor": {
-          "$ref": "shared.json#/definitions/anchor_f2069dfa"
+          "$ref": "shared.json#/definitions/anchor_bd590492"
         },
         "annotationId": {
           "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -4058,14 +4070,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_266d4db4": {
+    "decideOutput_0b372d9e": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_98d060b1"
+          "$ref": "shared.json#/definitions/turn_2d0b57dd"
         }
       },
       "required": [
@@ -5703,6 +5715,49 @@
       ],
       "type": "object"
     },
+    "figure_1d99e5c1": {
+      "additionalProperties": false,
+      "properties": {
+        "cellId": {
+          "pattern": "^k-[a-f0-9]{16}$",
+          "type": "string"
+        },
+        "occurrenceId": {
+          "pattern": "^fo-[a-f0-9]{24}$",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "plot": {
+          "maximum": 64,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "revision": {
+          "pattern": "^fr-[a-f0-9]{32}$",
+          "type": "string"
+        },
+        "selectionId": {
+          "pattern": "^f-[a-f0-9]{16}$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "selectionId"
+      ],
+      "type": "object"
+    },
     "figure_c2fd44b7": {
       "additionalProperties": false,
       "properties": {
@@ -5741,41 +5796,6 @@
         "marks",
         "bound",
         "geoms"
-      ],
-      "type": "object"
-    },
-    "figure_fb1bbe00": {
-      "additionalProperties": false,
-      "properties": {
-        "cellId": {
-          "pattern": "^k-[a-f0-9]{16}$",
-          "type": "string"
-        },
-        "page": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "path": {
-          "maxLength": 512,
-          "minLength": 1,
-          "type": "string"
-        },
-        "plot": {
-          "maximum": 64,
-          "minimum": 1,
-          "type": "integer"
-        },
-        "selectionId": {
-          "pattern": "^f-[a-f0-9]{16}$",
-          "type": "string"
-        },
-        "sha256": {
-          "pattern": "^[a-f0-9]{64}$",
-          "type": "string"
-        }
-      },
-      "required": [
-        "selectionId"
       ],
       "type": "object"
     },
@@ -10835,7 +10855,7 @@
       ],
       "type": "object"
     },
-    "selectionItem_2f75cf23": {
+    "selectionItem_b9f035a8": {
       "additionalProperties": false,
       "properties": {
         "at": {
@@ -10897,6 +10917,10 @@
         "note": {
           "type": "string"
         },
+        "occurrenceId": {
+          "pattern": "^fo-[a-f0-9]{24}$",
+          "type": "string"
+        },
         "page": {
           "minimum": 1,
           "type": "integer"
@@ -10910,6 +10934,10 @@
           "maximum": 64,
           "minimum": 1,
           "type": "integer"
+        },
+        "revision": {
+          "pattern": "^fr-[a-f0-9]{32}$",
+          "type": "string"
         },
         "selectionId": {
           "pattern": "^f-[a-f0-9]{16}$",
@@ -12374,7 +12402,7 @@
       ],
       "type": "object"
     },
-    "turn_98d060b1": {
+    "turn_2d0b57dd": {
       "additionalProperties": true,
       "properties": {
         "by": {
@@ -13338,7 +13366,7 @@
               "type": "integer"
             },
             "figure": {
-              "$ref": "shared.json#/definitions/figure_fb1bbe00"
+              "$ref": "shared.json#/definitions/figure_1d99e5c1"
             },
             "figureSelection": {
               "type": "object"
@@ -13535,7 +13563,7 @@
         }
       ]
     },
-    "uiContext_919652b5": {
+    "uiContext_d99b171f": {
       "additionalProperties": false,
       "properties": {
         "compositionId": {
@@ -13547,7 +13575,7 @@
           "type": "integer"
         },
         "figure": {
-          "$ref": "shared.json#/definitions/figure_fb1bbe00"
+          "$ref": "shared.json#/definitions/figure_1d99e5c1"
         },
         "page": {
           "maxLength": 64,

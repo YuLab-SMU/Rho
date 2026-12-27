@@ -7,10 +7,12 @@ import { FigureTableView } from '@rho-workspace/plugin-tables/ui';
 import { figureRefKey, retainFigureTable, useFigureDataset } from './figure-link.js';
 
 interface FigureRefProp {
+  revision?: string;
   cellId?: string;
   plot?: number;
   path?: string;
   sha256?: string;
+  page?: number;
 }
 
 // Studio pane for `rho.figure-table`: renders the real AG Grid Table component bound to an
@@ -40,7 +42,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
 
   useEffect(() => {
     if (live) { setProblem(''); return; }
-    if (!ref.sha256 && (!ref.cellId || typeof ref.plot !== 'number')) {
+    if (!ref.revision && !ref.sha256 && (!ref.cellId || typeof ref.plot !== 'number')) {
       setProblem(uiText("Open the figure to view its linked rows."));
       return;
     }
@@ -50,9 +52,12 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
       if (!mounted) return;
       const record = parseRecord(JSON.stringify(result.record));
       const built = buildFigureTable(record);
+      const fig = (result.figure ?? {}) as { revision?: string; occurrenceId?: string };
       setFallback({
         figureKey,
-        ref,
+        ...(fig.revision ? { revision: fig.revision } : {}),
+        ...(fig.occurrenceId ? { occurrenceId: fig.occurrenceId } : {}),
+        ref: { ...ref, ...(fig.revision ? { revision: fig.revision } : {}) },
         label,
         origin: built.origin,
         layer: built.layer,
@@ -66,7 +71,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
       if (mounted) setProblem(error?.error?.message ?? error?.message ?? uiText("The figure data could not be read."));
     });
     return () => { mounted = false; };
-  }, [live, client, projectId, figureKey, ref.sha256, ref.cellId, ref.plot, ref.path, label]);
+  }, [live, client, projectId, figureKey, ref.revision, ref.sha256, ref.cellId, ref.plot, ref.path, ref.page, label]);
 
   const activeData = live ?? (fallback ? {
     ...fallback,

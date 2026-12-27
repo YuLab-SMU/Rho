@@ -42,6 +42,10 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "revision": {
+        "pattern": "^fr-[a-f0-9]{32}$",
+        "type": "string"
+      },
       "sha256": {
         "pattern": "^[a-f0-9]{64}$",
         "type": "string"
@@ -58,7 +62,7 @@
     "additionalProperties": false,
     "properties": {
       "selection": {
-        "$ref": "shared.json#/definitions/selectionItem_2f75cf23"
+        "$ref": "shared.json#/definitions/selectionItem_b9f035a8"
       }
     },
     "required": [

@@ -85,6 +85,7 @@ async function compute(job: any, layout?: RecordLayout) {
   ports.observeOnly = live.observeOnly;
   ports.commandLimits = live.commandLimits;
   ports.execution = live.execution;
+  ports.canReadFigures = live.canReadFigures;
   if (live.agentEnabled === false) {
     ports.readExternalHarness = async () => [];
     ports.readMcpSessions = async () => [];

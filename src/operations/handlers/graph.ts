@@ -6,13 +6,11 @@ import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function graphRead(this: ServicePorts, { principal, b, p }: ProjectCall) {
   const ports = this.graphPorts(p, principal);
-  if (
-    principal.id === localBrowserId ||
-    principal.id === 'operator' ||
-    (principal.methods.includes('action.lookup') && principal.methods.includes('resource.list'))
-  ) {
+  const isPrivileged = principal.id === localBrowserId || principal.id === 'operator';
+  if (isPrivileged || (principal.methods.includes('action.lookup') && principal.methods.includes('resource.list'))) {
     ports.execution = this.config.executionSupport ?? {};
   }
+  ports.canReadFigures = isPrivileged || principal.methods.includes('figure.read');
   const result = await this.workGraph.read(p, b, ports);
   if (principal.id.startsWith('agent:')) {
     const [openNotes, pendingOps] = await Promise.all([

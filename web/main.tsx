@@ -891,7 +891,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.
-  const figureContext = figureAsk ? { figure: { ...(figureAsk.file ? { ...(figureAsk.file.path ? { path: figureAsk.file.path } : {}), sha256: figureAsk.file.sha256, page: figureAsk.file.page } : { cellId: figureAsk.cellId, plot: figureAsk.plot }), selectionId: figureAsk.selectionId } } : {};
+  const figureContext = figureAsk ? { figure: { ...(figureAsk.revision ? { revision: figureAsk.revision } : {}), ...(figureAsk.occurrenceId ? { occurrenceId: figureAsk.occurrenceId } : {}), ...(figureAsk.file ? { ...(figureAsk.file.path ? { path: figureAsk.file.path } : {}), sha256: figureAsk.file.sha256, ...(figureAsk.file.page !== undefined ? { page: figureAsk.file.page } : {}) } : { cellId: figureAsk.cellId, plot: figureAsk.plot }), selectionId: figureAsk.selectionId } } : {};
   const uiContext: UiLocation = isNewAgentWorkspace
     ? { page: 'studio', ...figureContext }
     : studioOpen

@@ -16,7 +16,11 @@ const LazyStickyNoteComposer = lazy(() => import('./sticky-notes.js').then(m => 
 
 function LinkedFigure(props: FigureProps) {
   const { noteNotice } = useStudioCollab();
-  const key = figureRefKey(props.projectId, props.file ?? { cellId: props.cellId, plot: props.plot });
+  const [resolvedRevision, setResolvedRevision] = useState<string | undefined>(props.revision ?? props.file?.revision);
+  const key = figureRefKey(props.projectId, {
+    ...(props.file ?? { cellId: props.cellId, plot: props.plot }),
+    ...(resolvedRevision ? { revision: resolvedRevision } : {}),
+  });
   const linkedTableOpen = useFigureTableOpen(key);
   const [inlinePin, setInlinePin] = useState<FigurePinNote | null>(null);
   // Only the media host can place page-aware PDF notes. An explicitly
@@ -28,8 +32,12 @@ function LinkedFigure(props: FigureProps) {
     createElement(LazySemanticFigure, {
       ...props,
       linkedTableOpen,
+      onResolved: meta => {
+        if (meta.revision && /^fr-[a-f0-9]{32}$/.test(meta.revision)) setResolvedRevision(meta.revision);
+        props.onResolved?.(meta);
+      },
       onPinNote: handlePin,
-      onPublish: dataset => publishFigure(key, dataset),
+      onPublish: dataset => publishFigure(dataset?.figureKey ?? key, dataset),
     }),
   );
   if (!inlinePin) return fig;

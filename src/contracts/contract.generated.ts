@@ -304,8 +304,11 @@ export type RhoSharedAnchor =
       };
       figure: {
         cellId?: string;
+        occurrenceId?: string;
+        page?: number;
         path?: string;
         plot?: number;
+        revision?: string;
         sha256?: string;
       };
       kind: 'figure';
@@ -2865,9 +2868,11 @@ export interface RhoSharedConversation {
  */
 export interface RhoSharedFigure {
   cellId?: string;
+  occurrenceId?: string;
   page?: number;
   path?: string;
   plot?: number;
+  revision?: string;
   selectionId: string;
   sha256?: string;
 }
@@ -3367,9 +3372,11 @@ export interface RhoSharedSelectionItem {
   }[];
   marks?: string[];
   note: string;
+  occurrenceId?: string;
   page?: number;
   path?: string;
   plot?: number;
+  revision?: string;
   selectionId: string;
   sha256?: string;
 }
@@ -5878,7 +5885,7 @@ export interface FeedbackSubmitInput {
  */
 export interface FigureReadInput {
   cellId?: string;
-  form?: 'summary' | 'view' | 'selections';
+  form?: 'summary' | 'view' | 'selections' | 'probe';
   limit?: number;
   /**
    * @maxItems 5000
@@ -5888,6 +5895,7 @@ export interface FigureReadInput {
   path?: string;
   plot?: number;
   projectId: string;
+  revision?: string;
   selection?: string;
   sha256?: string;
   /**
@@ -5907,6 +5915,7 @@ export interface FigureReadInput {
  */
 export interface FigureReadOutput {
   figure: {};
+  found?: boolean;
   matched?: {};
   openAnnotations?: RhoSharedOpenAnnotations;
   record?: {};
@@ -5932,6 +5941,7 @@ export interface FigureSelectInput {
   path?: string;
   plot?: number;
   projectId: string;
+  revision?: string;
   sha256?: string;
 }
 /**
@@ -5971,6 +5981,18 @@ export interface GraphReadInput {
   before?: string;
   claimId?: string;
   cursor?: string;
+  entity?: {
+    keyColumn?: string;
+    /**
+     * @minItems 1
+     * @maxItems 500
+     */
+    keys: string[];
+    namespace?: string;
+    resource?: RhoSharedResource;
+  };
+  figureRevision?: string;
+  inputResource?: RhoSharedResource;
   limit?: number;
   mode?: 'overview' | 'node' | 'support' | 'search';
   nodeId?: string;
@@ -6090,6 +6112,12 @@ export interface InteractionSelectionSetInput {
          * @maxItems 1024
          */
         entities: string[];
+        origin?: {
+          kind: 'figure';
+          page?: number;
+          revision: string;
+          selectionId: string;
+        };
         resource: RhoSharedResource;
       }
     | null;

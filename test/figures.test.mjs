@@ -114,14 +114,15 @@ ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()` });
   assert.deepEqual([saved.path, saved.figure.marks], ['results/volcano.png', 300]);
   const byPath = await call('figure.read', { path: 'results/volcano.png' });
   assert.deepEqual([byPath.figure.sha256, byPath.figure.cellId, byPath.summary.layers[0].marks], [saved.sha256, saving.cell.cellId, 300]);
-  const fileKept = await call('figure.select', { path: 'results/volcano.png', sha256: saved.sha256, marks: ['0.0', '0.1', '0.2'], changeId: 'ask-file' });
-  const askedFile = await call('conversation.start', { changeId: 'ask-file', text: 'Which genes are these?', uiContext: { page: 'sources:results', figure: { path: 'results/volcano.png', sha256: saved.sha256, selectionId: fileKept.selection.selectionId } } });
+  const fileKept = await call('figure.select', { revision: byPath.figure.revision, path: 'results/volcano.png', sha256: saved.sha256, marks: ['0.0', '0.1', '0.2'], changeId: 'ask-file' });
+  assert.equal(fileKept.selection.revision, byPath.figure.revision);
+  const askedFile = await call('conversation.start', { changeId: 'ask-file', text: 'Which genes are these?', uiContext: { page: 'sources:results', figure: { revision: byPath.figure.revision, path: 'results/volcano.png', sha256: saved.sha256, selectionId: fileKept.selection.selectionId } } });
   assert.deepEqual([askedFile.turn.uiContext.figureSelection.path, askedFile.turn.uiContext.figureSelection.count], ['results/volcano.png', 3]);
   for (let i = 0; i < 400 && (await fs.readFile(log, 'utf8')).trim().split('\n').length < 3; i++) await new Promise(r => setTimeout(r, 25));
   const fileGiven = (await fs.readFile(log, 'utf8')).trim().split('\n').map(l => JSON.parse(l)).find(m => m.text.startsWith('Which genes are these?'));
   assert.match(fileGiven.text, /the figure saved as results\/volcano\.png/);
-  assert.ok(fileGiven.text.includes(`figure.read {sha256: "${saved.sha256}", selection}`));
-  assert.equal((await agent.call('figure.read', { projectId: p.id, sha256: saved.sha256, selection: fileKept.selection.selectionId })).rows.length, 3);
+  assert.ok(fileGiven.text.includes(`figure.read {revision: "${byPath.figure.revision}", selection}`));
+  assert.equal((await agent.call('figure.read', { projectId: p.id, revision: byPath.figure.revision, selection: fileKept.selection.selectionId })).rows.length, 3);
   await assert.rejects(call('figure.read', { path: 'results/nothing.png' }), e => e.error?.kind === 'not_found');
 
   // A ggplot assigned to a variable (without printing or ggsave) is described on kernel.inspect,

@@ -51,6 +51,7 @@ export class ComputeService {
       live: {
         terminal, consoleCommands, labels, principals, kernel, turns: ports.liveTurns?.(),
         commandLimits: ports.commandLimits, execution: ports.execution,
+        canReadFigures: ports.canReadFigures,
         person: ports.readPersonPerspective?.(), agentEnabled: ports.agentEnabled,
         lease: ports.ownsProject?.() ? ports.lease : undefined,
         observeOnly: ports.observeOnly || !ports.ownsProject?.(),

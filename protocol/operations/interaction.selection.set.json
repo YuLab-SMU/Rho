@@ -36,6 +36,32 @@
                 "type": "array",
                 "uniqueItems": true
               },
+              "origin": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "figure"
+                  },
+                  "page": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "revision": {
+                    "pattern": "^fr-[a-f0-9]{32}$",
+                    "type": "string"
+                  },
+                  "selectionId": {
+                    "pattern": "^f-[a-f0-9]{16}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "revision",
+                  "selectionId"
+                ],
+                "type": "object"
+              },
               "resource": {
                 "$ref": "shared.json#/definitions/resource_1056da89"
               }

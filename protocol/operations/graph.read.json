@@ -18,6 +18,45 @@
         "minLength": 1,
         "type": "string"
       },
+      "entity": {
+        "additionalProperties": false,
+        "properties": {
+          "keyColumn": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "namespace": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "shared.json#/definitions/resource_1056da89"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "figureRevision": {
+        "pattern": "^fr-[a-f0-9]{32}$",
+        "type": "string"
+      },
+      "inputResource": {
+        "$ref": "shared.json#/definitions/resource_1056da89"
+      },
       "limit": {
         "maximum": 200,
         "minimum": 1,

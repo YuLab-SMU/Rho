@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 347189,
-    "sha256": "60886ca332a6cbe90fbf31e618956ec45c760c534234d977530b9a9a9f0de47f"
+    "bytes": 347990,
+    "sha256": "b8b2811adcfa4f8149adebd1c3b8b37bb4cdead48671d69903dd7ca028752e5d"
   },
   "operations": {
     "action.cancel": {
@@ -103,13 +103,13 @@
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
       "bytes": 1564,
-      "sha256": "aba806ae9eb815a6719adb838f45bdb01b1beb0992875d6998d5f14ff17055fc"
+      "sha256": "87bca86024216014e611ab349b2f65f7b8980ec33ce57002c9e37f64de3ebde3"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
       "bytes": 1412,
-      "sha256": "a212b9a4686211de6cb624c3166b06c17afe241fdd89c0ca5596063923132304"
+      "sha256": "a554342b2c2852d5ed6824ac76321d89d2383a90c255bfb50bfa220585f9b3f5"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
@@ -121,25 +121,25 @@
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
       "bytes": 269,
-      "sha256": "702252d06a3527bb8195edd95e215aeadf5e1816ca0e703682f7ae8cbd04d2b3"
+      "sha256": "8cde19ff480dabf28df28ed139abb9643465cb4c27aac30faf11b827c3fe67bc"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
       "bytes": 225,
-      "sha256": "25e16b5d9d56811986bc61e22a9f5260a9cdba4baa333c5aa79f6bae236b246d"
+      "sha256": "176187719d78345c770194f4fcba8598a2c07be42d37e009a4c6b6d37e9b08e7"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
       "bytes": 1397,
-      "sha256": "15834174f4c1c06773ec130ebe1a399dfe25595a5020d00819aa354b9f4d8d21"
+      "sha256": "c1ba703bd58c131a0d88c33af4d9ca8e3580616e45dadc5317d5c014385c35a9"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
       "bytes": 2863,
-      "sha256": "e33f40fccb3889d59850969785566cf714799f5cf384423e65cb59bce8ccd0cc"
+      "sha256": "64f3c4a6470d598d47c12c43855a3ca9b0ffe8da1e4ffc2787a3dd75d914a7c3"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
@@ -355,7 +355,7 @@
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
       "bytes": 1681,
-      "sha256": "7c321704462f2945786f6e970f845742804aca3147e3793253c382b2134399be"
+      "sha256": "d42ade541558ff8f47e4da5af168890099b52c2fcf8fd13b78e492888eb22d4d"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
@@ -373,13 +373,13 @@
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
       "bytes": 1084,
-      "sha256": "221c69da8851f8175bdab485d2ea75bf8c4258868406f440e26c9084033d185d"
+      "sha256": "11edba4f095543d451f6d48e53c4f224049f7d827e62f08cc81ea3767b0c08c2"
     },
     "conversation.read": {
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
       "bytes": 1758,
-      "sha256": "fc4f427e53a487f9da5a0ca09c0d64cf37ad64364547d5f04e97f27ddedadcdc"
+      "sha256": "80aeb4e4e1f27e6e72eabac0ad2f82fffe81b8a92b5e3bdbf9e9b2297e9635ab"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -391,7 +391,7 @@
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
       "bytes": 1463,
-      "sha256": "4910d4b6a529645c1c33aaec9f2be97a4573e7aaea36c65df7416b2178ff7010"
+      "sha256": "f935eae02a27bc51d3a1a5afbef78e59f123c1e6cc3fa94416540a0869408a77"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
@@ -415,13 +415,13 @@
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
       "bytes": 2297,
-      "sha256": "75250ce96c7ebd01436bc481c451a32e8b368ca2ce2ad78fad65bf1c07eb34ae"
+      "sha256": "bdddf537dfd0d9689697ec0f00918bd7e80b25b2f5702d70bcb90fe8487c676c"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
       "bytes": 911,
-      "sha256": "7c4578e5b286057dcb5fc28936ae78c43df30912a0af94c4514e9d893196b4ff"
+      "sha256": "5bd4146710b453bd605961f1e2c234f0d9cbec5547a678556aacd14a16db1726"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",
@@ -588,14 +588,14 @@
     "figure.read": {
       "summary": "Read layers, mark rows and selections from a cell plot, a saved file (page counts from one) or a PNG with a matching .rho.json row map. A grouped region can contain several row marks.",
       "path": "operations/figure.read.json",
-      "bytes": 4119,
-      "sha256": "f4ebb15d64814f4ffeb7bf0236d4a61729de9963c0f25b0dbcd16cf9d0089bb4"
+      "bytes": 4284,
+      "sha256": "b95775e000edea76676b12e99962dc2d9f0dae13842b658494b8150d945733d2"
     },
     "figure.select": {
       "summary": "Keeps a set of a figure's marks with a note, shown highlighted in the plot; the plot and its data do not change.",
       "path": "operations/figure.select.json",
-      "bytes": 1525,
-      "sha256": "1112fc0f6bebfc54f01d2c151f3daa4d2e9b696cbe256e80a3f462abf8fb7ee8"
+      "bytes": 1619,
+      "sha256": "11ea33f0d1486818ed356961acc1a400af9b1c4e39aaf97ad970359c3262e201"
     },
     "graph.digest": {
       "summary": "Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.",
@@ -606,8 +606,8 @@
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
       "path": "operations/graph.read.json",
-      "bytes": 13022,
-      "sha256": "9a8a013503d9766b4d419c118c34a511c9f9acdc536b135b52c24d0e01fd6521"
+      "bytes": 13993,
+      "sha256": "18fe11ea0e2220a16a53c489b0a40718d84f0071e657526b30cc1c0a08a92e1a"
     },
     "interaction.selection.read": {
       "summary": "interaction.selection.read",
@@ -618,8 +618,8 @@
     "interaction.selection.set": {
       "summary": "interaction.selection.set",
       "path": "operations/interaction.selection.set.json",
-      "bytes": 1587,
-      "sha256": "3c52bb7a057d2cc0195bee43544f07a6f5eb4046542a953df8008b181624c370"
+      "bytes": 2391,
+      "sha256": "fe4d9ec5438a0731c5ed599f64608b992fe4c1b99aaec7cb0abfc6dadfe37722"
     },
     "kernel.checkpoint": {
       "summary": "Save serializable values and package or module information for an idle R or Python session. Records the reason for each skipped value. Restore is scoped to the notebook, language and place. The same changeId from the same caller returns the original checkpoint while retained. A replaced or discarded checkpoint returns not_found with its original ID and leaves the current save unchanged. Use forkTo and a changeId to seed an unused notebook at the same place from a live session or fromCheckpointId. Source cells and values stay separate. Only the person at this machine discards a saved checkpoint (discard: true).",

@@ -133,6 +133,8 @@ function Media(props: UiViewProps) {
   }, [fit, size?.width, size?.height, props.active, paintedElement, page]);
 
   const sha256 = ref?.version;
+  const [resolvedMeta, setResolvedMeta] = useState<{ revision: string; page?: number; sha256?: string } | null>(null);
+  const activeRevision = resolvedMeta && resolvedMeta.sha256 === sha256 && (resolvedMeta.page ?? 1) === page ? resolvedMeta.revision : undefined;
 
   const mediaLoci = useMemo(() => collab.loci.filter(l => {
     if (l.locus.kind === 'media') {
@@ -174,7 +176,7 @@ function Media(props: UiViewProps) {
             : { region: proj.region }),
         });
       } else if (t.anchor?.kind === 'figure') {
-        const proj = projectFigureNote(t, { sha256, path: mediaPath ?? undefined });
+        const proj = projectFigureNote(t, { revision: activeRevision, page: isPdf ? page : undefined, sha256, path: mediaPath ?? undefined });
         if (!proj.applies) continue;
         out.push({
           thread: t,
@@ -186,12 +188,13 @@ function Media(props: UiViewProps) {
               ? { state: 'outdated', summary: uiText("Anchored on an earlier plot render; original marks may have changed") }
               : null,
           marks: proj.marks,
+          page: t.anchor.figure?.page,
           region: proj.state === 'exact' ? t.anchor.bbox ?? markRegion(markSurface, proj.marks) : undefined,
         });
       }
     }
     return out;
-  }, [props.snapshot.annotations, ref?.id, ref?.version, mediaPath, sha256, isPdf, pdfCount, markSurface]);
+  }, [props.snapshot.annotations, ref?.id, ref?.version, mediaPath, sha256, activeRevision, isPdf, page, pdfCount, markSurface]);
 
   const spotForRegion = useCallback((region?: { x: number; y: number; width: number; height: number }): StickyAnchorSpot | null => {
     const ov = overlayRef.current;
@@ -206,19 +209,19 @@ function Media(props: UiViewProps) {
     };
   }, []);
 
-  const onPinFigureNote = (target: { figure: { cellId?: string; plot?: number; path?: string; sha256?: string }; layer?: number; marks: string[]; entities?: { keyColumn: string; values: string[] }; label: string }) => {
+  const onPinFigureNote = (target: { figure: { revision?: string; occurrenceId?: string; cellId?: string; plot?: number; path?: string; sha256?: string; page?: number }; layer?: number; marks: string[]; entities?: { keyColumn: string; values: string[] }; label: string }) => {
     if (!canAnnotate) return;
     const bbox = markRegion(markSurface, target.marks);
-    // The figure anchor has no page field. Keep PDF selections on their
-    // actual page as regions, never as marks silently attributed to page 1.
-    if (isPdf) {
-      if (bbox) openRegion(bbox);
-      return;
-    }
+    const anchoredPage = isPdf ? (target.figure.page ?? page) : target.figure.page;
     setComposer({
       anchor: {
         kind: 'figure',
-        figure: { ...target.figure, ...(mediaPath && !target.figure.path ? { path: mediaPath } : {}) },
+        figure: {
+          ...target.figure,
+          ...(activeRevision && !target.figure.revision ? { revision: activeRevision } : {}),
+          ...(mediaPath && !target.figure.path ? { path: mediaPath } : {}),
+          ...(anchoredPage !== undefined ? { page: anchoredPage } : {}),
+        },
         ...(target.layer !== undefined ? { layer: target.layer } : {}),
         marks: target.marks,
         ...(bbox ? { bbox } : {}),
@@ -380,15 +383,14 @@ function Media(props: UiViewProps) {
       </div>
   );
   const canReadFigure = props.snapshot.catalog.operations.some(o => o.method === 'figure.read' && o.state === 'available' && o.authorized);
-  const canReadKernel = props.snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const hasFigureSidecar = Boolean(
     mediaPath
     && /\.png$/i.test(mediaPath)
     && (props.shell?.projectFiles?.() ?? []).some(f => f.path === mediaPath + '.rho.json'),
   );
-  const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean } | null>(null);
+  const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean; revision?: string } | null>(null);
   useEffect(() => {
-    setPage(1); setPdfCount(1); setOriginal(false); setBinding(null);
+    setPage(1); setPdfCount(1); setOriginal(false); setBinding(null); setResolvedMeta(null);
     setAnnotating(false); setComposer(null);
   }, [sha256, mediaPath]);
   useEffect(() => {
@@ -405,32 +407,26 @@ function Media(props: UiViewProps) {
   useEffect(() => {
     if (!props.active || !canReadFigure || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return;
     let live = true;
-    const probeFigure = () => props.client.call('figure.read', { projectId: props.projectId, sha256, ...(mediaPath ? { path: mediaPath } : {}), form: 'selections' }).then(
-      res => {
-        const pages = (res as { figure: { pages?: number } }).figure.pages ?? 1;
-        if (live) { setBinding({ sha256, pages, bound: true }); if (isPdf) setPdfCount(pages); }
-      },
-      () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
-    );
-    if (hasFigureSidecar || !canReadKernel) {
-      void probeFigure();
-      return () => { live = false; };
-    }
-    // Check cold kernel metadata first so static PNGs and PDFs without a saved figure record or
-    // `.rho.json` sidecar do not trigger blind `figure.read` 404 responses.
-    void props.client.call('kernel.read', { projectId: props.projectId, limit: 200 }).then(
+    // Probe retained durable figure assets and sidecars directly without waking Kernel or triggering
+    // 404 responses on ordinary static images.
+    void props.client.call('figure.read', { projectId: props.projectId, sha256, ...(mediaPath ? { path: mediaPath } : {}), form: 'probe' }).then(
       res => {
         if (!live) return;
-        const cells = (res as { cells?: Array<{ saved?: Array<{ sha256?: string; figure?: unknown; page?: number }> }> })?.cells ?? [];
-        const matched = cells.some(cell => (cell.saved ?? []).some(saved => saved?.sha256 === sha256 && (saved.figure || saved.page)));
-        const truncated = Boolean((res as { truncated?: boolean; hasMore?: boolean })?.truncated || (res as { hasMore?: boolean })?.hasMore);
-        if (matched || truncated) void probeFigure();
-        else setBinding({ sha256, pages: 1, bound: false });
+        const r = res as { found?: boolean; figure?: { pages?: number; revision?: string } };
+        if (r.found && r.figure?.revision) {
+          const pages = r.figure.pages ?? 1;
+          // Resolve once per opened media view: preserve the originally opened revision so a newer
+          // byte-identical write never silently rebinds an already-displayed figure.
+          setBinding(prev => ({ sha256, pages, bound: true, revision: prev?.sha256 === sha256 && prev.revision ? prev.revision : r.figure!.revision }));
+          if (isPdf) setPdfCount(pages);
+        } else {
+          setBinding(prev => prev?.sha256 === sha256 && prev.bound ? prev : { sha256, pages: 1, bound: false });
+        }
       },
-      () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
+      () => { if (live) setBinding(prev => prev?.sha256 === sha256 && prev.bound ? prev : { sha256, pages: 1, bound: false }); },
     );
     return () => { live = false; };
-  }, [props.client, props.projectId, refreshKey(props.snapshot, 'figure.changed', 'kernel.changed'), props.active, canReadFigure, canReadKernel, hasFigureSidecar, sha256, mediaPath]);
+  }, [props.client, props.projectId, refreshKey(props.snapshot, 'figure.changed', 'kernel.changed'), props.active, canReadFigure, hasFigureSidecar, sha256, mediaPath, isPdf]);
 
   const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
   const related = useRef<HTMLDialogElement>(null);
@@ -454,7 +450,7 @@ function Media(props: UiViewProps) {
     ? props.shell.figure({
       client: props.client,
       projectId: props.projectId,
-      file: { ...(mediaPath ? { path: mediaPath } : {}), sha256, ...(isPdf ? { page } : {}) },
+      file: { ...(mediaPath ? { path: mediaPath } : {}), sha256, ...(isPdf ? { page } : {}), ...(!isPdf && binding?.revision ? { revision: binding.revision } : {}) },
       label: isPdf ? title + (" " + uiText("· Page") + " ") + page : title,
       name: isPdf ? title + (" " + uiText("· Page") + " ") + page : title,
       fit,
@@ -462,6 +458,7 @@ function Media(props: UiViewProps) {
       fallback: media,
       onPinNote: canAnnotate ? onPinFigureNote : undefined,
       onMarkSurface: setMarkSurface,
+      onResolved: meta => setResolvedMeta({ revision: meta.revision, page: meta.page ?? (isPdf ? page : 1), sha256: meta.sha256 ?? sha256 }),
       renderPinAction: pin => !quick.target?.region && quick.action(pin, isPdf ? (uiText("Page") + " ") + page : undefined),
       focusNote,
     })

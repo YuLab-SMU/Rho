@@ -16,7 +16,7 @@
     ],
     "properties": {
       "anchor": {
-        "$ref": "shared.json#/definitions/anchor_f2069dfa"
+        "$ref": "shared.json#/definitions/anchor_bd590492"
       },
       "annotationId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -73,7 +73,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_d7046da6"
+    "$ref": "shared.json#/definitions/createOutput_fbc48cf3"
   },
   "description": null
 }

@@ -121,7 +121,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_d7046da6"
+    "$ref": "shared.json#/definitions/createOutput_fbc48cf3"
   },
   "description": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message."
 }

@@ -174,8 +174,11 @@ export class RuntimeHosts {
           }).catch(() => {});
         },
         onChange: changed,
-        ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] },
-          remoteExtensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}),
+        ...(figures ? {
+          onFigureOutput: offer => this.figuresFor(p).capture(offer),
+          extensions: { r: [figures.rExtension], python: [figures.pythonExtension] },
+          remoteExtensions: { r: [figures.rExtension], python: [figures.pythonExtension] },
+        } : {}),
       });
       this.kernels.set(p.id, host);
     }
@@ -186,10 +189,33 @@ export class RuntimeHosts {
     let host = this.figures.get(p.id);
     if (!host) {
       const { Figures } = this.plugins.need('figures');
-      host = new Figures(p.root, {
-        record: (cellId, plot) => this.kernelFor(p).figureRecord(cellId, plot),
-        saved: (sha256, page) => this.kernelFor(p).savedFigure(sha256, page),
-      }, {}, metadata(p, 'figures'));
+      const hasKernel = Boolean(this.plugins.optional('kernel'));
+      const legacyKernel = () => hasKernel ? this.kernelFor(p) : null;
+      host = new Figures(
+        p.root,
+        hasKernel ? {
+          record: (cellId, plot) => legacyKernel()!.figureRecord(cellId, plot),
+          saved: (sha256, page) => legacyKernel()!.savedFigure(sha256, page),
+          savedMatches: filter => legacyKernel()!.savedFigureMatches(filter),
+          listPlotCandidates: () => legacyKernel()!.listPlotCandidates(),
+        } : {},
+        this.config.figures ?? {},
+        metadata(p, 'figures'),
+        {
+          protectedRevisions: async () => {
+            const cited = new Set<string>();
+            const ann = this.plugins.project(p.root, p.id).annotations;
+            if (ann) {
+              const all = await ann.state().catch(() => []);
+              for (const t of all as any[]) {
+                const rev = t?.anchor?.kind === 'figure' ? t?.anchor?.figure?.revision : undefined;
+                if (typeof rev === 'string' && /^fr-[a-f0-9]{32}$/.test(rev)) cited.add(rev);
+              }
+            }
+            return cited;
+          },
+        },
+      );
       this.figures.set(p.id, host);
     }
     return host;

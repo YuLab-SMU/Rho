@@ -14,19 +14,35 @@ const MAX_RELAY_ROWS = 200;
 
 interface RemoteFigureEntry {
   figureKey: string;
+  revision?: string;
   label: string;
   isAgent: boolean;
   keyColumn: string | null;
+  sourceBinding?: {
+    source: string;
+    resource?: { id: string; version: string };
+    namespace?: string;
+    keyColumn: string | null;
+  };
+  selectedKeys?: string[];
   selectedRows: Record<string, unknown>[];
   hasSelection: boolean;
   ownerWindowId: string;
   updatedAt: number;
 }
 
+type EntitySelectPayload = {
+  resource?: { id: string; version: string };
+  namespace?: string;
+  keyColumn?: string;
+  keys: string[];
+};
+
 type FigureLinkMessage =
   | { kind: 'figure.state'; from: string; entry: RemoteFigureEntry }
   | { kind: 'figure.unmount'; from: string; figureKey: string }
   | { kind: 'table.select-rows'; from: string; rows: Record<string, unknown>[] }
+  | { kind: 'table.select-entities'; from: string; query: EntitySelectPayload }
   | { kind: 'figure.clear'; from: string; figureKey: string }
   | { kind: 'figure.hello'; from: string };
 
@@ -74,11 +90,15 @@ function toRemoteEntry(dataset: FigureTableDataset): RemoteFigureEntry {
   const selectedRows = dataset.selectedMarks.size > 0
     ? sanitizeRows(dataset.rows.filter(r => r.__marks.some(m => dataset.selectedMarks.has(m))))
     : [];
+  const selectedKeys = dataset.selectedKeys?.slice(0, MAX_RELAY_ROWS);
   return {
     figureKey: dataset.figureKey,
+    ...(dataset.revision ? { revision: dataset.revision } : {}),
     label: dataset.label,
     isAgent: !!dataset.selection?.isAgent,
     keyColumn: dataset.keyColumn ?? null,
+    ...(dataset.sourceBinding ? { sourceBinding: dataset.sourceBinding } : {}),
+    ...(selectedKeys?.length ? { selectedKeys } : {}),
     selectedRows,
     hasSelection: dataset.selectedMarks.size > 0,
     ownerWindowId: windowToken,
@@ -115,9 +135,13 @@ function openLink(projectId: string) {
         if (lastSelectedKey === msg.figureKey) lastSelectedKey = findAnySelectedKey();
         emit();
       }
+    } else if (msg.kind === 'table.select-entities' && msg.query && Array.isArray(msg.query.keys)) {
+      for (const fig of figures.values()) {
+        if (projectOf(fig.figureKey) === projectId) fig.selectByEntityKeys?.(msg.query);
+      }
     } else if (msg.kind === 'table.select-rows' && Array.isArray(msg.rows)) {
       for (const fig of figures.values()) {
-        if (projectOf(fig.figureKey) === projectId) fig.selectByRows(msg.rows);
+        if (projectOf(fig.figureKey) === projectId && !fig.sourceBinding?.resource) fig.selectByRows(msg.rows);
       }
     } else if (msg.kind === 'figure.clear') {
       const fig = figures.get(msg.figureKey);
@@ -150,7 +174,8 @@ function findAnySelectedKey(): string | null {
   return [...remoteFigures.values()].find(f => f.hasSelection)?.figureKey ?? null;
 }
 
-export function figureRefKey(projectId: string, ref: { cellId?: string; plot?: number; sha256?: string; path?: string; page?: number }) {
+export function figureRefKey(projectId: string, ref: { revision?: string; cellId?: string; plot?: number; sha256?: string; path?: string; page?: number }) {
+  if (ref.revision) return projectId + ':rev:' + ref.revision;
   return projectId + ':' + (ref.sha256 ? 'file:' + ref.sha256 + ':' + (ref.path ?? '') + (ref.page ? ':page:' + ref.page : '') : `${ref.cellId}:${ref.plot}`);
 }
 
@@ -199,11 +224,42 @@ export function useFigureTableOpen(key: string): boolean {
   return (openTables.get(key) ?? 0) > 0;
 }
 
-// Broadcasts row clicks from an open CSV TableView to every mounted figure whose columns match,
-// both in this window and across companion windows on the same origin.
-function selectFiguresFromTableRows(projectId: string, rows: ReadonlyArray<Record<string, unknown>>) {
+// Broadcasts versioned entity-key selections (preferred) or legacy unversioned row clicks from
+// an open TableView to mounted figures across same-origin windows. Figures bound to a specific
+// resource version only respond to matching versioned entity references.
+export function selectFiguresFromEntities(projectId: string, query: EntitySelectPayload) {
+  const bounded: EntitySelectPayload = {
+    ...(query.resource ? { resource: query.resource } : {}),
+    ...(query.namespace ? { namespace: query.namespace } : {}),
+    ...(query.keyColumn ? { keyColumn: query.keyColumn } : {}),
+    keys: query.keys.slice(0, MAX_RELAY_ROWS),
+  };
   for (const fig of figures.values()) {
-    if (projectOf(fig.figureKey) === projectId) fig.selectByRows(rows);
+    if (projectOf(fig.figureKey) === projectId) fig.selectByEntityKeys?.(bounded);
+  }
+  postLink(projectId, { kind: 'table.select-entities', from: windowToken, query: bounded });
+}
+
+function selectFiguresFromTableRows(
+  projectId: string,
+  rows: ReadonlyArray<Record<string, unknown>>,
+  binding?: { resource?: { id: string; version: string }; namespace?: string; keyColumn?: string },
+) {
+  if (binding?.keyColumn && (binding.resource || binding.namespace)) {
+    const keys = [...new Set(rows.map(r => r[binding.keyColumn!]).filter(v => v !== null && v !== undefined).map(String))];
+    selectFiguresFromEntities(projectId, {
+      ...(binding.resource ? { resource: binding.resource } : {}),
+      ...(binding.namespace ? { namespace: binding.namespace } : {}),
+      keyColumn: binding.keyColumn,
+      keys,
+    });
+    return;
+  }
+  for (const fig of figures.values()) {
+    if (projectOf(fig.figureKey) !== projectId) continue;
+    // Never fall back to heuristic value matching on a figure bound to a specific resource version.
+    if (fig.sourceBinding?.resource) continue;
+    fig.selectByRows(rows);
   }
   const relay = sanitizeRows(rows);
   if (relay.length > 0 || rows.length === 0) {
@@ -213,8 +269,18 @@ function selectFiguresFromTableRows(projectId: string, rows: ReadonlyArray<Recor
 
 const consumers = new Map<string, number>();
 
-export function useActiveFigureSelection(projectId: string): LinkedFigureSelection | null {
+export interface TableLinkBinding {
+  resource?: { id: string; version: string };
+  namespace?: string;
+  keyColumn?: string;
+}
+
+export function useActiveFigureSelection(projectId: string, tableBinding?: TableLinkBinding): LinkedFigureSelection | null {
   const snap = useSyncExternalStore(subscribe, () => version);
+  const resId = tableBinding?.resource?.id;
+  const resVer = tableBinding?.resource?.version;
+  const ns = tableBinding?.namespace;
+  const keyCol = tableBinding?.keyColumn;
   useEffect(() => {
     consumers.set(projectId, (consumers.get(projectId) ?? 0) + 1);
     openLink(projectId);
@@ -226,20 +292,32 @@ export function useActiveFigureSelection(projectId: string): LinkedFigureSelecti
     };
   }, [projectId]);
   return useMemo(() => {
-    const belongs = (f: { figureKey: string }) => projectOf(f.figureKey) === projectId;
+    const binding: TableLinkBinding | undefined = (resId && resVer) || ns || keyCol
+      ? { ...(resId && resVer ? { resource: { id: resId, version: resVer } } : {}), ...(ns ? { namespace: ns } : {}), ...(keyCol ? { keyColumn: keyCol } : {}) }
+      : undefined;
+    const belongs = (f: { figureKey: string; sourceBinding?: { resource?: { id: string; version: string }; namespace?: string } }) => {
+      if (projectOf(f.figureKey) !== projectId) return false;
+      if (binding?.resource && f.sourceBinding?.resource) {
+        if (f.sourceBinding.resource.id !== binding.resource.id || f.sourceBinding.resource.version !== binding.resource.version) return false;
+        if (binding.namespace && f.sourceBinding.namespace && f.sourceBinding.namespace !== binding.namespace) return false;
+      }
+      return true;
+    };
     const local = [...figures.values()].filter(belongs);
     const remote = [...remoteFigures.values()].filter(belongs);
     const selected = [...local.filter(f => f.selectedMarks.size), ...remote.filter(f => f.hasSelection)];
     const active = selected.find(f => f.figureKey === lastSelectedKey) ?? selected[0] ?? local[0] ?? remote[0];
     if (!active) return null;
-    const onSelectFromTable: LinkedFigureSelection['onSelectFromTable'] = rows => selectFiguresFromTableRows(projectId, rows);
+    const onSelectFromTable: LinkedFigureSelection['onSelectFromTable'] = rows => selectFiguresFromTableRows(projectId, rows, binding);
     const { figureKey, label, keyColumn } = active;
     if ('selectedMarks' in active) {
       return { figureKey, label, keyColumn, isAgent: !!active.selection?.isAgent, onSelectFromTable,
+        ...(active.selectedKeys?.length ? { selectedKeys: active.selectedKeys } : {}),
         selectedRows: active.rows.filter(row => row.__marks.some(m => active.selectedMarks.has(m))),
         onClear: active.selectedMarks.size ? () => active.clear() : undefined };
     }
     return { figureKey, label, keyColumn, isAgent: active.isAgent, selectedRows: active.selectedRows, onSelectFromTable,
+      ...(active.selectedKeys?.length ? { selectedKeys: active.selectedKeys } : {}),
       onClear: active.hasSelection ? () => postLink(projectId, { kind: 'figure.clear', from: windowToken, figureKey }) : undefined };
-  }, [snap, projectId]);
+  }, [snap, projectId, resId, resVer, ns, keyCol]);
 }

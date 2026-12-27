@@ -105,6 +105,14 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
     nodeId: { type: 'string', minLength: 1, maxLength: 256 },
     claimId: { type: 'string', minLength: 1, maxLength: 256 },
     path: { type: 'string', minLength: 1, maxLength: 1024 },
+    figureRevision: { type: 'string', pattern: '^fr-[a-f0-9]{32}$' },
+    entity: obj({
+      resource: ref,
+      namespace: { type: 'string', minLength: 1, maxLength: 128 },
+      keyColumn: { type: 'string', minLength: 1, maxLength: 256 },
+      keys: { ...array(text), minItems: 1, maxItems: 500, uniqueItems: true },
+    }, ['keys']),
+    inputResource: ref,
     query: { type: 'string', minLength: 1, maxLength: 200 },
     before: { type: 'string', minLength: 1, maxLength: 64 },
     limit: { type: 'integer', minimum: 1, maximum: 200 },
@@ -222,7 +230,13 @@ operations['view.close'] = obj({ ...operations['view.close'].properties, changeI
 const selectionScope = { oneOf: [obj({ kind: { const: 'caller' } }), obj({ kind: { enum: ['view', 'shared'] }, id: changeId })] };
 const documentRange = obj({ documentId: text, version: positive, from: integer, to: integer });
 operations['interaction.selection.read'] = obj({ ...project, scope: selectionScope });
-operations['interaction.selection.set'] = obj({ ...project, scope: selectionScope, expectedVersion: integer, changeId, selection: { oneOf: [obj({ document: documentRange }), obj({ resource: ref, entities: { ...array(text), minItems: 1, maxItems: 1024, uniqueItems: true } }), { type: 'null' }] } });
+const figureSelectionOrigin = obj({
+  kind: { const: 'figure' },
+  revision: { type: 'string', pattern: '^fr-[a-f0-9]{32}$' },
+  selectionId: { type: 'string', pattern: '^f-[a-f0-9]{16}$' },
+  page: positive,
+}, ['kind', 'revision', 'selectionId']);
+operations['interaction.selection.set'] = obj({ ...project, scope: selectionScope, expectedVersion: integer, changeId, selection: { oneOf: [obj({ document: documentRange }), obj({ resource: ref, entities: { ...array(text), minItems: 1, maxItems: 1024, uniqueItems: true }, origin: figureSelectionOrigin }, ['resource', 'entities']), { type: 'null' }] } });
 // Task map: the words are the Agent's. Kinds, states, tones, roles and form names
 // are open identifiers; schemas bound only their shape and size.
 // The Agent's words may be any script; prototype keys are refused.

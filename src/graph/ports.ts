@@ -2,6 +2,7 @@ import { ownerMetadata } from '../storage/metadata.js';
 import type { RecordLayout } from '../storage/layout.js';
 import { readAnnotationThreadCold, readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import { peekDocument } from '@rho-workspace/plugin-documents';
+import { readFigureIndexCold } from '@rho-workspace/plugin-figures';
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 
@@ -43,8 +44,11 @@ export function createProjectGraphPorts(
   const projectObj = project as Project;
   const layout = options.layout ?? plugins?.records.get(project.id);
   const annotations = ownerMetadata(project.root, layout, 'annotations');
+  const figuresMetadata = ownerMetadata(project.root, layout, 'figures');
 
   return {
+    figuresMetadata,
+    readFigureIndex: async () => readFigureIndexCold(project.root, figuresMetadata),
     ...(visualLens ? {
       readPersonPerspective: () => {
         const latest = visualLens.sessions.latest(project.id);

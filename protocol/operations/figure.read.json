@@ -11,7 +11,8 @@
         "enum": [
           "summary",
           "view",
-          "selections"
+          "selections",
+          "probe"
         ]
       },
       "limit": {
@@ -43,6 +44,10 @@
       },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "revision": {
+        "pattern": "^fr-[a-f0-9]{32}$",
         "type": "string"
       },
       "selection": {
@@ -142,6 +147,9 @@
       "figure": {
         "type": "object"
       },
+      "found": {
+        "type": "boolean"
+      },
       "matched": {
         "type": "object"
       },
@@ -163,7 +171,7 @@
       },
       "selections": {
         "items": {
-          "$ref": "shared.json#/definitions/selectionItem_2f75cf23"
+          "$ref": "shared.json#/definitions/selectionItem_b9f035a8"
         },
         "type": "array"
       },

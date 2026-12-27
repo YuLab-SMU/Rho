@@ -2,6 +2,7 @@ import type { StaleChangeAttribution, ClaimFileVersion, TextQuoteSelector } from
 import type { FindingCheck } from './finding-check.js';
 import type { ProjectPathKind, CompactProjectSource } from '../project-paths.js';
 import type { OpenAnnotationSummary } from '@rho-workspace/plugin-annotations';
+import type { FigureIndexEntry } from '@rho-workspace/plugin-figures';
 import type { TableProfile, WorkbookProfile } from './table-profile.js';
 import type { ScriptAstSummary } from '../work-graph.js';
 import type { RecordedDigestBaseline, PersonPerspectiveInput } from '../perspective.js';
@@ -30,11 +31,21 @@ export interface ClaimSummary {
   quote?: TextQuoteSelector;
 }
 
+export interface GraphEntityQuery {
+  resource?: { id: string; version: string };
+  namespace?: string;
+  keyColumn?: string;
+  keys: string[];
+}
+
 export interface GraphReadInput {
   mode?: 'overview' | 'node' | 'support' | 'search';
   nodeId?: string;
   claimId?: string;
   path?: string;
+  figureRevision?: string;
+  entity?: GraphEntityQuery;
+  inputResource?: { id: string; version: string };
   query?: string;
   before?: string;
   limit?: number;
@@ -74,6 +85,7 @@ export interface DerivedSubsetWarning {
 
 export interface HotGraphExtras {
   openNotes?: ReadonlyArray<OpenAnnotationSummary>;
+  figureRevisions?: ReadonlyArray<FigureIndexEntry>;
   notesTotalLines?: number;
   pendingOperations?: ReadonlyArray<PendingManagedOperation>;
   tableProfiles?: ReadonlyMap<string, TableProfile>;
