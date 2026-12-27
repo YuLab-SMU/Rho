@@ -1,7 +1,7 @@
 {
   "name": "rho-desktop",
   "productName": "Rho",
-  "version": "0.5.47",
+  "version": "0.5.48",
   "private": true,
   "description": "Local Rho workspace for macOS and Windows",
   "author": "YuLab-SMU",
