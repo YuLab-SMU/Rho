@@ -58,8 +58,13 @@ export async function unpackWindows(work, output, dir, name) {
   }
   const temp = join(work, 'payload'), portable = join(work, 'portable'), installed = join(work, 'installed');
   const extract = (archive, folder, ...extra) => execFileSync(seven, ['x', '-y', '-o' + folder, archive, ...extra], { stdio: 'pipe' });
-  extract(installer, temp, '$PLUGINSDIR/app-64.7z');
-  extract(join(temp, '$PLUGINSDIR', 'app-64.7z'), installed);
+  // The Windows 7za build reads the embedded 7z directly. The Mac build
+  // exposes the outer NSIS directory instead.
+  if (process.platform === 'win32') extract(installer, installed, '-t7z');
+  else {
+    extract(installer, temp, '$PLUGINSDIR/app-64.7z');
+    extract(join(temp, '$PLUGINSDIR', 'app-64.7z'), installed);
+  }
   extract(join(dir, zip), portable);
   const exe = hash(join(output, 'win-unpacked/Rho.exe'));
   for (const app of [installed, portable]) {

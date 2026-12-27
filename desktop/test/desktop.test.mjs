@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -36,7 +37,24 @@ function fixture() {
   const { executable, cli } = launcher(resources, home, env);
   const retained = join(layout(home, env).profile, 'runtimes', record.serviceSha256, 'service/bin/node.exe');
   const launch = () => electron.launch({ executablePath, env, timeout: Math.max(45000, firstWindow.timeout) });
-  return { record, home, env, launch, executable, cli, expected: windows ? retained : executable };
+  // On Windows a retained service can keep Playwright's pipes open after
+  // Electron exits. Observe the shell exit now, then drain Playwright after
+  // stopping the fixture service. Never stop it just to make a relaunch work.
+  const pending = [];
+  async function quit(app) {
+    if (!windows) return app.close();
+    const child = app.process();
+    const exited = child.exitCode === null && !child.signalCode ? once(child, 'exit') : Promise.resolve();
+    const closed = app.close();
+    pending.push(closed);
+    await Promise.race([exited, closed]);
+    assert.equal(child.exitCode, 0);
+  }
+  async function cleanup() {
+    await Promise.all(pending);
+    rmSync(home, { recursive: true, force: true });
+  }
+  return { record, home, env, launch, quit, cleanup, executable, cli, expected: windows ? retained : executable };
 }
 
 test('only a responding loopback service with the matching lock can supply a window', async () => {
@@ -61,14 +79,14 @@ test('only a responding loopback service with the matching lock can supply a win
 });
 
 test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 150000 + 2 * firstWindow.timeout }, async t => {
-  const { record, home, env, launch, executable, cli, expected } = fixture();
+  const { record, home, env, launch, quit, cleanup, executable, cli, expected } = fixture();
   const run = (...args) => execFileSync(executable, [cli, ...args], { env, cwd: home, encoding: 'utf8' });
   const status = () => JSON.parse(run('--status')).status;
   let app;
   t.after(async () => {
-    if (app) await app.close();
+    if (app) await quit(app);
     if (status().running) run('--stop');
-    rmSync(home, { recursive: true, force: true });
+    await cleanup();
   });
   assert.equal(status().running, false);
   app = await launch();
@@ -130,7 +148,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   await language(second, 'zh-CN');
   assert.ok(await page.getByText(example, { exact: true }).first().isVisible());
   await page.close();
-  await app.close();
+  await quit(app);
   app = undefined;
   assert.equal(serviceOrigin(status()), new URL(second.url()).origin);
   app = await launch();
@@ -154,7 +172,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
 });
 
 test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 120000 + 2 * firstWindow.timeout }, async t => {
-  const { record, home, env, launch, expected } = fixture();
+  const { record, home, env, launch, quit, cleanup, expected } = fixture();
   // Start an independent installation. During release rehearsals this can be
   // older than both the shell and the bundled Rho.
   const cli = resolve('node_modules/@rho-workspace/rho/dist/cli.js');
@@ -163,9 +181,9 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   let app;
   assert.equal(run('--status').status.running, false);
   t.after(async () => {
-    if (app) await app.close();
+    if (app) await quit(app);
     if (run('--status').status.running) run('--stop');
-    rmSync(home, { recursive: true, force: true });
+    await cleanup();
   });
   const project = join(home, 'Service continuity');
   mkdirSync(project);
@@ -182,7 +200,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   const labels = await app.evaluate(({ Menu }) => ['bundled-version', 'service-version']
     .map(id => Menu.getApplicationMenu().getMenuItemById(id).label));
   assert.deepEqual(labels, ['Bundled Rho ' + record.rho.version, 'Connected Rho ' + before.version]);
-  await app.close();
+  await quit(app);
   app = undefined;
   assert.equal(run('--status').status.pid, before.pid);
   t.diagnostic('Bundled ' + record.rho.version + ', reused ' + before.version + ' with unchanged PID');
@@ -199,16 +217,16 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
 });
 
 test('desktop shell integrates titlebar, theme sync and window bounds with the current WebUI', { timeout: 120000 + 2 * firstWindow.timeout }, async t => {
-  const { home, env, launch } = fixture();
+  const { home, env, launch, quit, cleanup } = fixture();
   const localCli = resolve('../dist/cli.js');
   if (!existsSync(localCli)) { t.skip('Root dist/cli.js not built'); return; }
   const run = (...args) => JSON.parse(execFileSync(process.execPath, [localCli, ...args],
     { env, cwd: home, encoding: 'utf8' }).split('\n')[0]);
   let app;
   t.after(async () => {
-    if (app) await app.close();
+    if (app) await quit(app);
     if (run('--status').status.running) run('--stop');
-    rmSync(home, { recursive: true, force: true });
+    await cleanup();
   });
   const project = join(home, 'Desktop chrome check');
   mkdirSync(project);
@@ -315,7 +333,7 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
     win.setBounds({ x: 120, y: 80, width: 1120, height: 740 });
   });
   await page.waitForTimeout(400);
-  await app.close();
+  await quit(app);
   app = undefined;
 
   app = await launch();
