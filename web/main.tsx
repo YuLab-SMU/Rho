@@ -7,6 +7,7 @@ import './access.css';
 import { lazy, useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
 import { getLanguage, initLanguage, useLanguage } from './i18n/index.js';
 import { initTheme, useTheme } from './theme.js';
+import { initDesktop } from './desktop.js';
 import { AnchoredPopover, easings, ActionButton } from './ui/index.js';
 import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import { localConnection, readFailureText, type ReadFailure, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
@@ -42,6 +43,7 @@ import { type IconName, Icon } from './icons.js';
 import { shellServices, ShellContext } from './shell-services.js';
 import { listedProjects, usePinnedProjects, useProjectsCollapsed, useProjectStates, ProjectSwitcher } from './project-list.js';
 import { ProjectRail, useProjectRailExpanded } from './project-rail.js';
+import './desktop.css';
 import { boundResource } from './executions.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { Loading, StudioEmpty, SidePanel, ResizableNav, Overlay } from './shell-layout.js';
@@ -62,6 +64,7 @@ import { createRoot } from 'react-dom/client';
 const ReviewDrawer = lazy(() => import('./review-drawer.js').then(module => ({ default: module.ReviewDrawer })));
 
 initTheme();
+initDesktop();
 const languageReady = initLanguage();
 
 const Workspace = lazy(() => import('./shell/workspace.js').then(module => ({ default: module.Workspace })));

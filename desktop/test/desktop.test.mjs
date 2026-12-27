@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -196,4 +196,141 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   assert.equal(after.version, record.rho.version);
   assert.equal(after.lock.process, expected);
   t.diagnostic('Registered project found after explicit service switch to ' + after.version);
+});
+
+test('desktop shell integrates titlebar, theme sync and window bounds with the current WebUI', { timeout: 120000 + 2 * firstWindow.timeout }, async t => {
+  const { home, env, launch } = fixture();
+  const localCli = resolve('../dist/cli.js');
+  if (!existsSync(localCli)) { t.skip('Root dist/cli.js not built'); return; }
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [localCli, ...args],
+    { env, cwd: home, encoding: 'utf8' }).split('\n')[0]);
+  let app;
+  t.after(async () => {
+    if (app) await app.close();
+    if (run('--status').status.running) run('--stop');
+    rmSync(home, { recursive: true, force: true });
+  });
+  const project = join(home, 'Desktop chrome check');
+  mkdirSync(project);
+  writeFileSync(join(project, 'notes.md'), '# Desktop chrome check\n');
+  run('open', project, '--no-browser', '--json');
+
+  app = await launch();
+  const page = await app.firstWindow(firstWindow);
+  page.setDefaultTimeout(10000);
+  const expectedPlatform = process.platform === 'win32' ? 'win32' : 'darwin';
+  await page.locator(`html[data-rho-desktop="${expectedPlatform}"]`).waitFor({ timeout: 10000 });
+  await page.getByText('Desktop chrome check', { exact: true }).first().click();
+  await page.locator('.topbar').waitFor();
+
+  // Verify no native double-titlebar padding and exact 42px alignment across top regions.
+  const expanded = await page.evaluate(() => {
+    const expandBtn = document.querySelector('.rail-expand-toggle');
+    if (expandBtn && expandBtn.getAttribute('aria-expanded') === 'false') expandBtn.click();
+    return {
+      hasDesktop: typeof window.rhoDesktop?.setTheme === 'function',
+      noNode: typeof process === 'undefined' && typeof require === 'undefined',
+      platform: document.documentElement.dataset.rhoDesktop,
+    };
+  });
+  assert.equal(expanded.hasDesktop, true);
+  assert.equal(expanded.noNode, true);
+  assert.equal(expanded.platform, expectedPlatform);
+  await page.locator('.project-rail.expanded').waitFor();
+
+  const layoutMetrics = await page.evaluate(() => {
+    const rect = sel => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height), right: Math.round(r.right), bottom: Math.round(r.bottom) };
+    };
+    return {
+      railTop: rect('.project-rail.expanded .rail-top'),
+      railBrand: rect('.project-rail.expanded .rail-brand'),
+      panelHead: rect('.project-nav .project-panel-head'),
+      topbar: rect('.topbar'),
+    };
+  });
+  assert.equal(layoutMetrics.railTop.height, 42);
+  assert.equal(layoutMetrics.panelHead.height, 42);
+  assert.equal(layoutMetrics.topbar.height, 42);
+  assert.equal(layoutMetrics.topbar.y, 0);
+  if (expectedPlatform === 'darwin') {
+    // macOS traffic lights span x: 12..64, y: 15..27; brand must start cleanly clear of x=64.
+    assert.ok(layoutMetrics.railBrand.x >= 72, `Expected railBrand.x >= 72, got ${layoutMetrics.railBrand.x}`);
+  }
+
+  // Collapse rail and verify collapsed rail clears macOS traffic lights cleanly.
+  await page.locator('.rail-expand-toggle').click();
+  await page.locator('.project-rail:not(.expanded)').waitFor();
+  await page.waitForTimeout(240);
+  const collapsedMetrics = await page.evaluate(() => {
+    const rail = document.querySelector('.project-rail')?.getBoundingClientRect();
+    const railTop = document.querySelector('.rail-top')?.getBoundingClientRect();
+    const brand = document.querySelector('.rail-brand')?.getBoundingClientRect();
+    return {
+      railWidth: Math.round(rail?.width ?? 0),
+      railTopY: Math.round(railTop?.top ?? 0),
+      brandTop: Math.round(brand?.top ?? 0),
+    };
+  });
+  if (expectedPlatform === 'darwin') {
+    assert.equal(collapsedMetrics.railWidth, 76);
+    assert.equal(collapsedMetrics.railTopY, 42);
+    assert.ok(collapsedMetrics.brandTop >= 42, `Expected collapsed brandTop >= 42, got ${collapsedMetrics.brandTop}`);
+  }
+
+  // Hide sidebar and verify topbar sidebar toggle clears macOS traffic lights cleanly.
+  await page.locator('.topbar > .icon-button').first().click();
+  await page.locator('.app-content:not(.beside-nav)').waitFor();
+  const hiddenSidebar = await page.evaluate(() => {
+    const btn = document.querySelector('.topbar > .icon-button')?.getBoundingClientRect();
+    return { toggleX: Math.round(btn?.x ?? 0) };
+  });
+  if (expectedPlatform === 'darwin') {
+    assert.ok(hiddenSidebar.toggleX >= 74, `Expected toggleX >= 74, got ${hiddenSidebar.toggleX}`);
+  }
+
+  // Switch theme in WebUI and verify Electron nativeTheme + window background sync.
+  await page.evaluate(() => {
+    localStorage.setItem('rho.theme.v1', JSON.stringify({ mode: 'dark', preset: 'obsidian' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'rho.theme.v1' }));
+  });
+  await page.locator('html[data-rho-theme="obsidian"][data-rho-scheme="dark"]').waitFor();
+  await page.waitForTimeout(100);
+  const nativeState = await app.evaluate(({ BrowserWindow, nativeTheme }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    return {
+      themeSource: nativeTheme.themeSource,
+      bg: win.getBackgroundColor().toLowerCase(),
+    };
+  });
+  assert.equal(nativeState.themeSource, 'dark');
+  assert.equal(nativeState.bg, '#090a0e');
+
+  // Resize window, close app, relaunch and verify persisted dimensions and dark background restore.
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setBounds({ x: 120, y: 80, width: 1120, height: 740 });
+  });
+  await page.waitForTimeout(400);
+  await app.close();
+  app = undefined;
+
+  app = await launch();
+  const reopened = await app.firstWindow(firstWindow);
+  await reopened.locator(`html[data-rho-desktop="${expectedPlatform}"]`).waitFor({ timeout: 10000 });
+  const restoredWin = await app.evaluate(({ BrowserWindow, nativeTheme }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    return {
+      bounds: win.getNormalBounds(),
+      bg: win.getBackgroundColor().toLowerCase(),
+      themeSource: nativeTheme.themeSource,
+    };
+  });
+  assert.equal(restoredWin.bounds.width, 1120);
+  assert.equal(restoredWin.bounds.height, 740);
+  assert.equal(restoredWin.bg, '#090a0e');
+  assert.equal(restoredWin.themeSource, 'dark');
 });

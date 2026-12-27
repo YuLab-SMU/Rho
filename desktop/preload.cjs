@@ -8,4 +8,13 @@ if (process.isMainFrame) {
       ipcRenderer.on('rho-language:changed', (_event, state) => callback(state));
     },
   });
+  contextBridge.exposeInMainWorld('rhoDesktop', {
+    platform: process.platform,
+    read: () => ipcRenderer.invoke('rho-desktop:read'),
+    setChromeReady: () => ipcRenderer.send('rho-desktop:chrome-ready'),
+    setTheme: theme => ipcRenderer.send('rho-desktop:theme', theme),
+    subscribe: callback => {
+      ipcRenderer.on('rho-desktop:state', (_event, state) => callback(state));
+    },
+  });
 }

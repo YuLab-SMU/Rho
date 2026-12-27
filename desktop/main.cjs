@@ -1,10 +1,11 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } = require('electron');
-const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } = require('electron');
+const { mkdirSync, readFileSync, statSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { serviceCommand, connect, localPage, place } = require('./service.cjs');
 const { IncompatibleService, requires } = require('./compatibility.cjs');
 const { retainedRuntime } = require('./runtime.cjs');
 const { languageController } = require('./language.cjs');
+const { chromeController } = require('./chrome.cjs');
 const { host, layout } = require('./platform.cjs');
 const { hasFeed, desktopUpdates, canReplace } = require('./updates.cjs');
 
@@ -19,6 +20,8 @@ const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration:
 const workspaces = new Map();
 let opening;
 let language;
+let chrome;
+const pendingFolders = [];
 const text = (...args) => language.text(...args);
 let serviceLabel = () => text('Connecting to service…');
 
@@ -30,7 +33,9 @@ function protect(contents, target) {
   contents.on('will-navigate', guard);
   contents.on('will-redirect', guard);
   contents.setWindowOpenHandler(({ url }) => {
-    if (localPage(url, target.origin)) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
+    if (localPage(url, target.origin)) {
+      return { action: 'allow', overrideBrowserWindowOptions: { ...chrome.companionOptions(), webPreferences } };
+    }
     const link = URL.parse(url);
     if (link?.protocol === 'https:' && !link.username && !link.password) {
       void shell.openExternal(link.href).catch(() => {});
@@ -40,6 +45,7 @@ function protect(contents, target) {
   contents.on('did-create-window', child => {
     const { origin, version } = target;
     child.on('focus', () => showVersion(version));
+    chrome.observe(child, { origin, version });
     protect(child.webContents, { origin, version });
   });
 }
@@ -58,12 +64,12 @@ function showVersion(version) {
 }
 
 function createWorkspace(origin, state, version) {
-  const win = new BrowserWindow({
-    title: 'Rho', width: 1380, height: 900, minWidth: 760, minHeight: 540,
-    show: false, backgroundColor: '#f6f7f8', webPreferences,
-  });
+  const anchor = [...workspaces.keys()].at(-1);
+  const { options, maximized } = chrome.workspaceOptions(anchor);
+  const win = new BrowserWindow({ ...options, webPreferences });
   const target = { origin, state, version };
   workspaces.set(win, target);
+  chrome.observe(win, target, { persistBounds: true });
   protect(win.webContents, target);
   win.on('focus', () => {
     showVersion(target.version);
@@ -76,7 +82,7 @@ function createWorkspace(origin, state, version) {
     catch { /* Closing never depends on saving a bookmark. */ }
   });
   win.on('closed', () => workspaces.delete(win));
-  return win;
+  return { win, maximized };
 }
 
 async function show(folder, reload) {
@@ -87,7 +93,8 @@ async function show(folder, reload) {
   showVersion(version);
   // A freshly registered folder is absent from an existing tab's project list.
   // Opening a separate document also preserves any draft in the current window.
-  const win = reload ?? createWorkspace(origin, state, version);
+  const created = reload ? null : createWorkspace(origin, state, version);
+  const win = reload ?? created.win;
   const hash = project ? '#project=' + encodeURIComponent(project)
     : reload ? place(new URL(win.webContents.getURL()).hash) : lastPlace(projects);
   // Loading the same URL with a fragment can be a same-document navigation.
@@ -98,7 +105,10 @@ async function show(folder, reload) {
   }
   try {
     await win.loadURL(origin + '/' + hash);
-    if (!win.isDestroyed()) win.show();
+    if (!win.isDestroyed()) {
+      if (created?.maximized) win.maximize();
+      win.show();
+    }
   } catch (error) {
     if (win.isDestroyed()) return;
     if (!reload) win.destroy();
@@ -149,6 +159,14 @@ async function chooseProject() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => openWorkspace());
+  app.on('open-file', (event, targetPath) => {
+    event.preventDefault();
+    try {
+      if (!statSync(targetPath).isDirectory()) return;
+    } catch { return; }
+    if (app.isReady() && cli) void openWorkspace(targetPath);
+    else pendingFolders.push(targetPath);
+  });
   // On Windows closing the last window should release the shell executable.
   // On macOS Dock activation reopens observation. The CLI owns the service.
   app.on('window-all-closed', () => { if (windows) app.quit(); });
@@ -208,6 +226,7 @@ else {
       renderMenu();
     }
     language = languageController(app, profile, ipcMain, renderMenu);
+    chrome = chromeController({ nativeTheme, screen, profile, ipcMain, windows });
     const configured = app.isPackaged && hasFeed(process.resourcesPath);
     try {
       const record = JSON.parse(readFileSync(join(process.resourcesPath, 'desktop-composition.json'), 'utf8'));
@@ -239,6 +258,7 @@ else {
       app.once('will-quit', stop);
     } else setMenu();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) openWorkspace(); });
-    return openWorkspace();
+    const initialFolder = pendingFolders.shift();
+    return openWorkspace(initialFolder);
   });
 }

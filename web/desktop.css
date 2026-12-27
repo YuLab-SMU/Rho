@@ -1,0 +1,224 @@
+/* Desktop-native window chrome integration (Electron on macOS and Windows).
+ * Active only when Rho Desktop exposes window.rhoDesktop and initDesktop() sets
+ * html[data-rho-desktop="darwin"|"win32"]. Ordinary browser tabs are unaffected. */
+
+html[data-rho-desktop] .topbar,
+html[data-rho-desktop] .rail-top,
+html[data-rho-desktop] .project-panel-head,
+html[data-rho-desktop] .companion-bar {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+html[data-rho-desktop] :is(.topbar, .rail-top, .project-panel-head, .companion-bar)
+  :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="menuitem"], .topbar-open-pop, .nav-tools-pop) {
+  -webkit-app-region: no-drag;
+}
+
+html[data-rho-desktop] .nav-resizer {
+  -webkit-app-region: no-drag;
+}
+
+/* Align all three top columns (project rail, project panel header, main topbar)
+ * onto a single seamless 42px titlebar band with a continuous 1px bottom hairline. */
+html[data-rho-desktop] .project-rail {
+  padding-top: 0;
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-top {
+  height: 42px;
+  min-height: 42px;
+  flex-direction: row;
+  align-items: center;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-brand {
+  width: auto;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px 0 5px;
+  gap: 7px;
+  border-radius: 7px;
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-brand::before {
+  display: none;
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-brand.active {
+  background: var(--color-chrome-hover);
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-brand .brand-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-brand .brand-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-brand-title {
+  font-size: 14.5px;
+  font-weight: 660;
+  letter-spacing: -0.35px;
+}
+
+html[data-rho-desktop] .project-rail.expanded > .rail-sep {
+  display: none;
+}
+
+html[data-rho-desktop] .project-rail.expanded .rail-projects-scroll {
+  padding-top: 8px;
+}
+
+html[data-rho-desktop] .project-nav {
+  padding-top: 0;
+}
+
+html[data-rho-desktop] .project-nav .project-panel-top {
+  gap: 8px;
+  padding: 0 0 8px;
+}
+
+html[data-rho-desktop] .project-nav .project-panel-head {
+  height: 42px;
+  min-height: 42px;
+  margin: 0 -12px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+html[data-rho-desktop] .topbar {
+  height: 42px;
+  flex: 0 0 42px;
+}
+
+html[data-rho-desktop] .companion-bar {
+  height: 42px;
+  min-height: 42px;
+}
+
+/* Keep the 42px desktop titlebar height consistent even at narrow desktop widths (760-767px). */
+@media (max-width: 767px) {
+  html[data-rho-desktop] .topbar {
+    flex-basis: 42px;
+    height: 42px;
+    padding: 0 10px;
+  }
+  html[data-rho-desktop] .topbar > .icon-button {
+    width: 30px;
+    height: 30px;
+    min-height: 30px;
+  }
+  html[data-rho-desktop] .topbar-actions .side-toggle,
+  html[data-rho-desktop] .topbar-actions .agent-toggle {
+    min-height: 30px;
+    min-width: 30px;
+  }
+}
+
+/* Subtle native backdrop softening when the desktop window is unfocused. */
+html[data-rho-desktop][data-rho-desktop-focused="false"] :is(.topbar, .rail-top, .project-panel-head, .companion-bar) {
+  color: var(--color-muted);
+}
+html[data-rho-desktop][data-rho-desktop-focused="false"] :is(.topbar, .rail-top, .project-panel-head, .companion-bar) > * {
+  opacity: 0.78;
+}
+
+/* ---------------------------------------------------------------------------
+ * macOS (darwin): hiddenInset traffic lights at { x: 12, y: 15 } (52px × 12px).
+ * Collapse all traffic-light insets cleanly while in native macOS fullscreen.
+ * --------------------------------------------------------------------------- */
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .project-rail.expanded .rail-top {
+  padding-left: 74px;
+}
+
+/* Collapsed rail widens gently from 54px to 76px so traffic lights (x: 12..64)
+ * sit symmetrically centered (12px margin left and right) inside a 42px cap. */
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .project-rail:not(.expanded) {
+  flex-basis: 76px;
+  width: 76px;
+}
+
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .project-rail:not(.expanded)::before {
+  content: '';
+  display: block;
+  box-sizing: border-box;
+  flex: none;
+  height: 42px;
+  border-bottom: 1px solid var(--color-hairline);
+  -webkit-app-region: drag;
+}
+
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .project-rail:not(.expanded) .rail-top {
+  padding-top: 8px;
+}
+
+/* When macOS is in fullscreen (or on Windows), collapsed rail needs no traffic-light cap
+ * and places its brand button straight inside the aligned 42px top cell. */
+html[data-rho-desktop="darwin"][data-rho-desktop-fullscreen="true"] .project-rail:not(.expanded) .rail-top,
+html[data-rho-desktop="win32"] .project-rail:not(.expanded) .rail-top {
+  height: 42px;
+  min-height: 42px;
+  justify-content: center;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+html[data-rho-desktop="darwin"][data-rho-desktop-fullscreen="true"] .project-rail:not(.expanded) .rail-brand,
+html[data-rho-desktop="win32"] .project-rail:not(.expanded) .rail-brand {
+  height: 30px;
+  min-height: 30px;
+}
+
+html[data-rho-desktop="darwin"][data-rho-desktop-fullscreen="true"] .project-rail:not(.expanded) .rail-brand .brand-mark,
+html[data-rho-desktop="win32"] .project-rail:not(.expanded) .rail-brand .brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+html[data-rho-desktop="darwin"][data-rho-desktop-fullscreen="true"] .project-rail:not(.expanded) > .rail-sep,
+html[data-rho-desktop="win32"] .project-rail:not(.expanded) > .rail-sep {
+  display: none;
+}
+
+html[data-rho-desktop="darwin"][data-rho-desktop-fullscreen="true"] .project-rail:not(.expanded) .rail-projects-scroll,
+html[data-rho-desktop="win32"] .project-rail:not(.expanded) .rail-projects-scroll {
+  padding-top: 8px;
+}
+
+/* When the sidebar is hidden (or narrow < 768px), .topbar starts at x = 0. */
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .app-content:not(.beside-nav) .topbar {
+  padding-left: 78px;
+}
+
+/* Companion windows have no sidebar; .companion-bar sits at x = 0, y = 0. */
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .companion-bar {
+  padding-left: 78px;
+}
+
+/* Narrow slide-out drawer sits at left: 0, top: 0; clear macOS traffic lights cleanly. */
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .drawer {
+  padding-top: 46px;
+}
+
+html[data-rho-desktop="darwin"]:not([data-rho-desktop-fullscreen="true"]) .drawer-close {
+  top: 46px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Windows (win32): native titleBarOverlay caption buttons occupy top-right (~138px).
+ * --------------------------------------------------------------------------- */
+html[data-rho-desktop="win32"] .topbar {
+  padding-right: 146px;
+}
+
+html[data-rho-desktop="win32"] .companion-bar {
+  padding-right: 146px;
+}
