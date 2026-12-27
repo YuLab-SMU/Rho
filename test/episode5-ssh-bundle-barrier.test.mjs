@@ -311,7 +311,7 @@ test('real Chrome loads lazy Studio views (CodeMirror, AG Grid, Notes, Command P
     if (shotsDir) await page.screenshot({ path: path.join(shotsDir, '03-studio-editor-table.png') });
 
     // 4. Open Notes drawer (lazy NotesPanel)
-    const notesBtn = page.locator('button:has-text("Notes")').first();
+    const notesBtn = page.getByRole('button', { name: 'Project notes' }).first();
     if (await notesBtn.count()) {
       await notesBtn.click();
       await page.waitForSelector('text=Lazy split verification project', { timeout: 10_000 });

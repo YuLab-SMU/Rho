@@ -63,7 +63,7 @@ test('unclassified methods are closed and the grant schema matches issuance', as
     'notes.merge', 'protocol.describe', 'requirements.prepare',
     'workspace.enhance', 'workspace.observe', 'workspace.restore'
   ]);
-  const old = expected.agent.filter(m => !['annotation.delete', 'annotation.update', 'graph.digest', 'notes.append', 'notes.branches',
+  const old = expected.agent.filter(m => !['annotation.delete', 'annotation.update', 'graph.digest', 'layout.template.list', 'layout.template.manage', 'notes.append', 'notes.branches',
     'notes.propose', 'project.paths', 'skill.list', 'skill.read', 'visual.read', 'workspace.preview.clear', 'workspace.preview.set'].includes(m));
   assert.equal(isLegacyDefault(old.reverse()), true);
   assert.equal(isLegacyDefault(old.filter(m => m !== 'kernel.run')), false);

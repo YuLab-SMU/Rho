@@ -457,7 +457,7 @@ test('Files reopens a shared document in the requesting window and keeps one buf
       return page;
     };
     const open = (page, name) => page.locator('.files-row[title="' + name + '"]').click();
-    const tab = (page, name) => page.locator('[role="tab"][title="' + name + '"]');
+    const tab = (page, name) => page.getByRole('tab', { name, exact: true });
     const heading = (page, title) => page.getByRole('heading', { name: title, exact: true }).waitFor();
     const selectNote = async page => {
       const stack = page.getByLabel('2 MD files', { exact: true });
