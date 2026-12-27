@@ -1,8 +1,10 @@
 # Rho status
 
-Updated 2026-12-26.
+Updated 2026-12-27.
 
 ## Current focus
+
+- **[Figure assets in the Work Graph](records/FIGURE-ASSETS.md)** (2026-12-27, design exploration). Two Python runs produced byte-identical charts with different underlying trips. A delayed selection bound to the newer cell. Independently saved keyed selections survived restart. The proposed refactor starts by pinning the displayed record at selection time. Durable figure revisions and automatic membership links remain open.
 
 - **[Agent notes on the Activity map](records/GRAPH-MAP-NOTES.md)** (2026-12-26). The side Agent drafts an interpretation of selected work with links to recorded nodes. A person can add it to the map in a separate `graph-notes.json` document. A disposable bike-share project in Chrome exercised saving, reload, source navigation, removal and recovery after a file conflict with a stand-in Agent. Real model quality remains untested.
 

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="482" viewBox="0 0 720 482" role="img" aria-labelledby="title desc">
+  <title id="title">How a figure revision connects to work in Rho</title>
+  <desc id="desc">A producer or import supplies evidence for one output. Figures retains a revision with references to the rendered page, its marks and any data bindings. Work Graph projects the evidence and a scoped selection addresses that same revision. Files and Tables own input versions.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#48647b"/>
+    </marker>
+    <style>
+      text { font: 17px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #304c5e; text-anchor: middle }
+      .heading { font-weight: 650; font-size: 20px; fill: #112f44 }
+      .edge { stroke: #48647b; stroke-width: 2; fill: none; marker-end: url(#arrow) }
+      .box { fill: #fff; stroke: #b7cbd6; stroke-width: 1.4 }
+      .accent { fill: #065e54 }
+    </style>
+  </defs>
+  <rect width="720" height="482" rx="12" fill="#f4f7f9"/>
+  <rect class="box" x="16" y="16" width="216" height="76" rx="9"/>
+  <text class="heading" x="124" y="47">Notebook output</text>
+  <text x="124" y="73">R or Python</text>
+  <rect class="box" x="252" y="16" width="216" height="76" rx="9"/>
+  <text class="heading" x="360" y="47">Project file</text>
+  <text x="360" y="73">Image and optional map</text>
+  <rect class="box" x="488" y="16" width="216" height="76" rx="9"/>
+  <text class="heading" x="596" y="47">Import</text>
+  <text x="596" y="73">e.g. a gloss capture</text>
+  <path class="edge" d="M124 93V122"/>
+  <path class="edge" d="M360 93V122"/>
+  <path class="edge" d="M596 93V122"/>
+  <rect x="16" y="126" width="688" height="180" rx="10" fill="#e4f3ef" stroke="#4c9288" stroke-width="1.6"/>
+  <text class="heading accent" x="360" y="158">Figures retains one revision of one output</text>
+  <text class="accent" x="360" y="185">An immutable reference ties the available evidence together</text>
+  <rect class="box" x="32" y="204" width="196" height="84" rx="7"/>
+  <text class="heading" x="130" y="236">Rendered page</text>
+  <text x="130" y="263">Media and size</text>
+  <rect class="box" x="242" y="204" width="202" height="84" rx="7"/>
+  <text class="heading" x="343" y="236">Scene</text>
+  <text x="343" y="263">Regions and marks</text>
+  <rect class="box" x="458" y="204" width="230" height="84" rx="7"/>
+  <text class="heading" x="573" y="236">Bindings</text>
+  <text x="573" y="263">Table versions and keys</text>
+  <path class="edge" d="M182 307V363"/>
+  <text x="259" y="342">Summary</text>
+  <path class="edge" d="M538 307V363"/>
+  <text x="618" y="342">Exact ref</text>
+  <rect class="box" x="16" y="367" width="332" height="98" rx="9"/>
+  <text class="heading" x="182" y="398">Work Graph</text>
+  <text x="182" y="425">Which steps and inputs?</text>
+  <text x="182" y="448">Which claims depend on it?</text>
+  <rect class="box" x="372" y="367" width="332" height="98" rx="9"/>
+  <text class="heading" x="538" y="398">Person and Agent</text>
+  <text x="538" y="425">Which marks and rows?</text>
+  <text x="538" y="448">Which selection was shared?</text>
+</svg>
