@@ -5,7 +5,7 @@ const { serviceCommand, connect, localPage, place } = require('./service.cjs');
 const { IncompatibleService, requires } = require('./compatibility.cjs');
 const { retainedRuntime } = require('./runtime.cjs');
 const { languageController } = require('./language.cjs');
-const { chromeController } = require('./chrome.cjs');
+const { chromeController, startupPage, TITLEBAR_HEIGHT } = require('./chrome.cjs');
 const { host, layout } = require('./platform.cjs');
 const { hasFeed, desktopUpdates, canReplace } = require('./updates.cjs');
 
@@ -18,6 +18,7 @@ let cli;
 const bookmark = join(profile, 'last-place');
 const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(__dirname, 'preload.cjs') };
 const workspaces = new Map();
+let startup;
 let opening;
 let language;
 let chrome;
@@ -63,10 +64,47 @@ function showVersion(version) {
   Menu.getApplicationMenu().getMenuItemById('service-version').label = serviceLabel();
 }
 
-function createWorkspace(origin, state, version) {
+function workspaceFrame() {
   const anchor = [...workspaces.keys()].at(-1);
   const { options, maximized } = chrome.workspaceOptions(anchor);
   const win = new BrowserWindow({ ...options, webPreferences });
+  if (windows) {
+    // The constructor and setBounds round the overlay frame differently.
+    // Restore the saved client dimensions before making the window visible.
+    const { width, height } = options;
+    const { x, y } = win.getBounds();
+    win.setBounds({ x: options.x ?? x, y: options.y ?? y, width, height });
+  }
+  return { win, maximized };
+}
+
+const blockNavigation = event => event.preventDefault();
+
+async function firstCopy() {
+  Menu.setApplicationMenu(null);
+  startup = workspaceFrame();
+  const { win, maximized } = startup;
+  const contents = win.webContents;
+  contents.on('will-navigate', blockNavigation);
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  await win.loadURL(startupPage(chrome.currentTheme()));
+  contents.send('rho-desktop:startup', text('Copying local service files…'));
+  if (maximized) win.maximize();
+  win.show();
+  const verifying = text('Verifying local service files…');
+  return (done, total) => {
+    if (win.isDestroyed()) throw new Error('Startup window closed.');
+    if (total) contents.send('rho-desktop:startup', verifying, done, total);
+  };
+}
+
+function createWorkspace(origin, state, version) {
+  const frame = startup ?? workspaceFrame();
+  const { win } = frame;
+  if (startup) {
+    win.webContents.off('will-navigate', blockNavigation);
+    startup = undefined;
+  }
   const target = { origin, state, version };
   workspaces.set(win, target);
   chrome.observe(win, target, { persistBounds: true });
@@ -76,23 +114,29 @@ function createWorkspace(origin, state, version) {
     workspaces.delete(win);
     workspaces.set(win, target);
   });
+  let lastLocation;
   win.on('close', () => {
-    if (workspaces.size > 1) return;
-    try { writeFileSync(bookmark, place(new URL(win.webContents.getURL()).hash), { mode: 0o600 }); }
+    try { lastLocation = place(new URL(win.webContents.getURL()).hash); }
+    catch { lastLocation = undefined; }
+  });
+  win.on('closed', () => {
+    workspaces.delete(win);
+    if (workspaces.size || lastLocation === undefined) return;
+    try { writeFileSync(bookmark, lastLocation, { mode: 0o600 }); }
     catch { /* Closing never depends on saving a bookmark. */ }
   });
-  win.on('closed', () => workspaces.delete(win));
-  return { win, maximized };
+  return frame;
 }
 
 async function show(folder, reload) {
   const target = workspaces.get(reload);
   const { origin, projects, project, state, version } = await connect(cli, folder, target?.state);
-  if (reload?.isDestroyed()) return;
+  if (reload?.isDestroyed() || startup?.win.isDestroyed()) return;
   if (target) Object.assign(target, { origin, version });
   showVersion(version);
   // A freshly registered folder is absent from an existing tab's project list.
   // Opening a separate document also preserves any draft in the current window.
+  const alreadyShown = !!startup;
   const created = reload ? null : createWorkspace(origin, state, version);
   const win = reload ?? created.win;
   const hash = project ? '#project=' + encodeURIComponent(project)
@@ -105,7 +149,7 @@ async function show(folder, reload) {
   }
   try {
     await win.loadURL(origin + '/' + hash);
-    if (!win.isDestroyed()) {
+    if (!win.isDestroyed() && !alreadyShown) {
       if (created?.maximized) win.maximize();
       win.show();
     }
@@ -141,7 +185,7 @@ async function openWorkspace(folder, reload) {
           buttons: [text('Try Again'), text('Cancel')], cancelId: 1,
         });
         if (response !== 0) {
-          if (!BrowserWindow.getAllWindows().length) app.quit();
+          if (startup || !BrowserWindow.getAllWindows().length) app.quit();
           return;
         }
       }
@@ -158,7 +202,7 @@ async function chooseProject() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => openWorkspace());
+  app.on('second-instance', () => { if (cli) void openWorkspace(); });
   app.on('open-file', (event, targetPath) => {
     event.preventDefault();
     try {
@@ -169,8 +213,12 @@ else {
   });
   // On Windows closing the last window should release the shell executable.
   // On macOS Dock activation reopens observation. The CLI owns the service.
-  app.on('window-all-closed', () => { if (windows) app.quit(); });
-  app.whenReady().then(() => {
+  app.on('window-all-closed', () => {
+    // During the first copy, let the current batch drain and remove the
+    // staging directory before quitting. No service has been started yet.
+    if (windows && (!startup || cli)) app.quit();
+  });
+  app.whenReady().then(async () => {
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     let bundled, updateMenu, downloadProgress;
@@ -226,16 +274,28 @@ else {
       renderMenu();
     }
     language = languageController(app, profile, ipcMain, renderMenu);
-    chrome = chromeController({ nativeTheme, screen, profile, ipcMain, windows });
+    chrome = chromeController({
+      nativeTheme, screen, profile, ipcMain, windows,
+      showMenu: win => Menu.getApplicationMenu()?.popup({
+        window: win, x: Math.max(0, win.getContentBounds().width - 190), y: TITLEBAR_HEIGHT,
+      }),
+    });
     const configured = app.isPackaged && hasFeed(process.resourcesPath);
     try {
       const record = JSON.parse(readFileSync(join(process.resourcesPath, 'desktop-composition.json'), 'utf8'));
-      if (record.platform !== host || record.desktop.version !== app.getVersion()) throw new Error('Desktop version mismatch.');
+      if (record.platform !== host || record.desktop.version !== app.getVersion() || !record.serviceSha256)
+        throw new Error('Desktop composition mismatch.');
       bundled = record.rho.version;
-      const resources = configured || windows ? retainedRuntime(process.resourcesPath, profile, record.serviceSha256) : process.resourcesPath;
+      const resources = configured || windows
+        ? await retainedRuntime(process.resourcesPath, profile, record.serviceSha256, firstCopy, require('./verify.cjs'))
+        : process.resourcesPath;
+      if (startup?.win.isDestroyed()) return app.quit();
+      startup?.win.webContents.send('rho-desktop:startup', text('Connecting to service…'));
       cli = serviceCommand(resources, home);
-    } catch {
-      dialog.showErrorBox(text('Rho could not prepare its local service.'),
+    } catch (error) {
+      if (startup?.win.isDestroyed()) return app.quit();
+      const code = /^E[A-Z0-9_]+$/.test(error.code) ? ' (' + error.code + ')' : '';
+      dialog.showErrorBox(text('Rho could not prepare its local service.') + code,
         text('Check free space and the service files in {0}. Existing services were left running.', join(profile, 'runtimes')));
       return app.quit();
     }

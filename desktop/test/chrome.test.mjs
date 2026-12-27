@@ -62,7 +62,8 @@ test('chrome controller enforces origin/mainFrame guards, syncs theme, persists 
   const ipc = new EventEmitter();
   ipc.handle = (name, handler) => { ipc[name] = handler; };
 
-  const chrome = chromeController({ nativeTheme, screen, profile, ipcMain: ipc, windows: true });
+  const menus = [];
+  const chrome = chromeController({ nativeTheme, screen, profile, ipcMain: ipc, windows: true, showMenu: win => menus.push(win) });
   const states = [];
   const inserted = [];
   const removed = [];
@@ -99,6 +100,17 @@ test('chrome controller enforces origin/mainFrame guards, syncs theme, persists 
   assert.equal(read(event), null);
 
   chrome.observe(win, { origin }, { persistBounds: true });
+  ipc.emit('rho-desktop:menu', { sender: contents, senderFrame: { ...contents.mainFrame } });
+  assert.equal(menus.length, 0);
+  ipc.emit('rho-desktop:menu', event);
+  assert.deepEqual(menus, [win]);
+  const key = { type: 'keyDown', key: 'F10' };
+  let prevented = 0;
+  const input = { preventDefault() { prevented++; } };
+  contents.emit('before-input-event', input, { ...key, shift: true });
+  contents.emit('before-input-event', input, key);
+  assert.deepEqual(menus, [win, win]);
+  assert.equal(prevented, 1);
   assert.equal(read({ sender: contents, senderFrame: { ...contents.mainFrame } }), null);
   assert.deepEqual(read(event), {
     platform: 'win32', fullscreen: false, focused: true, maximized: false, titlebarHeight: 42,
@@ -125,6 +137,9 @@ test('chrome controller enforces origin/mainFrame guards, syncs theme, persists 
   // Unverified URLs cannot mutate desktop theme.
   for (const badUrl of [origin + '/#pair=secret', origin + '/api/v2', 'https://example.org/']) {
     contents.mainFrame.url = badUrl;
+    ipc.emit('rho-desktop:menu', event);
+    contents.emit('before-input-event', input, key);
+    assert.equal(menus.length, 2);
     ipc.emit('rho-desktop:theme', event, { mode: 'light', scheme: 'light', chrome: '#ffffff', surface: '#ffffff', ink: '#000000' });
     assert.equal(read(event), null);
   }
@@ -136,6 +151,8 @@ test('chrome controller enforces origin/mainFrame guards, syncs theme, persists 
   win.emit('enter-full-screen');
   assert.equal(states.at(-1).fullscreen, true);
   focused = false;
+  ipc.emit('rho-desktop:menu', event);
+  assert.equal(menus.length, 2);
   win.emit('blur');
   assert.equal(states.at(-1).focused, false);
 
@@ -156,4 +173,28 @@ test('chrome controller enforces origin/mainFrame guards, syncs theme, persists 
   assert.equal(restored.options.height, 840);
   assert.equal(restored.options.backgroundColor, '#090a0e');
   assert.equal(restored.options.titleBarStyle, 'hiddenInset');
+});
+
+test('Windows saves normal client dimensions even when the window is maximized before the debounce', t => {
+  const profile = mkdtempSync(join(tmpdir(), 'rho-dpi-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const ipcMain = Object.assign(new EventEmitter(), { handle() {} });
+  const chrome = chromeController({ profile, ipcMain, windows: true });
+  let size = { width: 1380, height: 900 }, maximized = false;
+  const win = Object.assign(new EventEmitter(), {
+    webContents: new EventEmitter(),
+    getContentBounds: () => size,
+    getNormalBounds: () => ({ x: 120, y: 80, width: 1121, height: 741 }),
+    isMaximized: () => maximized,
+  });
+  chrome.observe(win, {}, { persistBounds: true });
+  size = { width: 1120, height: 740 };
+  win.emit('resize');
+  maximized = true;
+  size = { width: 1706, height: 924 };
+  win.emit('resize');
+  win.emit('close');
+  const { options, maximized: restored } = chrome.workspaceOptions();
+  assert.equal(restored, true);
+  assert.deepEqual([options.x, options.y, options.width, options.height], [120, 80, 1120, 740]);
 });

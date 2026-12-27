@@ -65,7 +65,8 @@ if (process.platform === 'win32') test('an external Windows file lock refuses op
   });
   const file = path.join(db, 'records.sqlite');
   const bytes = await fs.readFile(file), marker = await fs.readFile(old);
-  const holder = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+  const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const holder = spawn(powershell, ['-NoProfile', '-NonInteractive', '-Command',
     '$ErrorActionPreference = "Stop"; $file = [IO.File]::Open($env:RHO_TEST_LOCK, "Open", "Read", "None"); ' +
     'try { [Console]::WriteLine("locked"); [Console]::ReadLine() | Out-Null } finally { $file.Dispose() }'],
   { env: { ...process.env, RHO_TEST_LOCK: file }, windowsHide: true });

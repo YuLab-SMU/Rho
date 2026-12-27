@@ -30,7 +30,8 @@ export async function volume(root: string): Promise<Volume> {
       if (location.startsWith('\\\\')) return 'network';
       const drive = path.parse(location).root[0];
       if (!/^[A-Za-z]$/.test(drive)) return 'unknown';
-      const { stdout } = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const { stdout } = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command',
         "([System.IO.DriveInfo]::new('" + drive + ":')).DriveType.ToString()"], { windowsHide: true, timeout: 5000 });
       return stdout.trim() === 'Network' ? 'network' : /^(Fixed|Removable)$/.test(stdout.trim()) ? 'local' : 'unknown';
     }

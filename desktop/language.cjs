@@ -16,6 +16,8 @@ const chinese = {
   Versions: '版本', 'Rho Desktop {0}': 'Rho 桌面端 {0}', 'Bundled Rho {0}': '内置 Rho {0}',
   'Connected Rho {0}': '已连接 Rho {0}', 'Service version unknown': '服务版本未知',
   'Connecting to service…': '正在连接服务…',
+  'Copying local service files…': '正在复制本地服务文件…',
+  'Verifying local service files…': '正在校验本地服务文件…',
   'Open a project folder in Rho': '在 Rho 中打开项目文件夹',
   'This Rho service does not support the desktop interface.': '此 Rho 服务不支持桌面界面。',
   'Rho could not open this folder.': 'Rho 无法打开此文件夹。',

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { retainedRuntime } from '../runtime.cjs';
+import { fingerprint, retainedRuntime, windowsFingerprint, windowsFingerprints } from '../runtime.cjs';
 import { macZip, desktopUpdates, canReplace } from '../updates.cjs';
 
 const zip = { url: 'Rho-0.5.39-arm64.zip', size: 1224, sha512: Buffer.alloc(64).toString('base64') };
@@ -37,26 +37,151 @@ test('an old in-bundle service or an unknown lock owner defers installation', as
   assert.deepEqual(calls, [['--status'], ['--status', '--state-dir', 'another']]);
 });
 
-test('separate runtime copies keep earlier service files and refuse damage', t => {
+test('separate runtime copies keep earlier service files and refuse damage', async t => {
   const home = fs.mkdtempSync(join(tmpdir(), 'rho-runtime-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const source = join(home, 'service');
   fs.mkdirSync(source);
   fs.writeFileSync(join(source, 'cli'), 'old');
   if (process.platform !== 'win32') fs.symlinkSync('cli', join(source, 'rho'));
-  const first = retainedRuntime(home, home);
-  assert.equal(first, retainedRuntime(home, home));
+  const first = await retainedRuntime(home, home);
+  assert.equal(first, await retainedRuntime(home, home));
   fs.writeFileSync(join(source, 'cli'), 'new');
-  const second = retainedRuntime(home, home);
+  const second = await retainedRuntime(home, home);
   assert.notEqual(first, second);
   assert.equal(fs.readFileSync(join(first, process.platform === 'win32' ? 'service/cli' : 'service/rho'), 'utf8'), 'old');
-  assert.throws(() => retainedRuntime(home, home, 'changed'), /differs/);
+  await assert.rejects(retainedRuntime(home, home, 'changed'), /differs/);
   fs.writeFileSync(join(second, 'service/cli'), 'damaged');
-  assert.throws(() => retainedRuntime(home, home));
+  await assert.rejects(retainedRuntime(home, home));
   if (process.platform !== 'win32') {
     fs.symlinkSync('../outside', join(source, 'broken'));
-    assert.throws(() => retainedRuntime(home, home));
+    await assert.rejects(retainedRuntime(home, home));
   }
+});
+
+test('Windows verification hashes in packaging order and drains pending opens on error', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-open-queue-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (let i = 0; i < 210; i++) fs.writeFileSync(join(root, String(i)), Buffer.alloc(i, i));
+  fs.writeFileSync(join(root, 'large'), Buffer.alloc(2 * 1024 * 1024 + 1, 37));
+  const expected = fingerprint(root, true);
+  const open = fs.open, close = fs.closeSync;
+  const outstanding = new Set();
+  let peak = 0, started = 0, fail = false;
+  t.mock.method(fs, 'open', (file, flags, callback) => {
+    started++;
+    if (fail && file === join(root, '1')) return callback(new Error('Unreadable file'));
+    open(file, flags, (error, fd) => {
+      if (!error) outstanding.add(fd);
+      peak = Math.max(peak, outstanding.size);
+      if (file === join(root, '0')) setImmediate(callback, error, fd);
+      else callback(error, fd);
+    });
+  });
+  t.mock.method(fs, 'closeSync', fd => {
+    outstanding.delete(fd);
+    return close(fd);
+  });
+  assert.equal(await windowsFingerprint(root), expected);
+  assert.ok(peak <= 96);
+  assert.equal(outstanding.size, 0);
+  started = 0;
+  fail = true;
+  await assert.rejects(windowsFingerprint(root), /Unreadable file/);
+  assert.ok(started > 1 && started <= 97);
+  assert.equal(outstanding.size, 0);
+});
+
+test('the selected runtime matches packaging across batches and never publishes a mismatched tree', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-verified-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(join(source, '空目录'), { recursive: true });
+  for (let i = 0; i < 70; i++) fs.writeFileSync(join(source, String(i)), Buffer.alloc(i, i));
+  fs.writeFileSync(join(source, 'large'), Buffer.alloc(1024 * 1024 + 1, 37));
+  const expected = fingerprint(source);
+  await assert.rejects(retainedRuntime(root, root, '../outside'), /differs/);
+  await assert.rejects(retainedRuntime(root, root, '0'.repeat(64)), /differs/);
+  const parent = join(root, 'runtimes');
+  if (fs.existsSync(parent)) assert.deepEqual(fs.readdirSync(parent), []);
+  const dest = await retainedRuntime(root, root, expected);
+  assert.equal(dest, join(parent, expected));
+  assert.equal(fingerprint(join(dest, 'service')), expected);
+  assert.equal(await retainedRuntime(root, root, expected), dest);
+  fs.writeFileSync(join(source, '5'), 'wrong');
+  await assert.rejects(retainedRuntime(root, root, expected), /differs/);
+  fs.writeFileSync(join(source, '5'), Buffer.alloc(5, 5));
+  fs.writeFileSync(join(dest, 'service', 'large'), 'wrong');
+  await assert.rejects(retainedRuntime(root, root, expected), /changed/);
+  if (process.platform === 'win32') {
+    fs.symlinkSync(parent, join(source, 'outside'), 'junction');
+    await assert.rejects(retainedRuntime(root, root, '1'.repeat(64)), /External service link/);
+    assert.deepEqual(fs.readdirSync(parent), [expected]);
+  }
+});
+
+if (process.platform === 'win32') test('first-copy progress counts both trees and closing discards an unfinished copy', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-preparation-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(source);
+  for (let i = 0; i < 35; i++) fs.writeFileSync(join(source, String(i)), 'data');
+  const digest = fingerprint(source);
+  const prepare = start => retainedRuntime(root, root, digest, start);
+  for (const stage of ['copy', 'verify']) {
+    await assert.rejects(prepare(() => (_n, total) => {
+      if (stage === 'copy' || total) throw new Error('Closed');
+    }), /Closed/);
+    assert.deepEqual(fs.readdirSync(join(root, 'runtimes')), []);
+  }
+  const batches = [];
+  const saved = await prepare(() => (n, total) => { if (total) batches.push([n, total]); });
+  // Either reader can finish a batch first. Both must report the
+  // directory and all 35 files before publication.
+  assert.deepEqual(batches.map(([n], i) => n - (batches[i - 1]?.[0] ?? 0)).sort((a, b) => a - b), [4, 4, 32, 32]);
+  assert.ok(batches.every(([, total]) => total === 72));
+  assert.deepEqual(batches.at(-1), [72, 72]);
+  assert.equal(await prepare(() => assert.fail('Repeated first-copy screen')), saved);
+});
+
+if (process.platform === 'win32') test('first Windows publication requires both digests from the verifier', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-staging-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(source);
+  fs.writeFileSync(join(source, 'cli'), 'selected');
+  const expected = fingerprint(source);
+  const prepare = verify => retainedRuntime(root, root, expected, undefined, verify);
+  await assert.rejects(prepare(async roots => {
+    fs.writeFileSync(join(roots[1], 'cli'), 'replaced');
+    return windowsFingerprints(roots);
+  }), /Incomplete service copy/);
+  await assert.rejects(prepare(async () => ['0'.repeat(64), expected]), /differs/);
+  await assert.rejects(prepare(async () => [expected]), /Incomplete service copy/);
+  await assert.rejects(prepare(async () => { throw new Error('Verifier exited'); }), /Verifier exited/);
+  assert.deepEqual(fs.readdirSync(join(root, 'runtimes')), []);
+  const destination = await prepare(windowsFingerprints);
+  assert.equal(await prepare(() => assert.fail('Cold verifier reused')), destination);
+});
+
+if (process.platform === 'win32') test('a short Windows sharing violation retries only the verified rename', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-sharing-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(source);
+  fs.writeFileSync(join(source, 'cli'), 'verified');
+  const expected = fingerprint(source);
+  const rename = fs.promises.rename;
+  const attempts = [];
+  t.mock.method(fs.promises, 'rename', async (from, to) => {
+    attempts.push(from);
+    assert.equal(fingerprint(join(from, 'service')), expected);
+    if (attempts.length === 1) throw Object.assign(new Error('locked'), { code: 'EBUSY' });
+    return rename(from, to);
+  });
+  const installed = await retainedRuntime(root, root, expected);
+  assert.equal(fingerprint(join(installed, 'service')), expected);
+  assert.deepEqual(attempts, [attempts[0], attempts[0]]);
 });
 
 test('wait for macOS verification and user choice before an explicit relaunch', async t => {

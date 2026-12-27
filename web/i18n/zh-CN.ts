@@ -3,6 +3,7 @@ import type { Messages } from './en.js';
 export const zhCN = {
   // Language and shared controls
   windowTitle: "Rho 工作区",
+  desktopMenu: "菜单",
   language: "语言",
   followSystem: "跟随系统",
   systemLanguage: "跟随系统",

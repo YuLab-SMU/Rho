@@ -39,6 +39,20 @@ test('local removable media, network mounts and project ownership are distinct',
   await assert.rejects(lease(dir), { kind: 'conflict' });
 });
 
+if (process.platform === 'win32') test('Windows verifies a local project without PowerShell on PATH', async t => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), 'Rho 测试 01-'));
+  t.after(() => fs.rmdir(root));
+  const previous = process.env.PATH;
+  try {
+    process.env.PATH = root;
+    assert.equal(await volume(root), 'local');
+    assert.equal(await volume(path.join(root, 'missing')), 'unknown');
+  } finally {
+    if (previous === undefined) delete process.env.PATH;
+    else process.env.PATH = previous;
+  }
+});
+
 test('one receipt, transaction, event and version, with owner isolation and bounded reads', async t => {
   const { open, file } = await fixture(t, { ...storeLimits, pending: 1, retainActivity: 2, retainEvents: 2 });
   const seen = [];

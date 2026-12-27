@@ -137,6 +137,30 @@ function frameOptions(windows, theme) {
   };
 }
 
+// Only the normalized desktop theme enters this document. The isolated
+// preload supplies localized text and progress without exposing an API.
+function startupPage({ chrome, ink, scheme }) {
+  return 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <title>Rho</title>
+    <style>
+      body { margin:0; min-height:100vh; display:grid; place-items:center; text-align:center;
+        background:${chrome}; color:${ink}; color-scheme:${scheme}; font:14px system-ui,sans-serif }
+      header { position:fixed; inset:0 0 auto; height:${TITLEBAR_HEIGHT}px; -webkit-app-region:drag }
+      h1 { display:flex; align-items:center; justify-content:center; gap:12px; font-size:28px; font-weight:600 }
+      span { background:#5046c8; color:white; border-radius:11px; width:44px; font:31px/42px Georgia,serif; padding-bottom:2px }
+      p { margin:16px auto 12px; opacity:.8 }
+      progress { width:228px; height:6px; accent-color:${scheme === 'dark' ? '#a49bff' : '#5046c8'} }
+    </style>
+    <header></header>
+    <main>
+      <h1><span aria-hidden="true">ρ</span>Rho</h1>
+      <p id="stage" role="status"></p>
+      <progress aria-labelledby="stage"></progress>
+    </main>`);
+}
+
 function legacyFallbackCss() {
   return [
     'html:not([data-rho-desktop]) .application {',
@@ -157,7 +181,7 @@ function legacyFallbackCss() {
   ].join('\n');
 }
 
-function chromeController({ nativeTheme, screen, profile, ipcMain, windows = process.platform === 'win32' }) {
+function chromeController({ nativeTheme, screen, profile, ipcMain, windows = process.platform === 'win32', showMenu }) {
   const themeFile = join(profile, 'theme.json');
   const boundsFile = join(profile, 'window-state.json');
   const clients = new Map();
@@ -250,6 +274,14 @@ function chromeController({ nativeTheme, screen, profile, ipcMain, windows = pro
     return snapshot(entry.win);
   });
 
+  // Windows' title bar overlay hides the native menu bar. The renderer
+  // can request the existing menu only, never select an action or window.
+  if (windows) ipcMain.on('rho-desktop:menu', event => {
+    if (!allowed(event)) return;
+    const { win } = clients.get(event.sender);
+    if (win.isFocused()) showMenu(win);
+  });
+
   ipcMain.on('rho-desktop:chrome-ready', event => {
     if (!allowed(event)) return;
     const entry = clients.get(event.sender);
@@ -335,23 +367,45 @@ function chromeController({ nativeTheme, screen, profile, ipcMain, windows = pro
       };
       clients.set(contents, entry);
       applyThemeToWindow(win);
+      // F10 also works with a compatible service predating the menu button.
+      if (windows) contents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown' || input.key !== 'F10' || input.isAutoRepeat ||
+            input.control || input.shift || input.alt || input.meta || !win.isFocused() ||
+            !localPage(contents.getURL(), target.origin)) return;
+        event.preventDefault();
+        showMenu(win);
+      });
 
+      // At fractional Windows scales getNormalBounds rounds the outer
+      // frame outwards. Feeding that width back to the constructor grows
+      // the window on every launch. Keep the logical client size and
+      // remember the last normal size across maximization/full screen.
+      let normalSize;
+      const rememberSize = () => {
+        if (!windows || !persistBounds || !win.getContentBounds || win.isDestroyed?.() ||
+            win.isMaximized?.() || win.isFullScreen?.() || win.isMinimized?.()) return;
+        const { width, height } = win.getContentBounds();
+        if (width > 0 && height > 0) normalSize = { width, height };
+      };
+      rememberSize();
       const saveBounds = () => {
         if (!persistBounds || win.isDestroyed?.()) return;
         if (typeof win.isMinimized === 'function' && win.isMinimized()) return;
+        rememberSize();
         const rect = typeof win.getNormalBounds === 'function' ? win.getNormalBounds() : win.getBounds?.();
         if (!rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) return;
         writeJson(boundsFile, {
           x: Math.round(rect.x),
           y: Math.round(rect.y),
-          width: Math.max(MIN_WIDTH, Math.round(rect.width)),
-          height: Math.max(MIN_HEIGHT, Math.round(rect.height)),
+          width: Math.max(MIN_WIDTH, Math.round(normalSize?.width ?? rect.width)),
+          height: Math.max(MIN_HEIGHT, Math.round(normalSize?.height ?? rect.height)),
           maximized: typeof win.isMaximized === 'function' ? !!win.isMaximized() : false,
         });
       };
 
       const scheduleSave = () => {
         if (!persistBounds) return;
+        rememberSize();
         if (entry.saveTimer) clearTimeout(entry.saveTimer);
         entry.saveTimer = setTimeout(() => {
           entry.saveTimer = null;
@@ -407,6 +461,7 @@ module.exports = {
   normalizeBounds,
   cascadeBounds,
   frameOptions,
+  startupPage,
   legacyFallbackCss,
   chromeController,
 };

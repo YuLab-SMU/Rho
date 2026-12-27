@@ -219,6 +219,18 @@ html[data-rho-desktop="win32"] .topbar {
   padding-right: 146px;
 }
 
+.topbar-actions .desktop-menu {
+  width: auto;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+
+.desktop-menu svg { display: none; }
+@container (max-width: 820px) {
+  .desktop-menu span { display: none; }
+  .desktop-menu svg { display: block; }
+}
+
 html[data-rho-desktop="win32"] .companion-bar {
   padding-right: 146px;
 }
