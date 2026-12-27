@@ -989,6 +989,11 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     if (closeList) setSearchFocused(false);
   };
 
+  const hasFoldableItems = useMemo(
+    () => lines.some(l => lineFiles(layers, l.id).made.length > 3 || lineFiles(layers, l.id).used.length > 3)
+      || [...layers.nodes.values()].some(n => n.level === 'ask' && n.children.length >= 3),
+    [lines, layers],
+  );
   const partialFolders = serverProj.supported && serverProj.partialFolders;
   const coverage = <><ObservationWarning issues={issues} />{partialFolders && <div className="graph-coverage">
     {partialFolders.length > 1 ? <details>
@@ -1009,11 +1014,6 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
       : (activePivotIdx + dir + pivots.length) % pivots.length;
     reveal(pivots[nextIdx]!.targetId);
   };
-  const hasFoldableItems = useMemo(
-    () => lines.some(l => lineFiles(layers, l.id).made.length > 3 || lineFiles(layers, l.id).used.length > 3)
-      || [...layers.nodes.values()].some(n => n.level === 'ask' && n.children.length >= 3),
-    [lines, layers],
-  );
 
   return <MapNotes.Provider value={mapNotes}><section className="graph-page" aria-labelledby="graph-title">
     <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>

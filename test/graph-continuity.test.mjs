@@ -8,6 +8,7 @@ import { externalSessionId } from '@rho-workspace/plugin-agent/external-session'
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { RhoClient } from '../dist/client.js';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
 import { WorkLayersService } from '../dist/graph/service.js';
 
 const at = sec => new Date(1700000000000 + sec * 1000).toISOString();
@@ -321,4 +322,26 @@ test('unavailable and truncated command sources never become cached empty histor
   ports.readTerminalCommands = async () => [];
   assert.equal((await read()).projection.turns.length, 0);
   assert.equal((await read()).l2Hit, true);
+});
+
+test('opening Graph on an empty project renders the empty state without a React hook error', { timeout: 30000 }, async t => {
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser('auto')); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  t.after(() => browser.close());
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-empty-graph-')));
+  const service = await new RhoService({ root, stateDir: path.join(root, '.service'),
+    coreBinary: '/missing', rscript: '/missing', example: false }).start();
+  t.after(async () => {
+    await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const project = await admin.call('project.create', { name: 'Empty graph' });
+  const page = await browser.newPage({ locale: 'en-US', reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } });
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.stack ?? error.message));
+  await page.goto(`${service.url}/#project=${encodeURIComponent(project.id)}&page=graph`);
+  await page.getByRole('heading', { name: 'Nothing recorded yet', exact: true }).waitFor({ timeout: 10000 });
+  assert.deepEqual(pageErrors, []);
 });
