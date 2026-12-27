@@ -14,10 +14,10 @@ export function ChoiceOptions({ statement, trace, conversationId, client, projec
   statement: Statement; trace?: Trace; conversationId: string | null; client: BrowserClient; projectId: string;
   onPath: (path: string) => void; onSent?: (conversationId: string) => void;
 }) {
+  void trace;
   const [asking, setAsking] = useState<number | null>(null);
-  const later = (path: string) => trace?.files.find(f => f.path === path)?.later;
-  const files = (links: string[]) => links.map(path => <button key={path} className="work-file" title={path + (later(path) === 'kept' ? (" " + uiText("· a newer version was kept since this was written")) : later(path) === 'written' ? (" " + uiText("· written again since this was written")) : '')} onClick={() => onPath(path)}>
-    <Icon name={/\.(png|jpe?g|svg)$/i.test(path) ? 'image' : /\.(csv|tsv)$/i.test(path) ? 'table' : 'file'} size={13} /><span>{path.split('/').at(-1)}</span>{later(path) && <small>{uiText("changed since")}</small>}</button>);
+  const files = (links: string[]) => links.map(path => <button key={path} className="work-file" title={path} onClick={() => onPath(path)}>
+    <Icon name={/\.(png|jpe?g|svg)$/i.test(path) ? 'image' : /\.(csv|tsv)$/i.test(path) ? 'table' : 'file'} size={13} /><span>{path.split('/').at(-1)}</span></button>);
   const { topic, rest } = topicOf(withoutPaths(statement.text, statement.links));
   const options = statement.alternatives ?? [];
   return <div className={'choice' + (topic ? '' : ' untitled')}>

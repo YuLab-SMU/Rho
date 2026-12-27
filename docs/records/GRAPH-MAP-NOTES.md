@@ -1,54 +1,97 @@
-# Agent notes on the Activity map
+# Unified smart-folding Activity map and background inquiry synthesis
 
-On December 26, 2026, the bike-share example showed three work lines and
-34 steps. “When does the city need bikes?” led to the files and the finding
-about two weekday peaks. The card left a practical question open. Did the
-same pattern hold at individual stations?
+On December 27, 2026, inspecting `Mouse-KO-DGE` and `City bike-share demand`
+in a real browser exposed three product problems across the Graph views:
+
+1. **Splitting meaning and execution across separate tabs created page sprawl.**
+   Because inquiry turning points are derived directly from the recorded work
+   and files on the Activity map, placing them in a separate `Inquiry web`
+   canvas forced people to switch between two competing graphs of the same
+   project.
+2. **Flat raw layouts treated turning points and routine plumbing equally.**
+   On `Mouse-KO-DGE`, 10 output files and 4 activities rendered as 22 heavy
+   solid boxes fanning out 35 wires; routine setup/bookkeeping steps occupied
+   the same visual weight as pivotal QC discoveries and model decisions.
+3. **Opaque nested cards and `200%` physical magnification clashed with IDE chrome.**
+   CSS scaling up to `2.0` blew 14 px card text up to 28 px solid bricks that
+   duplicated the right-hand Inspector and drowned out the network topology.
 
 ## What changed
 
-Select a work line, conversation group, message, activity or step and choose
-**Ask Agent for a note**. Rho prepares a new message in the side panel.
-Sending it uses the chosen Agent with its usual permissions. The message
-asks it to read that branch with `rho_graph_read`, explain a result or choice
-in the original question’s language, identify a remaining question and cite
-specific work IDs. Opening the map alone starts no Agent.
+### 1. Background sub-agent synthesis (`src/graph/synthesizer.ts`)
+- `GraphSynthesizer` and `project.graph.synthesize` (`effect: 'document'`,
+  `agent: 'never'`, `local: true`, `paired: false`) distill completed project
+  records (`<= 42 KiB` redacted Evidence Packet) in an isolated scratch
+  directory (`stateDir/graph-synthesizer`, `mcpServers: []`), producing zero
+  foreground conversations or project-root transcripts.
+- Pure graph reads (`graph.read`, `project.graph.read`) remain bounded
+  observations and start no runtime or model.
+- Synthesized file paths and source node IDs are mechanically grounded against
+  real project files and `WorkLayers` IDs before saving `data.web` and
+  branch-level `MapNote`s into `graph-notes.json` through the shared
+  `Documents` buffer (never overwriting unsaved drafts or manual notes).
 
-The Inspector shows a draft with links back to those records. **Add to map**
-saves the interpretation to the project’s `graph-notes.json` through the
-shared Documents buffer. Each note keeps the target ID, a fingerprint of the
-recorded branch, the source IDs, the Agent and available model name, the
-reply time and the conversation and turn IDs. Saving a note does not verify
-a finding. The normal side conversation remains in the activity history.
+### 2. One single unified Graph — no sub-page switcher (`src/graph/inquiry-binding.ts`, `src/layers-layout.ts`, `web/graph.tsx`, `web/graph-findings.tsx`)
+- Removed both the separate `Inquiry web` tab and the `Findings | Activity map`
+  heading switcher row so `Graph` is one single canvas with a single 42 px
+  toolbar.
+- Merged `Findings` verification capabilities (`ClaimEvidence`: consistency
+  checks, `ColumnCheck`, JSON `FileChanges`, `RecordedFigure` before/after
+  toggle, and pull-based `Open traced/matching/saved version` snapshot reader)
+  directly into `ClaimCard` selection on the unified Graph, alongside a compact
+  `Findings · N` toolbar jump-popover.
+- `bindInquiryToLayers` binds synthesized discoveries (`anomaly`), choices
+  (`decision`), conclusions (`finding`), and unresolved checks (`open`) directly
+  onto their owning `WorkLayers` lines, activities, claims, and hero files.
+- **Smart stretching vs. smart folding/stacking (`Smart fold` / `智能折叠`)**:
+  - **Stretched**: Activities carrying a synthesized turning point stretch into
+    milestone rows showing a semantic dot, human-readable title, and 1-line
+    monospace metric/trade-off whisper; closed `LineCard`s on multi-line DAGs
+    show their lead turning-point whisper and stage figure; up to 2 hero
+    figures per line render compact thumbnails; unresolved checks appear as
+    dashed **Open inquiry** cards at the foot of `Concluded`.
+  - **Folded / stacked**: Consecutive routine activities collapse into a quiet
+    `N routine steps` pill, and secondary output tables/files (`> 3` outputs)
+    stack into layered role decks (`N result tables`, `N auxiliary outputs`)
+    that fan out in place on click or via the toolbar `Smart fold` toggle.
+  - Deep-linking or searching any stacked file or step (`focusedId`) unstacks
+    and reveals it automatically.
+- **Interactive pivot stepping & compact floating Inspector (`web/graph-inspector.tsx`, `web/graph.css`)**:
+  - Replaced the floor-to-ceiling flex-column sidebar with an auto-height,
+    frosted-glass floating HUD card (`position: absolute; top: 12px; right: 12px;
+    width: 334px`) that promotes synthesized milestone summaries directly into
+    the card header, folds raw file/step provenance into `<details>` accordions,
+    supports `−` pill minimization, and pans right-side `Made`/`Concluded` nodes
+    clear of the card.
 
-**Agent notes** lists drafts and saved notes. Turn off **Show on map** to
-read the original graph. Removing a saved note leaves the conversation
-available. Replay hides the layer. A changed or missing branch requires
-review. This check covers the recorded branch and does not establish that
-the files on disk are current or that the cited records support the wording.
+### 3. Sub-agent enhanced narrative Timeline (`web/timeline.tsx`, `web/graph.tsx`)
+- Added **`Pivots` (`转折`)** as the primary replay granularity alongside
+  `Updates` (`更新`) and `All` (`全部`), stepping chronologically across
+  synthesized discoveries, decisions, and findings.
+- Overlaid semantic milestone pins on the collapsed scrubber bar, interactive
+  turning-point chapter chips inside `.tl-dock-status` when resting, and
+  collision-free milestone flag pills/dots with vertical stems and band-hover
+  summaries inside the expanded multi-lane timeline.
 
-## What we observed
+### 4. Translucent matte visual language & `125%` zoom discipline (`web/graph.css`, `web/graph-text.ts`)
+- Replaced heavy opaque outer frames and nested pill borders with an airy
+  translucent line zone, backdrop-filtered matte nodes, 7 px semantic milestone
+  dots, soft glare-tamed figure mats, de-collided inner wire labels, and a
+  single-row toolbar.
+- Capped `zoomLimits.max` at `1.25` (`125%`) so cards stay aligned with
+  desktop workbench typography instead of magnifying into oversized billboards.
 
-A disposable copy ran in Chrome with a local Agent stand-in. The first
-reply used JSON, which made the conversation hard to scan. The final
-reply used a heading, a short explanation, a quoted question and linked
-work IDs in the Inspector. Following the new conversation had shifted the
-selected work out of sight. Keeping the original line in view and placing
-the label above a wrapping card preserved the source text.
+## Verification
 
-The browser run saved the draft, reloaded it, hid and restored the layer,
-opened the cited original question and removed the note. An unrelated
-file at the same path survived a save attempt. After the document was
-repaired, **Reload** allowed the same draft to be saved again. This run
-tested the interaction and storage. Real model compliance, interpretation
-quality and usability with participants remain unevaluated.
-
-## Bounds
-
-`mapNoteLimits` in `src/graph/map-notes.ts` limits the browser’s work per
-branch to 512 nodes and 262,144 characters of record data. Larger branches
-need a smaller selection. A reply must fit 4,096 characters and cite one to
-three nodes in the branch. An incomplete or mismatched reply stays out of
-the saved layer. The shared document holds up to 128 notes and 262,144
-characters. A limit, pending write or conflicting edit blocks replacement.
-The current buffer and original conversation remain available.
+- **Real-Agent trials (`DeepSeek Harness` · `deepseek-flash`)**:
+  Verified on `Mouse-KO-DGE` (3 turning points, 2 stacked output decks, 1 open
+  inquiry, `0` foreground conversations) and `City bike-share demand` (3-line
+  DAG at `100%` native scale with 5 steppable turning points).
+- **Automated & live browser checks**:
+  `test/graph-inquiry-web.test.mjs`, `test/graph-map-notes.test.mjs`,
+  `test/answer-readability.test.mjs`, `test/version-handoff.test.mjs`,
+  `test/graph-continuity.test.mjs`, `test/i18n-workbench.test.mjs`,
+  `test/web-style.test.mjs`, `test/operation-definitions.test.mjs`, and
+  `test/contract-coverage.test.mjs` passed; live Chrome inspection in Dark and
+  Light modes confirmed `0` node overlaps, `0` console errors, and `0` HTTP
+  4xx/5xx responses.

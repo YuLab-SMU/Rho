@@ -164,6 +164,7 @@ const METHOD_LABELS: Record<string, string> = {
   'graph.read': 'Read work graph',
   'graph.digest': 'Read work digest',
   'project.graph.read': 'Read work graph',
+  'project.graph.synthesize': 'Synthesized inquiry graph',
   'notes.append': 'Updated shared notes',
   'notes.propose': 'Proposed a notes branch',
   'notes.branches': 'Compared notes branches',

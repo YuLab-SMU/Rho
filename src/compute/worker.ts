@@ -67,7 +67,7 @@ function publish(expected: number | null, body: unknown) {
 async function compute(job: any, layout?: RecordLayout) {
   if (job.op === 'table') return table(job, layout);
   const { project, live, input, epoch, start } = job;
-  const ports = createProjectGraphPorts(project, { layout });
+  const ports = createProjectGraphPorts(project, { layout, ...(live.principals ? { principals: live.principals } : {}) });
   if (layout) {
     ports.metadata = ownerMetadata(project.root, layout, 'rho');
     ports.consoleMetadata = ownerMetadata(project.root, layout, 'console');
@@ -85,7 +85,10 @@ async function compute(job: any, layout?: RecordLayout) {
   ports.observeOnly = live.observeOnly;
   ports.commandLimits = live.commandLimits;
   ports.execution = live.execution;
-  if (live.agentEnabled === false) ports.readExternalHarness = async () => [];
+  if (live.agentEnabled === false) {
+    ports.readExternalHarness = async () => [];
+    ports.readMcpSessions = async () => [];
+  }
   if (live.labels) ports.readAgentLabels = async () => live.labels;
   if (live.person) ports.readPersonPerspective = () => live.person;
   if (live.terminal) ports.readTerminalCommands = async () => live.terminal;

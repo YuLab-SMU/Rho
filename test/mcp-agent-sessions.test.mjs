@@ -121,6 +121,7 @@ test('listMcpAgentSessions & readMcpAgentSession surface connected external Agen
   assert.equal(turn.tools[0].output, 'DONE');
   assert.ok(turn.results.some(r => r.path === 'results/volcano_ko_vs_wt.png'));
   assert.ok(turn.results.some(r => r.path === 'results/dge_explorer.rho.html'));
+  assert.equal(turn.results.some(r => r.path === 'data/raw_counts_mouseKO.csv'), false, 'read-only input cited in Question must not be reported as a written result');
   assert.match(turn.reply, /766 down/);
 
   // Deduplication: when a native session for the same producer already exists in this project,

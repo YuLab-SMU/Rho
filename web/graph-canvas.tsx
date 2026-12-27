@@ -4,8 +4,11 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { GraphNode, FileKind } from '../src/work-graph.js';
 import { useState, useEffect, type ReactNode, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { type Preview, readPreview } from './previews.js';
-import { plural, lineName, daysOf, took, askEnd, outcomes, levelLabel, workIcon, gist, fileLabel, fileIcon, grounds, type View } from './graph-text.js';
+import { canCapture } from './canvas.js';
+import { plural, lineName, daysOf, took, askEnd, outcomes, levelLabel, workIcon, gist, fileLabel, fileIcon, type View } from './graph-text.js';
 import type { Item, Wire, Scene } from '../src/layers-layout.js';
+import type { InquiryNode } from '../src/graph/map-notes.js';
+import type { LineInquirySummary } from '../src/graph/inquiry-binding.js';
 import { type WorkLayers, type WorkNode, talksOf, lineFiles, type Claim } from '../src/work-layers.js';
 import { brandOf, BrandMark } from './brand-marks.js';
 import { Icon } from './icons.js';
@@ -15,27 +18,32 @@ import { plainText } from '../src/notes-meaning.js';
 
 function CardPreview({ client, snapshot, node, shown }: { client: BrowserClient; snapshot: WorkspaceSnapshot; node: GraphNode; shown: boolean }) {
   // A file that changes again is previewed again; until then the card keeps what it read.
-  const version = node.resource?.id + '@' + node.resource?.version;
+  const canReadDisk = !node.resource && Boolean(node.path) && canCapture(snapshot);
+  const version = node.resource
+    ? node.resource.id + '@' + node.resource.version
+    : `${node.path ?? ''}@${node.bytes ?? 0}:${node.modifiedAt ?? ''}`;
   const [read, setRead] = useState<{ version: string; preview: Preview } | null>(null);
   const preview = read?.preview ?? null;
   useEffect(() => {
-    if (!shown || !node.resource || read?.version === version) return;
+    if (!shown || (!node.resource && !canReadDisk) || read?.version === version) return;
     let live = true;
-    readPreview(client, snapshot, { path: node.path!, bytes: node.bytes, modifiedAt: node.modifiedAt, resource: node.resource ? { ...node.resource, kind: snapshot.resources.find(r => r.id === node.resource!.id)?.kind ?? 'file' } : undefined }).then(value => { if (live) setRead({ version, preview: value }); });
+    readPreview(client, snapshot, {
+      path: node.path!,
+      bytes: node.bytes,
+      modifiedAt: node.modifiedAt,
+      resource: node.resource ? { ...node.resource, kind: snapshot.resources.find(r => r.id === node.resource!.id)?.kind ?? 'file' } : undefined,
+    }).then(value => { if (live) setRead({ version, preview: value }); });
     return () => { live = false; };
-  }, [shown, version]);
+  }, [shown, version, canReadDisk]);
   if (!preview) return <span className="graph-preview loading" aria-hidden="true" />;
   if (preview.kind === 'image') return <span className="graph-preview image"><img src={preview.url} alt="" /></span>;
   return <span className="graph-preview none">{preview.kind === 'table' ? plural(preview.total, 'row') + ' × ' + plural(preview.width, 'column') : preview.note}</span>;
 }
 
 export function GraphHead({ counts, modes, omitted = 0, reading, children }: { modes?: ReactNode; counts: { lines: number; talks: number; asks: number; steps: number; claims: number; stale?: number; typed: number } | null; omitted?: number; reading?: { read: number; of: number } | null; children?: ReactNode }) {
+  void counts; void modes; void omitted; void reading;
   return <header className="graph-head">
-    <div className="graph-heading">
-      <h1 id="graph-title" className={modes ? 'visually-hidden' : undefined}>{uiText("Graph")}</h1>{modes}
-      <p>{counts ? [plural(counts.lines, 'line'), counts.talks > 0 ? plural(counts.talks, 'conversation') : '', plural(counts.steps, 'step'), counts.claims > 0 ? plural(counts.claims, 'claim') : ''].filter(Boolean).join(' · ') : uiText("Work graph across lines, files and claims")}
-        {reading ? (" " + uiText("· Reading {0}/{1}…", reading.read + 1, reading.of)) : ''}{omitted > 0 ? (" " + uiText("· {0} omitted", omitted)) : ''}</p>
-    </div>
+    <h1 id="graph-title" className="visually-hidden">{uiText("Graph")}</h1>
     {children && <div className="graph-tools">{children}</div>}
   </header>;
 }
@@ -46,37 +54,35 @@ const Flag = ({ text, waiting }: { text: string; waiting: boolean }) => <span cl
 // What a line of work comes to, in the few words its card and its frame both carry.
 export function lineFacts(layers: WorkLayers, node: WorkNode) {
   const claims = layers.claims.filter(c => c.line === node.id), findings = claims.filter(c => c.kind === 'finding').length, choices = claims.length - findings;
-  const stale = claims.filter(c => c.trace?.files.some(f => f.later)).length;
   const lineAsks = talksOf(layers, node.id).flatMap(t => t.asks);
   const made = lineFiles(layers, node.id).made.length;
   const asks = lineAsks.filter(ask => !ask.terminal && !ask.person).length;
-  return [asks ? plural(asks, 'message') : '', plural(node.steps, 'step'), made ? plural(made, 'file') + ' made' : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', stale ? stale + ' stale' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean);
+  return [asks ? plural(asks, 'message') : '', plural(node.steps, 'step'), made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean);
 }
 
 interface LineReplayBeat { caption: string; isFailed: boolean; action: string; touchedPath: string | null; lineDone: number; lineTotal: number; at: number }
 
-export function LineCard({ item, node, layers, figure, client, snapshot, near, selected, dimmed, later, flag, waiting, hasIn, hasOut, replay, replaySoft, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; layers: WorkLayers; figure?: GraphNode; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; flag: string | null; waiting: boolean;
+export function LineCard({ item, node, layers, lineInquiry, figure, client, snapshot, near, selected, dimmed, later, flag, waiting, hasIn, hasOut, replay, replaySoft, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; layers: WorkLayers; lineInquiry?: LineInquirySummary; figure?: GraphNode; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; flag: string | null; waiting: boolean;
   hasIn: boolean; hasOut: boolean; replay: LineReplayBeat | null; replaySoft: boolean; onToggle: () => void }) {
   const talks = talksOf(layers, node.id), brand = node.agents?.length === 1 ? brandOf(node.agents[0]!) : null;
   const claims = layers.claims.filter(c => c.line === node.id);
-  const staleCount = claims.filter(c => c.trace?.files.some(f => f.later)).length;
   const madeCount = lineFiles(layers, node.id).made.length;
   const name = lineName(node);
+  const lead = !node.quiet && !item.brief ? lineInquiry?.lead ?? null : null;
+  const rawFinding = !node.quiet && !item.brief
+    ? (lineInquiry?.findings[0]?.title ?? plainText(claims.find(c => c.kind === 'finding')?.text ?? ''))
+    : '';
+  const leadFinding = rawFinding && rawFinding !== lead?.title ? rawFinding : '';
+  const pivotCount = lineInquiry?.turningPoints.length ?? 0;
   const compactMeta = [
     daysOf(node.start, node.end),
-    talks.length > 1 ? plural(talks.length, 'talk') : '',
+    pivotCount > 0 ? uiText("{0} pivots", pivotCount) : (talks.length > 1 ? plural(talks.length, 'talk') : ''),
     madeCount ? plural(madeCount, 'file') : '',
     claims.length ? plural(claims.length, 'claim') : '',
     node.failed ? node.failed + ' failed' : '',
   ].filter(Boolean);
   const replayPct = replay ? Math.min(100, Math.round((replay.lineDone / replay.lineTotal) * 100)) : 0;
-  // Subtle segmented step-outcome meter (inspired by workflow node cards) — only shown when the card has room.
-  const segTotal = 16;
-  const showSegs = !item.brief && !figure && !replay && !node.quiet && node.steps > 0;
-  const filledSegs = showSegs ? Math.min(segTotal, Math.max(2, Math.round(Math.log2(node.steps + 1) * 3.2))) : 0;
-  const failedSegs = showSegs && node.failed > 0 ? Math.min(filledSegs, Math.max(1, Math.round((node.failed / Math.max(1, node.steps)) * filledSegs))) : 0;
-  const okSegs = Math.max(0, filledSegs - failedSegs);
-  return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (staleCount > 0 ? ' has-stale' : '') + (node.failed > 0 ? ' has-failed' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
+  return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (node.failed > 0 ? ' has-failed' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
     data-node={item.id} data-kind="line" style={{ left: item.x, top: item.y, width: item.width, minHeight: item.height }} data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
@@ -88,16 +94,16 @@ export function LineCard({ item, node, layers, figure, client, snapshot, near, s
         {node.steps > 0 && <small>{plural(node.steps, 'step')}</small>}
       </span>
       <span className="lg-line-head"><strong className="graph-node-title" title={name}>{name}</strong></span>
-      {!figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
-      {showSegs && (
-        <span className="lg-seg-bar" aria-hidden="true">
-          {Array.from({ length: segTotal }, (_, i) => (
-            <i key={i} className={i < okSegs ? 'ok' : i < filledSegs ? 'bad' : ''} />
-          ))}
-        </span>
-      )}
+      {lead && <span className={'lg-lead-whisper kind-' + lead.kind} title={lead.summary}>
+        <i className={'lg-milestone-dot kind-' + lead.kind} aria-hidden="true" />
+        <span>{lead.title}</span>
+      </span>}
+      {leadFinding && <span className="lg-lead-whisper kind-finding" title={leadFinding}>
+        <i className="lg-milestone-dot kind-finding" aria-hidden="true" />
+        <span>{leadFinding}</span>
+      </span>}
+      {!lead && !figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
       <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
-      {staleCount > 0 && <span className="lg-stale-strip"><Icon name="info" size={11} stroke={2} />{plural(staleCount, 'stale claim')} {uiText("· file updated")}</span>}
       {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? uiText("Needs your choice") : flag}</span>}
       {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}
       {replay && <span className={'lg-replay-ticker' + (replay.isFailed ? ' bad' : '')}>
@@ -113,7 +119,7 @@ export function LineCard({ item, node, layers, figure, client, snapshot, near, s
   </div>;
 }
 
-export function Frame({ item, viewport, node, layers, hasIn, hasOut, replayActive, replaySoft, selected, dimmed, onSelect, onToggle }: { item: Item; viewport?: { x: number; width: number }; node: WorkNode; layers: WorkLayers; hasIn: boolean; hasOut: boolean; replayActive: boolean; replaySoft: boolean; selected: boolean; dimmed: boolean; flag: string | null; onSelect: () => void; onToggle: () => void }) {
+export function Frame({ item, viewport, node, layers, headline, hasIn, hasOut, replayActive, replaySoft, selected, dimmed, onSelect, onToggle }: { item: Item; viewport?: { x: number; width: number }; node: WorkNode; layers: WorkLayers; headline?: string | null; hasIn: boolean; hasOut: boolean; replayActive: boolean; replaySoft: boolean; selected: boolean; dimmed: boolean; flag: string | null; onSelect: () => void; onToggle: () => void }) {
   const start = viewport ? Math.max(0, viewport.x - item.x) : 0;
   const end = viewport ? Math.min(item.width, viewport.x + viewport.width - item.x) : item.width;
   const header = viewport && end > start ? { marginLeft: start, width: end - start } : undefined;
@@ -123,45 +129,67 @@ export function Frame({ item, viewport, node, layers, hasIn, hasOut, replayActiv
     <div className="lg-frame-head" style={header} data-compact={header && header.width < 840 || undefined}>
       <button className="lg-toggle open" aria-expanded aria-label={(uiText("Close") + " ") + lineName(node)} title={uiText("Collapse line")} onClick={onToggle}><Icon name="chevron" size={14} /></button>
       <button className="lg-main" aria-pressed={selected} aria-label={uiText("Line of work: {0}", lineName(node))} onClick={onSelect} onDoubleClick={onToggle}>
-        <strong title={lineName(node)}>{lineName(node)}</strong><span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={/failed|stale/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
+        <strong title={lineName(node)}>{lineName(node)}</strong>
+        {headline ? <span className="lg-frame-headline" title={headline}>{headline}</span> : null}
+        <span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
       </button>
     </div>
   </div>;
 }
 
 // A message, an activity or a step in the work column. A message and an activity open in place.
-export function WorkRow({ item, node, selected, dimmed, later, current, flag, waiting, repeatOfParent = false, parentTitle, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; current: boolean; flag: string | null; waiting: boolean; repeatOfParent?: boolean; parentTitle?: string; onToggle: () => void }) {
+export function WorkRow({ item, node, milestone, selected, dimmed, later, current, flag, waiting, repeatOfParent = false, parentTitle, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; milestone?: InquiryNode; current: boolean; flag: string | null; waiting: boolean; repeatOfParent?: boolean; parentTitle?: string; onToggle: () => void }) {
   const can = node.level !== 'step' && node.children.length > 0;
   const bad = node.level === 'step' ? node.failed > 0 : node.level === 'ask' && node.state === 'failed';
   const meta = node.level === 'talk' ? [node.agent, plural(node.children.length, node.terminal ? 'command' : 'message'), plural(node.steps, 'step')].filter(Boolean).join(' · ')
     : node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
     : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean).join(' · ')
     : [node.outcome && node.outcome !== 'returned' && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
-  const cleanTitle = node.level === 'activity' && node.said
-    ? plainText(node.said)
-    : repeatOfParent
-      ? (parentTitle === 'Answered' ? uiText("Final reply") : uiText("Progress update"))
-      : node.level === 'step' && node.action === 'say'
-        ? plainText(node.title)
-        : node.title;
-  const fullTip = node.level === 'ask'
-    ? node.text
+  const cleanTitle = milestone
+    ? milestone.title
     : node.level === 'activity' && node.said
       ? plainText(node.said)
-      : node.level === 'step' && node.action === 'say'
-        ? plainText(node.record?.text ?? node.title)
-        : node.said ?? node.record?.detail ?? node.title;
-  return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (node.level === 'activity' && node.said ? ' narrated' : '') + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
+      : repeatOfParent
+        ? (parentTitle === 'Answered' ? uiText("Final reply") : uiText("Progress update"))
+        : node.level === 'step' && node.action === 'say'
+          ? plainText(node.title)
+          : node.title;
+  const fullTip = milestone
+    ? `${milestone.title}\n${milestone.summary}`
+    : node.level === 'ask'
+      ? node.text
+      : node.level === 'activity' && node.said
+        ? plainText(node.said)
+        : node.level === 'step' && node.action === 'say'
+          ? plainText(node.record?.text ?? node.title)
+          : node.said ?? node.record?.detail ?? node.title;
+  const milestoneWhisper = milestone
+    ? (milestone.metrics && milestone.metrics.length
+        ? milestone.metrics.slice(0, 2).join(' · ')
+        : milestone.alternative
+          ? `⇄ ${milestone.alternative}`
+          : milestone.summary)
+    : '';
+  return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (milestone ? ' milestone milestone-' + milestone.kind : (node.level === 'activity' && node.said ? ' narrated' : '')) + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
     data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-current={current || undefined} data-bad={bad || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {flag && <Flag text={flag} waiting={waiting} />}
-    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? (uiText("Close") + " ") : (uiText("Open") + " ")) + node.title} title={item.open ? uiText("Close") : node.level === 'talk' ? uiText("Show its messages") : node.level === 'ask' ? uiText("Show its activities") : uiText("Show its steps")} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
+    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? (uiText("Close") + " ") : (uiText("Open") + " ")) + cleanTitle} title={item.open ? uiText("Close") : node.level === 'talk' ? uiText("Show its messages") : node.level === 'ask' ? uiText("Show its activities") : uiText("Show its steps")} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
     <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? uiText("Notebook work") : levelLabel[node.level]}: ${cleanTitle}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
-      <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>
-      <span className="lg-text"><strong className="lg-title" title={fullTip}>{cleanTitle}</strong>
-        {node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
-        {node.level === 'ask' && !item.open && node.answer && <span className="lg-answer">{gist(node.answer)}</span>}</span>
-      <span className="lg-meta">{meta}</span>
+      {milestone
+        ? <span className={'lg-milestone-dot kind-' + milestone.kind} aria-hidden="true" />
+        : <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>}
+      <span className="lg-text">
+        {milestone && <span className={'lg-milestone-tag kind-' + milestone.kind}>
+          <span>{milestone.kind === 'decision' ? uiText("Decision") : uiText("Discovery")}</span>
+          <small>{meta}</small>
+        </span>}
+        <strong className="lg-title" title={fullTip}>{cleanTitle}</strong>
+        {milestone && milestoneWhisper && <span className="lg-milestone-whisper">{milestoneWhisper}</span>}
+        {!milestone && node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
+        {node.level === 'ask' && !item.open && node.answer && <span className="lg-answer">{gist(node.answer)}</span>}
+      </span>
+      {!milestone && <span className="lg-meta">{meta}</span>}
     </button>
   </div>;
 }
@@ -185,16 +213,39 @@ export function FileCard({ item, artifact, category, holds, from, client, snapsh
   </button>;
 }
 
-export function ClaimCard({ item, claim, selected, dimmed, later, onSelect, onHover }: CardProps & { claim: Claim }) {
-  const staleFile = claim.trace?.files.find(f => f.later);
-  const staleBy = staleFile?.changedByStep;
-  const stale = staleBy ? (uiText("Stale · changed by") + " ") + staleBy.title : staleFile?.later === 'unverified' ? uiText("Evidence unavailable · verify source") : staleFile?.later === 'kept' ? uiText("Stale · newer file version kept") : staleFile?.later === 'written' ? uiText("Stale · file changed since") : '';
-  const note = stale || grounds[claim.ground];
-  return <button className={'graph-node lg-claim kind-' + claim.kind + (stale ? ' stale' : '') + (note ? ' has-note' : '')} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}: ${claim.text}${note ? '. ' + note : ''}`}
+export function ClaimCard({ item, claim, claimInquiry, historyHint, openInquiry, selected, dimmed, later, onSelect, onHover }: CardProps & { claim?: Claim; claimInquiry?: InquiryNode; historyHint?: string; openInquiry?: InquiryNode }) {
+  if (openInquiry) {
+    return <button className="graph-node lg-claim kind-open" data-node={item.id} data-kind="open" style={place(item)} aria-pressed={selected} aria-label={`${uiText("Open inquiry")}: ${openInquiry.title}`}
+      data-dimmed={dimmed || undefined} data-later={later || undefined} onClick={onSelect}
+      onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
+      <span className="lg-milestone-dot kind-open" aria-hidden="true" />
+      <span className="lg-text">
+        <span className="lg-milestone-tag kind-open"><span>{uiText("Open inquiry")}</span></span>
+        <span className="lg-claim-text" title={openInquiry.summary}>{openInquiry.title}</span>
+      </span>
+    </button>;
+  }
+  if (!claim) return null;
+  const whisper = historyHint
+    || (claimInquiry?.metrics?.length ? claimInquiry.metrics.slice(0, 2).join(' · ') : '')
+    || (claim.paths.length ? claim.paths.slice(0, 2).map(p => p.split('/').at(-1)).join(' · ') : '');
+  const rightMeta = claim.consistency?.status === 'match'
+    ? uiText("Data aligned")
+    : claim.paths.length > 0
+      ? plural(claim.paths.length, 'file')
+      : '';
+  return <button className={'graph-node lg-claim kind-' + claim.kind} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}: ${claim.text}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
-    <span className="graph-node-icon"><Icon name={stale ? 'info' : claim.kind === 'finding' ? 'check' : 'updown'} size={13} stroke={1.9} /></span>
-    <span className="lg-text"><span className="lg-claim-text" title={claim.text}>{claim.text}</span>{note && <span className="lg-note warn" title={note}>{note}</span>}</span>
+    <span className={'lg-milestone-dot kind-' + (claim.kind === 'finding' ? 'finding' : 'decision')} aria-hidden="true" />
+    <span className="lg-text">
+      <span className={'lg-milestone-tag kind-' + (claim.kind === 'finding' ? 'finding' : 'decision')}>
+        <span>{claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}</span>
+        {rightMeta && <small>{rightMeta}</small>}
+      </span>
+      <span className="lg-claim-text" title={claim.text}>{claim.text}</span>
+      {whisper && <span className="lg-claim-whisper">{whisper}</span>}
+    </span>
   </button>;
 }
 
@@ -222,6 +273,7 @@ export function Wires({ layer, muted, scene, items, on, flowing, focusing, label
   if (!subset.length) return null;
   const few = subset.length <= 14;
   const arrowId = 'graph-arrow-' + layer, arrowOnId = 'graph-arrow-on-' + layer;
+  const placedText: Array<{ x: number; y: number }> = [];
   return <svg className={'graph-edges layer-' + layer + (muted ? ' muted' : '')} width={scene.width} height={scene.height} aria-hidden="true" style={{ overflow: 'visible' }}>
     <defs>
       <marker id={arrowId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow" /></marker>
@@ -259,9 +311,12 @@ export function Wires({ layer, muted, scene, items, on, flowing, focusing, label
       const cx2 = forward || back ? x2 - bend : x2, cy2 = forward || back ? y2 : y2 - Math.min(60, (y2 - y1) * 0.8);
       const ex = forward ? x2 - 2 : back ? x2 + 2 : x2, ey = forward || back ? y2 : y2 - 2;
       const d = `M${x1} ${y1} C${cx1} ${cy1} ${cx2} ${cy2} ${ex} ${ey}`;
-      const show = labels && !off && ((w.kind === 'flow' && (!muted || lit)) || lit || (few && !focusing && w.kind !== 'rests'));
+      const showRaw = labels && !off && ((w.kind === 'flow' && (!muted || lit)) || lit || (few && !focusing && w.kind !== 'rests'));
       const tPos = w.kind === 'flow' ? 0.5 : (idx % 2 === 0 ? 0.44 : 0.56);
       const mx = cubicAt(tPos, x1, cx1, cx2, ex), my = cubicAt(tPos, y1, cy1, cy2, ey);
+      const collides = w.kind !== 'flow' && placedText.some(p => Math.abs(p.x - mx) < 58 && Math.abs(p.y - my) < 18);
+      const show = showRaw && !collides;
+      if (show && w.kind !== 'flow') placedText.push({ x: mx, y: my });
       const pillW = Math.min(126, Math.max(54, pillText.length * 6.3 + 16));
       return <g key={w.id} data-label={w.label} data-kind={w.kind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '') + (live && (w.to === live || w.from === live) ? ' live' : '')}>
         <path d={d} markerEnd={lit ? `url(#${arrowOnId})` : `url(#${arrowId})`} />

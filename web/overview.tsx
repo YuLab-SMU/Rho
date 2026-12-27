@@ -24,6 +24,7 @@ import { AgentPage } from './agent-manage.js';
 import type { AgentTab } from './agent-tab.js';
 import { AgentAccess } from './agents.js';
 import { SharedNotes, TouchedFiles, useProjectWork, WorkSessions } from './work-progress.js';
+import { useExternalConversations } from './external-conversations.js';
 import { NotebookWorkSection, useNotebookWork } from '@rho-workspace/plugin-kernel/ui-light';
 import { SkillsWorkSection, useSkillList } from './skills-work.js';
 import { AnswerBoard } from './answer-board.js';
@@ -131,8 +132,8 @@ function OverviewHistoryMenu({ claims, snapshot, onCompare, onFileHistory, onOpe
         className="overview-history-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={uiText("File changes since notes ({0})", claims.length)}
-        title={uiText("Inspect files updated since project notes were written")}
+        aria-label={uiText("File history ({0})", claims.length)}
+        title={uiText("Inspect version history and compare file changes")}
         onClick={() => setOpen(v => !v)}
       >
         <Icon name="restore" size={14} />
@@ -147,11 +148,11 @@ function OverviewHistoryMenu({ claims, snapshot, onCompare, onFileHistory, onOpe
         onClose={() => setOpen(false)}
         className="overview-history-pop"
         role="dialog"
-        label={uiText("Files updated since notes")}
+        label={uiText("File history")}
       >
         <div className="overview-history-head">
-          <strong>{uiText("Updated since notes")}</strong>
-          <span>{claims.length} {claims.length === 1 ? 'note' : 'notes'}</span>
+          <strong>{uiText("File history")}</strong>
+          <span>{claims.length} {claims.length === 1 ? uiText("entry") : uiText("entries")}</span>
         </div>
         <ul className="overview-history-list">
           {claims.slice(0, 5).map(claim => {
@@ -168,11 +169,12 @@ function OverviewHistoryMenu({ claims, snapshot, onCompare, onFileHistory, onOpe
                 <div className="overview-history-actions">
                   {table && !table.problem && onCompare ? (
                     <button type="button" className="text-button" onClick={() => { setOpen(false); onCompare(claim); }}>{uiText("Compare changes")}</button>
-                  ) : firstPath && onFileHistory ? (
-                    <button type="button" className="text-button" onClick={() => { setOpen(false); onFileHistory(firstPath); }}>{uiText("View history")}</button>
-                  ) : !table?.problem && onCompare ? (
+                  ) : !table?.problem && onCompare && !firstPath ? (
                     <button type="button" className="text-button" onClick={() => { setOpen(false); onCompare(claim); }}>{uiText("Open file")}</button>
                   ) : null}
+                  {firstPath && onFileHistory && (
+                    <button type="button" className="text-button" onClick={() => { setOpen(false); onFileHistory(firstPath); }}>{uiText("View history")}</button>
+                  )}
                   {onOpenNotes && (
                     <button type="button" className="text-button" onClick={() => { setOpen(false); onOpenNotes(); }}>{getLanguage().t.openNotes}</button>
                   )}
@@ -217,6 +219,8 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const [hasWork, setHasWork] = useState(false);
   const workAllowed = snapshot.catalog.operations.some(o => o.method === 'project.work.read' && o.authorized);
   const work = useProjectWork(client, snapshot, section === 'overview' && workAllowed, setHasWork);
+  const externalAllowed = !linked && snapshot.catalog.operations.some(o => o.method === 'agent.sessions.list' && o.authorized);
+  const externalConversations = useExternalConversations(client, section === 'overview' && externalAllowed ? project.id : null);
   const readsKernel = snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const notebook = useNotebookWork(client, project.id, refreshKey(snapshot, 'kernel.changed'), section === 'overview' && readsKernel);
   const graphRevision = useRef<{ id: string; revision: string } | null>(null);
@@ -270,7 +274,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     op.method === 'annotation.read' && op.authorized && op.state === 'available')
     ? (snapshot.annotations as unknown as RhoOutput<'annotation.list'>).filter(a => a.status !== 'resolved') : [];
   const review = openReviews.at(-1);
-  const clean = !review && !snapshot.compositions.length && !artifacts.length && !snapshot.taskMap?.question && !snapshot.taskMap?.items.length && !snapshot.conversations?.length && !hasWork && !notebook.cells && !notebook.problem;
+  const clean = !review && !snapshot.compositions.length && !artifacts.length && !snapshot.taskMap?.question && !snapshot.taskMap?.items.length && !snapshot.conversations?.length && !externalConversations.sessions.length && !hasWork && !notebook.cells && !notebook.problem;
   const settled = !clean || ((runs !== null || !!runsProblem) && rootEntries !== null && notebookRead);
   const emptyProject = section === 'overview' && clean && runs !== null && runs.length === 0 && rootEntries !== null && notebookRead;
   // The side column earns its place only when it has something to report.
@@ -278,7 +282,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const touched = !!work.work && (work.work.files.length > 0 || work.work.omitted.fileReferences > 0);
   const side = recent || touched || workAllowed || snapshot.compositions.length > 0 || skillsChanged;
   const shownFigures = figureCount(figures.length);
-  const boarded = !!files && (!!snapshot.conversations?.length || !!work.work?.sessions.some(s => s.source === 'external-session'));
+  const boarded = !!files && (!!snapshot.conversations?.length || externalConversations.sessions.length > 0 || !!work.work?.sessions.some(s => s.source === 'external-session'));
   // An empty project leads with the step that has something behind it, and never with a claim
   // that could not be read: a failed listing keeps the Agent first.
   const guideFirst = !boarded && !review && !snapshot.compositions.length;

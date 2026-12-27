@@ -104,10 +104,18 @@ export interface LiveProjectPorts {
   readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
   readConsoleCommands?: () => Promise<ConsoleCommandRecord[] | null>;
   readExternalHarness?: (ownedSourceIds: ReadonlySet<string>) => Promise<GraphTurn[]>;
+  readMcpSessions?: (input: {
+    ownedSourceIds: ReadonlySet<string>;
+    existingSessions: ReadonlyArray<{ id: string; producer: string; sessionId: string }>;
+    ownedConversationPrincipals: ReadonlySet<string>;
+    kernelCells: readonly any[];
+    notesText: string;
+  }) => Promise<GraphTurn[]>;
   readOpenNotes?: () => Promise<OpenAnnotationSummary[]>;
   readOpenNoteThread?: (annotationId: string) => Promise<ColdAnnotationThread | null>;
   readCapturedNotesText?: (resource: { id: string; version: string }) => Promise<string | null>;
   readAgentLabels?: () => Promise<Record<string, string>>;
+  readProjectPrincipals?: () => Promise<Array<{ id: string; kind?: string; projectId?: string; label?: string; client?: unknown; conversationId?: string; added?: unknown }>>;
   notebookNames?: () => Promise<Record<string, string>>;
   readPersonPerspective?: () => PersonPerspectiveInput | null;
 }
@@ -777,6 +785,30 @@ export class WorkLayersService {
       .catch(() => null);
     const rawCells = cellsRead ?? [];
     const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSourceIds) : [];
+    const ownedConversationPrincipals = new Set<string>(
+      ownedConvs.map(c => c.principal).filter((v): v is string => typeof v === 'string' && v.length > 0),
+    );
+    const existingForMcp: Array<{ id: string; producer: string; sessionId: string }> = [
+      ...nativeFiles.filter(nf => !ownedSourceIds.has(nf.summary.id)).map(nf => ({
+        id: nf.summary.id,
+        producer: nf.producer,
+        sessionId: nf.sessionId,
+      })),
+      ...harnessTurns.map(gt => ({
+        id: gt.conversationId,
+        producer: gt.turn.by,
+        sessionId: gt.sessionId ?? gt.conversationId,
+      })),
+    ];
+    const mcpTurns = ports.readMcpSessions
+      ? await ports.readMcpSessions({
+          ownedSourceIds,
+          existingSessions: existingForMcp,
+          ownedConversationPrincipals,
+          kernelCells: rawCells,
+          notesText,
+        }).catch(() => [])
+      : [];
     const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};
     const principalName = (p: string) => p === 'browser:local' ? 'You' : p === 'operator' ? 'Operator' : (agentLabels[p] ?? p.replace(/^agent:/, 'Agent '));
     const history = await commandHistory(project.root, ports, principalName);
@@ -805,13 +837,14 @@ export class WorkLayersService {
     const termSig = contentSignature(history.terminal);
     const consoleSig = contentSignature(history.commands);
     const harnessSig = contentSignature(harnessTurns);
+    const mcpSig = contentSignature(mcpTurns);
     const pathSig = contentSignature([!!project.workspace, ...(project.sources ?? [])]);
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
     const notesSig = contentSignature(openNotes);
     const personSig = contentSignature([personPerspective]);
     const opsSig = contentSignature(pendingOperations);
     const fingerprint = contentSignature([project.root, project.name ?? path.basename(project.root), notes ?? null, walk.filesTruncated, walk.truncatedDirs,
-      cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, personSig, opsSig, ledger.token]);
+      cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, mcpSig, pathSig, notesSig, personSig, opsSig, ledger.token]);
 
     if (!observationIssues.length && entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
@@ -862,7 +895,7 @@ export class WorkLayersService {
       } catch { /* skip malformed cached row */ }
     }
 
-    const baseTurns = [...ownedTurns, ...nativeTurns, ...harnessTurns];
+    const baseTurns = [...ownedTurns, ...nativeTurns, ...harnessTurns, ...mcpTurns];
     const notebookTurns = notebookWork(rawCells as any, nbNames, {
       includeExternal: true,
       existingTurns: baseTurns,

@@ -147,7 +147,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // About from a view opens that plugin and offers the way back to the project.
   const [pluginId, setPluginId] = useState(''), [pluginReturn, setPluginReturn] = useState(false);
   const [graphResource,setGraphResource]=useState<{id:string;version:string}|null>(null);
-  const [graphPath, setGraphPath] = useState<string | null>(null);
+  const [graphPath, setGraphPath] = useState<{ path: string; seq: number } | null>(null);
   const [reviewId, setReviewId] = useState(''), [reviewAnchor,setReviewAnchor] = useState<any>(null);
   const [context, setContext] = useState(false), [navigation, setNavigation] = useState(true);
   const [feedbackContext, setFeedbackContext] = useState(false);
@@ -404,7 +404,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   }
   // The Graph keeps following the Agent's turn; the workspace keeps receiving its files.
   function showGraph() { setGraphResource(null); setGraphPath(null); const was = following; showSection('graph'); if (was) setFollowing(true); }
-  function showFileHistory(path: string) { setGraphResource(null); setGraphPath(path); showSection('graph'); }
+  function showFileHistory(path: string) { setGraphResource(null); setGraphPath(prev => ({ path, seq: (prev?.seq ?? 0) + 1 })); showSection('graph'); }
   // The Console, opened at one message's commands when a board asks for them.
   // The Console, the Notebook, the folders, a kind of file and a file itself are views of the
   // person's workspace in Studio, put there or brought forward. A tab that may not arrange a
@@ -724,8 +724,10 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   openFigureTable.current = handleOpenFigureTable;
   const compareStaleClaimRef = useRef<NonNullable<Parameters<typeof shellServices>[6]>>(() => undefined);
   compareStaleClaimRef.current = compareStaleClaim;
+  const openFileHistoryRef = useRef<(path: string) => void>(() => undefined);
+  openFileHistoryRef.current = showFileHistory;
   const shell = useMemo(() => shellServices(client, () => shellNow.current, path => linked.current(path), (id, anchor) => reviewNavigation.current(id, anchor), ask => askFigure.current(ask), dataset => openFigureTable.current(dataset), claim => compareStaleClaimRef.current(claim),
-    link ? undefined : (id, message) => draftAgent.current(id, message)), [client, link]);
+    link ? undefined : (id, message) => draftAgent.current(id, message), path => openFileHistoryRef.current(path)), [client, link]);
   const fileOnScreen = section === 'file' && shownFile ? sources?.[shownFile.row].find(item => item.key === shownFile.key) : undefined;
   const here = screen === 'plugins' ? 'plugins' : screen !== 'project' ? '' : studioOpen ? 'studio:' + (composition?.compositionId ?? compositionId) : section === 'sources' ? 'sources:' + category : section === 'file' && shownFile ? 'file:' + shownFile.row + ':' + shownFile.key : section === 'documents' ? 'files' : section === 'agent' ? 'agents' : section;
   const openConversation = (id: string) => { setSelectedConversation(id); setAgentOpen(true); setContext(false); };
@@ -1188,7 +1190,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     notebooks={notebookNames(snapshot.compositions)} sessionLinks={arrangeable && sessions ? { openSession: showNotebook, sessions: () => sessionViewOnPage(sharedWorkspace(), 'sessions') } : undefined} /></Suspense></section>
               : section === 'skills' ? <Suspense fallback={<Loading text={uiText("Opening skills…")} />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
               : section === 'rho-skills' ? <Suspense fallback={<Loading text={uiText("Opening Rho Skills…")} />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
-              : section === 'graph' ? <Suspense fallback={<Loading text={uiText("Opening the graph…")} />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} initialPath={graphPath} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
+              : section === 'graph' ? <Suspense fallback={<Loading text={uiText("Opening the graph…")} />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} initialPath={graphPath?.path ?? null} initialPathSeq={graphPath?.seq ?? 0} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : <Suspense fallback={<Loading text={t.openingProject} />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} onOpenWorkspace={openWorkspace} workspace={sharedWorkspace} onExplore={exploreFile} onFileHistory={showFileHistory} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>

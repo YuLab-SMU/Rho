@@ -124,7 +124,7 @@ export interface ShellServices {
   // Runs code from a view (a script's line) as the person's cell in the live session of its
   // language, on a page that shows the Notebook; absent where the person cannot run code there.
   runCode?(run: { viewId: string; language: 'r' | 'python'; code: string; purpose: string }): Promise<void>;
-  // Opens a comparison for a stale claim surfaced inside Project notes.
+  // Opens a comparison for a recorded file change surfaced inside Project notes.
   compareStaleClaim?(claim: {
     id: string;
     text: string;
@@ -132,6 +132,8 @@ export interface ShellServices {
     fileVersions?: readonly import('./notes-meaning.js').ClaimFileVersion[];
     staleFiles: ReadonlyArray<{ path: string; boundResourceUri?: string | null; latestResourceUri?: string | null }>;
   }): void;
+  // Opens a file's version history and provenance inspector in Graph.
+  openFileHistory?(path: string): void;
   // Project files currently known to the browser shell (read-only snapshot for sibling table/script lookup).
   projectNotes?(): string;
   // A tab-local viewport position, never document content or persistent state.

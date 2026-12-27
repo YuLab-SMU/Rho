@@ -66,7 +66,7 @@ function parseReply(text: string) {
   if (lines.length !== 1) throw new Error();
   return { title: heading[1], meaning: lines[0], open, sources };
 }
-const short = (s: unknown, limit: number) => typeof s === 'string' && s.trim().length > 0 && s.length <= limit;
+const short = (s: unknown, limit: number): s is string => typeof s === 'string' && s.trim().length > 0 && s.length <= limit;
 function valid(n: MapNote) {
   return n && short(n.node, 256) && typeof n.version === 'string' && /^[a-f0-9]{64}$/.test(n.version)
     && short(n.title, 80) && short(n.meaning, 480) && typeof n.open === 'string' && n.open.length <= 240
@@ -132,5 +132,157 @@ export function changeMapNote(previous: string | null, node: string, next: MapNo
   if (data.notes.length > mapNoteLimits.notes) throw new Error('Graph notes are full. Remove a note first.');
   const content = JSON.stringify(data, null, 2) + '\n';
   readMapNotes(content);
+  return content;
+}
+
+export const autoNoteConversation = 'rho:auto-synthesizer';
+
+export const inquiryNodeKinds = ['question', 'anomaly', 'decision', 'finding', 'open'] as const;
+export type InquiryNodeKind = typeof inquiryNodeKinds[number];
+
+export const inquiryEdgeRelations = ['led-to', 'triggered', 'pivoted', 'validated', 'supports', 'raises'] as const;
+export type InquiryEdgeRelation = typeof inquiryEdgeRelations[number];
+
+export const inquiryWebLimits = {
+  nodes: 24,
+  edges: 40,
+  headline: 160,
+  title: 96,
+  summary: 560,
+  alternative: 320,
+  metric: 40,
+  metrics: 4,
+  files: 5,
+  sources: 5,
+  edgeLabel: 48,
+};
+
+export interface InquiryNode {
+  id: string;
+  kind: InquiryNodeKind;
+  title: string;
+  summary: string;
+  alternative?: string;
+  metrics?: string[];
+  files: string[];
+  sources: string[];
+}
+
+export interface InquiryEdge {
+  id: string;
+  from: string;
+  to: string;
+  relation: InquiryEdgeRelation;
+  label: string;
+}
+
+export interface InquiryWeb {
+  version: string;
+  headline: string;
+  nodes: InquiryNode[];
+  edges: InquiryEdge[];
+  agent: string;
+  model: string | null;
+  at: string;
+}
+
+// Deterministic fingerprint of completed work in WorkLayers (ignoring graph-notes.json itself
+// and running turns), used to know whether new work has settled since the last synthesis.
+export function projectWorkFingerprint(layers: WorkLayers): string {
+  const root = layers.nodes.get(layers.root);
+  if (!root) return '';
+  const nodeRows: string[] = [];
+  let completedSteps = 0;
+  for (const id of [...layers.nodes.keys()].sort()) {
+    const n = layers.nodes.get(id)!;
+    if (n.level === 'workspace' || n.running) continue;
+    if (n.level === 'step') completedSteps++;
+    nodeRows.push(JSON.stringify([
+      n.id, n.level, n.title, n.said ?? '', n.state ?? '',
+      n.steps, n.failed, n.action ?? '', n.outcome ?? '',
+    ]));
+  }
+  const touchRows = layers.touches
+    .filter(t => t.path !== mapNotesPath && !layers.nodes.get(t.work)?.running)
+    .map(t => `${t.work}|${t.path}|${t.verb}|${t.makes ? 1 : 0}`)
+    .sort();
+  const claimRows = layers.claims
+    .map(c => JSON.stringify([c.id, c.kind, c.text, c.paths]))
+    .sort();
+  if (completedSteps === 0 && claimRows.length === 0 && touchRows.length === 0) return '';
+  return sha256Hex([nodeRows.join('\n'), touchRows.join('\n'), claimRows.join('\n')].join('\n---\n'));
+}
+
+function validInquiryNode(n: unknown): n is InquiryNode {
+  if (!n || typeof n !== 'object') return false;
+  const o = n as Record<string, unknown>;
+  if (!short(o.id, 64)) return false;
+  if (typeof o.kind !== 'string' || !(inquiryNodeKinds as readonly string[]).includes(o.kind)) return false;
+  if (!short(o.title, inquiryWebLimits.title) || !short(o.summary, inquiryWebLimits.summary)) return false;
+  if (o.alternative !== undefined && (typeof o.alternative !== 'string' || o.alternative.length > inquiryWebLimits.alternative)) return false;
+  if (o.metrics !== undefined) {
+    if (!Array.isArray(o.metrics) || o.metrics.length > inquiryWebLimits.metrics || !o.metrics.every(m => short(m, inquiryWebLimits.metric))) return false;
+  }
+  if (!Array.isArray(o.files) || o.files.length > inquiryWebLimits.files || !o.files.every(f => short(f, 256))) return false;
+  if (!Array.isArray(o.sources) || o.sources.length > inquiryWebLimits.sources || !o.sources.every(s => short(s, 256))) return false;
+  return true;
+}
+
+function validInquiryWeb(w: unknown): w is InquiryWeb {
+  if (!w || typeof w !== 'object') return false;
+  const o = w as Record<string, unknown>;
+  if (typeof o.version !== 'string' || !/^[a-f0-9]{64}$/.test(o.version)) return false;
+  if (!short(o.headline, inquiryWebLimits.headline)) return false;
+  if (!Array.isArray(o.nodes) || o.nodes.length === 0 || o.nodes.length > inquiryWebLimits.nodes) return false;
+  if (!o.nodes.every(validInquiryNode)) return false;
+  const ids = new Set(o.nodes.map(n => n.id));
+  if (ids.size !== o.nodes.length) return false;
+  if (!Array.isArray(o.edges) || o.edges.length > inquiryWebLimits.edges) return false;
+  for (const e of o.edges) {
+    if (!e || typeof e !== 'object') return false;
+    const edge = e as Record<string, unknown>;
+    if (!short(edge.id, 96) || !short(edge.from, 64) || !short(edge.to, 64)) return false;
+    if (edge.from === edge.to || !ids.has(edge.from) || !ids.has(edge.to)) return false;
+    if (typeof edge.relation !== 'string' || !(inquiryEdgeRelations as readonly string[]).includes(edge.relation)) return false;
+    if (typeof edge.label !== 'string' || edge.label.length > inquiryWebLimits.edgeLabel) return false;
+  }
+  if (!short(o.agent, 256) || !(o.model === null || short(o.model, 256))) return false;
+  if (!short(o.at, 64) || !Number.isFinite(Date.parse(o.at))) return false;
+  return true;
+}
+
+export function readInquiryWeb(content: string | null): InquiryWeb | null {
+  if (!content || content.length > mapNoteLimits.chars) return null;
+  try {
+    const data = JSON.parse(content);
+    if (data?.format !== format) return null;
+    return validInquiryWeb(data.web) ? data.web : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSynthesizedGraphNotes(previous: string | null, web: InquiryWeb, autoNotes: MapNote[] = []): string {
+  if (!validInquiryWeb(web)) throw new Error('Synthesized inquiry web is invalid.');
+  const existingNotes = previous === null ? [] : readMapNotes(previous);
+  const manualNotes = existingNotes.filter(n => n.conversation !== autoNoteConversation);
+  const manualNodes = new Set(manualNotes.map(n => n.node));
+  const mergedNotes = [...manualNotes];
+  for (const n of autoNotes) {
+    if (mergedNotes.length >= mapNoteLimits.notes) break;
+    if (manualNodes.has(n.node) || !valid(n) || mergedNotes.some(x => x.node === n.node)) continue;
+    mergedNotes.push(n);
+  }
+  const base = previous === null ? { format, notes: [] } : JSON.parse(previous);
+  const nextDoc = {
+    ...base,
+    format,
+    notes: mergedNotes,
+    web,
+  };
+  const content = JSON.stringify(nextDoc, null, 2) + '\n';
+  if (content.length > mapNoteLimits.chars) throw new Error('Graph notes exceed the document limit. Shorten graph-notes.json.');
+  readMapNotes(content);
+  if (!readInquiryWeb(content)) throw new Error('Failed to validate written inquiry web.');
   return content;
 }

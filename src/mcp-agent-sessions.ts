@@ -1,8 +1,9 @@
 import { externalSessionId, externalSessionLimits, type ExternalResult, type ExternalSessionSummary, type ExternalTool, type ExternalTurn } from '@rho-workspace/plugin-agent/external-session';
 import type { RhoOutput } from './contracts/contract.generated.js';
+import { MCP_SESSION_WHERE } from './external-work.js';
 import type { Principal } from './state.js';
 
-export const MCP_SESSION_WHERE = 'Rho CLI / MCP';
+export { MCP_SESSION_WHERE };
 
 type KernelCell = RhoOutput<'kernel.read'>['cells'][number];
 
@@ -76,6 +77,7 @@ export interface ParsedNotesSession {
   files: string;
   todo: string;
   linkedPaths: string[];
+  resultPaths: string[];
 }
 
 const sessionMarkerRe = /^\s*<!--\s*rho(?::session|-session:)\s+([A-Za-z0-9_.:-]+)\s*-->\s*$/;
@@ -173,24 +175,31 @@ export function parseNotesSessionBody(notesText: string | null | undefined, sess
   }
 
   const cleanBlock = (arr: string[]) => arr.join('\n').trim();
-  const fullBody = sectionLines.join('\n');
-  const linked = new Set<string>();
-  for (const m of fullBody.matchAll(/!?\[[^\]\n]*\]\((?:<([^>]+)>|([^\s)]+))\)/g)) {
-    const p = (m[1] ?? m[2] ?? '').trim();
-    if (p && !/^[a-z][a-z0-9+.-]*:/i.test(p) && !p.startsWith('#') && !p.startsWith('/')) {
-      linked.add(p.replace(/^\.\//, ''));
+  const extractLinks = (text: string) => {
+    const out = new Set<string>();
+    for (const m of text.matchAll(/!?\[[^\]\n]*\]\((?:<([^>]+)>|([^\s)]+))\)/g)) {
+      const p = (m[1] ?? m[2] ?? '').trim();
+      if (p && !/^[a-z][a-z0-9+.-]*:/i.test(p) && !p.startsWith('#') && !p.startsWith('/')) {
+        out.add(p.replace(/^\.\//, ''));
+      }
     }
-  }
+    return [...out];
+  };
+  const keyResults = cleanBlock(buckets.keyResults!);
+  const files = cleanBlock(buckets.files!);
+  const linkedPaths = extractLinks(sectionLines.join('\n'));
+  const resultPaths = extractLinks([keyResults, files].filter(Boolean).join('\n'));
 
   return {
     title,
     question: cleanBlock(buckets.question!),
     dataAndMethod: cleanBlock(buckets.dataAndMethod!),
-    keyResults: cleanBlock(buckets.keyResults!),
+    keyResults,
     choices: cleanBlock(buckets.choices!),
-    files: cleanBlock(buckets.files!),
+    files,
     todo: cleanBlock(buckets.todo!),
-    linkedPaths: [...linked],
+    linkedPaths,
+    resultPaths,
   };
 }
 
@@ -213,6 +222,14 @@ function cellFiles(cell: KernelCell): string[] {
   for (const f of cell.files ?? []) seen.add(f.path);
   for (const s of cell.saved ?? []) seen.add(s.path);
   return [...seen].slice(0, 32);
+}
+
+function cellReadFiles(cell: KernelCell): string[] {
+  const seen = new Set<string>();
+  const observed = (cell as { observedFiles?: Array<{ path: string; how: 'read' | 'wrote' }> }).observedFiles;
+  for (const f of observed ?? cell.files ?? []) if (f.how === 'read') seen.add(f.path);
+  for (const f of cell.files ?? []) if (f.how === 'read') seen.add(f.path);
+  return [...seen];
 }
 
 function cellWrittenFiles(cell: KernelCell): string[] {
@@ -378,10 +395,14 @@ export function readMcpAgentSession(
 
   tools.sort((a, b) => a.at.localeCompare(b.at));
 
-  // 3. Include linked result files cited in the Agent's project notes.
+  // 3. Include deliverable result files cited in Key results / Files of the Agent's project notes,
+  // excluding files that kernel cells only read as inputs and never wrote.
+  const writtenByCells = new Set(cells.flatMap(cellWrittenFiles));
+  const readOnlyCellPaths = new Set(cells.flatMap(cellReadFiles).filter(p => !writtenByCells.has(p)));
   const noteToolId = tools.find(t => t.name === 'notes.append')?.id ?? tools.at(-1)?.id ?? 'notes';
-  for (const p of notes?.linkedPaths ?? []) {
-    if (p === 'project-notes.md' || resultsMap.size >= 64) continue;
+  const noteDeliverables = notes?.resultPaths?.length ? notes.resultPaths : (notes?.linkedPaths ?? []);
+  for (const p of noteDeliverables) {
+    if (p === 'project-notes.md' || readOnlyCellPaths.has(p) || resultsMap.size >= 64) continue;
     if (!resultsMap.has(p)) resultsMap.set(p, { path: p, toolId: noteToolId });
   }
 

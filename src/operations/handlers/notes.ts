@@ -4,7 +4,7 @@ import { handleNotesAppend } from '../../routes/notes-append.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function notesAppend(this: ServicePorts, { principal, b, p, owners }: ProjectCall) {
-  return handleNotesAppend(
+  const res = await handleNotesAppend(
     {
       project: p,
       principal,
@@ -14,6 +14,8 @@ export async function notesAppend(this: ServicePorts, { principal, b, p, owners 
     },
     b,
   );
+  this.graphSynthesizer.scheduleAuto(p);
+  return res;
 }
 
 export async function branchNotes(this: ServicePorts, { method, principal, b, p, owners, capabilities }: ProjectCall) {

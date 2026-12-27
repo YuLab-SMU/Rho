@@ -26,14 +26,15 @@ const clean = (text: string) => text.replace(/`([^`]+)`/g, '$1');
 const date = (item: Entry) => new Date(observed(item)).toLocaleString('en', {
   month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'
 });
-const caution = (claim: Claim) => {
+export const claimHistoryNote = (claim: Claim) => {
   const files = claim.trace?.files ?? [];
   const unverified = files.filter(f => f.later === 'unverified').map(f => basename(f.path)).filter(Boolean);
-  if (unverified.length) return uiText("{0} missing or unverified", unverified.slice(0, 2).join(', '));
+  if (unverified.length) return uiText("{0} · unavailable", unverified.slice(0, 2).join(', '));
   const changed = files.filter(f => f.later).map(f => basename(f.path)).filter(Boolean);
-  if (changed.length) return uiText("{0}{1} changed since this note", changed.slice(0, 2).join(', '), changed.length > 2 ? ` +${changed.length - 2}` : '');
+  if (changed.length) return uiText("{0}{1} · updated later", changed.slice(0, 2).join(', '), changed.length > 2 ? ` +${changed.length - 2}` : '');
   return '';
 };
+const historyNote = claimHistoryNote;
 
 function numericDelta(earlier: string, later: string): string | null {
   const numPattern = /^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i;
@@ -287,6 +288,62 @@ function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
   </section>;
 }
 
+export function ClaimEvidence({ client, snapshot, claim }: Project & { claim: Claim }) {
+  const [selected, setSelected] = useState<Entry>();
+  const groups = useMemo(() => observations(snapshot.resources), [snapshot.resources]);
+  const check = claim.consistency;
+  const paths = [...new Set([...claim.paths, ...(check?.inputs ?? [])])];
+  const files = paths.map(path => {
+    const trace = claim.trace?.files.find(file => file.path === path);
+    const versions = groups.get(path) ?? [];
+    const match = versions.find(item => item.version === trace?.boundSha256);
+    return { path, trace, versions, match };
+  });
+  const pairs = files.filter(f => f.versions.length > 1 && observed(f.versions[0]) > observed(f.versions[1]));
+  const json = pairs.filter(f => /\.json$/i.test(f.path))
+    .sort((a, b) => observed(b.versions[0]) - observed(a.versions[0]))[0];
+  const figure = files.find(f => f.versions.length && /\.(png|jpe?g|svg)$/i.test(f.path));
+  const [picked, setPicked] = useState('');
+  const chosen = pairs.find(f => f.path === picked && /\.json$/i.test(f.path)) ?? json;
+  const assignment = !check && literalAssignment(clean(claim.text));
+  const delimited = files.filter(f => f.versions.length && /\.(csv|tsv)$/i.test(f.path));
+  const hasAnyEvidence = Boolean(check || (assignment && delimited.length) || chosen || figure || files.some(f => f.versions.length > 0 || f.trace?.kept || f.match));
+  if (!hasAnyEvidence) return null;
+  return <div className="gi-claim-evidence" role="region" aria-label={uiText("File history")}>
+    {check && <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
+    {assignment && !!delimited.length && <ColumnCheck client={client} projectId={snapshot.project.id}
+      field={assignment.field} value={assignment.value} entries={delimited.map(f => f.versions)} open={setSelected} />}
+    {chosen && <FileChanges key={chosen.versions[0].id + chosen.versions[1].id}
+      client={client} snapshot={snapshot} pair={[chosen.versions[0], chosen.versions[1]]} open={setSelected} text={claim.text} />}
+    {figure && <RecordedFigure key={figure.path} group={figure.versions.length > 1 && observed(figure.versions[0]) === observed(figure.versions[1]) ? figure.versions.slice(0, 1) : figure.versions} client={client} snapshot={snapshot} open={setSelected} />}
+    {files.some(f => f.versions.length > 0 || f.trace?.kept || f.match) && <details className="gi-disclosure finding-files" open={!chosen && !figure}>
+      <summary>{check ? (uiText("File history ·") + " ") + files.length : uiText("Recorded versions")} ({files.length})</summary>
+      <div className="gi-disclosure-body">
+        {files.map(({ path, trace, versions, match }) => {
+          const ref = trace?.kept?.resource;
+          const tracedItem = ref && snapshot.resources.find(item => item.id === ref.id && item.version === ref.version);
+          return <div key={path} className="gi-evidence-file-row">
+            <strong>{path}{check?.inputs.includes(path) && (" " + uiText("· declared input"))}</strong>
+            {check && <span>{uiText("Recorded")} {trace?.boundSha256?.slice(0, 8) ?? uiText("unknown")} {uiText("· Current")} {trace?.currentSha256?.slice(0, 8) ?? uiText("unknown")}</span>}
+            {trace?.later && <span>{trace.later === 'unverified' ? uiText("Unverified") : uiText("Changed later")}</span>}
+            <div className="gi-evidence-btns">
+              {tracedItem && <button type="button" onClick={() => setSelected(tracedItem)}>{uiText("Open traced version ·")} {tracedItem.version.slice(0, 8)}</button>}
+              {match && match.version !== tracedItem?.version && <button type="button" onClick={() => setSelected(match)}>{check ? uiText("Open recorded version") : uiText("Open matching version")} · {match.version.slice(0, 8)}</button>}
+              {versions.slice(0, 2).filter(item => item.version !== tracedItem?.version && item.version !== match?.version)
+                .map(item => <button type="button" key={item.version} onClick={() => setSelected(item)} className="open-capture">
+                  {uiText("Open saved version")} <span>{date(item)} · {item.version.slice(0, 8)}</span>
+                </button>)}
+              {pairs.some(f => f.path === path) && /\.json$/i.test(path) &&
+                <button type="button" disabled={chosen?.path === path} onClick={() => setPicked(path)}>{uiText("Compare")}</button>}
+            </div>
+          </div>;
+        })}
+      </div>
+    </details>}
+    {selected && <Reader selected={fileRef(selected)} snapshot={snapshot} client={client} close={() => setSelected(undefined)} />}
+  </div>;
+}
+
 function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim; onTrace: (id: string) => void }) {
   const [selected, setSelected] = useState<Entry>();
   const groups = useMemo(() => observations(snapshot.resources), [snapshot.resources]);
@@ -378,7 +435,7 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
         }}>
         <span>{clean(item.text)}
           {item.consistency && <small data-status={item.consistency.status}>{checkLabels[item.consistency.status]}</small>}
-          {caution(item) && <small>{caution(item)}</small>}</span>
+          {historyNote(item) && <small>{historyNote(item)}</small>}</span>
         <Icon name="chevron" size={15} />
       </button>)}
       {!all && items.length > 5 && <button className="finding-more" onClick={() => setAll(true)}>{uiText("Show all")} {items.length}</button>}

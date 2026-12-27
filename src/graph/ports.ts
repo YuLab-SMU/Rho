@@ -10,6 +10,7 @@ const loadAgentPlugin = () => (agentPluginPromise ??= import('@rho-workspace/plu
 import type { Conversations } from '../conversations.js';
 import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
+import { listMcpAgentSessions, readMcpAgentSession } from '../mcp-agent-sessions.js';
 import type { Plugins } from '../plugins.js';
 import { projectNotesPath } from '../project-notes.js';
 import type { RuntimeHosts } from '../runtime-hosts.js';
@@ -130,6 +131,32 @@ export function createProjectGraphPorts(
       return turns;
     },
 
+    ...((plugins || layout) && principals ? {
+      readMcpSessions: async ({ ownedSourceIds, existingSessions, ownedConversationPrincipals, kernelCells, notesText }) => {
+        if (plugins && !plugins.optional('agent')) return [];
+        const granted = new Set(principals.filter(x => x.projectId === project.id && x.kind !== 'browser').map(x => x.id));
+        const rec = plugins ? plugins.recordsFor(project.id) : layout;
+        const activityEntries = rec ? rec.activity.read().entries.filter(e => granted.has(e.principal)) : [];
+        const ctx = {
+          projectId: project.id,
+          principals,
+          activityEntries,
+          kernelCells,
+          notesText,
+          existingSessions,
+          ownedConversationPrincipals,
+        };
+        const summaries = listMcpAgentSessions(ctx);
+        const turns = [];
+        for (const s of summaries) {
+          if (ownedSourceIds.has(s.id)) continue;
+          const read = readMcpAgentSession({ ...ctx, session: s.id });
+          if (read) turns.push(...externalWork(read as any, project));
+        }
+        return turns;
+      },
+    } : {}),
+
     readOpenNotes: async () => readOpenAnnotationSummaries(project.root, annotations),
 
     readOpenNoteThread: async (annotationId) => readAnnotationThreadCold(project.root, annotationId, annotations),
@@ -148,5 +175,19 @@ export function createProjectGraphPorts(
       }
       return readColdAgentLabels ? readColdAgentLabels() : {};
     },
+
+    ...(principals ? {
+      readProjectPrincipals: async () => principals
+        .filter(p => p.projectId === project.id && p.kind !== 'browser' && p.id !== 'operator')
+        .map(p => ({
+          id: p.id,
+          ...(p.kind ? { kind: p.kind } : {}),
+          projectId: p.projectId,
+          ...(p.label ? { label: p.label } : {}),
+          ...(p.client !== undefined ? { client: p.client } : {}),
+          ...(p.conversationId ? { conversationId: p.conversationId } : {}),
+          ...(p.added !== undefined ? { added: p.added } : {}),
+        })),
+    } : {}),
   };
 }

@@ -13,7 +13,7 @@ export function Sheets() {
 export function StackPicker({ suffix, files, value, pick, compact = false }: {
   suffix: string; files: { id: string; label: string }[]; value?: string; pick: (id: string) => void; compact?: boolean;
 }) {
-  const name = files.length + ' ' + suffix.toUpperCase() + ' files';
+  const name = uiText("{0} {1} files", files.length, suffix.toUpperCase());
   return <label className="file-stack" title={name + ' · ' + files[0].label} onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
     <Sheets/>{compact ? files.length : name}<Icon name="chevron" size={11}/>
     <select aria-label={name} value={value ?? ''} onChange={e => pick(e.target.value)}>

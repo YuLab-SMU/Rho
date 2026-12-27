@@ -290,6 +290,20 @@ export async function projectGraphRead(this: ServicePorts, { principal, b, p }: 
   return this.workGraph.projection(p, this.graphPorts(p), b);
 }
 
+export async function projectGraphSynthesize(this: ServicePorts, { principal, b, p }: ProjectCall) {
+  requireThat(
+    principal.id === localBrowserId || principal.id === 'operator',
+    'scope',
+    'Background graph synthesis is available to the person at this machine.',
+  );
+  if (b.statusOnly) return this.graphSynthesizer.status(p);
+  return this.graphSynthesizer.synthesize(p, {
+    force: Boolean(b.force),
+    language: b.language,
+    wait: Boolean(b.wait),
+  });
+}
+
 export async function projectWorkRead(this: ServicePorts, { principal, b, p, owners }: ProjectCall) {
   requireThat(principal.id === localBrowserId, 'scope', 'Project work is available to the person at this machine.');
   const agent = (await this.runtimes.get(p).capabilities.state()).enabled.includes('agent') ? this.plugins.optional('agent') : null;

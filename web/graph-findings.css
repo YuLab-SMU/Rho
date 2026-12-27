@@ -27,7 +27,7 @@
 .finding-list button:not(.finding-more) { width: 100%; display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 15px 14px 15px 16px; border: 0; border-bottom: 1px solid var(--color-divider); border-radius: 0; background: transparent; text-align: left; font-size: 14px; line-height: 1.6; font-weight: 420; }
 .finding-list button:hover:not(.finding-more) { background: var(--color-hover); text-decoration: none; }
 .finding-list button[aria-pressed=true]:not(.finding-more) { background: var(--color-selected); box-shadow: inset 3px 0 var(--color-accent); color: var(--color-ink); font-weight: 550; border-radius: 2px 6px 6px 2px; border-bottom-color: transparent; }
-.finding-list button small { display: block; margin-top: 6px; font-size: 12px; color: var(--color-amber-text); }
+.finding-list button small { display: block; margin-top: 6px; font-size: 12px; color: var(--color-meta); }
 .finding-list button[aria-pressed=false] svg { color: var(--color-meta); }
 .finding-evidence { min-width: 0; padding-left: clamp(22px, 3cqw, 40px); border-left: 1px solid var(--color-hairline); }
 .findings-heading { justify-content: space-between; flex-wrap: wrap; }

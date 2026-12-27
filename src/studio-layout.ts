@@ -1,4 +1,4 @@
-import { answerBoard, boardLimits } from './answer-board.js';
+import { answerBoard, boardLimits, preferredPathsForTurn } from './answer-board.js';
 import { projectPath, type GraphNode, type GraphTurn, type PathScope, type WorkGraph } from './work-graph.js';
 import { isIgnoredProjectPath } from './project-ignore.js';
 import type { LayoutNode, LayoutTree } from './shell-layout.js';
@@ -80,7 +80,7 @@ export function studioFiles(
     found.set(node.path, { path: node.path, title: node.title, role, category: node.category ?? null, lead, first, versions: versionsOf(nodes) });
   };
   for (const turn of [...graph.turns].sort((a, b) => a.start - b.start)) {
-    const board = answerBoard(graph, turn.id, unlimited, preferredPathsByConversation?.get(turn.conversationId));
+    const board = answerBoard(graph, turn.id, unlimited, preferredPathsForTurn(preferredPathsByConversation, turn));
     for (const item of board?.items ?? []) {
       const role: StudioRole | null = item.role === 'method' ? 'code' : item.role === 'primary' || item.role === 'supporting' ? 'result' : item.role === 'report' ? 'report' : item.role === 'input' ? 'input' : null;
       if (role) take(item.node, role, item.role === 'primary');

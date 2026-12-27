@@ -1,5 +1,7 @@
 import { uiLocale, uiText } from './i18n/messages.js';
 import { type WorkNode, type Claim, type Talk, type WorkLayers, talksOf } from '../src/work-layers.js';
+import type { InquiryNode } from '../src/graph/map-notes.js';
+import type { InquiryBinding } from '../src/graph/inquiry-binding.js';
 import { leadAnswerExcerpt } from '../src/answer-board.js';
 import type { IconName } from './icons.js';
 import type { FileKind } from '../src/work-graph.js';
@@ -63,10 +65,22 @@ export const lineName = (node: WorkNode) => node.level === 'line' && !node.secti
 
 // What is chosen: a piece of work at any level, one conversation of a line of work, a file as one
 // line of work stands to it, or a statement of the notes.
-export type Target = { kind: 'work'; node: WorkNode } | { kind: 'talk'; talk: Talk } | { kind: 'claim'; claim: Claim } | { kind: 'file'; path: string; line: string };
+export type Target =
+  | { kind: 'work'; node: WorkNode }
+  | { kind: 'talk'; talk: Talk }
+  | { kind: 'claim'; claim: Claim }
+  | { kind: 'file'; path: string; line: string }
+  | { kind: 'open-inquiry'; inquiry: InquiryNode; line: string };
 export const talkId = (conversationId: string) => 't:' + conversationId;
-export function targetOf(layers: WorkLayers, id: string | null): Target | null {
+export function targetOf(layers: WorkLayers, id: string | null, inquiry?: InquiryBinding | null): Target | null {
   if (!id) return null;
+  const openSep = id.indexOf('|open|');
+  if (openSep > 0 && inquiry) {
+    const line = id.slice(0, openSep);
+    const inqId = id.slice(openSep + 6);
+    const found = inquiry.byLine.get(line)?.openQuestions.find(q => q.id === inqId);
+    if (found && layers.nodes.has(line)) return { kind: 'open-inquiry', inquiry: found, line };
+  }
   const node = layers.nodes.get(id);
   if (node && node.level !== 'talk') return { kind: 'work', node };
   if (id.startsWith('t:')) {
@@ -83,7 +97,7 @@ export function targetOf(layers: WorkLayers, id: string | null): Target | null {
 }
 
 export interface View { x: number; y: number; k: number }
-export const zoomLimits = { min: 0.2, max: 2 };
+export const zoomLimits = { min: 0.28, max: 1.25 };
 // Below this zoom a card's text is too small to read; the graph opens no smaller than this.
 export const readable = 0.76;
 // An open line frame spans 4 columns; allow fitting it horizontally down to this readable scale.

@@ -101,7 +101,7 @@ export function withoutPaths(text: string, links: string[]) {
       if (hit) { out = out.slice(0, hit.index); end ||= hit[1]!; found = true; }
     }
   }
-  out = out.replace(/[\s,;]+$/, '');
+  out = out.replace(/[\s,;—–:：-]+$/, '');
   return end && !/[.!?;:]$/.test(out) ? out + end : out;
 }
 

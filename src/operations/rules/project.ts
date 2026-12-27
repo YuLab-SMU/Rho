@@ -9,6 +9,8 @@ export const project = {
     queue: 'project', records: 'observe', effect: 'read', activity: true, events: [] },
   'project.graph.read': { handler: 'projectGraphRead', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
     queue: 'compute', effect: 'read', activity: true, events: [] },
+  'project.graph.synthesize': { handler: 'projectGraphSynthesize', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'direct', effect: 'document', activity: false, events: ['document.changed'] },
   'project.list': { handler: 'projectList', stage: 'service', agent: 'never', local: true, paired: true, operator: true,
     queue: 'service', effect: 'read', activity: true, events: [] },
   'project.open': { handler: 'projectOpen', stage: 'service', agent: 'never', local: true, paired: true, operator: true,

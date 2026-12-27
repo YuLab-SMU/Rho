@@ -235,8 +235,10 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
     const src = e.source ? { source: e.source } : {};
     if (from.kind === 'run' && to.kind === 'file' && to.path && e.label === 'changed while it ran' && runStep.has(from.id)) touches.push({ work: runStep.get(from.id)!, path: to.path, verb: e.source === 'kernel-runtime' ? 'wrote' : 'changed', basis: e.basis, at: e.at, makes: true, ...src });
     else if (from.kind === 'file' && to.kind === 'run' && from.path && (e.label === 'runs' || e.label === 'named' || e.label === 'read') && runStep.has(to.id)) touches.push({ work: runStep.get(to.id)!, path: from.path, verb: e.label === 'runs' ? 'ran' : e.label === 'read' ? 'read' : 'named', basis: e.basis, at: e.at, makes: false, ...src });
-    else if (from.kind === 'question' && to.kind === 'file' && to.path && (e.label === 'changed meanwhile' || e.label === 'removed meanwhile' || e.label === 'reported result'))
-      touches.push({ work: askId(e.turn), path: to.path, verb: e.label === 'changed meanwhile' ? 'changed' : e.label === 'removed meanwhile' ? 'removed' : 'reported', basis: e.basis, at: e.at, makes: true, ...src });
+    else if (from.kind === 'question' && to.kind === 'file' && to.path && (e.label === 'changed meanwhile' || e.label === 'removed meanwhile' || e.label === 'reported result' || (e.label === 'wrote' && (e.source === 'kernel-runtime' || e.source === 'kernel-static'))))
+      touches.push({ work: askId(e.turn), path: to.path, verb: e.label === 'changed meanwhile' ? 'changed' : e.label === 'removed meanwhile' ? 'removed' : e.label === 'wrote' ? 'wrote' : 'reported', basis: e.basis, at: e.at, makes: true, ...src });
+    else if (from.kind === 'file' && to.kind === 'question' && from.path && e.label === 'read' && (e.source === 'kernel-runtime' || e.source === 'kernel-static'))
+      touches.push({ work: askId(e.turn), path: from.path, verb: e.basis === 'observed' ? 'read' : 'named', basis: e.basis, at: e.at, makes: false, ...src });
   }
   for (const a of artifacts.values()) a.nodes.sort((x, y) => (x.capturedAt ?? x.at) - (y.capturedAt ?? y.at));
   touches.sort((a, b) => a.at - b.at);
@@ -349,6 +351,10 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
 
   const allConvIds = [...new Set(asks.map(a => a.conversationId!))];
   const allConvSet = new Set(allConvIds);
+  const sessionIdOfConv = new Map<string, string>();
+  for (const gt of input.turns) {
+    if (gt.sessionId && !sessionIdOfConv.has(gt.conversationId)) sessionIdOfConv.set(gt.conversationId, gt.sessionId);
+  }
   const parentOfConv = new Map<string, string>();
   const subagentConvs = new Set<string>();
   const firstAtByConv = new Map<string, number>();
@@ -381,7 +387,8 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
       attachedSubagents.push(cid);
       continue;
     }
-    const own = sectionOf.get(cid);
+    const sid = sessionIdOfConv.get(cid);
+    const own = sectionOf.get(cid) ?? (sid ? sectionOf.get(sid) : undefined);
     if (own) {
       convToLine.set(cid, lineOfSection.get(own)!);
       continue;

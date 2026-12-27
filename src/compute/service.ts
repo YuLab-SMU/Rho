@@ -41,15 +41,15 @@ export class ComputeService {
   private async graph<T>(op: string, project: GraphProjectRef, ports: LiveProjectPorts, input?: unknown): Promise<T> {
     const epoch = this.epoch(project.id), start = Atomics.load(epoch, 0);
     const current = () => start === Atomics.load(epoch, 0) && (ports.currentEpoch?.() ?? true);
-    const [terminal, consoleCommands, labels, kernel] = await Promise.all([
-      ports.readTerminalCommands?.(), ports.readConsoleCommands?.(), ports.readAgentLabels?.(), ports.liveCells?.(),
+    const [terminal, consoleCommands, labels, principals, kernel] = await Promise.all([
+      ports.readTerminalCommands?.(), ports.readConsoleCommands?.(), ports.readAgentLabels?.(), ports.readProjectPrincipals?.(), ports.liveCells?.(),
     ]);
     requireThat(current(), 'conflict', 'Project changed before the graph read. Read again.');
     const layout = this.records?.(project.id);
     const value = await this.pool.run<T>(project.id, {
       op, project, epoch, start, input, format: layout?.store.format,
       live: {
-        terminal, consoleCommands, labels, kernel, turns: ports.liveTurns?.(),
+        terminal, consoleCommands, labels, principals, kernel, turns: ports.liveTurns?.(),
         commandLimits: ports.commandLimits, execution: ports.execution,
         person: ports.readPersonPerspective?.(), agentEnabled: ports.agentEnabled,
         lease: ports.ownsProject?.() ? ports.lease : undefined,

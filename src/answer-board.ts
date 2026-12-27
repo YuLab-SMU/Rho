@@ -107,6 +107,24 @@ export function commandGist(command: string) {
   return (inline ? bare + ' (inline script)' : bare) || command.trim();
 }
 const quote = (text: string, max = 48) => { const t = commandGist(text); return '`' + (t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t) + '`'; };
+const firstCodeLine = (text: string, max = 48) => {
+  const line = text.split('\n').map(l => l.trim()).find(l => l && !/^#/.test(l)) ?? text.trim().split('\n')[0]?.trim() ?? '';
+  return line.length > max ? line.slice(0, max - 1).trimEnd() + '…' : line;
+};
+const runLabel = (node: GraphNode) => {
+  if (node.operation === 'kernel.run') {
+    const label = node.purpose?.trim() || firstCodeLine(node.ran ?? node.command ?? node.title);
+    return '`' + (label.length > 48 ? label.slice(0, 47).trimEnd() + '…' : label) + '`';
+  }
+  return quote(node.command ?? node.title);
+};
+export function preferredPathsForTurn(
+  preferred: ReadonlyMap<string, readonly string[]> | undefined,
+  turn: { conversationId: string; sessionId?: string },
+): readonly string[] | undefined {
+  if (!preferred) return undefined;
+  return preferred.get(turn.conversationId) ?? (turn.sessionId ? preferred.get(turn.sessionId) : undefined);
+}
 const isResult = (node: GraphNode) => node.category === 'figures' || node.category === 'results' || node.category === 'data';
 
 export function answerBoard(
@@ -132,9 +150,12 @@ export function answerBoard(
     const made = (from.kind === 'question' && (e.label === 'wrote' || e.label === 'edited' || e.label === 'changed meanwhile' || e.label === 'reported result')) || (from.kind === 'run' && e.label === 'changed while it ran');
     // A file of no kind the project shows — an Agent's own settings, a cache — is no output of the work.
     if (!made || !to.category || (to.path && /(?:^|\/)\.(?:claude|rho|codex|cursor|git|vscode)\//i.test(to.path))) continue;
-    // A command's observed change says more about where a file came from than "the Agent wrote it".
+    // A command's or runtime Notebook observation says more about where a file came from than a generic report.
     const known = outputs.get(to.id);
-    if (!known || (from.kind === 'run' && known.edge.from === question.id)) outputs.set(to.id, { node: to, edge: e });
+    const stronger = !known
+      || (from.kind === 'run' && known.edge.from === question.id)
+      || (e.source === 'kernel-runtime' && known.edge.label === 'reported result');
+    if (stronger) outputs.set(to.id, { node: to, edge: e });
     if (from.kind === 'run') runs.set(from.id, from);
   }
   const items: BoardItem[] = [], omitted: AnswerBoard['omitted'] = {};
@@ -148,7 +169,9 @@ export function answerBoard(
   };
   const madeBy = (o: { node: GraphNode; edge: GraphEdge }) => {
     const from = byId.get(o.edge.from)!;
-    return from.kind === 'run' ? 'Changed while ' + quote(from.command ?? from.title) + ' ran' : o.edge.label === 'reported result' ? 'Reported in the Agent’s answer' : o.edge.label === 'changed meanwhile' ? 'Changed on disk during this message' : o.edge.label === 'edited' ? 'Edited by the Agent' : 'Written by the Agent';
+    if (from.kind === 'run') return 'Changed while ' + runLabel(from) + ' ran';
+    if (o.edge.label === 'wrote' && (o.edge.source === 'kernel-runtime' || o.edge.source === 'kernel-static')) return 'Written in Notebook';
+    return o.edge.label === 'reported result' ? 'Reported in the Agent’s answer' : o.edge.label === 'changed meanwhile' ? 'Changed on disk during this message' : o.edge.label === 'edited' ? 'Edited by the Agent' : 'Written by the Agent';
   };
   // Observed outputs cited in project-notes.md Key results lead in exact order; otherwise
   // results named in the answer lead, then figures, then the newest.
@@ -169,20 +192,24 @@ export function answerBoard(
   add('method', scripts.map(code => {
     const run = ranBy(code)[0], edits = code.events.filter(e => e.turn === turn && (e.action === 'edit' || e.action === 'write')).length;
     const versions = code.versions?.length ?? 0;
-    return { node: code, why: [run ? 'Run by ' + quote(run.command ?? run.title) : '', edits ? (edits === 1 ? 'Written in this message' : 'Written and edited ' + edits + ' times in this message') : '', versions > 1 ? versions + ' versions kept' : ''].filter(Boolean).join(' · ') };
+    const parts = [run ? 'Run by ' + runLabel(run) : '', edits ? (edits === 1 ? 'Written in this message' : 'Written and edited ' + edits + ' times in this message') : '', versions > 1 ? versions + ' versions kept' : ''].filter(Boolean);
+    if (!parts.length && outputs.has(code.id)) parts.push(madeBy(outputs.get(code.id)!));
+    return { node: code, why: parts.join(' · ') };
   }));
   const producing = [...runs.values()].sort((a, b) => a.at - b.at);
   add('run', producing.map(run => {
     const made = own.filter(e => e.from === run.id && e.label === 'changed while it ran').length;
     return { node: run, why: made + (made === 1 ? ' file changed while it ran' : ' files changed while it ran') };
   }));
-  // What it started from: data the message read, or a file a producing command names.
+  // What it started from: data the message read, or a file a producing command read or named.
   const inputs = new Map<string, { node: GraphNode; why: string }>();
   for (const e of own) {
     const from = byId.get(e.from);
     if (!from || from.kind !== 'file' || outputs.has(from.id) || from.category === 'code') continue;
-    if (e.to === question.id && e.label === 'read') inputs.set(from.id, { node: from, why: 'Read by the Agent' });
-    else if (e.label === 'named' && (runs.has(e.to) || own.some(link => link.label === 'reported result') && byId.get(e.to)?.kind === 'run') && !inputs.has(from.id)) inputs.set(from.id, { node: from, why: 'Named by ' + quote(byId.get(e.to)!.command ?? '') });
+    const targetRun = byId.get(e.to);
+    if (e.to === question.id && e.label === 'read') inputs.set(from.id, { node: from, why: e.source === 'kernel-runtime' || e.source === 'kernel-static' ? 'Read in Notebook' : 'Read by the Agent' });
+    else if (e.label === 'read' && targetRun?.kind === 'run' && (runs.has(e.to) || own.some(link => link.label === 'reported result'))) inputs.set(from.id, { node: from, why: 'Read by ' + runLabel(targetRun) });
+    else if (e.label === 'named' && targetRun?.kind === 'run' && (runs.has(e.to) || own.some(link => link.label === 'reported result')) && !inputs.has(from.id)) inputs.set(from.id, { node: from, why: 'Named by ' + runLabel(targetRun) });
   }
   add('input', [...inputs.values()].sort((a, b) => Number(b.node.category === 'data') - Number(a.node.category === 'data') || a.node.at - b.node.at));
   const commands = graph.nodes.filter(n => n.kind === 'run' && n.turn === turn && !runs.has(n.id));
@@ -198,7 +225,7 @@ export function boardThreads(
   preferredPathsByConversation?: ReadonlyMap<string, readonly string[]>,
 ) {
   const asked = [...graph.turns].sort((a, b) => b.start - a.start);
-  const boards = new Map(asked.map(t => [t.id, answerBoard(graph, t.id, boardLimits, preferredPathsByConversation?.get(t.conversationId))]));
+  const boards = new Map(asked.map(t => [t.id, answerBoard(graph, t.id, boardLimits, preferredPathsForTurn(preferredPathsByConversation, t))]));
   const made = (id: string) => !!boards.get(id)?.items.some(i => i.role === 'primary' || i.role === 'supporting');
   const holders = asked.filter(t => made(t.id));
   const threads = (holders.length ? holders : asked).map(turn => {

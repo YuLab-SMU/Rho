@@ -1,4 +1,5 @@
 import type { Basis } from './work-graph.js';
+import type { InquiryBinding } from './graph/inquiry-binding.js';
 import { flows, lineFiles, links, type Link, type WorkLayers, type WorkNode } from './work-layers.js';
 
 // Where the Graph draws the levels a person has opened (work-layers.ts). Closed, a line of work
@@ -73,8 +74,8 @@ export const sizes = {
   // The room above the first row for a line that builds on one further along, drawn over those between.
   arc: 56,
   head: 58, pad: 20, label: 24, gap: 10, column: 92, indent: 16,
-  work: 392, talk: 48, talkOpen: 36, ask: 82, askOpen: 56, activity: 44, narrated: 70, step: 28, stepGap: 2,
-  file: { width: 220, height: 48, figure: 148 }, claim: { width: 312, finding: 94, choice: 76, warnExtra: 22 },
+  work: 392, talk: 48, talkOpen: 36, ask: 82, askOpen: 56, activity: 44, narrated: 70, milestone: 80, workStack: 32, step: 28, stepGap: 2,
+  file: { width: 220, height: 48, figure: 148 }, claim: { width: 312, finding: 94, choice: 76, open: 72, warnExtra: 22 },
   // This many files from one other line of work are drawn as one card.
   bundle: 2, outputBundle: 3,
 };
@@ -87,6 +88,10 @@ export interface LayoutOptions {
   wrap?: number;
   // Whether to include quiet (no-file) lines on the canvas. Defaults to true.
   quiet?: boolean;
+  // Unified smart folding/stretching mode: stretches turning points & hero outputs while stacking routine steps & secondary files.
+  smartFold?: boolean;
+  inquiry?: InquiryBinding | null;
+  focusedId?: string | null;
 }
 const S = sizes;
 export const noteSpace = 38;
@@ -127,27 +132,107 @@ export function outputGroups(layers: WorkLayers, line: string, paths: string[]) 
 interface Frame { items: Item[]; wires: Wire[]; width: number; height: number }
 function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>, options: LayoutOptions): Frame {
   const files = lineFiles(layers, line.id), claims = layers.claims.filter(c => c.line === line.id);
+  const smart = !!options.smartFold;
+  const lineInquiry = options.inquiry?.byLine.get(line.id);
+  const openQuestions = smart ? (lineInquiry?.openQuestions.slice(0, 2) ?? []) : [];
+  const heroes = smart ? options.inquiry?.heroFilesByLine.get(line.id) : undefined;
+  const focusedPath = options.focusedId?.startsWith(line.id + '|') ? options.focusedId.slice(line.id.length + 1) : null;
   const touched = new Set([...files.used, ...files.made].map(f => f.path));
   // Files the notes rest a statement on that no recorded step of this line touched.
   const unrecorded = [...new Set(claims.flatMap(c => c.paths))].filter(p => !touched.has(p));
   const items: Item[] = [], wires: Wire[] = [], top = S.head + S.label + (options.annotated?.has(line.id) ? noteSpace : 0);
   const hasWork = line.children.length > 0;
-  const usedX = S.pad, workX = usedX + (files.used.length ? S.file.width + S.column : 0), madeX = workX + (hasWork ? S.work + S.column : 0);
-  const hasMade = files.made.length + unrecorded.length > 0, saidX = hasMade ? madeX + S.file.width + S.column : madeX;
+  const colGap = smart ? 76 : S.column;
+  const workWidth = smart ? 356 : S.work;
+  const claimWidth = smart ? 292 : S.claim.width;
+  const usedX = S.pad, workX = usedX + (files.used.length ? S.file.width + colGap : 0), madeX = workX + (hasWork ? workWidth + colGap : 0);
+  const hasMade = files.made.length + unrecorded.length > 0, saidX = hasMade ? madeX + S.file.width + colGap : madeX;
+  const hasSaid = claims.length + openQuestions.length > 0;
 
   // The work column: each message, opened into its activities, each opened into its steps.
   let y = top;
+  const workBundled = new Map<string, string>();
   const row = (node: WorkNode, kind: ItemKind, depth: number, height: number, isOpen: boolean, gap = S.gap) => {
-    items.push({ id: node.id, kind, ref: node.id, line: line.id, x: workX + depth * S.indent, y, width: S.work - depth * S.indent, height, depth, open: isOpen, column: 'work' });
+    items.push({ id: node.id, kind, ref: node.id, line: line.id, x: workX + depth * S.indent, y, width: workWidth - depth * S.indent, height, depth, open: isOpen, column: 'work' });
     y += height + gap + (options.annotated?.has(node.id) ? noteSpace : 0);
+  };
+  const renderActivity = (activity: WorkNode, actDepth: number) => {
+    const activityOpen = open.has(activity.id);
+    const hasMilestone = smart && Boolean(options.inquiry?.byActivity.has(activity.id));
+    const actHeight = hasMilestone ? S.milestone : activity.said ? S.narrated : S.activity;
+    row(activity, 'activity', actDepth, actHeight, activityOpen);
+    if (activityOpen) {
+      y -= S.gap - S.stepGap;
+      activity.children.forEach((id, i) => row(layers.nodes.get(id)!, 'step', actDepth + 1, S.step, false, i === activity.children.length - 1 ? S.gap : S.stepGap));
+    }
   };
   const renderAsk = (ask: WorkNode, baseDepth: number) => {
     const askOpen = open.has(ask.id) && ask.children.length > 0;
     row(ask, 'ask', baseDepth, askOpen ? S.askOpen : S.ask, askOpen);
-    if (askOpen) for (const activityId of ask.children) {
-      const activity = layers.nodes.get(activityId)!, activityOpen = open.has(activity.id);
-      row(activity, 'activity', baseDepth + 1, activity.said ? S.narrated : S.activity, activityOpen);
-      if (activityOpen) { y -= S.gap - S.stepGap; activity.children.forEach((id, i) => row(layers.nodes.get(id)!, 'step', baseDepth + 2, S.step, false, i === activity.children.length - 1 ? S.gap : S.stepGap)); }
+    if (!askOpen) return;
+    if (!smart || ask.children.length < 3) {
+      for (const activityId of ask.children) renderActivity(layers.nodes.get(activityId)!, baseDepth + 1);
+      return;
+    }
+    const activities = ask.children.map(id => layers.nodes.get(id)!);
+    const isImportant = (act: WorkNode) =>
+      Boolean(options.inquiry?.byActivity.has(act.id))
+      || act.failed > 0
+      || Boolean(act.running)
+      || open.has(act.id)
+      || options.focusedId === act.id
+      || act.children.includes(options.focusedId ?? '');
+    const pinned = new Set(activities.filter(isImportant).map(a => a.id));
+    // Ensure at least one core activity stays visible even before background synthesis finishes.
+    if (pinned.size === 0) {
+      const heroWriter = activities.find(act =>
+        heroes && layers.touches.some(t => t.makes && heroes.has(t.path) && (t.work === act.id || act.children.includes(t.work))),
+      ) ?? activities.reduce((best, cur) => (cur.steps > best.steps ? cur : best), activities[0]!);
+      pinned.add(heroWriter.id);
+    }
+    let idx = 0;
+    while (idx < activities.length) {
+      const act = activities[idx]!;
+      if (pinned.has(act.id)) {
+        renderActivity(act, baseDepth + 1);
+        idx++;
+        continue;
+      }
+      const batch: WorkNode[] = [];
+      while (idx < activities.length && !pinned.has(activities[idx]!.id)) {
+        batch.push(activities[idx]!);
+        idx++;
+      }
+      if (batch.length === 1 && pinned.size < 2) {
+        renderActivity(batch[0]!, baseDepth + 1);
+        continue;
+      }
+      const stackId = ask.id + '|workstack|' + batch[0]!.id;
+      const stackOpen = open.has(stackId);
+      const stackDepth = baseDepth + 1;
+      items.push({
+        id: stackId,
+        kind: 'bundle',
+        ref: stackId,
+        line: line.id,
+        x: workX + stackDepth * S.indent,
+        y,
+        width: workWidth - stackDepth * S.indent,
+        height: S.workStack,
+        depth: stackDepth,
+        open: stackOpen,
+        column: 'work',
+        paths: batch.map(b => b.id),
+      });
+      y += S.workStack + S.gap;
+      if (stackOpen) {
+        for (const b of batch) renderActivity(b, stackDepth);
+      } else {
+        for (const b of batch) {
+          workBundled.set(b.id, stackId);
+          for (const stepId of b.children) workBundled.set(stepId, stackId);
+        }
+      }
     }
   };
   for (const childId of line.children) {
@@ -164,11 +249,12 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   }
   let bottom = Math.max(y - S.gap, top);
   const rowAt = new Map(items.map(i => [i.id, i.y + i.height / 2]));
+  const resolveWorkId = (id: string) => workBundled.get(id) ?? id;
 
   // Files beside the rows that touched them, in the order of those rows.
   const own = links(layers, open, line.id), byPath = new Map<string, Link[]>();
   for (const link of own) byPath.set(link.path, [...(byPath.get(link.path) ?? []), link]);
-  const middle = (path: string) => { const ys = (byPath.get(path) ?? []).map(l => rowAt.get(l.work)).filter((v): v is number => v !== undefined); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity; };
+  const middle = (path: string) => { const ys = (byPath.get(path) ?? []).map(l => rowAt.get(resolveWorkId(l.work))).filter((v): v is number => v !== undefined); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity; };
   const stack = (list: Array<Omit<Item, 'x' | 'y' | 'width' | 'height'> & { at: number; height: number; width: number }>, x: number) => {
     let free = top;
     for (const { at, ...entry } of [...list].sort((a, b) => a.at - b.at)) {
@@ -179,7 +265,8 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   };
   const fileId = (path: string) => line.id + '|' + path;
   const fileEntry = (path: string, column: 'used' | 'made', extra: Partial<Item>) => {
-    const figure = !!options.figure?.(path);
+    const canShowFig = smart && column === 'made' && heroes ? heroes.has(path) : true;
+    const figure = canShowFig && !!options.figure?.(path);
     return { id: fileId(path), kind: 'file' as const, ref: path, line: line.id, column, figure, width: S.file.width, height: figure ? S.file.figure : S.file.height, at: middle(path), ...extra };
   };
   // What this line took from another line of work is one card per line when it took several
@@ -188,9 +275,48 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   for (const f of files.used) if (f.from) taken.set(f.from, [...(taken.get(f.from) ?? []), f.path]);
   for (const [from, paths] of taken) if (paths.length >= S.bundle) for (const path of paths) bundled.set(path, line.id + '|from|' + from);
   const bundleAt = (paths: string[]) => { const ys = paths.map(middle).filter(Number.isFinite); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity; };
-  stack([...files.used.filter(f => !bundled.has(f.path)).map(f => fileEntry(f.path, 'used', { from: f.from })),
-    ...[...taken].filter(([, paths]) => paths.length >= S.bundle).map(([from, paths]) => ({ id: line.id + '|from|' + from, kind: 'bundle' as const, ref: from, line: line.id, column: 'used' as const, paths, width: S.file.width, height: S.file.height, at: bundleAt(paths) }))], usedX);
+
+  let unbundledInputs = files.used.filter(f => !bundled.has(f.path));
+  const smartInputHeaders: Array<{ id: string; kind: 'bundle'; ref: string; line: string; column: 'used'; paths: string[]; open: boolean; width: number; height: number; at: number }> = [];
+  if (smart && unbundledInputs.length > 3) {
+    const keepInputs = new Set(unbundledInputs.slice(0, 2).map(f => f.path));
+    if (focusedPath) keepInputs.add(focusedPath);
+    const restInputs = unbundledInputs.filter(f => !keepInputs.has(f.path));
+    if (restInputs.length >= 2) {
+      const id = line.id + '|smart|inputs';
+      const paths = restInputs.map(f => f.path);
+      const expanded = open.has(id);
+      if (!expanded) for (const p of paths) bundled.set(p, id);
+      smartInputHeaders.push({ id, kind: 'bundle', ref: id, line: line.id, column: 'used', paths, open: expanded, width: S.file.width, height: S.file.height, at: bundleAt(paths) });
+      unbundledInputs = unbundledInputs.filter(f => keepInputs.has(f.path) || expanded);
+    }
+  }
+  stack([
+    ...unbundledInputs.map(f => fileEntry(f.path, 'used', { from: f.from })),
+    ...smartInputHeaders,
+    ...[...taken].filter(([, paths]) => paths.length >= S.bundle).map(([from, paths]) => ({ id: line.id + '|from|' + from, kind: 'bundle' as const, ref: from, line: line.id, column: 'used' as const, paths, width: S.file.width, height: S.file.height, at: bundleAt(paths) })),
+  ], usedX);
+
   const groups = outputGroups(layers, line.id, files.made.map(f => f.path));
+  // Smart role-based stacking for secondary outputs when a line produces > 3 files.
+  if (smart && files.made.length > 3) {
+    const alreadyGrouped = new Set([...groups.values()].flat());
+    const secondary = files.made
+      .map(f => f.path)
+      .filter(p => !alreadyGrouped.has(p) && !(heroes?.has(p)) && p !== focusedPath);
+    if (secondary.length >= 2) {
+      const isTable = (p: string) => /\.(?:csv|tsv|parquet|xlsx?|rds)$/i.test(p);
+      const tablePaths = secondary.filter(isTable);
+      const otherPaths = secondary.filter(p => !isTable(p));
+      if (tablePaths.length >= 2 && otherPaths.length >= 2) {
+        groups.set(line.id + '|smart|tables', tablePaths);
+        groups.set(line.id + '|smart|aux', otherPaths);
+      } else {
+        groups.set(line.id + '|smart|aux', secondary);
+      }
+    }
+  }
+
   const grouped = new Set<string>();
   const headers = [...groups].map(([id, paths]) => {
     const at = bundleAt(paths), expanded = open.has(id);
@@ -207,27 +333,40 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
     const f = byName.get(path)!;
     return { ...fileEntry(path, 'made', { from: f.from, existing: f.existing }), at: header.at };
   }))]), ...unrecorded.map(path => fileEntry(path, 'made', { unrecorded: true }))], madeX);
-  const fileAt = new Map(items.flatMap(i => i.kind === 'file' ? [[i.ref, i.y + i.height / 2] as [string, number]] : i.kind === 'bundle' ? i.paths!.map(p => [p, i.y + i.height / 2] as [string, number]) : []));
-  stack(claims.map(claim => {
-    const ys = claim.paths.map(p => fileAt.get(p)).filter((v): v is number => v !== undefined);
-    const hasWarn = claim.ground !== 'made' || !!claim.trace?.files.some(f => f.later);
-    const baseHeight = claim.kind === 'finding' ? S.claim.finding : S.claim.choice;
-    return { id: claim.id, kind: 'claim' as const, ref: claim.id, line: line.id, column: 'said' as const, width: S.claim.width, height: baseHeight + (hasWarn ? S.claim.warnExtra : 0), at: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity };
-  }), saidX);
+  const fileAt = new Map(items.flatMap(i => i.kind === 'file' ? [[i.ref, i.y + i.height / 2] as [string, number]] : (i.kind === 'bundle' && i.column !== 'work') ? i.paths!.map(p => [p, i.y + i.height / 2] as [string, number]) : []));
+  stack([
+    ...claims.map(claim => {
+      const ys = claim.paths.map(p => fileAt.get(p)).filter((v): v is number => v !== undefined);
+      const hasWarn = claim.ground !== 'made' || !!claim.trace?.files.some(f => f.later);
+      const baseHeight = claim.kind === 'finding' ? S.claim.finding : S.claim.choice;
+      return { id: claim.id, kind: 'claim' as const, ref: claim.id, line: line.id, column: 'said' as const, width: claimWidth, height: baseHeight + (hasWarn ? S.claim.warnExtra : 0), at: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity };
+    }),
+    ...openQuestions.map(oq => {
+      const ys = oq.files.map(p => fileAt.get(p)).filter((v): v is number => v !== undefined);
+      return { id: line.id + '|open|' + oq.id, kind: 'claim' as const, ref: 'open:' + oq.id, line: line.id, column: 'said' as const, width: claimWidth, height: S.claim.open, at: ys.length ? Math.max(...ys) + 40 : Infinity };
+    }),
+  ], saidX);
 
   const made = new Set(files.made.map(f => f.path));
   const wire = (id: string, next: Wire) => { const known = wires.find(w => w.id === id); if (known) { known.n += next.n; if (!known.label.includes(next.label)) known.label += ' · ' + next.label; } else wires.push(next); };
   for (const link of own) {
+    const workId = resolveWorkId(link.work);
     const file = bundled.get(link.path) ?? fileId(link.path), into = made.has(link.path) && link.makes;
     // A file the work made: the line goes from the work to it, whatever else the work did with it.
-    const id = link.work + '>' + file + (into ? ':out' : ':in');
-    wire(id, { id, from: into ? link.work : file, to: into ? file : link.work, kind: into ? 'makes' : 'uses', basis: (link.verbs.find(v => into ? v.verb !== 'read' && v.verb !== 'ran' && v.verb !== 'named' : true) ?? link.verbs[0]!).basis, label: wireLabel(link), n: link.n });
+    const id = workId + '>' + file + (into ? ':out' : ':in');
+    wire(id, { id, from: into ? workId : file, to: into ? file : workId, kind: into ? 'makes' : 'uses', basis: (link.verbs.find(v => into ? v.verb !== 'read' && v.verb !== 'ran' && v.verb !== 'named' : true) ?? link.verbs[0]!).basis, label: wireLabel(link), n: link.n });
   }
   for (const claim of claims) for (const path of claim.paths) { const file = bundled.get(path) ?? fileId(path); wire(file + '>' + claim.id, { id: file + '>' + claim.id, from: file, to: claim.id, kind: 'rests', basis: 'declared', label: 'cited in notes', n: 1 }); }
+  for (const oq of openQuestions) for (const path of oq.files) {
+    if (!touched.has(path) && !unrecorded.includes(path)) continue;
+    const file = bundled.get(path) ?? fileId(path);
+    const oqId = line.id + '|open|' + oq.id;
+    wire(file + '>' + oqId, { id: file + '>' + oqId, from: file, to: oqId, kind: 'rests', basis: 'declared', label: 'open check', n: 1 });
+  }
 
-  const columns: Array<[string, number, boolean]> = [['Used', usedX, files.used.length > 0], ['Work', workX, hasWork], ['Made', madeX, hasMade], ['Concluded', saidX, claims.length > 0]];
+  const columns: Array<[string, number, boolean]> = [['Used', usedX, files.used.length > 0], ['Work', workX, hasWork], ['Made', madeX, hasMade], ['Concluded', saidX, hasSaid]];
   for (const [text, x, shown] of columns) if (shown) items.push({ id: line.id + '|label|' + text, kind: 'label', ref: text, line: line.id, x, y: top - S.label, width: 160, height: S.label });
-  const right = claims.length ? saidX + S.claim.width : hasMade ? madeX + S.file.width : workX + (hasWork ? S.work : S.file.width);
+  const right = hasSaid ? saidX + claimWidth : hasMade ? madeX + S.file.width : workX + (hasWork ? workWidth : S.file.width);
   return { items, wires, width: right + S.pad, height: bottom + S.pad };
 }
 
@@ -249,10 +388,11 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
     if (line.quiet && !line.running) return { ...S.quiet };
     if (brief) return { ...S.brief, height: S.brief.height + (hasStale(line) ? S.line.stale : 0) };
     const fig = !!figureOf(line);
-    const hasSaid = !fig && !!line.said && line.said !== line.title;
+    const hasLead = !!options.smartFold && !!options.inquiry?.byLine.get(line.id)?.lead;
+    const hasSaid = !fig && (hasLead || (!!line.said && line.said !== line.title));
     return {
       width: S.line.width,
-      height: S.line.height + (hasStale(line) ? S.line.stale : 0) + (fig ? S.line.figure : hasSaid ? S.line.said : 0),
+      height: S.line.height + (hasStale(line) ? S.line.stale : 0) + (fig ? S.line.figure + (hasLead ? 24 : 0) : hasSaid ? S.line.said + (hasLead ? 8 : 0) : 0),
     };
   };
   const items: Item[] = [], wires: Wire[] = [];

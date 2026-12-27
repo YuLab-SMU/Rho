@@ -136,25 +136,25 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.match(thumbText ?? '', /month-08/, 'table thumbnail on Overview should show August (month-08)');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '01-overview-1440.png') });
 
-    // 2. Open the pull-based History popover -> Project notes: header stale pill + inline Outdated banner + [See diff] button.
+    // 2. Open the pull-based History popover -> Project notes: neutral History pill + inline File history bar + [Compare versions] button (zero nagging amber warnings).
     await page.locator('.overview-history-trigger').click();
     await page.waitForSelector('.overview-history-pop', { timeout: 10000 });
     const historyPopText = await page.locator('.overview-history-pop').textContent();
-    assert.match(historyPopText ?? '', /Updated since notes/i);
+    assert.match(historyPopText ?? '', /File history/i);
     assert.match(historyPopText ?? '', /monthly_ozone\.csv/);
     await page.locator('.overview-history-pop button:has-text("Open notes")').first().click();
-    await page.waitForSelector('.notes-stale-pill', { timeout: 10000 });
-    await page.waitForSelector('.rho-md-stale-block', { timeout: 10000 });
-    await page.waitForSelector('.rho-md-stale-bar', { timeout: 10000 });
-    const notesPill = await page.locator('.notes-stale-pill').textContent();
-    assert.match(notesPill ?? '', /1 outdated/i);
-    const staleBarText = await page.locator('.rho-md-stale-bar').first().textContent();
-    assert.match(staleBarText ?? '', /Outdated/i);
-    assert.match(staleBarText ?? '', /monthly_ozone\.csv/);
-    assert.ok(await page.locator('.rho-md-stale-bar .rho-md-stale-btn:has-text("See diff")').count() >= 1);
+    await page.waitForSelector('.notes-history-pill', { timeout: 10000 });
+    await page.waitForSelector('.rho-md-history-bar', { timeout: 10000 });
+    assert.equal(await page.locator('.rho-md-stale-block').count(), 0, 'Project notes prose must not be highlighted with amber warning borders');
+    const notesPill = await page.locator('.notes-history-pill').textContent();
+    assert.match(notesPill ?? '', /History\s*·\s*1/i);
+    const historyBarText = await page.locator('.rho-md-history-bar').first().textContent();
+    assert.match(historyBarText ?? '', /File history/i);
+    assert.match(historyBarText ?? '', /monthly_ozone\.csv/);
+    assert.ok(await page.locator('.rho-md-history-bar .rho-md-history-btn:has-text("Compare versions")').count() >= 1);
 
-    // 3. Click [See diff] directly inside Project notes -> Studio opens monthly_ozone.csv right into TableComparison!
-    await page.locator('.rho-md-stale-bar .rho-md-stale-btn').first().click();
+    // 3. Click [Compare versions] directly inside Project notes -> Studio opens monthly_ozone.csv right into TableComparison!
+    await page.locator('.rho-md-history-bar .rho-md-history-btn[data-rho-action="compare"]').first().click();
     await page.waitForSelector('.rho-comparison table tbody tr', { timeout: 15000 });
     const diffText = await page.locator('.rho-comparison').textContent();
     assert.match(diffText ?? '', /What changed/);
@@ -169,43 +169,26 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     await page.locator('.rho-comparison button:has-text("Back to table")').click();
     await page.waitForSelector('button:has-text("Compare with")', { timeout: 10000 });
 
-    // 4. Mobile viewport (390x844): Project notes still visibly displays Outdated badge and inline warning.
+    // 4. Mobile viewport (390x844): Project notes still visibly displays neutral History control and inline history actions.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForSelector('.context-sheet .notes-stale-pill', { timeout: 10000 });
+    await page.waitForSelector('.context-sheet .notes-history-pill', { timeout: 10000 });
     await page.waitForTimeout(350);
-    assert.ok(await page.locator('.context-sheet .notes-stale-pill').first().isVisible(), '390px notes header pill must be visible');
-    assert.ok(await page.locator('.context-sheet .rho-md-stale-bar').first().isVisible(), '390px inline stale banner must be visible');
+    assert.ok(await page.locator('.context-sheet .notes-history-pill').first().isVisible(), '390px notes header history pill must be visible');
+    assert.ok(await page.locator('.context-sheet .rho-md-history-bar').first().isVisible(), '390px inline history bar must be visible');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '03-notes-390.png') });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(350);
     await page.locator('button[aria-label="Hide notes"]').first().click();
 
-    // 5. Read the changed source in Findings, then check the same claim on the activity map.
+    // 5. Unified Graph: no Findings/Activity-map mode switcher row; claims carry pull-based file history directly on the map.
     await page.locator('button:has-text("Graph")').first().click();
-    const modes = page.getByRole('group', { name: 'Graph view' });
-    const findings = modes.getByRole('button', { name: 'Findings', exact: true });
-    await findings.waitFor({ timeout: 15000 });
-    assert.equal(await findings.getAttribute('aria-pressed'), 'true');
-    const selected = page.locator('.finding-list button[aria-pressed="true"]');
-    await selected.getByText('monthly_ozone.csv changed since this note', { exact: true }).waitFor({ timeout: 10000 });
-    assert.match(await selected.innerText(), /May has n = 24/);
-    const history = page.getByRole('region', { name: 'File history' });
-    assert.match(await history.innerText(), /results\/monthly_ozone\.csv/);
-    assert.equal(await page.locator('.graph-coverage').count(), 0);
-    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-findings-1440.png') });
-    const openVersion = history.getByRole('button', { name: /Open saved version/ });
-    await openVersion.click();
-    const may = page.locator('.snapshot-view tr').filter({ hasText: 'month-05' });
-    await may.waitFor({ timeout: 10000 });
-    assert.match(await may.innerText(), /May\s+26\s+23\.615385/);
-    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-saved-table-1440.png') });
-    await page.keyboard.press('Escape');
-    await page.locator('.snapshot-view').waitFor({ state: 'hidden' });
-
-    // Single-line auto-expand still fits the viewport, without an empty Work column.
-    await modes.getByRole('button', { name: 'Activity map', exact: true }).click();
-    await page.waitForSelector('.lg-claim', { timeout: 15000 });
+    const claimCard = page.locator('.lg-claim').filter({ hasText: 'May has n = 24' }).first();
+    await claimCard.waitFor({ timeout: 15000 });
     await page.waitForTimeout(350);
+    assert.equal(await page.locator('.graph-modes').count(), 0, 'Unified Graph must not render a top Findings/Activity-map switcher row');
+    assert.equal(await page.locator('.graph-alert-pill.stale, .lg-claim.stale, .lg-stale-strip').count(), 0, 'Unified Graph must not display amber stale warnings');
+    assert.ok(await page.locator('.graph-alert-pill.history').count() >= 1, 'Unified Graph should offer calm pull-based File history entry');
+    assert.match(await claimCard.innerText(), /monthly_ozone\.csv · updated later/);
     const graphMetrics = await page.evaluate(() => {
       const claim = document.querySelector('.lg-claim');
       const rect = claim?.getBoundingClientRect();
@@ -219,13 +202,35 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
         hasEmptyWorkLabel: labels.includes('Work'),
       };
     });
-    assert.equal(graphMetrics.claimVisible, true, `Stale claim card must fit inside 1440px viewport without clipping: ${JSON.stringify(graphMetrics)}`);
+    assert.equal(graphMetrics.claimVisible, true, `Claim card must fit inside 1440px viewport without clipping: ${JSON.stringify(graphMetrics)}`);
     assert.equal(graphMetrics.hasConcluded, true);
     assert.equal(graphMetrics.hasEmptyWorkLabel, false, `Single-line graph with 0 steps must collapse empty Work column: ${JSON.stringify(graphMetrics)}`);
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-graph-1440.png') });
-    await findings.click();
-    await selected.waitFor({ timeout: 10000 });
-    assert.match(await selected.innerText(), /May has n = 24/);
+
+    // Clicking the claim card opens the compact floating Inspector with pull-based File history & saved version reader.
+    await claimCard.click();
+    const history = page.getByRole('region', { name: 'File history' });
+    await history.waitFor({ timeout: 10000 });
+    assert.match(await history.innerText(), /results\/monthly_ozone\.csv/);
+    assert.equal(await page.locator('.graph-coverage').count(), 0);
+    const floatingMetrics = await page.evaluate(() => {
+      const insp = document.querySelector('.graph-inspector');
+      const body = document.querySelector('.graph-body');
+      const ir = insp?.getBoundingClientRect();
+      const br = body?.getBoundingClientRect();
+      return ir && br ? { heightRatio: ir.height / br.height, position: getComputedStyle(insp).position } : null;
+    });
+    assert.equal(floatingMetrics?.position, 'absolute', 'Inspector should float over the canvas rather than walling off a flex column');
+    assert.ok((floatingMetrics?.heightRatio ?? 1) < 0.85, `Floating Inspector should auto-size compactly rather than stretching full height: ${JSON.stringify(floatingMetrics)}`);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-findings-1440.png') });
+    const openVersion = history.getByRole('button', { name: /Open saved version/ });
+    await openVersion.click();
+    const may = page.locator('.snapshot-view tr').filter({ hasText: 'month-05' });
+    await may.waitFor({ timeout: 10000 });
+    assert.match(await may.innerText(), /May\s+26\s+23\.615385/);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-saved-table-1440.png') });
+    await page.keyboard.press('Escape');
+    await page.locator('.snapshot-view').waitFor({ state: 'hidden' });
 
     // 6. External static PNG: renders honest "Static image · not row-bound" pill + sibling shortcut + ZERO 404 figure.read requests!
     await page.locator('button:has-text("Overview")').first().click();
@@ -281,17 +286,14 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.equal(await page.locator('.notice-bar').count(), 0, 'PDF must open cleanly without an unsupported-file error notice');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '06-pdf-viewer-1440.png') });
 
-    // 8. A partial file listing is visible before interpreting a missing result in either view.
+    // 8. A partial file listing is visible before interpreting a missing result on the unified Graph.
     const folder = path.join(projDir, 'exports', 'tables');
     await fs.mkdir(folder, { recursive: true });
     await Promise.all(Array.from({ length: 251 }, (_, i) => fs.writeFile(path.join(folder, i + '.txt'), '')));
     await page.locator('button:has-text("Graph")').first().click();
-    await selected.waitFor({ timeout: 15000 });
+    await page.waitForSelector('.lg-claim', { timeout: 15000 });
     const coverage = page.locator('.graph-coverage');
     await coverage.waitFor({ timeout: 10000 });
-    assert.match(await coverage.innerText(), /exports\/tables/);
-    await modes.getByRole('button', { name: 'Activity map', exact: true }).click();
-    await page.waitForSelector('.lg-claim', { timeout: 15000 });
     assert.match(await coverage.innerText(), /exports\/tables/);
 
     assert.deepEqual(failedRequests, [], `Zero 404/4xx/5xx requests expected, got: ${failedRequests.join('; ')}`);

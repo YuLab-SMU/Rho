@@ -3,6 +3,8 @@ import type { RhoOutput } from './contracts/contract.generated.js';
 import type { ConversationStep, ConversationTurn } from './conversation-presentation.js';
 import { projectPath, type GraphTurn, type PathScope } from './work-graph.js';
 
+export const MCP_SESSION_WHERE = 'Rho CLI / MCP';
+
 type Summary = RhoOutput<'agent.sessions.list'>['sessions'][number];
 type Owned = NonNullable<WorkspaceSnapshot['conversations']>[number];
 type Read = RhoOutput<'agent.sessions.read'>;
@@ -153,6 +155,8 @@ export function externalWork(read: Read, project: PathScope & { id: string }): G
       if (path && /\.[A-Za-z0-9]{1,8}$/.test(path) && !/^[a-z][a-z0-9+.-]*:/i.test(path) && !results.has(path)) results.set(path, { path, at: t.endedAt ?? read.session.observedAt });
     }
     return { conversationId: read.session.id, conversationTitle: read.session.title, agent: workAgent(read.session.producer), turn,
+      ...(read.session.sessionId ? { sessionId: read.session.sessionId } : {}),
+      ...(read.session.where ? { where: read.session.where } : {}),
       external: true, ...(read.session.subagent ? { subagent: true } : {}), ...(read.session.agentRole ? { agentRole: read.session.agentRole } : {}), kernelCells: cells, reportedResults: [...results.values()].slice(0, 64) };
   });
 }

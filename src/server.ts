@@ -19,7 +19,7 @@ import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import * as http from 'node:http';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Ajv } from 'ajv';
 import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import { Plugins, selectedPluginVersions, type PluginConfig } from './plugins.js';
@@ -64,6 +64,8 @@ import { projectNotesPath } from './project-notes.js';
 import { sessionProducer } from './session-identity.js';
 import { readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
+import { GraphSynthesizer, type GraphSynthesisConfig } from './graph/synthesizer.js';
+import { mapNotesPath } from './graph/map-notes.js';
 import { RuntimeHosts } from './runtime-hosts.js';
 import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
 import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
@@ -80,7 +82,7 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -137,6 +139,7 @@ export class RhoService {
   conversations: Conversations;
   private hosts: RuntimeHosts;
   readonly workGraph: ComputeService;
+  readonly graphSynthesizer: GraphSynthesizer;
   private filesChanged(projectId: string) {
     if (this.closing || ![...this.subscribers].some(s => s.projectId === projectId)) return;
     void this.serial(projectId, async () => {
@@ -502,7 +505,10 @@ export class RhoService {
         return (res.hasPriorWork || hasPathContext || res.observationIssues?.length) ? res.digest : '';
       },
       delta: (project, change) => this.sendDelta(project, change),
-      turnSettled: async (project) => { await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {}); },
+      turnSettled: async (project) => {
+        await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {});
+        this.graphSynthesizer.scheduleAuto(project);
+      },
       nativeSession: async (project, producer, sessionId) => (await import('@rho-workspace/plugin-agent/native-sessions')).nativeSession(project.root, producer, sessionId),
       // The person's own Claude Code when one is named, with no tools and in an empty folder of
       // Rho's state, so it reads only what it is given and loads no project instructions. What
@@ -520,6 +526,62 @@ export class RhoService {
       } : {}
     }, config.claude, config.conversations, { backend: config.agentBackend, claudeAcp: config.claudeAcp, acpCommand: config.acpCommand, codex: config.codex, codexAcp: config.codexAcp, settingsFile: path.join(this.state.directory, 'agent-settings.json') });
     this.conversations.describing = { ...describeLimits, ...config.describe };
+    this.graphSynthesizer = new GraphSynthesizer({
+      stateDir: path.resolve(config.stateDir),
+      settingsFile: path.join(path.resolve(config.stateDir), 'agent-settings.json'),
+      serviceBackend: config.agentBackend,
+      acpCommand: config.acpCommand,
+      claude: config.claude,
+      codex: config.codex,
+      claudeAcp: config.claudeAcp as Record<string, unknown> | undefined,
+      codexAcp: config.codexAcp as Record<string, unknown> | undefined,
+      config: config.graphSynthesis,
+      hasLiveBrowser: projectId => [...this.subscribers].some(s => s.projectId === projectId),
+      readProjection: async proj => {
+        const target = this.state.projects.find(p => p.id === proj.id);
+        if (!target) throw new Error('Project is not open.');
+        const res = await this.workGraph.projection(target, this.graphPorts(target), {}) as Record<string, unknown>;
+        if ('unchanged' in res || 'claimsOnly' in res) throw new Error('Expected full graph projection.');
+        return res as unknown as import('./graph/service.js').ProjectGraphProjection;
+      },
+      readGraphNotesContent: async proj => {
+        return fs.readFile(path.join(proj.root, mapNotesPath), 'utf8').catch(() => null);
+      },
+      saveGraphNotesContent: async (proj, buildNext) => {
+        const target = this.state.projects.find(p => p.id === proj.id);
+        if (!target || this.closing || this.tornRestores.has(proj.id)) return;
+        await this.serial(target.id, () => transactMetadata(target, async () => {
+          this.barrier.assertWritable(target.id);
+          const docs = this.plugins.project(target.root, target.id).documents;
+          if (!docs) throw new Error('Documents capability is unavailable.');
+          const doc = await docs.open(mapNotesPath, 'operator');
+          if (doc.dirty || doc.pendingSave) throw new Error('Finish saving the shared graph-notes.json draft first.');
+          const previous = doc.diskDigest === null ? null : doc.content;
+          const nextContent = buildNext(previous);
+          const changeId = 'graph-synth-' + randomUUID();
+          const edited = await docs.edit(
+            doc.id,
+            doc.version,
+            [{ from: 0, to: doc.content.length, insert: nextContent }],
+            changeId,
+            'operator',
+            { changeId, expectedRevision: doc.revision },
+          );
+          await docs.save(
+            doc.id,
+            edited.version,
+            edited.diskDigest,
+            'operator',
+            { changeId: changeId + '-save', expectedRevision: edited.revision },
+          );
+          await this.emit(target, 'document.changed', doc.id);
+        }));
+      },
+      onFailed: proj => {
+        const target = this.state.projects.find(p => p.id === proj.id);
+        if (target && !this.closing) void this.emit(target, 'document.changed', mapNotesPath).catch(() => {});
+      },
+    });
     this.folderPicker = new NativeFolderPicker({ ...nativeFolderLimits, ...config.nativeFolders });
     this.server = http.createServer((req, res) => void this.handle(req, res));
     this.server.requestTimeout = 15000; this.server.headersTimeout = 10000;
@@ -1147,6 +1209,7 @@ export class RhoService {
       get url() { return host.url; },
       get visualLens() { return host.visualLens; },
       get workGraph() { return host.workGraph; },
+      get graphSynthesizer() { return host.graphSynthesizer; },
     };
   }
   async dispatch(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
@@ -1315,6 +1378,7 @@ export class RhoService {
     // A message being answered is stopped and recorded as stopped; the conversation continues
     // after the next start, and nothing is sent again on its behalf.
     const cleanup = new Shutdown();
+    await cleanup.attempt(() => this.graphSynthesizer.close());
     await cleanup.attempt(() => this.conversations.close());
     // Commands the person started keep running; the next start records how each is found.
     // With keepSessions, local supervised sessions keep running across a service restart unless

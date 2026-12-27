@@ -6,7 +6,11 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { type ProjectFiles, kindOf } from './sources.js';
 import type { AgentNow } from './agent-now.js';
 import { useGraphProjection, type ServerClaimSummary, type ServerGraphOverviewSummary, readGraphOverviewServer } from './use-graph-projection.js';
-import { useMemo, useState, useEffect, useRef, useCallback, useLayoutEffect, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react';
+import { useContext, useMemo, useState, useEffect, useRef, useCallback, useLayoutEffect, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent, type CSSProperties } from 'react';
+import { ShellContext } from './shell-services.js';
+import { canCapture } from './canvas.js';
+import { observations, observed } from '../src/recorded-files.js';
+import { staleTable } from './table-compare-link.js';
 import { useTurns } from './work-turns.js';
 import { useTerminalTurns } from './terminal-turns.js';
 import { useNotebookTurns } from './kernel-turns.js';
@@ -18,25 +22,27 @@ import { useMeaning } from './meaning.js';
 import { buildWorkLayers, type Claim, type WorkNode, support, ancestors, flows, shownAs, talksOf, lineFiles } from '../src/work-layers.js';
 import { lineName, isPicture, targetOf, excerptAround, type View, zoomLimits, pageAt, frameReadable, readable, wholeAt, talkId, searchKindLabel, levelLabel } from './graph-text.js';
 import { layoutLayers, readingPositions, type Item, outputGroups, type Wire } from '../src/layers-layout.js';
-import { type TimelineChosen, stepCaption, type TimelinePick, Timeline } from './timeline.js';
+import { type TimelineChosen, type TimelineMilestone, stepCaption, type TimelinePick, Timeline } from './timeline.js';
 import { useImeGuard, isImeComposing } from './platform.js';
 import { ObservationWarning, Inspector } from './graph-inspector.js';
 import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, WorkRow, MiniMap } from './graph-canvas.js';
 import { Icon } from './icons.js';
-import { Findings } from './graph-findings.js';
+import { claimHistoryNote } from './graph-findings.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { ReplayUpdateInspector } from './graph-updates.js';
 import { AgentLensDrawer } from './agent-lens-drawer.js';
 import { clock } from './timeline-kinds.js';
 export { WorkStrip } from './graph-filters.js';
 
-export function WorkGraph({ initialResource, initialPath, onReview, client, snapshot, files, agentNow, following, principalId, notesText = '', onFollow, onStopFollowing, onStudio, workspace, onAgent }: {
-  initialResource?: {id:string;version:string}|null; initialPath?: string | null; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; agentNow: AgentNow | null; following: boolean; principalId?: string;
+export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, onReview, client, snapshot, files, agentNow, following, principalId, notesText = '', onFollow, onStopFollowing, onStudio, workspace, onAgent }: {
+  initialResource?: {id:string;version:string}|null; initialPath?: string | null; initialPathSeq?: number; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; agentNow: AgentNow | null; following: boolean; principalId?: string;
   onReview?: (id: string) => void;
   // The project notes as they stand: what each line of work concludes.
   notesText?: string;
   onFollow: () => void; onStopFollowing: () => void; onStudio: (compositionId: string, viewId?: string) => void; workspace: () => string;
   onAbout: (pluginId: string) => void; onAgent: (conversationId?: string) => void;
 }) {
+  const shell = useContext(ShellContext);
   const serverProj = useGraphProjection(client, snapshot, !!agentNow?.running);
   const useFallback = !serverProj.supported;
   const fallbackSnapshot = useMemo(() => (useFallback ? snapshot : { ...snapshot, conversations: [] }), [useFallback, snapshot]);
@@ -138,15 +144,87 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     return built;
   }, [turns, process, graphFiles, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.claimsById]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
-  const [showMap, setShowMap] = useState(!!initialResource || !!initialPath || following || !!agentNow?.running);
+  const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
+  const [smartFold, setSmartFold] = useState(true);
   const updates = useMemo(() => graphUpdates(layers), [layers]);
-  const [readLine, setReadLine] = useState('');
-  const [readClaim, setReadClaim] = useState('');
-  const hasFindings = layers.claims.some(c => layers.nodes.get(c.line)?.parent === layers.root);
-  // A first note arriving must not replace the map the person is watching.
-  const reading = hasFindings && !showMap;
-  useEffect(() => { if (!hasFindings && agentNow?.running) setShowMap(true); }, [hasFindings, agentNow?.running]);
-  const staleClaims = useMemo(() => layers.claims.filter(c => !!c.trace?.files.some(f => f.later)), [layers]);
+  const reviews = snapshot.annotations as unknown as RhoOutput<'annotation.list'>;
+  const activeReview = Array.isArray(reviews) && snapshot.catalog.operations.some(op => op.method === 'annotation.read' && op.authorized && op.state === 'available')
+    ? reviews.at(-1)
+    : undefined;
+  const historyFiles = useMemo(() => {
+    const resourceGroups = observations(snapshot.resources);
+    const byPath = new Map<string, {
+      path: string;
+      lineId: string;
+      versionCount: number;
+      latestAt: number;
+      stepId?: string;
+      stepTitle?: string;
+      noteUpdated: boolean;
+      serverClaim?: ServerClaimSummary;
+      canCompare: boolean;
+      claimCount: number;
+    }>();
+    const lineForPath = (path: string) => {
+      const made = lines.find(l => lineFiles(layers, l.id).made.some(f => f.path === path));
+      if (made) return made.id;
+      const touched = lines.find(l => layers.touches.some(t => t.path === path && ancestors(layers, t.work).includes(l.id)));
+      if (touched) return touched.id;
+      const claimed = lines.find(l => layers.claims.some(c => c.line === l.id && c.paths.includes(path)));
+      return claimed?.id ?? lines[0]?.id ?? '';
+    };
+    const candidatePaths = new Set<string>();
+    for (const p of layers.artifacts.keys()) candidatePaths.add(p);
+    for (const p of resourceGroups.keys()) candidatePaths.add(p);
+    for (const c of layers.claims) for (const p of c.paths) candidatePaths.add(p);
+    for (const p of candidatePaths) {
+      if (!p || p === 'project-notes.md' || p.startsWith('.rho/')) continue;
+      const artifact = layers.artifacts.get(p);
+      const versions = new Set<string>();
+      let latestAt = 0;
+      for (const n of artifact?.nodes ?? []) {
+        for (const v of n.versions ?? []) { versions.add(v.resource.version); latestAt = Math.max(latestAt, v.capturedAt ?? 0); }
+        if (n.resource) { versions.add(n.resource.version); latestAt = Math.max(latestAt, n.capturedAt ?? 0); }
+      }
+      for (const entry of resourceGroups.get(p) ?? []) {
+        versions.add(entry.version);
+        latestAt = Math.max(latestAt, observed(entry));
+      }
+      const touches = layers.touches.filter(t => t.path === p);
+      const writes = touches.filter(t => t.makes || t.verb === 'concurrent_changed').sort((a, b) => b.at - a.at);
+      if (writes[0]) latestAt = Math.max(latestAt, writes[0].at);
+      const linkedClaims = layers.claims.filter(c => c.paths.includes(p));
+      const updatedClaim = linkedClaims.find(c => c.trace?.files.some(f => f.path === p && f.later));
+      const traceFile = updatedClaim?.trace?.files.find(f => f.path === p && f.later);
+      const srv = updatedClaim ? serverProj.claimsById.get(updatedClaim.id) : undefined;
+      const tableDiff = srv ? staleTable(srv, snapshot) : null;
+      const canCompare = !!(tableDiff && !tableDiff.problem && tableDiff.path === p && shell?.compareStaleClaim);
+      const stepId = traceFile?.changedByStep?.stepId ?? writes[0]?.work;
+      const stepTitle = traceFile?.changedByStep?.title ?? (writes[0] ? layers.nodes.get(writes[0].work)?.title : undefined);
+      const lineId = lineForPath(p);
+      if (!lineId) continue;
+      if (versions.size > 1 || !!updatedClaim || writes.length > 0) {
+        byPath.set(p, {
+          path: p,
+          lineId,
+          versionCount: versions.size,
+          latestAt,
+          stepId,
+          stepTitle,
+          noteUpdated: !!updatedClaim,
+          serverClaim: srv,
+          canCompare,
+          claimCount: linkedClaims.length,
+        });
+      }
+    }
+    return [...byPath.values()].sort((a, b) =>
+      Number(b.versionCount > 1) - Number(a.versionCount > 1)
+      || Number(b.noteUpdated) - Number(a.noteUpdated)
+      || b.versionCount - a.versionCount
+      || b.latestAt - a.latestAt
+      || a.path.localeCompare(b.path));
+  }, [layers, lines, snapshot, serverProj.claimsById, shell?.compareStaleClaim]);
   const openTodos = useMemo(() => {
     const out: Array<{ lineId: string; lineTitle: string; text: string }> = [];
     for (const l of lines) {
@@ -201,12 +279,31 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loading, reading]);
+  }, [loading]);
   const wrapWidth = Math.max(760, Math.min(1260, Math.round(canvasWidth * 1.12)));
   const [cursor, setCursor] = useState<number | null>(null), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
-  const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
+  // Choosing something shows what it stands on and what stands on it; everything else steps back.
+  const [selected, setSelected] = useState<string | null>(null);
   const annotated = cursor === null ? mapNotes.marked : undefined;
-  const scene = useMemo(() => layoutLayers(layers, open, { annotated, figure: path => isPicture(path) && !!newest(path)?.resource, wrap: wrapWidth, quiet: showQuiet }), [layers, open, newest, wrapWidth, showQuiet, annotated]);
+  const activeSmartFold = smartFold && cursor === null;
+  const canPreviewDisk = canCapture(snapshot);
+  const diskPaths = useMemo(() => new Set(files.files.map(f => f.path)), [files.files]);
+  const hasFigurePreview = useCallback(
+    (path: string) => isPicture(path) && !!(newest(path)?.resource || (canPreviewDisk && diskPaths.has(path) && newest(path)?.exists !== false)),
+    [newest, canPreviewDisk, diskPaths],
+  );
+  const scene = useMemo(
+    () => layoutLayers(layers, open, {
+      annotated,
+      figure: hasFigurePreview,
+      wrap: wrapWidth,
+      quiet: showQuiet,
+      smartFold: activeSmartFold,
+      inquiry: mapNotes.inquiry,
+      focusedId: selected,
+    }),
+    [layers, open, hasFigurePreview, wrapWidth, showQuiet, annotated, activeSmartFold, mapNotes.inquiry, selected],
+  );
   const positions = useMemo(() => readingPositions(scene, canvasWidth), [scene, canvasWidth]);
   const items = useMemo(() => new Map(scene.items.map(i => [i.id, i])), [scene]);
   const flowPorts = useMemo(() => {
@@ -217,13 +314,16 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   const agentOf = (conversationId: string) => process.turns.find(t => t.conversationId === conversationId)?.agent;
   const [hovered, setHovered] = useState<string | null>(null);
 
-  // Choosing something shows what it stands on and what stands on it; everything else steps back.
-  const [selected, setSelected] = useState<string | null>(null);
-  const target = useMemo(() => targetOf(layers, selected), [layers, selected]);
+  const target = useMemo(() => targetOf(layers, selected, mapNotes.inquiry), [layers, selected, mapNotes.inquiry]);
   const focus = useMemo(() => {
     if (!target || (target.kind === 'work' && target.node.level === 'workspace')) return null;
     const on = new Set<string>(), paths = new Set<string>(), work = new Set<string>();
-    if (target.kind === 'claim') {
+    if (target.kind === 'open-inquiry') {
+      const oqId = target.line + '|open|' + target.inquiry.id;
+      on.add(oqId);
+      for (const p of target.inquiry.files) paths.add(p);
+      for (const s of target.inquiry.sources) if (layers.nodes.has(s)) work.add(s);
+    } else if (target.kind === 'claim') {
       const behind = support(layers, target.claim.paths);
       on.add(target.claim.id); for (const p of behind.paths) paths.add(p); for (const w of behind.work) work.add(w);
       if (target.claim.written) work.add(target.claim.written);
@@ -243,7 +343,11 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
       for (const flow of flows(layers)) if (flow.from === id || flow.to === id) { on.add(flow.from); on.add(flow.to); }
     }
     for (const w of work) on.add(shownAs(layers, w, open));
-    for (const item of scene.items) if ((item.kind === 'file' && paths.has(item.ref)) || (item.kind === 'bundle' && item.paths!.some(p => paths.has(p)))) on.add(item.id);
+    for (const item of scene.items) {
+      if (item.kind === 'file' && paths.has(item.ref)) on.add(item.id);
+      else if (item.kind === 'bundle' && item.column !== 'work' && item.paths!.some(p => paths.has(p))) on.add(item.id);
+      else if (item.kind === 'bundle' && item.column === 'work' && item.paths!.some(actId => on.has(actId) || [...work].some(w => ancestors(layers, w).includes(actId)))) on.add(item.id);
+    }
     // A closed line stands for the statements and files inside it.
     for (const c of layers.claims) if (on.has(c.id) && !open.has(c.line)) on.add(c.line);
     return on;
@@ -252,7 +356,8 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   const chosen = useMemo((): TimelineChosen | null => {
     if (!target) return null;
     const turns = new Set<string>(), add = (work: string) => { const ask = ancestors(layers, work).map(id => layers.nodes.get(id)!).find(n => n.level === 'ask'); if (ask?.turn) turns.add(ask.turn); };
-    if (target.kind === 'talk') for (const ask of target.talk.asks) add(ask.id);
+    if (target.kind === 'open-inquiry') { for (const s of target.inquiry.sources) if (layers.nodes.has(s)) add(s); }
+    else if (target.kind === 'talk') for (const ask of target.talk.asks) add(ask.id);
     else if (target.kind === 'file') { for (const t of layers.touches) if (t.path === target.path) add(t.work); }
     else if (target.kind === 'claim') { for (const w of support(layers, target.claim.paths).work) add(w); if (target.claim.written) add(target.claim.written); }
     else if (target.node.level === 'line') for (const t of talksOf(layers, target.node.id)) for (const a of t.asks) add(a.id);
@@ -263,9 +368,9 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   const { query, setQuery, searchFocused, setSearchFocused, searchCursor, setSearchCursor, searchWrapRef, found } =
     useGraphSearch(client, snapshot.project.id, serverProj, layers, lines, scene, open);
 
-  // Toolbar popovers: Stale claims, Open to-dos, and symmetric Agent view (server topology).
+  // Toolbar popovers: File history, Open to-dos, and symmetric Agent view (server topology).
   const searchIme = useImeGuard();
-  const [drawer, setDrawer] = useState<'stale' | 'todos' | 'agent' | 'notes' | null>(null);
+  const [drawer, setDrawer] = useState<'history' | 'todos' | 'findings' | 'agent' | 'notes' | null>(null);
   const [agentOverview, setAgentOverview] = useState<ServerGraphOverviewSummary | null>(null);
   const [copiedTopo, setCopiedTopo] = useState(false);
   const toolsPopoverRef = useRef<HTMLDivElement>(null);
@@ -293,22 +398,104 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   const [liveReaderHidden, setLiveReaderHidden] = useState(false);
   const preReplayOpenRef = useRef<Set<string> | null>(null);
   const lastReplayLineRef = useRef<string | null>(null);
-  const [detail, setDetail] = useState<boolean | null>(null);
+  const [replayChoice, setReplayChoice] = useState<'pivots' | 'updates' | 'actions' | null>(null);
   const [jumpId, setJumpId] = useState<string | null>(null);
-  const useUpdates = updates.length > 0 && (detail === null
-    ? updates.some(u => u.kind !== 'Question' && u.kind !== 'Reply') : !detail);
+  const [jumpMilestoneId, setJumpMilestoneId] = useState<string | null>(null);
+
+  const timelineMilestones = useMemo((): TimelineMilestone[] => {
+    const firstAt = process.events[0]?.at ?? marks[0]?.at ?? 0;
+    const lastAt = process.events.at(-1)?.at ?? marks.at(-1)?.at ?? firstAt;
+    const clampAt = (t: number) => (firstAt && lastAt ? Math.min(lastAt, Math.max(firstAt, t || lastAt)) : t);
+    const out: TimelineMilestone[] = [];
+    const seenIds = new Set<string>();
+    for (const p of mapNotes.inquiry.pivots) {
+      const tNode = layers.nodes.get(p.targetId);
+      const rawAt = tNode?.end || tNode?.start || p.at || lastAt;
+      out.push({
+        id: p.inquiry.id,
+        targetId: p.targetId,
+        at: clampAt(rawAt),
+        kind: p.inquiry.kind === 'anomaly' ? 'anomaly' : 'decision',
+        kindLabel: p.inquiry.kind === 'anomaly' ? uiText("Discovery") : uiText("Decision"),
+        title: p.inquiry.title,
+        metrics: p.inquiry.metrics,
+      });
+      seenIds.add(p.inquiry.id);
+    }
+    const claimByInq = new Map<string, string>();
+    for (const [cid, inq] of mapNotes.inquiry.byClaim.entries()) claimByInq.set(inq.id, cid);
+    for (const n of mapNotes.web?.nodes ?? []) {
+      if (n.kind !== 'finding' || seenIds.has(n.id)) continue;
+      const cid = claimByInq.get(n.id);
+      const claim = cid ? layers.claims.find(c => c.id === cid) : undefined;
+      const srcWorkId = n.sources.find(s => layers.nodes.has(s));
+      const targetId = claim?.id ?? srcWorkId;
+      if (!targetId) continue;
+      const fileTouchAt = n.files.reduce((mx, fp) => {
+        const latest = layers.touches.filter(t => t.path === fp).reduce((m2, t) => Math.max(m2, t.at), 0);
+        return Math.max(mx, latest);
+      }, 0);
+      const srcNode = srcWorkId ? layers.nodes.get(srcWorkId) : undefined;
+      const rawAt = claim?.trace?.written?.at || claim?.substantiveAt || fileTouchAt || srcNode?.end || srcNode?.start || lastAt;
+      out.push({
+        id: n.id,
+        targetId,
+        at: clampAt(rawAt),
+        kind: 'finding',
+        kindLabel: uiText("Conclusion"),
+        title: n.title,
+        metrics: n.metrics,
+      });
+      seenIds.add(n.id);
+    }
+    return out.sort((a, b) => a.at - b.at);
+  }, [mapNotes.inquiry, mapNotes.web, layers, process.events, marks]);
+
+  const hasUpdatesDefault = updates.length > 0 && updates.some(u => u.kind !== 'Question' && u.kind !== 'Reply');
+  const effectiveReplayMode: 'pivots' | 'updates' | 'actions' = replayChoice === 'pivots' && timelineMilestones.length > 0
+    ? 'pivots'
+    : replayChoice === 'updates' && updates.length > 0
+      ? 'updates'
+      : replayChoice === 'actions'
+        ? 'actions'
+        : timelineMilestones.length > 0
+          ? 'pivots'
+          : hasUpdatesDefault
+            ? 'updates'
+            : 'actions';
+  const usePivots = effectiveReplayMode === 'pivots' && timelineMilestones.length > 0;
+  const useUpdates = effectiveReplayMode === 'updates' && updates.length > 0;
   const stops = useUpdates ? updates : process.events;
+  const exactMilestoneIdx = cursor === null ? -1 : timelineMilestones.findIndex(m => m.id === jumpMilestoneId && m.at === cursor);
+  const pivotReplayIdx = cursor === null
+    ? timelineMilestones.length - 1
+    : exactMilestoneIdx >= 0
+      ? exactMilestoneIdx
+      : timelineMilestones.findLastIndex(m => m.at <= cursor);
+  const activePivotStop = (usePivots || exactMilestoneIdx >= 0) && pivotReplayIdx >= 0 && timelineMilestones[pivotReplayIdx]?.at === cursor
+    ? timelineMilestones[pivotReplayIdx]!
+    : null;
   const exact = cursor === null ? -1 : updates.findIndex(u => u.id === jumpId && u.at === cursor);
   const liveIndex = agentNow?.running ? updates.findLastIndex(u => layers.nodes.get(u.id)?.conversationId === agentNow.conversationId) : -1;
   const updateIndex = cursor === null ? (liveIndex >= 0 ? liveIndex : updates.length - 1) : exact >= 0 ? exact : updates.findLastIndex(u => u.at <= cursor);
   const update = updates[updateIndex];
-  const stop = update && update.at === cursor && (useUpdates || exact >= 0) ? update : null;
+  const stop = !activePivotStop && update && update.at === cursor && (useUpdates || exact >= 0) ? update : null;
   const updateTimes = useMemo(() => updates.map(u => u.at), [updates]);
   function jumpTo(u: GraphUpdate | null) {
-    setPlaying(false); setSelected(null); setJumpId(u?.id ?? null); setCursor(u?.at ?? null);
+    setPlaying(false); setSelected(null); setJumpMilestoneId(null); setJumpId(u?.id ?? null); setCursor(u?.at ?? null);
     if (u) setReplayReaderHidden(false);
     if (u && layers.nodes.get(u.line)?.quiet) setShowQuiet(true);
     touched.current = !!u;
+  }
+  function jumpToMilestone(m: TimelineMilestone | null) {
+    setPlaying(false); setSelected(null); setJumpId(null); setJumpMilestoneId(m?.id ?? null); setCursor(m?.at ?? null);
+    if (m) {
+      setReplayReaderHidden(false);
+      const claim = layers.claims.find(c => c.id === m.targetId);
+      const lid = claim?.line ?? ancestors(layers, m.targetId).find(id => layers.nodes.get(id)?.level === 'line');
+      if (lid && layers.nodes.get(lid)?.quiet) setShowQuiet(true);
+    }
+    touched.current = !!m;
   }
   const processNodes = useMemo(() => new Map(process.nodes.map(n => [n.id, n])), [process]);
   const eventWork = useCallback((e: GraphEvent) => { const id = 's:' + e.turn + ':' + e.key; return layers.nodes.has(id) ? id : layers.nodes.has('a:' + e.turn) ? 'a:' + e.turn : null; }, [layers]);
@@ -330,35 +517,55 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   }, [process.events, eventWork, layers]);
 
   const replayInfo = useMemo(() => {
-    if ((!current && !stop) || cursor === null) return null;
-    const workId = stop?.id ?? eventWork(current!);
-    const lineId = workId ? ancestors(layers, workId).find(id => layers.nodes.get(id)?.level === 'line') ?? null : null;
-    const activeItemId = workId ? shownAs(layers, workId, open) : lineId;
-    const touchedPath = stop ? null : processNodes.get(current!.node)?.path ?? null;
-    const isFailed = stop ? !!layers.nodes.get(stop.id)?.failed && stop.kind !== 'Question' : ['failed','rejected','unknown'].includes(current!.outcome ?? '');
-    const caption = stop ? stop.kind + ' · ' + stop.text.slice(0, 140) : stepCaption(current!, processNodes);
+    if ((!current && !stop && !activePivotStop) || cursor === null) return null;
+    const pivotClaim = activePivotStop ? layers.claims.find(c => c.id === activePivotStop.targetId) : undefined;
+    const workId = activePivotStop
+      ? (pivotClaim ? (pivotClaim.written ?? pivotClaim.line) : activePivotStop.targetId)
+      : (stop?.id ?? eventWork(current!));
+    const lineId = pivotClaim?.line ?? (workId ? ancestors(layers, workId).find(id => layers.nodes.get(id)?.level === 'line') ?? null : null);
+    const activeItemId = activePivotStop
+      ? (pivotClaim ? pivotClaim.id : (workId ? shownAs(layers, workId, open) : lineId))
+      : (workId ? shownAs(layers, workId, open) : lineId);
+    const touchedPath = activePivotStop || stop ? null : processNodes.get(current!.node)?.path ?? null;
+    const isFailed = activePivotStop ? false : stop ? !!layers.nodes.get(stop.id)?.failed && stop.kind !== 'Question' : ['failed','rejected','unknown'].includes(current!.outcome ?? '');
+    const caption = activePivotStop
+      ? `${activePivotStop.kindLabel} · ${activePivotStop.title}`
+      : stop ? stop.kind + ' · ' + stop.text.slice(0, 140) : stepCaption(current!, processNodes);
     const lineTimes = lineId ? eventsByLine.get(lineId) ?? [] : [];
     const lineDone = lineTimes.filter(t => t <= cursor).length;
     return {
       workId, lineId, activeItemId, touchedPath, isFailed, caption,
-      action: stop?.kind ?? current!.action,
-      at: stop?.at ?? current!.at,
+      inspectId: activePivotStop ? activePivotStop.targetId : workId,
+      action: activePivotStop?.kindLabel ?? stop?.kind ?? current?.action ?? 'step',
+      at: activePivotStop?.at ?? stop?.at ?? current!.at,
       lineDone, lineTotal: Math.max(1, lineTimes.length),
     };
-  }, [current, cursor, eventWork, layers, open, processNodes, eventsByLine, stop]);
+  }, [current, cursor, eventWork, layers, open, processNodes, eventsByLine, stop, activePivotStop]);
 
   // A new stream snapshot should not keep postponing the playback timer.
   // Several messages can share a clock tick. Keep the record's order within it.
+  const nextPivot = usePivots ? timelineMilestones[cursor === null ? 0 : pivotReplayIdx + 1] : undefined;
   const nextUpdate = useUpdates ? updates[cursor === null ? 0 : updateIndex + 1] : undefined;
-  const nextAt = useUpdates ? nextUpdate?.at : cursor === null ? stops[0]?.at : stops.find(e => e.at > cursor)?.at;
-  const delay = useUpdates ? Math.min(7200, 2100 + (stop?.text.length ?? 0) * 20)
-    : Math.min(820, Math.max(260, 15000 / Math.max(1, stops.length)));
+  const nextAt = usePivots
+    ? nextPivot?.at
+    : useUpdates
+      ? nextUpdate?.at
+      : cursor === null ? stops[0]?.at : stops.find(e => e.at > cursor)?.at;
+  const delay = usePivots
+    ? 2800
+    : useUpdates
+      ? Math.min(7200, 2100 + (stop?.text.length ?? 0) * 20)
+      : Math.min(820, Math.max(260, 15000 / Math.max(1, stops.length)));
   useEffect(() => {
     if (!playing) return;
-    if (nextAt === undefined) { setPlaying(false); if (!useUpdates) setCursor(null); return; }
-    const timer = setTimeout(() => { setJumpId(nextUpdate?.id ?? null); setCursor(nextAt); }, cursor === null ? 0 : (delay + (replayInfo?.isFailed ? 520 : 0)) / speed);
+    if (nextAt === undefined) { setPlaying(false); if (!useUpdates && !usePivots) setCursor(null); return; }
+    const timer = setTimeout(() => {
+      setJumpMilestoneId(nextPivot?.id ?? null);
+      setJumpId(nextUpdate?.id ?? null);
+      setCursor(nextAt);
+    }, cursor === null ? 0 : (delay + (replayInfo?.isFailed ? 520 : 0)) / speed);
     return () => clearTimeout(timer);
-  }, [playing, cursor, nextAt, nextUpdate?.id, delay, useUpdates, speed, replayInfo?.isFailed]);
+  }, [playing, cursor, nextAt, nextPivot?.id, nextUpdate?.id, delay, usePivots, useUpdates, speed, replayInfo?.isFailed]);
 
   // Save pre-replay open state on enter; cleanly restore it when exiting Replay back to Now.
   useEffect(() => {
@@ -376,8 +583,8 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   useEffect(() => { setLiveReaderHidden(false); }, [!!agentNow?.running]);
 
   const replayTarget = useMemo(
-    () => (cursor !== null && !stop && replayInfo?.workId ? targetOf(layers, replayInfo.workId) : null),
-    [cursor, stop, replayInfo?.workId, layers],
+    () => (cursor !== null && !stop && replayInfo?.inspectId ? targetOf(layers, replayInfo.inspectId, mapNotes.inquiry) : null),
+    [cursor, stop, replayInfo?.inspectId, layers, mapNotes.inquiry],
   );
   const liveUpdate = cursor === null && !!agentNow?.running && !!update && !!layers.nodes.get('a:' + update.turn)?.running ? update : null;
   const showReplayUpdate = !target && cursor !== null && !!stop && !replayReaderHidden;
@@ -397,8 +604,9 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     return action.charAt(0).toUpperCase() + action.slice(1);
   };
   const allTimelineTimes = useMemo(() => [...process.events.map(e => e.at), ...marks.map(m => m.at)], [process.events, marks]);
-  const replayKindLabel = stop?.kind ?? actionKindLabel(current?.action);
+  const replayKindLabel = activePivotStop?.kindLabel ?? stop?.kind ?? actionKindLabel(current?.action);
   const replayCounterLabel = cursor === null ? ''
+    : activePivotStop && usePivots ? `${pivotReplayIdx + 1} / ${timelineMilestones.length}`
     : stop && useUpdates ? `${updateIndex + 1} / ${updates.length}`
     : `${allTimelineTimes.filter(at => at <= cursor).length} / ${allTimelineTimes.length}`;
 
@@ -422,6 +630,14 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   }, [cursor, followReplay, replayInfo?.workId, replayInfo?.lineId, showQuiet, layers]);
 
   const stepReplay = (dir: -1 | 1) => {
+    if (usePivots) {
+      if (cursor === null && dir === 1) return;
+      const prev = activePivotStop ? pivotReplayIdx - 1 : pivotReplayIdx;
+      const index = cursor === null ? timelineMilestones.length - 1 : dir === 1 ? pivotReplayIdx + 1 : prev;
+      if (index >= 0 && index < timelineMilestones.length) jumpToMilestone(timelineMilestones[index]!);
+      else if (dir === 1 && index >= timelineMilestones.length) jumpToMilestone(null);
+      return;
+    }
     if (useUpdates) {
       if (cursor === null && dir === 1) return;
       const prev = update && cursor !== null && update.at < cursor ? updateIndex : updateIndex - 1;
@@ -430,7 +646,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
       return;
     }
     setPlaying(false);
-    setSelected(null); setJumpId(null);
+    setSelected(null); setJumpId(null); setJumpMilestoneId(null);
     const events = stops;
     if (!events.length) return;
     if (dir === -1) {
@@ -522,15 +738,17 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     const across = Math.min(1, (box.width - padX) / scene.width);
     if (whole < 0.85 && across >= pageAt) { setView({ k: across, x: Math.max(28, (box.width - scene.width * across) / 2), y: padTop }); return; }
     if (whole >= wholeAt) fit(false); else { const k = Math.max(wholeAt, Math.min(1, (box.width - padX) / scene.width)); setView({ k, x: Math.max(28, (box.width - scene.width * k) / 2), y: padTop }); }
-  }, [shape, loading, canvasWidth, reading]);
-  // What is chosen stays on screen when its details open beside the canvas and narrow it.
+  }, [shape, loading, canvasWidth]);
+  // What is chosen stays on screen when its details float as a compact top-right HUD card over the canvas.
   useEffect(() => {
     if (!selected) return;
     touched.current = true;
     const p = items.get(selected), box = canvas.current?.getBoundingClientRect(), v = viewNow.current;
     if (!p || !box || seeking) return;
     const left = p.x * v.k + v.x, top = p.y * v.k + v.y, w = p.width * v.k, h = p.height * v.k;
-    const dx = w > box.width - 48 || left < 24 ? 24 - left : left + w > box.width - 24 ? box.width - 24 - left - w : 0;
+    const inHudVerticalZone = top < Math.min(480, box.height * 0.62);
+    const rightLimit = box.width >= 760 && inHudVerticalZone ? box.width - 332 : box.width - 24;
+    const dx = w > rightLimit - 24 || left < 24 ? 24 - left : left + w > rightLimit ? rightLimit - left - w : 0;
     const dy = h > box.height - 96 || top < 64 ? 64 - top : top + h > box.height - 32 ? box.height - 32 - top - h : 0;
     if ((dx || dy) && (p.kind !== 'frame' || left > box.width - 80 || top > box.height - 80)) glide({ ...v, x: v.x + dx, y: v.y + dy });
   }, [selected]);
@@ -585,41 +803,12 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     if (!seeking || !items.has(seeking)) return;
     const p = items.get(seeking)!, box = canvas.current?.getBoundingClientRect();
     if (box) {
-      // On narrow layouts the Inspector floats over the map. Center a cited node
-      // in the part that remains visible next to its explanation.
-      const inspector = canvas.current?.parentElement?.querySelector('.graph-inspector')?.getBoundingClientRect();
-      const free = inspector && inspector.left > box.left ? Math.min(box.width, inspector.left - box.left) : box.width;
+      const free = box.width >= 760 ? box.width - 358 : box.width;
       const k = Math.max(viewNow.current.k, readable);
       glide({ k, x: free / 2 - (p.x + p.width / 2) * k, y: box.height / 2 - (p.y + p.height / 2) * k });
     }
     setSeeking(null);
   }, [seeking, items]);
-
-  // Apple HIG Inspectors: when opening the right-hand inspector on a canvas node (especially in
-  // the right-hand Made / Concluded columns), pan smoothly if the node sits behind or near the
-  // inspector edge so the inspected object stays visible beside its details.
-  useEffect(() => {
-    if (!selected || seeking) return;
-    const id = selected;
-    const raf = requestAnimationFrame(() => {
-      const p = items.get(id), box = canvas.current?.getBoundingClientRect();
-      if (!p || !box || box.width < 200) return;
-      const v = viewNow.current;
-      const left = p.x * v.k + v.x, right = (p.x + p.width) * v.k + v.x;
-      const top = p.y * v.k + v.y, bottom = (p.y + p.height) * v.k + v.y;
-      const pad = 28;
-      if (right > box.width - pad || left < pad || bottom > box.height - pad || top < pad) {
-        const nextX = right > box.width - pad
-          ? box.width / 2 - (p.x + p.width / 2) * v.k
-          : left < pad ? pad - p.x * v.k : v.x;
-        const nextY = (bottom > box.height - pad || top < pad)
-          ? box.height / 2 - (p.y + p.height / 2) * v.k
-          : v.y;
-        glide({ k: v.k, x: nextX, y: nextY });
-      }
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [selected]);
 
   // Spotlight Replay camera: smoothly track the executing line or step so the person never loses visual focus.
   useEffect(() => {
@@ -667,12 +856,12 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     if (!initialPath || !lines.length) return;
     const madeLine = lines.find(l => lineFiles(layers, l.id).made.some(f => f.path === initialPath));
     const touchedLine = !madeLine ? lines.find(l => layers.touches.some(t => t.path === initialPath && ancestors(layers, t.work).includes(l.id))) : undefined;
-    const targetLine = madeLine ?? touchedLine ?? lines[0];
+    const claimedLine = !madeLine && !touchedLine ? lines.find(l => layers.claims.some(c => c.line === l.id && c.paths.includes(initialPath))) : undefined;
+    const targetLine = madeLine ?? touchedLine ?? claimedLine ?? lines[0];
     if (targetLine) {
-      setShowMap(true);
       reveal(targetLine.id + '|' + initialPath);
     }
-  }, [initialPath, lines.length, layers.artifacts.size]);
+  }, [initialPath, initialPathSeq, lines.length, layers.artifacts.size]);
   // Following keeps the Agent in view: its line and message open, and the node it is on stays on screen.
   useEffect(() => {
     // A note is about the selected work. Keep its anchor in sight while the side Agent answers.
@@ -700,7 +889,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     }
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
-  }, [following, reading]);
+  }, [following]);
   const [keyOpen, setKeyOpen] = useState(false);
   const [agentLensOpen, setAgentLensOpen] = useState(false);
   // Each move the person makes; the map comes up for those, not for moves the page makes itself.
@@ -758,7 +947,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     return false;
   };
   const dim = (id: string) => !!((focus && !focus.has(id)) || (found && !found.shown.has(id)));
-  const counts = { lines: showQuiet ? lines.length : visibleLines.length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length, stale: staleClaims.length,
+  const counts = { lines: showQuiet ? lines.length : visibleLines.length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length,
     typed: [...layers.nodes.values()].filter(n => n.level === 'step' && n.record?.terminal).length };
   const wireFlowing = (w: Wire) => {
     if (hovered && w.kind === 'flow' && (w.from === hovered || w.to === hovered)) return true;
@@ -811,44 +1000,96 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     <p>{graphProblem ? uiText("Earlier records stay on disk; Rho will retry.") : issues.length ? uiText("Check the original records before repeating any work.") : uiText("Recorded sessions and file changes appear here once work starts.")}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>{uiText("Ask Agent")}</span></button></div></div></section>;
-  const modes = hasFindings && <div className="graph-modes" role="group" aria-label={uiText("Graph view")}>
-    <button aria-pressed={reading} onClick={() => {
-      setPlaying(false);
-      setDrawer(null);
-      setShowMap(false);
-    }}>{uiText("Findings")}</button>
-    <button aria-pressed={!reading} onClick={() => setShowMap(true)}>{uiText("Activity map")}</button>
-  </div>;
-  if (reading) return <section className="graph-page" aria-labelledby="graph-title">
-    <h1 id="graph-title" className="visually-hidden">{uiText("Graph")}</h1>
-    {coverage}
-    {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
-    <Findings modes={modes} client={client} snapshot={snapshot} layers={layers} lines={lines}
-      lineId={readLine} claimId={readClaim} onLine={id => { setReadLine(id); setReadClaim(''); }}
-      onClaim={setReadClaim} onReview={onReview}
-      onTrace={id => { setCursor(null); setQuery(''); setShowMap(true); reveal(id); }} />
-  </section>;
+  const pivots = mapNotes.inquiry.pivots;
+  const activePivotIdx = selected ? pivots.findIndex(p => p.targetId === selected || p.lineId === selected) : -1;
+  const stepPivot = (dir: 1 | -1) => {
+    if (!pivots.length) return;
+    const nextIdx = activePivotIdx < 0
+      ? (dir === 1 ? 0 : pivots.length - 1)
+      : (activePivotIdx + dir + pivots.length) % pivots.length;
+    reveal(pivots[nextIdx]!.targetId);
+  };
+  const hasFoldableItems = useMemo(
+    () => lines.some(l => lineFiles(layers, l.id).made.length > 3 || lineFiles(layers, l.id).used.length > 3)
+      || [...layers.nodes.values()].some(n => n.level === 'ask' && n.children.length >= 3),
+    [lines, layers],
+  );
+
   return <MapNotes.Provider value={mapNotes}><section className="graph-page" aria-labelledby="graph-title">
-    <GraphHead modes={modes} counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
+    <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       <div ref={toolsPopoverRef} className="graph-tool-pills">
-        {cursor === null && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
-        {staleClaims.length > 0 && <div className="graph-pop-wrap">
-          <button type="button" className={'graph-alert-pill stale' + (drawer === 'stale' ? ' open' : '')} aria-expanded={drawer === 'stale'} onClick={() => setDrawer(drawer === 'stale' ? null : 'stale')}>
-            <Icon name="info" size={13} stroke={2} /><span>{staleClaims.length} {uiText("stale")}</span>
+        {cursor === null && pivots.length > 0 && <div className="graph-pivot-stepper" role="group" aria-label={uiText("Step through turning points")}>
+          <button type="button" aria-label={uiText("Previous turning point")} onClick={() => stepPivot(-1)}><Icon name="back" size={12} /></button>
+          <button type="button" className="graph-pivot-label" onClick={() => stepPivot(1)}>
+            <Icon name="spark" size={12} />
+            <span>{activePivotIdx >= 0 ? uiText("Pivot {0}/{1}", activePivotIdx + 1, pivots.length) : uiText("{0} pivots", pivots.length)}</span>
           </button>
-          {drawer === 'stale' && <div className="graph-popover stale-popover" role="dialog" aria-label={uiText("Stale claims")}>
-            <div className="graph-popover-head"><strong>{uiText("Stale claims")}</strong><span>{staleClaims.length} {uiText("need review")}</span></div>
-            <ul className="graph-popover-list">{staleClaims.map(c => {
-              const sf = c.trace?.files.find(f => f.later);
+          <button type="button" aria-label={uiText("Next turning point")} onClick={() => stepPivot(1)}><Icon name="chevron" size={12} /></button>
+        </div>}
+        {cursor === null && hasFoldableItems && <button
+          type="button"
+          className={'small-button graph-fold-btn' + (smartFold ? ' on' : '')}
+          aria-pressed={smartFold}
+          title={smartFold ? uiText("Secondary files and routine steps are stacked — click to expand every raw item") : uiText("Showing every raw file and step — click to smart-stack")}
+          onClick={() => { touched.current = false; setSmartFold(f => !f); }}
+        >
+          <Icon name="layers" size={13} />
+          <span>{smartFold ? uiText("Smart fold") : uiText("Unfolded")}</span>
+        </button>}
+        {cursor === null && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
+        {cursor === null && layers.claims.length > 0 && <div className="graph-pop-wrap">
+          <button type="button" className={'graph-alert-pill findings' + (drawer === 'findings' ? ' open' : '')} aria-expanded={drawer === 'findings'} onClick={() => setDrawer(drawer === 'findings' ? null : 'findings')}>
+            <Icon name="check" size={13} /><span>{uiText("Findings · {0}", layers.claims.length)}</span>
+          </button>
+          {drawer === 'findings' && <div className="graph-popover findings-popover" role="dialog" aria-label={uiText("Findings & choices")}>
+            <div className="graph-popover-head">
+              <strong>{uiText("Findings & choices")}</strong>
+              <span>{layers.claims.length}</span>
+              {activeReview && onReview && <button type="button" className="text-button" onClick={() => { setDrawer(null); onReview(activeReview.annotationId); }}>{uiText("Project review")}</button>}
+            </div>
+            <ul className="graph-popover-list">{layers.claims.map(c => {
               const ownerLine = layers.nodes.get(c.line);
-              return <li key={c.id} className="stale-row">
-                <button type="button" className="stale-claim-btn" onClick={() => { setDrawer(null); reveal(c.id); }}>
-                  <span className="stale-claim-title">{c.text}</span>
-                  <small>{ownerLine ? lineName(ownerLine) : uiText("Notes")} · {sf?.path ?? c.paths[0]}</small>
+              const hint = claimHistoryNote(c);
+              return <li key={c.id}>
+                <button type="button" className={'graph-pop-row' + (selected === c.id ? ' active' : '')} onClick={() => { setDrawer(null); reveal(c.id); }}>
+                  <span className="findings-pop-row-head">
+                    <i className={'tl-chapter-dot kind-' + (c.kind === 'finding' ? 'finding' : 'decision')} aria-hidden="true" />
+                    <span>{c.text}</span>
+                  </span>
+                  <small>{[ownerLine ? lineName(ownerLine) : '', hint].filter(Boolean).join(' · ')}</small>
                 </button>
-                {sf?.changedByStep && <button type="button" className="stale-step-btn" onClick={() => { setDrawer(null); reveal(sf.changedByStep!.stepId); }}>
-                  <Icon name="run" size={12} /><span>{uiText("Changed by:")} {sf.changedByStep.title}</span><Icon name="chevron" size={11} />
-                </button>}
+              </li>;
+            })}</ul>
+          </div>}
+        </div>}
+        {historyFiles.length > 0 && <div className="graph-pop-wrap">
+          <button type="button" className={'graph-alert-pill history' + (drawer === 'history' ? ' open' : '')} aria-expanded={drawer === 'history'} onClick={() => setDrawer(drawer === 'history' ? null : 'history')}>
+            <Icon name="restore" size={13} /><span>{uiText("File history")} · {historyFiles.length}</span>
+          </button>
+          {drawer === 'history' && <div className="graph-popover history-popover" role="dialog" aria-label={uiText("File history")}>
+            <div className="graph-popover-head"><strong>{uiText("File history")}</strong><span>{historyFiles.length} {historyFiles.length === 1 ? uiText("file") : uiText("files")}</span></div>
+            <ul className="graph-popover-list">{historyFiles.map(item => {
+              const name = item.path.split('/').at(-1) || item.path;
+              const ownerLine = layers.nodes.get(item.lineId);
+              return <li key={item.path} className="history-row">
+                <button type="button" className="history-file-btn" onClick={() => { setDrawer(null); reveal(item.lineId + '|' + item.path); }}>
+                  <span className="history-file-head">
+                    <code title={item.path}>{name}</code>
+                    {item.versionCount > 1 && <span className="history-ver-pill">v{item.versionCount}</span>}
+                  </span>
+                  <small>{[ownerLine ? lineName(ownerLine) : '', item.latestAt ? clock(item.latestAt) : ''].filter(Boolean).join(' · ')}</small>
+                </button>
+                <div className="history-row-actions">
+                  <button type="button" className="history-action-btn" onClick={() => { setDrawer(null); reveal(item.lineId + '|' + item.path); }}>
+                    <Icon name="restore" size={12} /><span>{uiText("View history")}</span>
+                  </button>
+                  {item.canCompare && item.serverClaim && shell?.compareStaleClaim && <button type="button" className="history-action-btn" onClick={() => { setDrawer(null); shell.compareStaleClaim!(item.serverClaim!); }}>
+                    <Icon name="table" size={12} /><span>{uiText("Compare")}</span>
+                  </button>}
+                  {item.stepId && item.stepTitle && <button type="button" className="history-action-btn" title={item.stepTitle} onClick={() => { setDrawer(null); reveal(item.stepId!); }}>
+                    <Icon name="run" size={12} /><span>{item.stepTitle}</span>
+                  </button>}
+                </div>
               </li>;
             })}</ul>
           </div>}
@@ -869,68 +1110,65 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
         {quietLines.length > 0 && visibleLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? uiText("Hide read-only Q&A and terminal threads") : uiText("Show read-only threads that changed no project files")} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
           <span>{quietLines.length} {uiText("read-only")}</span>
         </button>}
-        {serverProj.graphReadSupported && <div className="graph-pop-wrap">
-          <button type="button" className={'small-button graph-agent-view-btn' + (drawer === 'agent' ? ' open' : '')} aria-expanded={drawer === 'agent'} title={uiText("See the exact compact graph overview that Agents read via graph.read")} onClick={() => { setAgentLensOpen(false); setDrawer(drawer === 'agent' ? null : 'agent'); }}>
-            <Icon name="spark" size={13} /><span>{uiText("Agent view")}</span>
-          </button>
-        </div>}
       </div>
-      {open.size > 0 && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>{uiText("Collapse all")}</button>}
-      <div ref={searchWrapRef} className="graph-search-wrap">
-        <label className="graph-search"><Icon name="search" size={14} /><input type="search" placeholder={uiText("Search graph…")} aria-label={uiText("Find in all the work")} value={query}
-          onFocus={() => setSearchFocused(true)}
-          onChange={e => { setQuery(e.target.value); setSearchFocused(true); }}
-          {...searchIme.bind}
-          onKeyDown={e => {
-            if (searchIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
-            const list = found?.matches ?? [];
-            if (e.key === 'ArrowDown' && list.length) { e.preventDefault(); setSearchFocused(true); setSearchCursor(c => (c + 1) % list.length); return; }
-            if (e.key === 'ArrowUp' && list.length) { e.preventDefault(); setSearchFocused(true); setSearchCursor(c => (c - 1 + list.length) % list.length); return; }
-            if (e.key === 'Enter' && list.length) {
-              e.preventDefault();
-              const idx = e.shiftKey ? (searchCursor - 1 + list.length) % list.length : searchCursor;
-              pickSearchMatch(idx);
-              setSearchCursor((idx + (e.shiftKey ? -1 : 1) + list.length) % list.length);
-              return;
-            }
-            if (searchIme.isEscape(e)) {
-              e.preventDefault();
-              if (searchFocused) setSearchFocused(false);
-              else if (query) setQuery('');
-            }
-          }} />{found && <small>{found.matches.length}</small>}</label>
-        {searchFocused && found && <div className="graph-search-pop" role="listbox" aria-label={uiText("Search results")}>
-          <div className="graph-search-pop-head">
-            <span>{found.matches.length ? uiText("{0} of {1}", Math.min(searchCursor + 1, found.matches.length), found.matches.length) : uiText("No matches")}</span>
-            {found.matches.length > 1 && <span className="graph-search-steppers">
-              <button type="button" className="icon-button" aria-label={uiText("Previous match")} title={uiText("Previous (↑)")} onClick={() => pickSearchMatch(searchCursor - 1)}><Icon name="back" size={12} /></button>
-              <button type="button" className="icon-button" aria-label={uiText("Next match")} title={uiText("Next (↓)")} onClick={() => pickSearchMatch(searchCursor + 1)}><Icon name="chevron" size={12} /></button>
-            </span>}
-          </div>
-          {found.matches.length > 0 ? <ul className="graph-search-list">{found.matches.slice(0, 24).map((m, idx) => <li key={m.revealId + ':' + idx}>
-            <button type="button" role="option" aria-selected={idx === searchCursor} className={'graph-search-item' + (idx === searchCursor ? ' active' : '')}
-              onClick={() => pickSearchMatch(idx, true)}>
-              <span className={'search-kind kind-' + m.kind}>{searchKindLabel[m.kind]}</span>
-              <span className="search-item-body">
-                <strong>{m.title}</strong>
-                {(m.snippet || m.lineTitle) && <small>{[m.snippet && m.snippet !== m.title ? excerptAround(m.snippet, query, 54) : '', m.lineTitle].filter(Boolean).join(' · ')}</small>}
-              </span>
-            </button>
-          </li>)}</ul> : <p className="graph-search-empty">{uiText("Try a file name, function, error text, or keyword from the notes.")}</p>}
-        </div>}
+      <div className="graph-tool-right">
+        {open.size > (only ? 2 : 0) && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>{uiText("Collapse all")}</button>}
+        <div ref={searchWrapRef} className="graph-search-wrap">
+          <label className="graph-search"><Icon name="search" size={14} /><input type="search" placeholder={uiText("Search graph…")} aria-label={uiText("Find in all the work")} value={query}
+            onFocus={() => setSearchFocused(true)}
+            onChange={e => { setQuery(e.target.value); setSearchFocused(true); }}
+            {...searchIme.bind}
+            onKeyDown={e => {
+              if (searchIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
+              const list = found?.matches ?? [];
+              if (e.key === 'ArrowDown' && list.length) { e.preventDefault(); setSearchFocused(true); setSearchCursor(c => (c + 1) % list.length); return; }
+              if (e.key === 'ArrowUp' && list.length) { e.preventDefault(); setSearchFocused(true); setSearchCursor(c => (c - 1 + list.length) % list.length); return; }
+              if (e.key === 'Enter' && list.length) {
+                e.preventDefault();
+                const idx = e.shiftKey ? (searchCursor - 1 + list.length) % list.length : searchCursor;
+                pickSearchMatch(idx);
+                setSearchCursor((idx + (e.shiftKey ? -1 : 1) + list.length) % list.length);
+                return;
+              }
+              if (searchIme.isEscape(e)) {
+                e.preventDefault();
+                if (searchFocused) setSearchFocused(false);
+                else if (query) setQuery('');
+              }
+            }} />{found && <small>{found.matches.length}</small>}</label>
+          {searchFocused && found && <div className="graph-search-pop" role="listbox" aria-label={uiText("Search results")}>
+            <div className="graph-search-pop-head">
+              <span>{found.matches.length ? uiText("{0} of {1}", Math.min(searchCursor + 1, found.matches.length), found.matches.length) : uiText("No matches")}</span>
+              {found.matches.length > 1 && <span className="graph-search-steppers">
+                <button type="button" className="icon-button" aria-label={uiText("Previous match")} title={uiText("Previous (↑)")} onClick={() => pickSearchMatch(searchCursor - 1)}><Icon name="back" size={12} /></button>
+                <button type="button" className="icon-button" aria-label={uiText("Next match")} title={uiText("Next (↓)")} onClick={() => pickSearchMatch(searchCursor + 1)}><Icon name="chevron" size={12} /></button>
+              </span>}
+            </div>
+            {found.matches.length > 0 ? <ul className="graph-search-list">{found.matches.slice(0, 24).map((m, idx) => <li key={m.revealId + ':' + idx}>
+              <button type="button" role="option" aria-selected={idx === searchCursor} className={'graph-search-item' + (idx === searchCursor ? ' active' : '')}
+                onClick={() => pickSearchMatch(idx, true)}>
+                <span className={'search-kind kind-' + m.kind}>{searchKindLabel[m.kind]}</span>
+                <span className="search-item-body">
+                  <strong>{m.title}</strong>
+                  {(m.snippet || m.lineTitle) && <small>{[m.snippet && m.snippet !== m.title ? excerptAround(m.snippet, query, 54) : '', m.lineTitle].filter(Boolean).join(' · ')}</small>}
+                </span>
+              </button>
+            </li>)}</ul> : <p className="graph-search-empty">{uiText("Try a file name, function, error text, or keyword from the notes.")}</p>}
+          </div>}
+        </div>
+        {waitingWork && <button className="graph-waiting" onClick={() => reveal(waitingWork)}><span className="pulse-dot" aria-hidden="true" />{uiText("Needs your choice")}</button>}
+        <button
+          type="button"
+          className={'small-button' + (agentLensOpen ? ' active' : '')}
+          aria-pressed={agentLensOpen}
+          title={uiText("Inspect the exact digest, Δ/K boundary, and high-density scan projection visible to the Agent")}
+          onClick={() => { setDrawer(null); setAgentLensOpen(open => !open); }}
+        >
+          <Icon name="eye" size={14} /> {uiText("Agent Lens")}
+        </button>
+        {agentNow?.running && <button className={'follow-toggle' + (following ? ' on' : '')} aria-pressed={following} title={following ? uiText("The graph keeps the Agent in view as it works.") : uiText("Keep the Agent in view as it works.")} onClick={following ? onStopFollowing : onFollow}>
+          {following ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Following")} {agentNow.agent}</> : <><Icon name="follow" size={15} />{uiText("Follow")} {agentNow.agent}</>}</button>}
       </div>
-      {waitingWork && <button className="graph-waiting" onClick={() => reveal(waitingWork)}><span className="pulse-dot" aria-hidden="true" />{uiText("Needs your choice")}</button>}
-      <button
-        type="button"
-        className={'small-button' + (agentLensOpen ? ' active' : '')}
-        aria-pressed={agentLensOpen}
-        title={uiText("Inspect the exact digest, Δ/K boundary, and high-density scan projection visible to the Agent")}
-        onClick={() => { setDrawer(null); setAgentLensOpen(open => !open); }}
-      >
-        <Icon name="eye" size={14} /> {uiText("Agent Lens")}
-      </button>
-      {agentNow?.running && <button className={'follow-toggle' + (following ? ' on' : '')} aria-pressed={following} title={following ? uiText("The graph keeps the Agent in view as it works.") : uiText("Keep the Agent in view as it works.")} onClick={following ? onStopFollowing : onFollow}>
-        {following ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Following")} {agentNow.agent}</> : <><Icon name="follow" size={15} />{uiText("Follow")} {agentNow.agent}</>}</button>}
     </GraphHead>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
@@ -966,8 +1204,8 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
           <div className={'graph-world' + (gliding ? ' gliding' : '')} data-zoom={near ? 'near' : 'far'} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, width: scene.width, height: scene.height, '--k': view.k } as CSSProperties}>
             {/* Layer 1: Inter-line flow wires sit BEHIND open frames so they never slice across open steps */}
             <Wires layer="flow" muted={hasOpenFrames && !focus && cursor === null} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
-            {/* Layer 2: Open line frames with solid subtle canvas card surface */}
-            {scene.items.filter(i => i.kind === 'frame').map(item => <Frame key={item.id} item={item} viewport={positions.size ? { x: -view.x / view.k, width: canvasWidth / view.k } : undefined} node={layers.nodes.get(item.ref)!} layers={layers} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replayActive={replayInfo?.lineId === item.id} replaySoft={replayDim(item.id)} selected={selected === item.id} dimmed={!!found && !found.shown.has(item.id) && ![...found.shown].some(id => items.get(id)?.line === item.id)} flag={null}
+            {/* Layer 2: Open line frames with airy translucent zone surface */}
+            {scene.items.filter(i => i.kind === 'frame').map(item => <Frame key={item.id} item={item} viewport={positions.size ? { x: -view.x / view.k, width: canvasWidth / view.k } : undefined} node={layers.nodes.get(item.ref)!} layers={layers} headline={lines.length === 1 ? mapNotes.inquiry.headline : mapNotes.inquiry.byLine.get(item.ref)?.lead?.title} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replayActive={replayInfo?.lineId === item.id} replaySoft={replayDim(item.id)} selected={selected === item.id} dimmed={!!found && !found.shown.has(item.id) && ![...found.shown].some(id => items.get(id)?.line === item.id)} flag={null}
               onSelect={() => setSelected(selected === item.id ? null : item.id)} onToggle={() => toggle(item.id)} />)}
             {/* Layer 3: Intra-frame file/work/claim wires */}
             <Wires layer="inner" muted={false} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
@@ -975,35 +1213,77 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
             {/* Layer 4: Interactive cards */}
             {scene.items.filter(i => i.kind !== 'frame').map(item => {
               const common = { item, selected: selected === item.id, dimmed: dim(item.id), later: later(item), onSelect: () => setSelected(selected === item.id ? null : item.id), onHover: (on: boolean) => setHovered(on ? item.id : prev => prev === item.id ? null : prev) };
-              if (item.kind === 'label') return <span key={item.id} className="lg-label" style={{ left: item.x, top: item.y, width: item.width }}>{item.ref}</span>;
+              if (item.kind === 'label') {
+                const labelText = item.ref === 'Used' || item.ref === 'Work' || item.ref === 'Made' || item.ref === 'Concluded'
+                  ? uiText(item.ref)
+                  : item.ref;
+                return <span key={item.id} className="lg-label" style={{ left: item.x, top: item.y, width: item.width }}>{labelText}</span>;
+              }
               if (item.kind === 'file') {
                 const replayHit = !!replayInfo?.touchedPath && replayInfo.lineId === item.line && replayInfo.touchedPath === item.ref;
-                return <FileCard key={item.id} {...common} replayHit={replayHit} artifact={newest(item.ref)} category={layers.artifacts.get(item.ref)?.category ?? kindOf(item.ref)} holds={holds(item.ref)} from={item.from ? lineName(layers.nodes.get(item.from)!) : undefined} client={client} snapshot={snapshot} near={near} />;
+                const fileArtifact = newest(item.ref) ?? (item.figure ? ({ id: 'f:' + item.ref, kind: 'file' as const, title: item.ref, at: 0, path: item.ref, events: [] } as GraphNode) : undefined);
+                return <FileCard key={item.id} {...common} replayHit={replayHit} artifact={fileArtifact} category={layers.artifacts.get(item.ref)?.category ?? kindOf(item.ref)} holds={holds(item.ref)} from={item.from ? lineName(layers.nodes.get(item.from)!) : undefined} client={client} snapshot={snapshot} near={near} />;
               }
-              if (item.kind === 'bundle' && item.column === 'made') {
-                const paths = item.paths!, first = paths[0], ext = first.slice(first.lastIndexOf('.') + 1).toUpperCase();
+              if (item.kind === 'bundle' && item.column === 'work') {
+                const actIds = item.paths!;
+                const stepTotal = actIds.reduce((sum, id) => sum + (layers.nodes.get(id)?.steps ?? 0), 0);
+                const summaryLabel = stepTotal > 0
+                  ? uiText("{0} routine steps", stepTotal)
+                  : uiText("{0} routine stages", actIds.length);
+                return <button key={item.id} type="button" className="graph-node lg-work-stack" data-node={item.id} data-kind="bundle" style={place(item)}
+                  aria-expanded={!!item.open} title={actIds.map(id => layers.nodes.get(id)?.title ?? id).join('\n')}
+                  data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => toggle(item.id)}>
+                  <Icon name="more-horizontal" size={14} />
+                  <span>{summaryLabel}</span>
+                  <Icon name="chevron" size={12} />
+                </button>;
+              }
+              if (item.kind === 'bundle' && (item.column === 'made' || item.id.includes('|smart|inputs'))) {
+                const paths = item.paths!, first = paths[0]!, ext = first.slice(first.lastIndexOf('.') + 1).toUpperCase();
                 const dir = first.slice(0, first.lastIndexOf('/') + 1) || uiText("Project root");
-                const label = paths.length + ' ' + ext + ' files';
+                const isTables = item.id.endsWith('|smart|tables');
+                const isAux = item.id.endsWith('|smart|aux');
+                const isInputs = item.id.endsWith('|smart|inputs');
+                const label = isTables
+                  ? uiText("{0} result tables", paths.length)
+                  : isAux
+                    ? uiText("{0} auxiliary outputs", paths.length)
+                    : isInputs
+                      ? uiText("+{0} input files", paths.length)
+                      : paths.length + ' ' + ext + ' files';
+                const iconName = isTables ? 'table' : isInputs ? 'folder' : 'layers';
                 return <button key={item.id} className="graph-node lg-file lg-bundle output" data-node={item.id} data-kind="bundle" style={place(item)}
                   aria-label={(item.open ? (uiText("Collapse") + " ") : (uiText("Expand") + " ")) + label + (" " + uiText("in") + " ") + dir + (uiText(", including") + " ") + first.split('/').at(-1)} title={paths.join('\n')} aria-expanded={!!item.open}
                   data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => toggle(item.id)}>
-                  <span className="graph-node-icon"><Icon name="folder" size={15} /></span>
-                  <span className="lg-text"><strong className="lg-title">{label}</strong><span className="lg-note">{first.split('/').at(-1)} +{paths.length - 1}</span></span>
+                  <span className="graph-node-icon lg-file-badge"><Icon name={iconName} size={13} /></span>
+                  <span className="lg-text"><strong className="lg-title">{label}</strong><span className="lg-note">{first.split('/').at(-1)}{paths.length > 1 ? ` +${paths.length - 1}` : ''}</span></span>
                   <Icon name="chevron" size={13} />
                 </button>;
               }
               if (item.kind === 'bundle') return <button key={item.id} className="graph-node lg-file lg-bundle" data-node={item.id} data-kind="bundle" style={place(item)} aria-label={uiText("{0} files from {1}: {2}. Go there", item.paths!.length, layers.nodes.get(item.ref)?.title, item.paths!.join(', '))} title={item.paths!.join('\n')}
                 data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => setSelected(item.ref)}>
                 <span className="graph-node-icon"><Icon name="workflow" size={14} stroke={1.8} /></span><span className="lg-text"><strong className="lg-title">{item.paths!.length} {uiText("files")}</strong><span className="lg-note">{uiText("From")} {lineName(layers.nodes.get(item.ref)!)}</span></span></button>;
-              if (item.kind === 'claim') return <ClaimCard key={item.id} {...common} claim={layers.claims.find(c => c.id === item.ref)!} />;
+              if (item.kind === 'claim') {
+                if (item.ref.startsWith('open:')) {
+                  const inqId = item.ref.slice(5);
+                  const openInq = mapNotes.inquiry.byLine.get(item.line)?.openQuestions.find(q => q.id === inqId);
+                  return <ClaimCard key={item.id} {...common} openInquiry={openInq} />;
+                }
+                const claimObj = layers.claims.find(c => c.id === item.ref);
+                return <ClaimCard key={item.id} {...common} claim={claimObj} claimInquiry={claimObj ? mapNotes.inquiry.byClaim.get(claimObj.id) : undefined} historyHint={claimObj ? claimHistoryNote(claimObj) : ''} />;
+              }
               const node = layers.nodes.get(item.ref)!;
-              if (item.kind === 'line') return <LineCard key={item.id} {...common} node={node} layers={layers} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replay={replayInfo?.lineId === item.id ? replayInfo : null} replaySoft={replayDim(item.id)} figure={item.figure ? newest(lineFiles(layers, node.id).made.map(f => f.path).reverse().find(p => isPicture(p) && newest(p)?.resource) ?? '') : undefined} client={client} snapshot={snapshot} near={near} flag={flag(item.id)} waiting={!!waitingWork && liveItem === item.id} onToggle={() => toggle(item.id)} />;
+              if (item.kind === 'line') {
+                const heroFigPath = item.figure ? lineFiles(layers, node.id).made.map(f => f.path).reverse().find(p => hasFigurePreview(p)) : undefined;
+                const heroFigNode = heroFigPath ? (newest(heroFigPath) ?? ({ id: 'f:' + heroFigPath, kind: 'file' as const, title: heroFigPath, at: 0, path: heroFigPath, events: [] } as GraphNode)) : undefined;
+                return <LineCard key={item.id} {...common} node={node} layers={layers} lineInquiry={activeSmartFold ? mapNotes.inquiry.byLine.get(node.id) : undefined} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replay={replayInfo?.lineId === item.id ? replayInfo : null} replaySoft={replayDim(item.id)} figure={heroFigNode} client={client} snapshot={snapshot} near={near} flag={flag(item.id)} waiting={!!waitingWork && liveItem === item.id} onToggle={() => toggle(item.id)} />;
+              }
               const parentNode = node.parent ? layers.nodes.get(node.parent) : undefined;
               const repeatOfParent = node.level === 'step' && node.action === 'say' && parentNode?.level === 'activity' && !!parentNode.said;
-              return <WorkRow key={item.id} {...common} node={node} current={!!replayInfo?.activeItemId && replayInfo.activeItemId === item.id} flag={flag(item.id)} waiting={!!waitingWork && shownAs(layers, waitingWork, open) === item.id} repeatOfParent={repeatOfParent} parentTitle={parentNode?.title} onToggle={() => toggle(item.id)} />;
+              return <WorkRow key={item.id} {...common} node={node} milestone={activeSmartFold && node.level === 'activity' ? mapNotes.inquiry.byActivity.get(node.id) : undefined} current={!!replayInfo?.activeItemId && replayInfo.activeItemId === item.id} flag={flag(item.id)} waiting={!!waitingWork && shownAs(layers, waitingWork, open) === item.id} repeatOfParent={repeatOfParent} parentTitle={parentNode?.title} onToggle={() => toggle(item.id)} />;
             })}
           </div>
-          {focus && target && <div className="graph-overlay"><span>{target.kind === 'claim' ? uiText("What this statement rests on, and the work that made it") : target.kind === 'talk' ? uiText("What this conversation used and made") : target.kind === 'file' ? <>{uiText("The work that touched")} <strong>{target.path.split('/').at(-1)}</strong> {uiText("and what is concluded from it")}</> : target.node.level === 'step' ? uiText("The files in this step") : target.node.terminal ? uiText("What these commands used and made") : (uiText("What this") + " ") + levelLabel[target.node.level].toLowerCase() + (" " + uiText("used and made"))}</span><button className="small-button" onClick={() => setSelected(null)}>{uiText("Show everything")}</button></div>}
+          {focus && target && <div className="graph-overlay"><span>{target.kind === 'open-inquiry' ? uiText("Open question and the files or steps that raised it") : target.kind === 'claim' ? uiText("What this statement rests on, and the work that made it") : target.kind === 'talk' ? uiText("What this conversation used and made") : target.kind === 'file' ? <>{uiText("The work that touched")} <strong>{target.path.split('/').at(-1)}</strong> {uiText("and what is concluded from it")}</> : target.node.level === 'step' ? uiText("The files in this step") : target.node.terminal ? uiText("What these commands used and made") : (uiText("What this") + " ") + levelLabel[target.node.level].toLowerCase() + (" " + uiText("used and made"))}</span><button className="small-button" onClick={() => setSelected(null)}>{uiText("Show everything")}</button></div>}
           <div className="graph-nav">
             <MiniMap scene={scene} view={view} canvas={canvas} dim={dim} live={replayInfo?.activeItemId ?? liveItem} moves={moves} onMove={setView} />
             {keyOpen && <div className="graph-key-list" role="dialog" aria-label={uiText("Edge legend")}>
@@ -1034,7 +1314,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
         </>}
       </div>
       {target ? (
-        <Inspector key={selected} target={target} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
+        <Inspector key={selected} target={target} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} serverClaim={target.kind === 'claim' ? serverProj.claimsById.get(target.claim.id) : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
           cursor={cursor} agentOf={agentOf}
           replayBanner={cursor !== null ? {
             label: uiText("Replay"),
@@ -1071,13 +1351,24 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
           onClose={() => setReplayReaderHidden(true)} />
       ) : null}
     </div>
-    {(process.events.length > 0 || marks.length > 0) && <Timeline graph={process} marks={marks} cursor={cursor} playing={playing} running={!!agentNow?.running} speed={speed} onSpeed={setSpeed}
+    {(process.events.length > 0 || marks.length > 0) && <Timeline graph={process} marks={marks}
+      milestones={timelineMilestones}
+      selectedMilestoneId={selected}
+      onSelectMilestone={m => { setCursor(null); reveal(m.targetId); }}
+      headline={mapNotes.inquiry.headline}
+      cursor={cursor} playing={playing} running={!!agentNow?.running} speed={speed} onSpeed={setSpeed}
       collapsed={!timelineOpen} onToggleCollapsed={toggleTimeline}
       followSteps={followReplay} onToggleFollowSteps={() => setFollowReplay(f => !f)}
       onStep={stepReplay} currentCaption={replayInfo?.caption} currentKind={replayKindLabel} currentFailed={!!replayInfo?.isFailed}
-      replayMode={updates.length > 0 ? {
-        mode: useUpdates ? 'updates' : 'actions',
-        onMode: m => { setPlaying(false); setDetail(m === 'actions'); },
+      replayMode={(timelineMilestones.length > 0 || updates.length > 0) ? {
+        mode: effectiveReplayMode,
+        onMode: m => { setPlaying(false); setReplayChoice(m); },
+        hasPivots: timelineMilestones.length > 0,
+        hasUpdates: updates.length > 0,
+        pivotIndex: Math.max(0, pivotReplayIdx),
+        pivotCount: timelineMilestones.length,
+        onPivotStop: !!activePivotStop,
+        onJumpPivot: i => jumpToMilestone(timelineMilestones[i] ?? null),
         updateIndex: Math.max(0, updateIndex),
         updateCount: updates.length,
         updateTimes,
@@ -1096,6 +1387,6 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
           else setLiveReaderHidden(h => !h);
         },
       } : null}
-      chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); setReplayReaderHidden(false); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
+      chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setJumpMilestoneId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); setReplayReaderHidden(false); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
   </section></MapNotes.Provider>;
 }

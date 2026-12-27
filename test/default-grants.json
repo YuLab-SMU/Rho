@@ -226,6 +226,7 @@
     "project.doctor",
     "project.entries",
     "project.graph.read",
+    "project.graph.synthesize",
     "project.list",
     "project.open",
     "project.openFile",

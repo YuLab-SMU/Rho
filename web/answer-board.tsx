@@ -5,17 +5,20 @@ import { canExplore, explorableTable, languageNames, type Language } from './exp
 import { ExploreIn } from './explore-in.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
-import { buildWorkGraph, foldVersions, type GraphNode, type WorkGraph } from '../src/work-graph.js';
+import { buildWorkGraph, foldVersions, type GraphNode, type KernelCellFiles, type WorkGraph } from '../src/work-graph.js';
 import { StackPicker } from './file-stack.js';
 import { fileStacks } from '../src/shell-layout.js';
-import { answerBoard, boardLimits, boardRegister, boardThreads, commandGist, keyResultPaths, type BoardItem } from '../src/answer-board.js';
+import { answerBoard, boardLimits, boardRegister, boardThreads, commandGist, keyResultPaths, preferredPathsForTurn, type BoardItem } from '../src/answer-board.js';
+import { MCP_SESSION_WHERE } from '../src/external-work.js';
 import { withoutPaths } from '../src/notes-meaning.js';
 import { askText, askedAbout, type Asking } from '../src/asking.js';
 import { agentTurnLimit, durationText } from '../src/conversation-presentation.js';
 import { useTurns } from './work-turns.js';
+import { useNotebookRecords } from './kernel-turns.js';
 import { kindOf, type ProjectFiles } from './sources.js';
 import { readPreview, readTable, readText, type Preview, type TablePage } from './previews.js';
 import { Answer, day, took, pathIcon } from './agent-work.js';
+import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { useImeGuard } from './platform.js';
 import { HoldsText } from './holds.js';
@@ -145,11 +148,17 @@ function Text({ client, snapshot, node, lines }: { client: BrowserClient; snapsh
 }
 function Run({ node }: { node: GraphNode }) {
   const clean = node.outcome === 'returned' && (!node.end || /^exit 0\b/i.test(node.end));
+  const isKernel = node.operation === 'kernel.run';
+  const rawCode = node.ran ?? node.command ?? '';
+  const firstCode = rawCode.split('\n').map(l => l.trim()).find(l => l && !/^#/.test(l)) ?? rawCode.trim().split('\n')[0]?.trim() ?? '';
+  const label = isKernel
+    ? (node.purpose?.trim() || (firstCode.length > 72 ? firstCode.slice(0, 71).trimEnd() + '…' : firstCode) || uiText("Notebook cell"))
+    : '$ ' + commandGist(rawCode);
   return <details className="board-run">
-    <summary><code title={node.ran ?? node.command}>$ {commandGist(node.ran ?? node.command ?? '')}</code>
+    <summary>{isKernel && <span className="board-run-icon" aria-hidden="true"><Icon name="code" size={12} /></span>}<code title={rawCode}>{label}</code>
       <span className={'board-run-end' + (clean ? '' : ' problem')}>{node.end ?? (node.outcome === 'requested' ? uiText("Running") : uiText("Returned"))}{node.durationMs ? ' · ' + durationText(node.durationMs) : ''}</span></summary>
-    <pre className="board-run-full">{node.ran ?? node.command}</pre>
-    {node.output?.text ? <pre ref={e => { if (e) e.scrollTop = e.scrollHeight; }}>{node.output.text}</pre> : <p className="board-note">{uiText("The Agent reported no output for this command.")}</p>}
+    <pre className="board-run-full">{rawCode}</pre>
+    {node.output?.text ? <pre ref={e => { if (e) e.scrollTop = e.scrollHeight; }}>{node.output.text}</pre> : <p className="board-note">{isKernel ? uiText("This Notebook cell printed no text output.") : uiText("The Agent reported no output for this command.")}</p>}
   </details>;
 }
 
@@ -182,9 +191,28 @@ function AskBox({ about, onSend, onCancel }: { about: Asking | { kind: 'changes'
   </form>;
 }
 
-// A reason names commands between backticks; they read as code, not as punctuation.
+// A reason names commands between backticks; localize standard provenance phrases while keeping code spans verbatim.
+function localizeWhy(text: string): string {
+  if (text === 'Written in Notebook') return uiText("Written in Notebook");
+  if (text === 'Read in Notebook') return uiText("Read in Notebook");
+  if (text === 'Reported in the Agent’s answer') return uiText("Reported in the Agent’s answer");
+  if (text === 'Changed on disk during this message') return uiText("Changed on disk during this message");
+  if (text === 'Edited by the Agent') return uiText("Edited by the Agent");
+  if (text === 'Written by the Agent') return uiText("Written by the Agent");
+  if (text === 'Read by the Agent') return uiText("Read by the Agent");
+  const changedWhile = /^Changed while (`[^`]+`) ran$/.exec(text);
+  if (changedWhile) return uiText("Changed while {0} ran", changedWhile[1]!);
+  const runBy = /^Run by (`[^`]+`)$/.exec(text);
+  if (runBy) return uiText("Run by {0}", runBy[1]!);
+  const namedBy = /^Named by (`[^`]+`)$/.exec(text);
+  if (namedBy) return uiText("Named by {0}", namedBy[1]!);
+  const readBy = /^Read by (`[^`]+`)$/.exec(text);
+  if (readBy) return uiText("Read while running {0}", readBy[1]!);
+  return text;
+}
 function Said({ text }: { text: string }) {
-  return <>{text.split('`').map((part, i) => i % 2 ? <code key={i}>{part}</code> : part)}</>;
+  const localized = text.split(' · ').map(localizeWhy).join(' · ');
+  return <>{localized.split('`').map((part, i) => i % 2 ? <code key={i}>{part}</code> : part)}</>;
 }
 
 function Item({ client, snapshot, item, onPath, onHistory, onExplore, said, span, ask, holds, stack }: { stack?: React.ReactNode; client: BrowserClient; snapshot: WorkspaceSnapshot; item: BoardItem; onPath: (path: string) => void; onHistory?: (path: string) => void; onExplore?: (path: string, language: Language) => void; said?: string; span?: number; ask?: { open: boolean; toggle: () => void; box: React.ReactNode };
@@ -497,9 +525,33 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   // After a question is sent: show the conversation where the Agent answers it.
   onAsked?: (conversationId: string) => void;
 }) {
-  const { turns, loading } = useTurns(client, snapshot);
+  const { turns, sessions, loading } = useTurns(client, snapshot);
+  const hasKernelTurns = useMemo(
+    () => turns.some(t => (t.kernelCells?.length ?? 0) > 0 || t.turn.steps.some(s => s.kind === 'tool' && s.operation === 'kernel.run')),
+    [turns],
+  );
+  const notebookRecords = useNotebookRecords(client, snapshot, hasKernelTurns);
+  const kernelCells = useMemo<KernelCellFiles[] | undefined>(
+    () => (hasKernelTurns && notebookRecords.cells.length > 0
+      ? notebookRecords.cells.map(c => ({
+          cellId: c.cellId,
+          ...(c.placeId ? { placeId: c.placeId } : {}),
+          files: c.files,
+          observedFiles: (c as { observedFiles?: KernelCellFiles['observedFiles'] }).observedFiles,
+          saved: c.saved,
+        }))
+      : undefined),
+    [hasKernelTurns, notebookRecords.cells],
+  );
   const graphFiles = useMemo(() => files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category })), [files.files]);
-  const graph = useMemo(() => foldVersions(buildWorkGraph({ turns, files: graphFiles, project: snapshot.project, kindOf, now: Date.now() })), [turns, graphFiles, snapshot.project]);
+  const graph = useMemo(() => foldVersions(buildWorkGraph({
+    turns,
+    files: graphFiles,
+    project: snapshot.project,
+    kindOf,
+    ...(kernelCells ? { cells: kernelCells } : {}),
+    now: Date.now(),
+  })), [turns, graphFiles, snapshot.project, kernelCells]);
   // What the notes say each file holds, and the choices this conversation's section records.
   const meaning = useMeaning(client, snapshot, graph, graphFiles, notesText, turns);
   const preferredByConv = useMemo(() => keyResultPaths(meaning.meanings), [meaning.meanings]);
@@ -511,7 +563,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const [fronts, setFronts] = useState<Record<string, string>>({});
   // Apply the card limit after grouping. Only the front file reads a preview.
   const board = useMemo(() => thread?.board.omitted.supporting
-    ? answerBoard(graph, thread.turn.id, { ...boardLimits, supporting: Infinity }, preferredByConv.get(thread.turn.conversationId)) : thread?.board, [thread, graph, preferredByConv]);
+    ? answerBoard(graph, thread.turn.id, { ...boardLimits, supporting: Infinity }, preferredPathsForTurn(preferredByConv, thread.turn)) : thread?.board, [thread, graph, preferredByConv]);
   // What the person is asking about: a key for where its box shows, and the request identity
   // for the words they are sending.
   const [asking, setAsking] = useState<{ key: string; about: Asking } | null>(null);
@@ -579,21 +631,33 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const omitted = results.length - cards.reduce((n, g) => n + g.items.length, 0);
   const beside = cards.length - Number(!!primary);
   const holds = (item: BoardItem) => item.node.path ? meaning.holds(item.node.path) : undefined;
-  const section = meaning.meanings.find(m => m.conversationId === conversationId);
+  const sessionObj = sessions.find(s => s.id === conversationId);
+  const sectionIds = new Set([conversationId, shown.sessionId, sessionObj?.external?.sessionId].filter((v): v is string => !!v));
+  const section = meaning.meanings.find(m => !!m.conversationId && sectionIds.has(m.conversationId));
+  const isMcpProjected = Boolean(external && (shown.where === MCP_SESSION_WHERE || sessionObj?.external?.where === MCP_SESSION_WHERE));
   const findings = (section?.statements ?? []).filter(s => s.kind === 'finding' || s.kind === 'figure');
   const choices = section?.statements.filter(s => s.kind === 'choice') ?? [];
+  // An MCP/CLI projected session has no private chat prose of its own: its synthetic turn.reply
+  // was assembled from project-notes.md (Key results + Files + To do). Once board-takeaways renders
+  // Key results, show the concise Data & method note instead of duplicating those bullets verbatim.
+  const methodSummary = isMcpProjected && findings.length > 0
+    ? (section?.statements ?? []).filter(s => s.kind === 'method').map(s => s.source).join('\n\n').trim()
+    : '';
+  const answerMarkdown = isMcpProjected && findings.length > 0 ? methodSummary : (question.answer ?? '');
   const register = boardRegister(board);
   const said = results.length > 1 && results.every(i => i.why === results[0].why) ? results[0].why : undefined;
   // Results past the two beside the leading one go three to a row; a last row of one or two is shared out.
   const below = primary ? Math.max(0, beside - 2) : beside, tail = below % 3;
-  const title = section?.title || snapshot.conversations?.find(c => c.conversationId === shown.conversationId)?.agentTitle;
+  const title = section?.title || snapshot.conversations?.find(c => c.conversationId === shown.conversationId)?.agentTitle || sessionObj?.title;
+  const convThreadCount = threads.filter(t => t.turn.conversationId === shown.conversationId).length;
   const boardEyebrow = shown.running ? uiText("Working on answer") : chosen && chosen !== threads[0]?.turn.id ? uiText("Recorded answer") : uiText("Latest answer");
   return <section className="project-section answer-board" data-register={register} aria-labelledby="board-title">
     <header className="board-head">
       <div className="board-ask">
         <span className="board-eyebrow">{boardEyebrow}</span>
-        <h2 id="board-title" title={question.text}>{title && threads.length === 1 ? title : question.title}</h2>
+        <h2 id="board-title" title={question.text}>{title && convThreadCount === 1 ? title : question.title}</h2>
         <p className="board-meta"><span className={'work-state ' + (question.state ?? '')}>{record && agentTurnLimit(record) ? uiText("Turn limit reached") : ended[question.state ?? ''] ?? question.state}</span>
+          {shown.agent && <> · <span className="board-agent"><ProviderMark name={shown.agent} size={13} /><span>{shown.agent}</span>{isMcpProjected && <span className="board-agent-via"> · {uiText("Rho CLI / MCP")}</span>}</span></>}
           {record && <> · {day(record.endedAt ?? record.sentAt)}{record.endedAt && took(record.startedAt ?? record.sentAt, record.endedAt) ? (" " + uiText("· took") + " ") + took(record.startedAt ?? record.sentAt, record.endedAt) : ''}</>}
           {now && <> · <span className={'board-live' + (live?.waiting ? ' waiting' : '')} title={now}>{now}</span></>}
           {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{uiText("Answering “")}{askingNow.title}”</button></>}</p>
@@ -609,23 +673,20 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     </header>
     {findings.length > 0 && <ul className="board-takeaways" aria-label={uiText("Key findings from project notes")}>
       {findings.slice(0, 3).map(finding => {
-        const trace = meaning.traces.get(finding);
-        const staleFile = trace?.files.find(f => f.later);
         const cleanText = withoutPaths(finding.text, finding.links).trim() || finding.text;
-        return <li key={finding.line} className={'board-takeaway' + (staleFile ? ' stale' : '')}>
-          <Icon name={staleFile ? 'info' : 'check'} size={13} stroke={2} />
+        return <li key={finding.line} className="board-takeaway">
+          <Icon name="check" size={13} stroke={2} />
           <div className="board-takeaway-body">
             <span>{cleanText}</span>
-            {(finding.links.length > 0 || staleFile) && <span className="board-takeaway-meta">
+            {finding.links.length > 0 && <span className="board-takeaway-meta">
               {finding.links.slice(0, 2).map(path => <button key={path} type="button" className="board-takeaway-file" title={path} onClick={() => openPath(path)}>{path.split('/').at(-1)}</button>)}
-              {staleFile && (onHistory ? <button type="button" className="board-takeaway-stale" title={uiText("View change history of ") + staleFile.path} onClick={() => onHistory(staleFile.path)}>{staleFile.later === 'unverified' ? uiText("Unverified source") : staleFile.changedByStep ? uiText("Updated by ") + staleFile.changedByStep.title : uiText("File updated since note")}</button> : <span className="board-takeaway-stale">{staleFile.later === 'unverified' ? uiText("Unverified source") : staleFile.changedByStep ? uiText("Updated by ") + staleFile.changedByStep.title : uiText("File updated since note")}</span>)}
             </span>}
           </div>
         </li>;
       })}
     </ul>}
-    {question.answer ? <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
-        <Answer text={question.answer} streaming={!!shown.running} skipOpener />
+    {answerMarkdown ? <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
+        <Answer text={answerMarkdown} streaming={!!shown.running} skipOpener />
         {selected && !shown.running && !external && <button className="board-select-ask" style={{ top: selected.top, left: selected.left }} onMouseDown={event => event.preventDefault()}
           onClick={() => { setAsking({ key: 'passage', about: { kind: 'passage', text: selected.text } }); setSelected(null); getSelection()?.removeAllRanges(); }}>{uiText("Ask about this")}</button>}
       </div> : shown.running ? <p className="board-note" role="status">{uiText("The Agent is working on this message.")}</p> : null}
@@ -664,13 +725,15 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
         here waits on the person; another option is theirs to ask for. */}
     {choices.length > 0 && <div className="board-choices">
       <p className="board-results-why"><strong>{uiText("Choices")}</strong> {uiText("· what the Agent went with")}{choices.some(c => c.alternatives?.length) ? uiText(", and the other option where the notes name one") : ''}</p>
-      {choices.map(choice => <ChoiceOptions key={choice.line} statement={choice} trace={meaning.traces.get(choice)} conversationId={conversationId} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => (onAsked ?? onConversation)(id)} />)}
+      {choices.map(choice => <ChoiceOptions key={choice.line} statement={choice} trace={meaning.traces.get(choice)} conversationId={external ? null : conversationId} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => (onAsked ?? onConversation)(id)} />)}
     </div>}
     {followUps.length > 0 && <div className="board-follow">
       <p className="board-results-why"><strong>{uiText("Asked since")}</strong></p>
       <ol>{followUps.map(t => <FollowUp key={t.id} id={t.id} node={graph.nodes.find(n => n.id === 'q:' + t.id)} running={!!t.running} at={t.start} onOpen={() => onConversation(t.conversationId)} />)}</ol>
     </div>}
-    {external && <p className="board-note">{uiText("From")} {shown.agent}{uiText("’s own record.")} <button className="text-button" onClick={() => onConversation(conversationId)}>{uiText("Continue this conversation")}</button></p>}
+    {external && <p className="board-note">{isMcpProjected
+      ? uiText("Observed {0} work via Rho CLI / MCP and project notes.", shown.agent)
+      : <>{uiText("From")} {shown.agent}{uiText("’s own record.")}</>} <button className="text-button" onClick={() => onConversation(conversationId)}>{isMcpProjected ? uiText("Continue in a new conversation") : uiText("Continue this conversation")}</button></p>}
     <Verdict
       record={external ? undefined : record}
       graph={graph}

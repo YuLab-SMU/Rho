@@ -67,6 +67,7 @@ export type FileKind = 'data' | 'code' | 'figures' | 'notes' | 'results' | null;
 export interface GraphFile { path: string; bytes: number; modifiedAt?: string; category: FileKind }
 // `terminal`: commands typed in a project terminal, not a message to an Agent (terminal-work.ts).
 export interface GraphTurn { conversationId: string; conversationTitle: string; agent: string; turn: ConversationTurn; observation?: SessionObservation | null;
+  sessionId?: string; where?: string;
   external?: boolean; terminal?: boolean; person?: boolean; subagent?: boolean; parentConversationId?: string; agentRole?: string; kernelCells?: string[]; reportedResults?: Array<{ path: string; at: string; resource?: { id: string; version: string } }> }
 export interface KernelCellFiles {
   cellId: string;
@@ -123,7 +124,7 @@ export interface GraphNode {
 // The message an edge was recorded in: a file one message made and a later one read is drawn
 // with that later message.
 export interface GraphEdge { id: string; from: string; to: string; label: string; basis: Basis; at: number; turn: string; source?: 'kernel-runtime' | 'kernel-static' | 'script-ast' }
-export interface GraphTurnSpan { id: string; conversationId: string; title: string; agent: string; start: number; end: number; running: boolean; terminal?: boolean; person?: boolean }
+export interface GraphTurnSpan { id: string; conversationId: string; sessionId?: string; where?: string; title: string; agent: string; start: number; end: number; running: boolean; terminal?: boolean; person?: boolean }
 export interface WorkGraph { nodes: GraphNode[]; edges: GraphEdge[]; events: GraphEvent[]; turns: GraphTurnSpan[]; live: { node: string; label: string; waiting?: boolean } | null }
 
 // Nothing is left out of the graph for its size: every message that was read is in it. What a page
@@ -174,7 +175,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
   };
   const note = (node: GraphNode, event: Omit<GraphEvent, 'node'>) => { const full = { ...event, node: node.id }; node.events.push(full); events.push(full); node.at = Math.min(node.at, event.at); };
 
-  ordered.forEach(({ conversationId, conversationTitle, agent, turn: message, observation, external, terminal, person, kernelCells, reportedResults }, position) => {
+  ordered.forEach(({ conversationId, conversationTitle, agent, turn: message, observation, sessionId, where, external, terminal, person, kernelCells, reportedResults }, position) => {
     // Message identities are per conversation; the graph names each by both.
     const turn = { ...message, id: conversationId + '/' + message.id };
     inTurn = turn.id; evidence = turn.evidence;
@@ -187,7 +188,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     nodes.set(q.id, q);
     // Typing in a terminal asks nothing.
     if (!terminal && !person) note(q, { key: turn.id + ':ask', at: sent, turn: turn.id, action: 'ask', label: 'Asked' });
-    spans.push({ id: turn.id, conversationId, title: conversationTitle, agent, start: sent, end: Math.max(end, sent), running, ...(terminal ? { terminal: true } : {}), ...(person ? { person: true } : {}) });
+    spans.push({ id: turn.id, conversationId, ...(sessionId ? { sessionId } : {}), ...(where ? { where } : {}), title: conversationTitle, agent, start: sent, end: Math.max(end, sent), running, ...(terminal ? { terminal: true } : {}), ...(person ? { person: true } : {}) });
 
     const blocks = conversationBlocks(turn, observation ?? null, input.project.root);
     const stepIndices = new Map(turn.steps.map((step, i) => [step, i]));
@@ -259,14 +260,21 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         if (step.operation === 'kernel.run') {
           if (cellRec) {
             const obsPaths = new Set<string>();
+            const recordKernelWrite = (p: string, fn: GraphNode, src: 'kernel-runtime' | 'kernel-static') => {
+              changed.add(p);
+              const evKey = turn.id + ':changed:' + p + ':' + run.id;
+              if (!fn.events.some(e => e.key === evKey)) {
+                note(fn, { key: evKey, at: window.to, turn: turn.id, action: 'changed', label: 'Changed while ' + run.title + ' ran' });
+              }
+              edge(run.id, fn.id, 'changed while it ran', 'observed', window.to, src);
+            };
             for (const f of cellRec.observedFiles ?? []) {
               const p = projectPath(f.path.replace(/\/+$/, ''), input.project);
               if (!p) continue;
               obsPaths.add(p);
               const fn = fileNode(p, from);
               if (f.how === 'wrote') {
-                changed.add(p);
-                edge(run.id, fn.id, 'changed while it ran', 'observed', window.to, 'kernel-runtime');
+                recordKernelWrite(p, fn, 'kernel-runtime');
               } else {
                 edge(fn.id, run.id, 'read', 'observed', from, 'kernel-runtime');
               }
@@ -275,8 +283,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
               const p = projectPath(f.path, input.project);
               if (!p) continue;
               obsPaths.add(p);
-              changed.add(p);
-              edge(run.id, fileNode(p, window.to).id, 'changed while it ran', 'observed', window.to, 'kernel-runtime');
+              recordKernelWrite(p, fileNode(p, window.to), 'kernel-runtime');
             }
             const hasRuntimeHooks = Array.isArray(cellRec.observedFiles);
             for (const f of cellRec.files ?? []) {
@@ -284,8 +291,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
               if (!p || obsPaths.has(p)) continue;
               const fn = fileNode(p, from);
               if (!hasRuntimeHooks && f.how === 'wrote') {
-                changed.add(p);
-                edge(run.id, fn.id, 'changed while it ran', 'observed', window.to, 'kernel-static');
+                recordKernelWrite(p, fn, 'kernel-static');
               } else {
                 edge(fn.id, run.id, 'named', 'named', from, 'kernel-static');
               }
@@ -295,7 +301,49 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         if (isLive) live = { node: run.id, label: 'Running' };
         return;
       }
-      if (activity.action !== 'read' && activity.action !== 'edit' && activity.action !== 'write') return;
+      if (activity.action !== 'read' && activity.action !== 'edit' && activity.action !== 'write') {
+        // MCP / ACP `kernel.run` steps stay Notebook operations rather than shell `run` nodes,
+        // while still contributing runtime-observed Notebook reads and writes when `cells` are supplied.
+        if (activity.step.operation === 'kernel.run') {
+          const cid = cellIdFromStep(activity.step, kernelCells);
+          const cellRec = cid ? cellsById.get(cid) : undefined;
+          if (cellRec && !cellRec.placeId) {
+            const obsPaths = new Set<string>();
+            const recordCellWrite = (p: string, fn: GraphNode, src: 'kernel-runtime' | 'kernel-static') => {
+              changed.add(p);
+              edges.delete(fn.id + '>' + q.id + ':read');
+              const evKey = turn.id + ':changed:' + p + ':' + cid;
+              if (!fn.events.some(e => e.key === evKey)) {
+                note(fn, { key: evKey, at: window.to, turn: turn.id, action: 'changed', label: 'Changed in Notebook' });
+              }
+              edge(q.id, fn.id, 'wrote', 'observed', window.to, src);
+            };
+            for (const f of cellRec.observedFiles ?? []) {
+              const p = projectPath(f.path.replace(/\/+$/, ''), input.project);
+              if (!p) continue;
+              obsPaths.add(p);
+              const fn = fileNode(p, window.from);
+              if (f.how === 'wrote') recordCellWrite(p, fn, 'kernel-runtime');
+              else if (!changed.has(p)) edge(fn.id, q.id, 'read', 'observed', window.from, 'kernel-runtime');
+            }
+            for (const f of cellRec.saved ?? []) {
+              const p = projectPath(f.path, input.project);
+              if (!p) continue;
+              obsPaths.add(p);
+              recordCellWrite(p, fileNode(p, window.to), 'kernel-runtime');
+            }
+            const hasRuntimeHooks = Array.isArray(cellRec.observedFiles);
+            for (const f of cellRec.files ?? []) {
+              const p = projectPath(f.path.replace(/\/+$/, ''), input.project);
+              if (!p || obsPaths.has(p)) continue;
+              const fn = fileNode(p, window.from);
+              if (!hasRuntimeHooks && f.how === 'wrote') recordCellWrite(p, fn, 'kernel-static');
+              else if (!changed.has(p)) edge(fn.id, q.id, 'read', 'named', window.from, 'kernel-static');
+            }
+          }
+        }
+        return;
+      }
       const path = projectPath(activity.location ?? activity.step.detail ?? '', input.project);
       if (!path) return;
       const file = fileNode(path, at);

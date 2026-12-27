@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWorkGraph } from '../dist/work-graph.js';
-import { answerBoard, boardRegister, boardThreads, commandGist, keyResultPaths, leadAnswerExcerpt } from '../dist/answer-board.js';
+import { answerBoard, boardRegister, boardThreads, commandGist, keyResultPaths, leadAnswerExcerpt, preferredPathsForTurn } from '../dist/answer-board.js';
+import { externalWork } from '../dist/external-work.js';
+import { listMcpAgentSessions, readMcpAgentSession } from '../dist/mcp-agent-sessions.js';
 import { studioFiles } from '../dist/studio-layout.js';
-import { notesMeaning } from '../dist/notes-meaning.js';
+import { notesMeaning, withoutPaths } from '../dist/notes-meaning.js';
 import { askText, askedAbout } from '../dist/asking.js';
 
 const root = '/work/project';
@@ -155,4 +157,127 @@ test('leadAnswerExcerpt skips routine chat openers while keeping facts, code, an
   const codeFirst = leadAnswerExcerpt('```r\nx <- 1:5\n```\nDone.');
   assert.equal(codeFirst.skippedLead, false);
   assert.equal(codeFirst.excerpt, '```r\nx <- 1:5\n```\nDone.');
+});
+
+test('MCP projected sessions feed AnswerBoard with notes-curated primary figure, clean inputs, and kernel-runtime changed events', () => {
+  const principalId = 'agent:ceaa5e02ebd68b76dea340677bdfa538';
+  const notes = [
+    '# Project notes',
+    '',
+    '## Mouse KO vs WT RNA-seq DGE',
+    `<!-- rho:session ${principalId} -->`,
+    '',
+    '### Question',
+    'Which genes change in [data/raw_counts_mouseKO.csv](data/raw_counts_mouseKO.csv)?',
+    '',
+    '### Data & method',
+    'Ran DESeq2 Wald test via [scripts/run_dge.R](scripts/run_dge.R).',
+    '',
+    '### Key results',
+    '- KO depletes immune genes — [results/volcano.png](results/volcano.png), [results/degs.csv](results/degs.csv).',
+    '- GO BP splits by direction — [results/go_bp.png](results/go_bp.png).',
+    '',
+    '### Files',
+    '- [results/volcano.png](results/volcano.png) — Volcano plot',
+    '- [results/go_bp.png](results/go_bp.png) — GO BP dotplot',
+    '- [results/degs.csv](results/degs.csv) — Significant DEGs',
+    '- [results/explorer.rho.html](results/explorer.rho.html) — Interactive explorer',
+    '- [scripts/run_dge.R](scripts/run_dge.R) — Standalone script',
+  ].join('\n');
+
+  const cell = {
+    cellId: 'k-d6aeae1a2c6c5f16',
+    sessionId: 's-1',
+    number: 1,
+    by: principalId,
+    language: 'r',
+    purpose: 'Run DESeq2 and save plots',
+    code: 'counts <- read.csv("data/raw_counts_mouseKO.csv")\nsource("scripts/run_dge.R")',
+    state: 'done',
+    queuedAt: at(0),
+    startedAt: at(1),
+    endedAt: at(20),
+    outputs: [{ kind: 'stdout', text: 'OK' }],
+    observedFiles: [
+      { path: 'data/raw_counts_mouseKO.csv', how: 'read' },
+      { path: 'results/go_bp.png', how: 'wrote' },
+      { path: 'results/volcano.png', how: 'wrote' },
+      { path: 'results/degs.csv', how: 'wrote' },
+    ],
+    files: [
+      { path: 'data/raw_counts_mouseKO.csv', how: 'read' },
+      { path: 'results/volcano.png', how: 'wrote' },
+    ],
+    saved: [],
+    bytes: 2,
+    kept: 2,
+    cut: false,
+    changeId: 'c-1',
+  };
+
+  const ctx = {
+    projectId: 'proj-mcp',
+    principals: [{ id: principalId, kind: 'agent', label: 'antigravity', projectId: 'proj-mcp', methods: ['kernel.run', 'notes.append'] }],
+    activityEntries: [
+      { cursor: 1, principal: principalId, method: 'kernel.run', at: at(20), outcome: 'returned' },
+      { cursor: 2, principal: principalId, method: 'notes.append', at: at(25), outcome: 'returned', returnedVersion: 1 },
+    ],
+    kernelCells: [cell],
+    notesText: notes,
+    existingSessions: [],
+    ownedConversationPrincipals: new Set(),
+  };
+
+  const [summary] = listMcpAgentSessions(ctx);
+  assert.ok(summary);
+  const read = readMcpAgentSession({ ...ctx, session: summary.id });
+  assert.ok(read);
+  const turns = externalWork(read, { id: 'proj-mcp', root });
+  assert.equal(turns[0].sessionId, principalId);
+  assert.equal(turns[0].where, 'Rho CLI / MCP');
+
+  const projectFiles = [
+    { path: 'data/raw_counts_mouseKO.csv', bytes: 1000, modifiedAt: at(-100), category: 'data' },
+    { path: 'scripts/run_dge.R', bytes: 200, modifiedAt: at(10), category: 'code' },
+    { path: 'results/go_bp.png', bytes: 400, modifiedAt: at(21), category: 'figures' },
+    { path: 'results/volcano.png', bytes: 500, modifiedAt: at(20), category: 'figures' },
+    { path: 'results/degs.csv', bytes: 300, modifiedAt: at(20), category: 'results' },
+    { path: 'results/explorer.rho.html', bytes: 600, modifiedAt: at(22), category: 'notes' },
+  ];
+  const extKindOf = p => /\.R$/i.test(p) ? 'code' : /\.png$/i.test(p) ? 'figures' : /\.html$/i.test(p) ? 'notes' : /^results\//.test(p) ? 'results' : /\.csv$/i.test(p) ? 'data' : null;
+  const graph = buildWorkGraph({ turns, files: projectFiles, project: { root }, kindOf: extKindOf, cells: [cell], now: Date.parse(at(60)) });
+
+  // Kernel-runtime writes emit file `changed` events so WorkStrip counts changed files accurately.
+  const changedNodes = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'changed'));
+  assert.ok(changedNodes.some(n => n.path === 'results/volcano.png'));
+  assert.ok(changedNodes.some(n => n.path === 'results/degs.csv'));
+
+  const preferred = keyResultPaths(notesMeaning(notes));
+  assert.deepEqual(preferredPathsForTurn(preferred, graph.turns[0]), [
+    'results/volcano.png',
+    'results/degs.csv',
+    'results/go_bp.png',
+    'results/explorer.rho.html',
+    'scripts/run_dge.R',
+  ]);
+
+  const threads = boardThreads(graph, preferred);
+  assert.equal(threads.length, 1);
+  const roles = Object.fromEntries(threads[0].board.items.map(i => [i.node.path ?? i.node.id, i.role]));
+  assert.equal(roles['results/volcano.png'], 'primary', 'notes Key results lead figure wins primary');
+  assert.equal(roles['results/degs.csv'], 'supporting');
+  assert.equal(roles['results/go_bp.png'], 'supporting');
+  assert.equal(roles['results/explorer.rho.html'], 'report');
+  assert.equal(roles['scripts/run_dge.R'], 'method');
+  assert.equal(roles['data/raw_counts_mouseKO.csv'], 'input', 'read-only input appears under From, never under Results');
+  const volcanoItem = threads[0].board.items.find(i => i.node.path === 'results/volcano.png');
+  assert.equal(volcanoItem.why, 'Written in Notebook', 'kernel-runtime Notebook write is attributed cleanly without creating a fake shell run');
+  const inputItem = threads[0].board.items.find(i => i.node.path === 'data/raw_counts_mouseKO.csv');
+  assert.equal(inputItem.why, 'Read in Notebook');
+  assert.equal(graph.nodes.filter(n => n.kind === 'run').length, 0, 'Notebook cells never fabricate shell run nodes');
+  assert.equal(
+    withoutPaths('KO depletes immune genes — results/volcano.png, results/degs.csv.', ['results/volcano.png', 'results/degs.csv']),
+    'KO depletes immune genes.',
+    'stripping trailing path citations also strips dangling em-dashes before punctuation',
+  );
 });

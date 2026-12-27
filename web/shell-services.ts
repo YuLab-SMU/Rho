@@ -77,6 +77,7 @@ export function shellServices(
   openFigureTable?: (dataset: FigureTableDataset) => void,
   compareStaleClaim?: ShellServices['compareStaleClaim'],
   draftAgent?: ShellServices['draftAgent'],
+  openFileHistory?: ShellServices['openFileHistory'],
 ): ShellServices {
   // Retain only the 64 most recently read locations. Older documents reopen at the top.
   const positions = new Map<string, number>();
@@ -96,7 +97,7 @@ export function shellServices(
       const c = (current().snapshot?.conversations as Array<{ principal?: string | null; client?: string | null }> | undefined)?.find(x => x.principal === by);
       return { name: c?.client === 'codex' ? 'Codex' : c?.client === 'claude-code' ? 'Claude Code' : 'Agent', mine: false };
     }, ...slot, onAsk: askFigure, onOpenTable: openFigureTable }),
-    openPath, openReview, compareStaleClaim, draftAgent,
+    openPath, openReview, compareStaleClaim, openFileHistory, draftAgent,
     projectFiles: () => current().files,
     projectNotes: () => current().notes ?? '',
     imageUrl(path) {

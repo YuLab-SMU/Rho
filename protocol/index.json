@@ -807,6 +807,12 @@
       "bytes": 3995,
       "sha256": "b75c163ecf8547c232874821426a0af81de5706cab1f814f710b5efef5e57667"
     },
+    "project.graph.synthesize": {
+      "summary": "Person at this machine or operator only: check statusOnly or schedule an asynchronous background sub-agent to distill completed project work into the causal Inquiry Web and branch notes in graph-notes.json without creating a foreground chat workspace or touching raw records.",
+      "path": "operations/project.graph.synthesize.json",
+      "bytes": 2146,
+      "sha256": "6596178266d6479b13b3ec6cc24567abdf9feba8175e0e6efe93e522c29a888a"
+    },
     "project.list": {
       "summary": "project.list",
       "path": "operations/project.list.json",

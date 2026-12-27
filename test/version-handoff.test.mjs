@@ -127,11 +127,14 @@ for (const [mode, description] of Object.entries({
     }
     await diff.getByText('Back to table').click();
     await page.getByRole('button', { name: 'Graph', exact: true }).click();
+    const claimOnMap = page.locator('.lg-claim').first();
+    await claimOnMap.waitFor();
+    await claimOnMap.click();
     await page.getByText('Open matching version', { exact: false }).first().waitFor();
   } else {
     assert.match(await pop.innerText(), /No matching earlier table/);
     await pop.getByText('Open notes').click();
-    await page.locator('.rho-md-stale-btn').click();
+    await page.locator('.rho-md-history-btn[data-rho-action="compare"]').click();
     await page.getByText(/No matching earlier table/).first().waitFor();
     assert.equal(await page.locator('.rho-comparison').count(), 0);
   }

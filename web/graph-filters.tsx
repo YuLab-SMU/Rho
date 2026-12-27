@@ -11,7 +11,6 @@ import { useEventMarks } from './timeline-events.js';
 import { withoutGraphMarks } from '../src/timeline-events.js';
 import { clock } from './timeline-kinds.js';
 import { personPrincipal } from '../src/terminal-work.js';
-import { plural } from './graph-text.js';
 import { Icon } from './icons.js';
 import { Timeline } from './timeline.js';
 
@@ -60,12 +59,11 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
   const last = Math.max(graph.events.at(-1)?.at ?? 0, marks.at(-1)?.at ?? 0), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 864e5);
   const lastWords = (days === 0 ? uiText("today") : days === 1 ? uiText("yesterday") : new Date(last).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);
   const conversations = new Set(turns.filter(t => !t.terminal && !t.person).map(t => t.conversationId)).size, yours = marks.some(m => m.who === 'person') || turns.some(t => t.person || (t.terminal && t.turn.by === personPrincipal));
-  const staleCount = serverProj.claims.filter(c => c.stale).length;
   const title = !graph.events.length ? uiText("What you did") : yours ? uiText("What you and the Agent did") : uiText("What the Agent did");
   return <section className="project-section work-strip" aria-labelledby="work-strip-title">
     {/* Questions and commands are counted by the kinds under the heading; the line keeps the rest. */}
     <div className="section-heading"><div><h2 id="work-strip-title">{title}</h2>
-      <p className="work-strip-line">{conversations > 0 && <><button className="text-button" onClick={onConversations}>{conversations} {conversations === 1 ? uiText("conversation") : uiText("conversations")}</button> · {files_} {files_ === 1 ? uiText("file") : uiText("files")} {uiText("changed ·")} </>}{staleCount > 0 && <><button className="text-button work-strip-stale" onClick={onOpen}>{plural(staleCount, 'stale claim')}</button> · </>}{uiText("last")} {lastWords}</p></div>
+      <p className="work-strip-line">{conversations > 0 && <><button className="text-button" onClick={onConversations}>{conversations} {conversations === 1 ? uiText("conversation") : uiText("conversations")}</button> · {files_} {files_ === 1 ? uiText("file") : uiText("files")} {uiText("changed ·")} </>}{uiText("last")} {lastWords}</p></div>
       {graph.events.length > 0 && <button className="text-button" onClick={onOpen}>{uiText("Open the Graph")} <Icon name="chevron" size={12} /></button>}</div>
     <Timeline graph={graph} marks={marks} cursor={null} playing={false} running={false} speed={1} onSpeed={() => undefined} onCursor={() => undefined} onPlay={() => undefined} compact />
   </section>;
