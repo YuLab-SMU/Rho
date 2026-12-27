@@ -4,7 +4,7 @@
     "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/addOutput_837dd183"
+    "$ref": "shared.json#/definitions/addOutput_4ca496b9"
   },
   "description": "Person at this machine only: read the Agent and settings chosen for new conversations and what each Agent last offered. Reading starts nothing."
 }

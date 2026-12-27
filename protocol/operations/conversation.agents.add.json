@@ -25,7 +25,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/addOutput_837dd183"
+    "$ref": "shared.json#/definitions/addOutput_4ca496b9"
   },
   "description": "Person at this machine only: add an ACP Agent for new conversations in every project, given its program (on PATH or a path) and arguments, such as [\"hermes\", \"acp\"]. Rho starts it once in this project to read what it offers, then removes that session and ends the process; no message is sent. It is kept only when it answered. Adding the same command again checks it again."
 }

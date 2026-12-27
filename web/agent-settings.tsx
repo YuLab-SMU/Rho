@@ -17,6 +17,7 @@ type Offered = NonNullable<AgentSettings['offered'][string]>;
 export type SettingOption = Offered['options'][number];
 export type SettingValue = string | boolean;
 export type InstalledAgent = AgentSettings['installed'] extends Array<infer T> | undefined ? T : never;
+export type DetectedAgent = AgentSettings['detected'] extends Array<infer T> | undefined ? T : never;
 export const builtIn: Backend[] = ['claude-acp', 'codex-acp', 'acp'];
 const labels: Record<string, string> = { 'claude-acp': 'Claude Code', 'codex-acp': 'Codex' };
 export const agentLabel = (which: string) => labels[which] ?? 'ACP Agent';
@@ -89,6 +90,8 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
     added,
     // The ACP Agents Rho knows that are installed here and not added yet.
     installed: settings?.installed ?? [],
+    // All local Agents (desktop apps and CLIs) detected on this computer without starting them.
+    detected: settings?.detected ?? [],
     adding: store.adding, addProblem: store.addProblem,
     // Starts the Agent once in this project to check it answers; kept only when it does.
     async add(command: string[]) {

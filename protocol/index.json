@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 347990,
-    "sha256": "b8b2811adcfa4f8149adebd1c3b8b37bb4cdead48671d69903dd7ca028752e5d"
+    "bytes": 349727,
+    "sha256": "87549e6223acb75fa7587f6191d31afdc146f26ef9e5b268106a5c73668d6353"
   },
   "operations": {
     "action.cancel": {
@@ -337,13 +337,13 @@
       "summary": "Person at this machine only: add an ACP Agent for new conversations in every project, given its program (on PATH or a path) and arguments, such as [\"hermes\", \"acp\"]. Rho starts it once in this project to read what it offers, then removes that session and ends the process; no message is sent. It is kept only when it answered. Adding the same command again checks it again.",
       "path": "operations/conversation.agents.add.json",
       "bytes": 1003,
-      "sha256": "89d7d469f4eae7cdbd9dbd8252ca35712bf5a37d29029700379c31694f0d590e"
+      "sha256": "076dc009f21cd6407661d582ca2dd26eec66e42607fa81d78352293220ef1c0b"
     },
     "conversation.agents.remove": {
       "summary": "Person at this machine only: remove an added ACP Agent from the Agents new conversations can use. Its conversations stay and continue with the command they started with.",
       "path": "operations/conversation.agents.remove.json",
       "bytes": 692,
-      "sha256": "74e3b39dead4a0996d9f9cc2ca4affc23bad243bcbd1c9993e78b76396707332"
+      "sha256": "618ffda0ebaf74f77892ffb6dc11c9a29268692dc0c6f4de37eeaf11e0446f8d"
     },
     "conversation.configure": {
       "summary": "Person at this machine only: change one setting the Agent offers (model, effort, mode…) for the next messages of a conversation started in Rho. An open session changes now; otherwise the choice is applied when the session next opens. Refused while a message is being answered.",
@@ -397,19 +397,19 @@
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
       "path": "operations/conversation.settings.check.json",
       "bytes": 752,
-      "sha256": "e9a7aaee359b13b4cf87db94fe89954c305d023cb0951fc288215a106766bda0"
+      "sha256": "3e14ab4fb846923728a84f1eae310831af2cfbf9ec4810a43ec03bd9676df4f2"
     },
     "conversation.settings.read": {
       "summary": "Person at this machine only: read the Agent and settings chosen for new conversations and what each Agent last offered. Reading starts nothing.",
       "path": "operations/conversation.settings.read.json",
       "bytes": 374,
-      "sha256": "12f93e01f8cedf3552684ca45330222818635d0f564edac193ab4730873530c6"
+      "sha256": "83a416f9da8335edabedd4ca5b74659c48ccc5a90a1ba70e33767770b7537fc9"
     },
     "conversation.settings.update": {
       "summary": "Person at this machine only: choose the Agent and its settings for new conversations, among the values that Agent last offered, and whether a model describes the files a message writes. A stale expectedVersion is refused.",
       "path": "operations/conversation.settings.update.json",
       "bytes": 1564,
-      "sha256": "dde5ec0bea7e122c5ef437af12d9cef5c0e57ff207c9c5bf7348cd8c65fadfd9"
+      "sha256": "0d63ace17b4f49961af65827942dbecc334f75475096f362d3509138dd0bdef8"
     },
     "conversation.start": {
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",

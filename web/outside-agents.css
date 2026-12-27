@@ -1,24 +1,33 @@
-/* One setup prompt for the person's own Agent; connection facts follow separately. */
-.outside-agents { display: flex; flex-direction: column; gap: 20px; min-width: 0; container-type: inline-size; }
-.outside-head h2 { font-size: 20px; font-weight: 650; letter-spacing: -.25px; }
-.outside-head p { max-width: 680px; margin-top: 7px; color: var(--color-muted); font-size: 14px; line-height: 1.6; }
-.connect-prompt-card { padding: 24px; border: 1px solid var(--color-hairline); border-radius: 14px; background: var(--color-well); }
-.connect-eyebrow { color: var(--color-muted); font-size: 12px; font-weight: 600; }
-.connect-request { max-width: 760px; margin: 12px 0 20px; font-size: 19px; line-height: 1.55; overflow-wrap: anywhere; }
-.connect-prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.connect-prompt-actions button { gap: 8px; min-height: 38px; white-space: normal; }
-.connect-prompt-actions > span, .connect-copy-status { font-size: 12px; color: var(--color-muted); }
-.connect-copy-status { margin-top: 12px; }
-.connect-full-prompt { margin-top: 18px; }
-.connect-full-prompt summary, .outside-advanced > summary, .outside-host > summary { cursor: pointer; color: var(--color-muted); font-size: 13px; }
-.connect-full-prompt textarea { display: block; width: 100%; margin-top: 12px; padding: 12px; resize: vertical; border: 1px solid var(--color-hairline); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: 12px/1.6 var(--font-mono); }
-.connect-explanation { max-width: 740px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
-.outside-advanced > p { margin: 12px 0; max-width: 740px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
-.outside-host[open] > summary { margin-bottom: 12px; }
-.seen-sessions { padding: 0; list-style: none; font-size: 13px; }
+/* Compact external connection card with segmented Prompt / CLI mode switch. */
+.outside-agents { display: flex; flex-direction: column; gap: 11px; min-width: 0; container-type: inline-size; }
+.connect-mode-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--color-hairline); border-radius: 9px; background: var(--color-well); }
+.connect-mode-switch button { min-height: 24px; padding: 2px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.connect-mode-switch button:hover { background: transparent; color: var(--color-ink); }
+.connect-mode-switch button.active { background: var(--color-surface); color: var(--color-ink); font-weight: 600; box-shadow: var(--color-shadow-sm); }
+
+.connect-prompt-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border: 1px solid var(--color-hairline); border-radius: 14px; background: var(--color-surface); }
+.connect-card-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.connect-card-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.connect-request { margin: 0; color: var(--color-ink); font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.connect-sub { margin: 0; color: var(--color-muted); font-size: 12.5px; line-height: 1.5; }
+.connect-cli-code { display: block; padding: 8px 10px; border: 1px solid var(--color-divider); border-radius: 8px; background: var(--color-well); color: var(--color-ink); font-family: var(--font-mono); font-size: 12px; line-height: 1.45; overflow-x: auto; white-space: nowrap; }
+.connect-prompt-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.connect-prompt-actions button { min-height: 34px; padding: 5px 14px; font-size: 13px; white-space: nowrap; }
+.connect-copy-status { margin: 0; color: var(--color-verified-text); font-size: 12px; font-weight: 500; }
+.connect-loading { margin: 0; font-size: 12.5px; }
+.connect-full-prompt { padding-top: 2px; border-top: 1px solid var(--color-divider); }
+.connect-full-prompt summary, .outside-advanced > summary, .outside-host > summary { cursor: pointer; color: var(--color-muted); font-size: 12.5px; }
+.connect-full-prompt summary { padding-top: 8px; }
+.connect-full-prompt textarea { display: block; width: 100%; margin-top: 10px; padding: 10px 12px; resize: vertical; border: 1px solid var(--color-hairline); border-radius: 8px; background: var(--color-well); color: var(--color-ink); font: 12px/1.6 var(--font-mono); }
+
+.outside-advanced { padding: 10px 14px; border: 1px solid var(--color-divider); border-radius: 10px; background: var(--color-surface); }
+.outside-advanced > p { margin: 10px 0; max-width: 740px; color: var(--color-muted); font-size: 12.5px; line-height: 1.55; }
+.outside-host[open] > summary { margin-bottom: 10px; }
+.seen-sessions { padding: 0; list-style: none; font-size: 12.5px; }
 .seen-sessions span { margin-left: 8px; color: var(--color-meta); }
+
 @container (max-width: 620px) {
-  .connect-prompt-card { padding: 18px; }
-  .connect-request { font-size: 17px; }
-  .connect-prompt-actions { align-items: flex-start; flex-direction: column; }
+  .connect-prompt-card { padding: 14px; }
+  .connect-card-top { flex-direction: column; align-items: stretch; gap: 12px; }
+  .connect-prompt-actions button { width: 100%; }
 }

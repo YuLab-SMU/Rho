@@ -7,6 +7,7 @@ import { acpDriver, type Choices, type AgentSettings, blankSettings, type Backen
 import type { ConfigOption } from '@rho-workspace/plugin-agent/conversation';
 import { installedAcpAgents, missingClient, acpEnvironment, knownAcpAgent, locate } from '@rho-workspace/plugin-agent/acp-command';
 import { resolveClaudePreferred } from './agent-preferences.js';
+import { detectLocalAgents } from './local-agents.js';
 
 // A setting for the messages that follow. An open session changes now; otherwise the choice is
 // recorded and applied when the session next opens. Never while a message is being answered.
@@ -61,7 +62,16 @@ export function settingsView(this: ConversationsPorts, s: AgentSettings) {
     added: added.map(a => ({ backend: a.backend, name: a.name, command: [a.command.file, ...a.command.args], addedAt: a.addedAt })),
     // The ACP Agents Rho knows that are installed here and not yet added. Finding them reads PATH and user bin folders.
     installed: allInstalled.filter(i => !(this.config.acpCommand && sameCommand(i.command, this.config.acpCommand)) && !added.some(a => sameCommand(a.command, i.command)))
-      .map(i => ({ id: i.id, name: i.name, command: [i.command.file, ...i.command.args] })) };
+      .map(i => ({ id: i.id, name: i.name, command: [i.command.file, ...i.command.args] })),
+    // Cold-read inventory of local Agents (desktop apps and CLIs) installed or configured on this machine.
+    detected: detectLocalAgents({
+      env: process.env,
+      claudeExecutable: this.binary,
+      codexExecutable: this.config.codex,
+      acpCommand: this.config.acpCommand,
+      added: added.map(a => ({ backend: a.backend, command: a.command })),
+    }),
+  };
 }
 // The command that starts an ACP Agent other than Claude Code or Codex: one the person added, or
 // the one named when this service started.
