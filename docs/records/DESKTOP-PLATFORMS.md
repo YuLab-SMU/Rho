@@ -267,12 +267,12 @@ verification of that copy took 35.4 seconds. Batched reads cut verification
 to 11.8 seconds with the identical service digest. These observations
 do not establish which part of the Windows I/O stack incurred the delay.
 
-The [runtime preparation code](../../desktop/runtime.cjs) now uses the
-selected Windows service digest to name the destination. It stages a
-private copy, checks both trees against the recorded SHA-256 in packaging
-order, and publishes only a matching copy. The read and copy batches
-have at most 32 entries. Files larger than 256 KiB use the existing
-streaming hash. Links and altered files still fail. A simulated sharing
+The [runtime preparation code](../../desktop/runtime.cjs) began using
+the selected Windows service digest to name the destination. It staged a
+private copy, checked both trees against the recorded SHA-256 in packaging
+order, and published only a matching copy. At this stage the read and
+copy batches had at most 32 entries. Files larger than 256 KiB used the
+existing streaming hash. Links and altered files still failed. A simulated sharing
 violation verified that a rename can retry without recopying. The original
 failure did not record an error code, so its cause remains uncertain.
 
@@ -423,3 +423,129 @@ SHA-256 of the local files
   `9ea5a61b9bf20418b023d2113b1cb0d96793d4702bcdc7768f329e505de29259`
 - `Rho-0.5.52-win32-x64.zip`\
   `c03bdb39df3d937d1601ca5c09e92157e48bedc211eca0e017466ac48a89d6ac`
+
+### Reducing Windows verification time
+
+[CI for 9d24fc3c](https://github.com/YuLab-SMU/Rho/actions/runs/52151655256)
+passed the Windows and documentation jobs. The Linux job failed. The
+installer job was skipped.
+
+We timed runtime preparation with fresh 0.5.52 extractions on this
+Windows 11 machine. In a system-drive trial the copy took about 3.4
+seconds, then checking the new tree took about 12.4 seconds. The SHA-256
+updates themselves took about 0.2 seconds across both trees. A few large
+files spent 2.7 seconds in synchronous opens. For small JavaScript files
+the mean read time including the queue was 58 ms for the new copy and
+2 ms for the original. In separate trials copying to the data drive, the
+combined check took about one second. Reading back files on their write
+handles shifted the delay to the initial read and took 17.6 seconds to
+stage. These measurements do not identify the source of individual OS
+delays.
+
+[Runtime preparation](../../desktop/runtime.cjs) now checks the two
+trees concurrently. Each reader queues up to 96 entries, waits for the
+oldest when full, and streams the bytes in packaging order through one
+1 MiB buffer. This overlaps slow opens even for large files. Only the
+first Windows copy uses a [separate verifier](../../desktop/verify.cjs)
+with a 32-thread I/O pool. The desktop and the resident CLI keep their
+normal settings. Both digests must match the selected service before
+the directory can be published. A later launch still verifies both
+trees without starting the extra process.
+
+We built Desktop 0.5.53 from `30932e71` with a local version selection
+in `6306119a`. The Rho 0.5.47 archive and service digest were unchanged.
+All 20 desktop unit tests passed. In the unpacked application closing
+during copying or verification left no service state or staged files.
+We then changed one byte of the staged Node license without changing its
+length. An initial attempt to capture the error through a test substitute
+timed out. The repeat with the native dialog reported a preparation
+failure, discarded the copy and did not start a service.
+
+The EXE and ZIP passed the payload checks and all four Electron cases
+passed on the extracted app. On 0.5.53 only the new copy used the wider
+pool. The installed shortcut still spent 12.5 seconds showing the
+verification stage. In a separate ZIP run with the app on the system drive
+and the profile on the data drive, the copy verifier exited 6.5 seconds
+after launch. Both checks finished and the runtime appeared at 8.2
+seconds. Checking the installed source could also delay publication.
+
+SHA-256 of the local files
+
+- `Rho-0.5.53-win32-x64.exe`\
+  `5ca321d936337f79b0f4bc53cdc02b21f145959798461b7fc30b5fa8c675cf12`
+- `Rho-0.5.53-win32-x64.zip`\
+  `7a12ed2f06dc61c43556c2665c42a4732de4fba8c5f444de5c983172a8b4274c`
+
+Desktop 0.5.54 (`d737312a`, local selection `53db3843`) sends both
+trees to the same verifier. On Windows it reads physical files directly,
+without Electron's archive handling. The desktop compares both returned
+digests with the composition and waits for the verifier to exit before
+publishing. With a fresh system-drive extraction, timing this step from
+verifier launch through publication gave 6.3 seconds. Rho 0.5.47, Core
+and Plugins stayed fixed throughout.
+
+All 56 focused tests passed. In the new unpacked build, closing the
+English window during copying and the Chinese window during verification
+again left no staging directory or service state. The latter showed
+progress from 53.3% to 54.5%. The same one-byte change to the staged
+license triggered the native error dialog. The app discarded the
+staging directory without starting the service.
+
+The EXE and ZIP agreed on the payload. All four Electron cases passed
+on the extracted build. We upgraded the per-user install from 0.5.52
+to 0.5.53 and then 0.5.54 using Windows Open. Both installers returned
+zero. These are individual measurements on this workstation, using the
+Start menu shortcut, the same restricted PATH and fresh profiles. Each
+first launch started without a retained runtime or a running service.
+
+| Installed desktop and profile | Copy visible | Verifying | Connecting | Project list | Reopen |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.5.52, data drive | 1.6 s | 4.5 s | 21.7 s | 28.1 s | 3.7 s |
+| 0.5.53, data drive | 1.5 s | 4.2 s | 16.7 s | 23.7 s | 3.0 s |
+| 0.5.54, data drive | 1.3 s | 4.5 s | 10.1 s | 16.9 s | 3.0 s |
+| 0.5.54, system drive | 0.9 s | 3.5 s | 9.8 s | 15.1 s | — |
+
+Times are elapsed from launch to the first observation of each status
+through Windows accessibility. The list required both Connected and the
+City bike-share project. Reopen is a separate launch with the service
+still running. The earlier 0.5.52 reopen restored the Chinese project.
+The later two reopened the example project list. For the last row we
+kept the same 0.5.54 installation and changed to another empty profile.
+Windows file caches were left intact.
+
+With the profile on the data drive, the visible verification interval
+fell from 17.2 to 5.6 seconds. The first list appeared 11.2 seconds
+earlier. The 0.5.54 run still spent 4.5 seconds reaching verification
+and 6.8 seconds between the connecting status and the list. F10 showed
+Desktop 0.5.54 and Rho 0.5.47 for both bundled and connected. Both
+isolated services answered 200 and had one project and no work in
+progress. We stopped them after the checks.
+
+For a second comparison we extracted each ZIP to a new directory and
+created its profile on the same system drive. Playwright observed the
+verification and connecting messages, then the connected example list.
+We ran one build at a time and stopped its service before the next.
+
+| ZIP | Showing verification | Launch to connected list |
+| --- | ---: | ---: |
+| 0.5.52 | 20.4 s | 31.4 s |
+| 0.5.53 | 7.7 s | 17.5 s |
+| 0.5.54 | 7.2 s | 18.2 s |
+
+Both changes together shortened verification in the installed and ZIP
+runs. The last ZIP reached the list 0.7 seconds later than 0.5.53.
+The timings vary with file location and run conditions. They do not
+establish an improvement from the second change in every configuration.
+
+The same four Electron cases passed against installed 0.5.54 in 97
+seconds. They covered service identity, opening and restoring a folder,
+reusing a 0.5.38 service without a PID change, the explicit switch to
+0.5.47, theme sync and window restoration. The unsigned local install
+remains at 0.5.54.
+
+SHA-256 of the local files
+
+- `Rho-0.5.54-win32-x64.exe`\
+  `b721a9206c19cab2f943250644d8f772cf2e85bc61d95195f14ab07469c21675`
+- `Rho-0.5.54-win32-x64.zip`\
+  `080cbd509130002c1461b5aaeb4ae6cf2222bcd82d9f94f54b6158f4da213188`
