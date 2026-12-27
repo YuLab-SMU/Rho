@@ -165,14 +165,14 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   assert.equal((await menuLabels(app))[0], '打开文件夹…');
   assert.equal(status().pid, pid);
   run('--stop');
-  await restored.locator('.rail-connect-btn.offline').first().waitFor({ timeout: 10000 });
+  await restored.locator('.rail-settings-btn.offline').first().waitFor({ timeout: 10000 });
   const loaded = restored.waitForEvent('load', { timeout: 15000 });
   await app.evaluate(({ BrowserWindow, Menu }) => {
     Menu.getApplicationMenu().getMenuItemById('reconnect').click(undefined, BrowserWindow.getAllWindows()[0]);
   });
   await loaded;
   await waitForFile(restored);
-  await restored.locator('.rail-connect-btn.live').first().waitFor({ timeout: 10000 });
+  await restored.locator('.rail-settings-btn.live').first().waitFor({ timeout: 10000 });
   await language(restored, 'zh-CN');
   assert.equal(await restored.evaluate(() => localStorage.getItem('rho.language.v1')), 'zh-CN');
   assert.notEqual(status().pid, pid);
@@ -199,7 +199,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   app = await launch();
   const page = await workspace(app);
   // A compatible CLI supplies its own WebUI, including the pre-rail connection control.
-  await page.locator('.connect-trigger.live, .rail-connect-btn.live').first().waitFor({ timeout: 10000 });
+  await page.locator('.connect-trigger.live, .rail-settings-btn.live').first().waitFor({ timeout: 10000 });
   assert.equal(new URL(page.url()).origin, before.url);
   const projectVisible = tab => tab.getByText('Service continuity', { exact: true }).first().waitFor({ timeout: 10000 });
   await projectVisible(page);
