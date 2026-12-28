@@ -871,3 +871,125 @@ SHA-256 of the unsigned local files
   `9ac59be873cfe57a9f099f7f44d2ec1a6c37f797f0539fd7b7ef48ffcd543111`
 - `Rho-0.5.57-win32-x64.zip`\
   `469b109e851a6c1020078192accfed657a71a11f9ff55e6fcdf810ebdcfdfbc0`
+
+### Reducing Windows first copy and verification time
+
+On December 29, we separated the progress messages from the appearance
+of the verified service directory on Windows 11 x64. In the
+[previous two C runs](#preparing-the-windows-runtime-and-connecting-to-the-service),
+Connecting appeared at 6.18 and 6.44 seconds. The verified copy was
+already in place at 5.20 and 5.05. The screen interval includes the
+time to open the window and part of the launcher delay.
+
+With the installed 0.5.57 service and fresh C destinations, the first
+isolated measurement took 2.29 seconds to copy and 2.16 seconds to
+verify both trees. A separate hash worker took 4.41 seconds overall
+against 4.38 in the same trial. Reading and writing small files in
+JavaScript reduced the verification wait but raised total time from
+4.23 to 4.91 seconds. We kept the existing copy and verification code.
+
+A build experiment omitted 868 scripts. Inspection found that the MCP
+consumer resolves a client through `createRequire` at runtime. We
+kept the protocol SDKs and their validation libraries in full. The
+narrower selection omitted 513 scripts from a copy of 0.5.57.
+Preparation took 3.39 and 3.45 seconds. The unfiltered run between
+them took 4.09 seconds.
+
+- The Windows desktop packager traces imports from every service
+  script outside the reviewed packages and the compiled WebUI.
+  It follows both Node loaders and literal dynamic imports. Only
+  JavaScript in five reviewed package versions can be omitted.
+  An unknown version or a package with no traced entry keeps its
+  scripts. The existing declaration filter is unchanged.
+- esbuild runs at build time. The retained files are byte copies
+  from the offline install. The npm archive, WebUI, licenses and
+  Core are unchanged by this step. Both service trees are still
+  hashed in full before the verified copy can be used.
+- The [preceding CI run](https://github.com/YuLab-SMU/Rho/actions/runs/52338092348)
+  reported failure overall. Windows, Linux and documentation passed.
+  Both macOS jobs were cancelled. We built from `519f5021` with
+  the packaging change `4148af63`. Local selection `11790eb1` changes
+  only the versions to Desktop 0.5.58 and Rho 0.5.54, with Plugins
+  `5b85ea8` and Core `19b7ed7`.
+
+The 76 focused checks passed, including the real stdio MCP and R
+test. After narrowing the filter we reran all 25 desktop checks,
+including imports through both loaders, untraced packages and version
+changes. A separate probe initially imported an internal ACP file
+out of order and hit a circular import on 0.5.57. We corrected the
+probe to use the exported conversation entry.
+
+The first offline install used npm 10.9.8 inherited from packing
+and failed while writing the lockfile. In a fresh directory npm
+11.12.1 installed the same local archives. The embedded Node remained
+22.22.3. The offline Rho installation had 4,537 files. We compared the
+3,101 retained files with it byte for byte. The 923 declarations were
+already excluded by the existing rule. The new rule omitted 380 Hono,
+79 YAML, 26 diff, 18 entities and 10 csv-parse scripts. The complete
+service has 3,106 files compared with 3,610 on 0.5.57.
+
+Closing the packaged app during copy and during verification left no
+staging directory or service. We inspected both progress screens.
+Flipping one byte of the staged documentation produced the preparation
+error. No copy was published and the original file was intact.
+
+The unsigned installer upgraded 0.5.57 for the same user. Its installed
+manifest, Node executable and app archive matched the build. The EXE
+and ZIP passed content verification. A probe on each installed
+version used its own Node, rejected module resolution outside the
+service and checked YAML, Skills diffs, two CSV entry points, XML and
+both Hono MIME helpers. The conversation and MCP probe imports, real
+stdio handshake and filtered tool listing passed.
+
+All four Electron checks passed on both the extracted installer
+payload and the installed app. Both reused CLI 0.5.38 and found the
+project again after an explicit switch to 0.5.54. We kept PowerShell
+on the test PATH for the older CLI.
+
+We launched the Start menu shortcut with a fresh profile for each row.
+The executable stayed on C. The test PATH excluded PowerShell and the
+global CLI. Times are cumulative seconds from launch. Check and Connect
+are the first observed progress labels. Ready marks the appearance of
+the verified runtime directory. List marks the first selectable
+example project. Rows show Desktop 0.5.57 and 0.5.58 in order, with
+C for the system drive and D for the data drive.
+
+| Run | Check | Ready | Connect | List |
+| --- | ---: | ---: | ---: | ---: |
+| 57 D | 2.85 | 3.76 | 4.35 | 8.69 |
+| 57 C | 3.23 | 5.19 | 6.14 | 9.46 |
+| 57 C | 3.24 | 5.18 | 6.14 | 9.51 |
+| 58 D | 3.05 | 6.88 | 7.37 | 12.14 |
+| 58 C | 3.02 | 4.62 | 7.98 | 11.30 |
+| 58 C | 2.91 | 4.56 | 5.54 | 8.79 |
+| 58 D | 2.49 | 3.31 | 3.83 | 8.42 |
+| 58 C | 2.85 | 4.47 | 5.53 | 8.67 |
+| 58 C | 3.02 | 4.61 | 5.53 | 8.71 |
+| 58 C | 2.91 | 4.50 | 5.37 | 8.64 |
+
+Across the two old and five new C profiles, mean time to the verified
+directory fell from 5.19 to 4.55 seconds, a 12% reduction. Median time
+to Connecting fell from 6.14 to 5.53 seconds and median time to the
+list fell from 9.48 to 8.71. Means for these two UI observations were
+6.14 and 9.48 seconds before the upgrade and 5.99 and 9.22 after it.
+
+The first new C profile took 11.30 seconds. After publication it waited
+3.36 seconds for Connecting. The service state directory appeared at
+8.05 seconds. We added three C runs after observing this delay and
+kept the slow run in the results. The gap ranged from 0.87 to 1.06
+seconds in the other four runs. We could not establish the cause.
+The first D run after the upgrade took 12.14 seconds, essentially
+unchanged from 12.13 after the previous upgrade. Fresh profiles do
+not reset Windows caches. These timings cover a single machine.
+
+Settings & tools showed Connected and each service returned HTTP 200.
+Reopening the first new C profile took 2.85 seconds with the same PID.
+We checked each dedicated service's lock, executable, example project
+and idle state before stopping it.
+
+SHA-256 of the unsigned local files
+
+- `Rho-0.5.58-win32-x64.exe`\
+  `95b236c88990bd8b8f093610f2bc9c023147c6c7850c2854055f624b8bbb42f0`
+- `Rho-0.5.58-win32-x64.zip`\
+  `7e822928fd52bffde340206fcddbbf29841d0d390e52cc6de1e1d42478360588`

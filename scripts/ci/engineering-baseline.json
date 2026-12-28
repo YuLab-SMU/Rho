@@ -1,5 +1,5 @@
 {
-  "totals": {"files":811,"lines":194789,"largeFiles":25,"longFunctions":2,"duplicatePairs":158,"implementationPairs":15,"implementationLines":151739},
+  "totals": {"files":812,"lines":194858,"largeFiles":25,"longFunctions":2,"duplicatePairs":158,"implementationPairs":15,"implementationLines":151808},
   "entries": {
     "src/browser-management-types.ts": {"lines":111},
     "src/browser-management.ts": {"lines":163,"longest":63},

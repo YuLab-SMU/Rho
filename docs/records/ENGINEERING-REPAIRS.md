@@ -379,3 +379,19 @@ literal receiver reads in parameter defaults. The graph digest uses
 17 members including its default notes reader. The old count missed
 that read. The two per-file maxima for explicit `Pick` keys and direct
 reads may come from different operations. Both remain advisory.
+
+### Integration with the Windows desktop changes
+
+After batch 15 the two incoming Windows startup commits added 67 net
+production lines. On macOS, the new packaging test lost a lazy import
+when the temporary folder used a linked path. Running the same case
+through its physical path passed. A directory link reproduced the loss
+independently of the temporary folder. The tracer now resolves imports
+from the physical working directory. The copy filter keeps the original
+source paths. Both directory cases retained the lazy import and CommonJS
+dependency while still omitting the unused browser module. All 15 local
+compatibility, update and Windows packaging checks passed.
+
+The path correction added two more lines. The integrated snapshot has
+812 files and 194,858 lines including 151,808 implementation lines. Large
+file, long function and duplicate counts stayed at their batch 15 values.

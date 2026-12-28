@@ -1,11 +1,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { launcher, layout, target } from '../platform.cjs';
 import { desktopUpdates, validOffer, canReplace } from '../updates.cjs';
+import { windowsServiceFilter } from '../windows-service.mjs';
 
 const win = 'win32-x64', base = 'C:\\Program Files\\Rho\\resources', home = 'D:\\用户\\研究 01';
 const env = { Path: 'C:\\Windows;D:\\R Tools', LOCALAPPDATA: home + '\\Local', APPDATA: home + '\\Roaming' };
+
+test('Windows stages the original modules for both Node loaders and keeps unreviewed packages intact', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rho service 测试-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'install', 'rho'), target = join(root, 'service');
+  function write(file, body) {
+    mkdirSync(dirname(join(source, file)), { recursive: true });
+    writeFileSync(join(source, file), body);
+  }
+  const pkg = 'node_modules/yaml/';
+  const manifest = { name: 'yaml', version: '2.9.1', exports: { import: './index.mjs', require: './index.cjs' } };
+  write(pkg + 'package.json', JSON.stringify(manifest));
+  write(pkg + 'index.mjs', "export const parse = () => import('./lazy.js')");
+  write(pkg + 'lazy.js', 'export default 42');
+  write(pkg + 'index.cjs', "module.exports = require('./parse.cjs')");
+  write(pkg + 'parse.cjs', 'module.exports = 42');
+  write(pkg + 'browser.js', 'unused');
+  write(pkg + 'LICENSE', 'license');
+  write(pkg + 'data.json', '{}');
+  write(pkg + 'node_modules/other/worker.js', 'independent()');
+  write('dist/index.js', "export { parse } from 'yaml'");
+  write('dist/index.cjs', "require('yaml')");
+  write('dist/index.d.ts', 'declare const x: number');
+  write('dist/web/app.js', 'browser()');
+  write('node_modules/other/worker.js', 'independent()');
+  write('node_modules/diff/package.json', JSON.stringify({ name: 'diff', version: '9.0.0' }));
+  write('node_modules/diff/untraced.js', 'dynamic()');
+  cpSync(source, target, { recursive: true, filter: await windowsServiceFilter(source) });
+  for (const file of ['index.mjs', 'lazy.js', 'index.cjs', 'parse.cjs', 'LICENSE', 'data.json', 'package.json',
+    'node_modules/other/worker.js']) {
+    assert.deepEqual(readFileSync(join(target, pkg, file)), readFileSync(join(source, pkg, file)));
+  }
+  assert.equal(existsSync(join(target, 'dist/index.d.ts')), false);
+  assert.equal(existsSync(join(target, pkg, 'browser.js')), false);
+  assert.ok(existsSync(join(target, 'node_modules/other/worker.js')));
+  assert.ok(existsSync(join(target, 'node_modules/diff/untraced.js')));
+  assert.ok(existsSync(join(target, 'dist/web/app.js')));
+  assert.ok(existsSync(join(source, pkg, 'browser.js')));
+  // A linked installation directory can give the tracer and copier different paths to the same file.
+  const linked = join(root, 'linked');
+  symlinkSync(join(root, 'install'), linked, 'junction');
+  const alias = join(linked, 'rho');
+  const keepLinked = await windowsServiceFilter(alias);
+  for (const file of ['index.mjs', 'lazy.js', 'index.cjs', 'parse.cjs', 'browser.js']) {
+    assert.equal(keepLinked(join(alias, pkg, file)), file !== 'browser.js', file);
+  }
+  write(pkg + 'package.json', JSON.stringify({ ...manifest, version: '9.0.0' }));
+  const keep = await windowsServiceFilter(source);
+  assert.ok(keep(join(source, pkg, 'browser.js')));
+});
 
 test('Windows uses its own profile, target runtime and one case-insensitive PATH without a shell', () => {
   assert.equal(layout(home, env, win).profile, home + '\\Local\\Rho Desktop');
