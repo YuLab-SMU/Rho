@@ -100,7 +100,6 @@ const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
 
-const validators = Object.fromEntries(Object.entries(operations).map(([k, v]) => [k, ajv.compile<any>(v)]));
 // `x-rho-client: name/version`, each part URI-encoded: the MCP client's own name for itself.
 // Printable text only, bounded; anything else is ignored rather than shown.
 function clientOf(header: string | string[] | undefined) {
@@ -1304,7 +1303,6 @@ export class RhoService {
   private operationPorts() {
     const host = this;
     return {
-      validators,
       get runtimes(): ProjectRuntimes { return host.runtimes; },
       agentConnection: this.agentConnection.bind(this),
       agentSessions: this.agentSessions.bind(this),

@@ -1,4 +1,6 @@
 const { execFile } = require('node:child_process');
+const { existsSync } = require('node:fs');
+const { dirname, join } = require('node:path');
 const { launcher } = require('./platform.cjs');
 const { promisify } = require('node:util');
 const { checkService, projectList } = require('./compatibility.cjs');
@@ -6,13 +8,19 @@ const execute = promisify(execFile);
 
 function serviceCommand(resources, home) {
   const { executable, cli, env } = launcher(resources, home);
-  return async (...args) => {
-    const { stdout } = await execute(executable, [cli, ...args], {
+  const run = async (...args) => {
+    const { stdout } = await execute(executable, args, {
       env, cwd: home, timeout: 70000, windowsHide: true,
     });
     // Background startup prints human-readable text after the first JSON line.
     return JSON.parse(stdout.split('\n', 1)[0]);
   };
+  const command = (...args) => run(cli, ...args);
+  // Older bundles expose only cli.js. On Windows avoid two extra Node
+  // processes when the verified bundle provides a combined launcher.
+  const start = join(dirname(cli), 'desktop-start.js');
+  if (process.platform === 'win32' && existsSync(start)) command.start = () => run(start);
+  return command;
 }
 
 function serviceOrigin(status) {
@@ -33,6 +41,8 @@ async function connect(cli, folder, previousState) {
     const { open } = await cli('open', folder, '--no-browser', '--json');
     status = (await cli('--status', '--state-dir', open.state)).status;
     project = open.projectId;
+  } else if (!previousState && cli.start) {
+    status = (await cli.start()).status;
   } else {
     status = (await cli('--status')).status;
     if (previousState && previousState !== status.state) {

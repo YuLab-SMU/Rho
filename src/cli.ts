@@ -8,9 +8,8 @@ import { readFileSync } from 'node:fs';
 import { constants as fsConstants } from 'node:fs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { ensureFoundationPaths, foundationPaths, foundationPathsForState, ensureManifest, packageIdentity, readFoundationJson, updateManifest, registerFoundationProcess, unregisterFoundationProcess, migrateQuickStartProjects } from './foundation.js';
+import { ensureFoundationPaths, foundationPaths, foundationPathsForState, ensureManifest, packageIdentity, readFoundationJson, startupSettings, updateManifest, registerFoundationProcess, unregisterFoundationProcess, migrateQuickStartProjects } from './foundation.js';
 import { processBuildStamp } from './build-stamp.js';
-import { isEphemeralStatePath } from './processes.js';
 const [nodeMajor, nodeMinor, nodePatch] = process.versions.node.split('.').map(Number);
 if (nodeMajor < 22 || nodeMajor === 22 && nodeMinor * 1000 + nodePatch < 22003 ||
     nodeMajor === 23 || nodeMajor === 24 && nodeMinor < 15 || nodeMajor === 25) {
@@ -295,13 +294,11 @@ if (values.acp) {
   // this is an interactive terminal. Every flagged start is unchanged, so scripts and
   // acceptance runs keep the output they read.
   const defaults = foundationPaths();
-  const userConfig = await readFoundationJson<Record<string, any>>(defaults.configFile, {});
   const profileName = values.profile ?? process.env.RHO_PROFILE;
-  const profiles = profileName ? await readFoundationJson<Record<string, { root?: string; state?: string; port?: number; logs?: string; plugins?: string[]; limits?: Record<string, unknown> }>>(path.join(defaults.config, 'profiles.json'), {}) : {};
-  const profile = profileName ? profiles[profileName] : undefined;
+  const { userConfig, profile, state } = await startupSettings(defaults, profileName);
   if (profileName && !profile) { process.stderr.write(`Rho profile ${profileName} does not exist. Use rho profile list or rho profile create ${profileName}.\n`); process.exit(1); }
   const configuredRoot = values.root ?? process.env.RHO_PROJECTS_DIR ?? profile?.root ?? userConfig.root;
-  const configuredState = values['state-dir'] ?? process.env.RHO_STATE_DIR ?? profile?.state ?? userConfig.stateDir;
+  const configuredState = values['state-dir'] ?? state;
   const configuredPort = values.port ?? process.env.RHO_PORT ?? profile?.port ?? userConfig.port;
   const quickStart = !configuredRoot && !configuredState;
   let quickRoot: string | undefined, quickState: string | undefined;
@@ -340,6 +337,8 @@ if (values.acp) {
   const keepSessionsEnv = (process.env.RHO_KEEP_SESSIONS ?? '').trim().toLowerCase();
   const keepSessions = !values['no-keep-sessions'] && !['0', 'false', 'off', 'no'].includes(keepSessionsEnv);
   const foundation = foundationPathsForState(stateDirectory, projectsRoot);
+  // Status probes and background launchers don't need the kernel plugin.
+  const { isEphemeralStatePath } = await import('./processes.js');
   const ephemeralState = isEphemeralStatePath(stateDirectory);
   const processRegistry = {
     register: (record: Parameters<typeof registerFoundationProcess>[1]) => registerFoundationProcess(foundation, record),

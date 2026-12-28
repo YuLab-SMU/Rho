@@ -59,10 +59,14 @@ test('a valid body reports valid and runs nothing', async () => {
   const f = await fixture();
   try {
     const before = await f.operator.call('project.list', {});
+    const invalid = await f.operator.call('protocol.validate', { method: 'project.open', body: {} });
+    assert.equal(invalid.valid, false);
+    assert.ok(invalid.problems.length > 0);
     const report = await f.operator.call('protocol.validate', {
       method: 'project.open', body: { path: 'work' }
     });
     assert.deepEqual(report, { method: 'project.open', valid: true, problems: [], requires: ['path'] });
+    assert.deepEqual(await f.operator.call('protocol.validate', { method: 'project.open', body: {} }), invalid);
     assert.deepEqual(await f.operator.call('project.list', {}), before, 'validation opens nothing');
   } finally { await f.cleanup(); }
 });

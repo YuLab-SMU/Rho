@@ -43,4 +43,27 @@ test('an incompatible running service is left in place and receives no folder re
   assert.deepEqual(calls, ['--status', '--status']);
   schemaVersion = 2;
   assert.deepEqual((await connect(cli)).projects, new Set(['sample']));
+
+  cli.start = () => cli('start');
+  calls.length = 0;
+  assert.deepEqual((await connect(cli)).projects, new Set(['sample']));
+  schemaVersion = 3;
+  await assert.rejects(connect(cli), IncompatibleService);
+  await assert.rejects(connect(cli, '/unused'), IncompatibleService);
+  assert.deepEqual(calls, ['start', 'start', '--status']);
+});
+
+test('an initial launch never retries an unknown start or replaces a previous service', async () => {
+  const calls = [];
+  const cli = async (...args) => {
+    calls.push(args);
+    return { status: { state: args[2] ?? 'default', running: false } };
+  };
+  cli.start = async () => { throw new Error('No acknowledgement'); };
+  await assert.rejects(connect(cli), /No acknowledgement/);
+  cli.start = async () => ({ status: { running: true, answers: 200, pid: 1, lock: { pid: 2 }, url: 'http://127.0.0.1:8888' } });
+  await assert.rejects(connect(cli), /No verified local Rho service/);
+  assert.deepEqual(calls, []);
+  await assert.rejects(connect(cli, undefined, 'other'), /No verified local Rho service/);
+  assert.deepEqual(calls, [['--status'], ['--status', '--state-dir', 'other']]);
 });
