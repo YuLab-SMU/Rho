@@ -21,7 +21,7 @@ export function measure(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   if (source.parseDiagnostics.length) throw new Error('Could not parse ' + file);
   const line = position => source.getLineAndCharacterOfPosition(position).line;
-  const stats = { lines, longest: 0, longFunctions: 0, states: 0, effects: 0, props: 0, ports: 0, used: 0 };
+  const stats = { lines, longest: 0, longFunctions: 0, states: 0, effects: 0, props: 0, ports: 0, picked: 0, used: 0 };
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const name = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : node.expression.text;
@@ -45,8 +45,16 @@ export function measure(file, text) {
         const used = new Set();
         function members(child) {
           if (ts.isPropertyAccessExpression(child) && child.expression.kind === ts.SyntaxKind.ThisKeyword) used.add(child.name.text);
+          if (ts.isElementAccessExpression(child) && child.expression.kind === ts.SyntaxKind.ThisKeyword
+            && ts.isStringLiteral(child.argumentExpression)) used.add(child.argumentExpression.text);
           ts.forEachChild(child, members);
         }
+        const type = node.parameters[0].type;
+        if (type && ts.isTypeReferenceNode(type) && type.typeName.getText(source) === 'Pick') {
+          const keys = type.typeArguments?.[1];
+          if (keys) stats.picked = Math.max(stats.picked, ts.isUnionTypeNode(keys) ? keys.types.length : 1);
+        }
+        for (const param of node.parameters) if (param.initializer) members(param.initializer);
         members(node.body);
         stats.used = Math.max(stats.used, used.size);
       }
@@ -84,10 +92,13 @@ export function duplicates(sources) {
 }
 
 const watch = [
-  /^web\/(?:(?:use-)?conversation[-.]|(?:main|graph|shell\/workspace|mcp-manage|layout-gallery)\.)/,
-  /^src\/(?:server|conversations|graph\/(?:service|hot-graph))\./,
+  /^web\/(?:(?:use-)?conversation[-.]|use-graph-|(?:main|graph|shell-state|command-words|mcp-(?:manage|editor)|layout-(?:gallery|save))\.)/,
+  /^web\/shell\/(?:workspace|workspace-windows|layout-edits)\./,
+  /^src\/(?:conversation\/|browser-management[-.]|(?:server|conversations|service-client|local-mcp|local-apps|processes)\.)/,
+  /^src\/graph\/(?:service|hot-graph|graph-inputs|cold-records|project-watch)\./,
   /^plugins\/kernel\/src\/(?:index|ui|checkpoint[-\w]*|session-(?:close|control|launch))\./,
-  /^plugins\/(?:tables\/src\/ui-(?:grid|figure|object-table)\.|(?:agent|console)\/src\/process-group\.)/,
+  /^plugins\/(?:tables\/src\/ui[-.]|(?:agent|console|kernel)\/src\/process-group\.)/,
+  /^packages\/process\/src\//,
 ];
 
 // Classify by source path, not by guessing the purpose of individual lines.
@@ -109,12 +120,13 @@ export function snapshot(sources) {
     totals.lines += stats.lines;
     if (stats.lines >= 1000) totals.largeFiles++;
     totals.longFunctions += stats.longFunctions ?? 0;
-    if (watch.some(pattern => pattern.test(file)) || stats.lines >= 1000 || stats.longest > 800 || stats.ports || stats.used) entries[file] = stats;
+    if (watch.some(pattern => pattern.test(file)) || stats.lines >= 1000 || stats.longest > 800 || stats.ports || stats.used || stats.picked) entries[file] = stats;
   }
   const pairs = duplicates(sources);
   totals.duplicatePairs = pairs.length;
   const implementation = pairs.filter(([a, , b]) => category(a) === 'implementation' && category(b) === 'implementation');
   totals.implementationPairs = implementation.length;
+  totals.implementationLines = linesByCategory.implementation ?? 0;
   return { totals, entries, pairs, implementation, linesByCategory };
 }
 

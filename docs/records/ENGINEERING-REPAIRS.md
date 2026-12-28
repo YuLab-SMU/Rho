@@ -301,3 +301,81 @@ The archive also passed all 24 desktop tests after extraction. Passing
 the physical path of the extracted app resolved two exact-path assertions
 that distinguish the macOS temporary directory from its symlink. No
 installed app was replaced.
+
+## Application and plugin boundaries
+
+Batch 11 moved connection, panel, playback and chrome state out of the
+application entry. Its state calls fell from 63 to 27. The same 36 calls
+now live in the four hooks. The Apps, MCP and Processes handlers retain
+person-only access and request limits of 16, 64 and 4 KiB respectively.
+An oversized process request failed before dispatch. The conversation and
+graph operations declare the host members they use. The hosts still supply
+60 and 28 members across their operations. All 96 focused checks passed.
+
+Batch 12 separated cross-window transfers from versioned layout writes,
+and graph data reads from replay and viewport control. Fingerprinting
+and turn assembly now share the graph input module. Chrome showed the
+main editor and companion table in different windows. The graph replay
+exercised manual navigation and following. All 90 focused checks passed.
+
+In batch 13 an old table request failed after a filter change. Its alert
+appeared on the new selection. The grid serializes requests, so the test
+holds the old page, switches filters and then releases the failure.
+Retired responses release the grid slot without changing the active
+cache, page metadata or error. File, object and figure tables share
+column controls. The 44 plugin and 33 application checks included a
+live R table, Notebook interactions and the original five-second resize
+check. The earlier intermittent resize failure has no confirmed cause.
+
+Batch 14 found 59 identical lines in Agent and Console process handling.
+The build now includes one private signal implementation in each of
+Agent, Console and Kernel. Kernel retains its Windows interruption
+fallback. The CLI already uses Node argument parsing. Its two connection
+paths now share explicit discovery. The two SQLite loaders remain local
+so an independently installed Agent can load its optional dependency
+without adding runtime behavior to the contracts package.
+
+One early application run lacked the selected Core binary. With the
+pinned binary available, 64 application checks passed. Plugins passed
+104 with five platform skips. All 14 plugin packages installed and
+imported in isolation. Windows argument fixtures on macOS do not test
+native Windows signal delivery.
+
+Batch 15 reproduced a lost empty argument and a tab changed to a literal
+letter when saving an untouched MCP configuration in Chrome. The editor
+and Agent command field now share tokenization with separate quoting
+rules. The service keeps empty arguments. An unfinished quote leaves
+the original file intact. Canceling JSON import also left it intact.
+The saved layout draft survived switching tabs. The editor and layout
+save form now own their respective state.
+
+The graph service delegates directory observation and cold disk reads.
+Six conversation operation files moved together under `src/conversation`.
+The same graph test entry loads benchmark, wire and lineage cases so
+the CLI and platform jobs still run all ten. The batch passed 134 focused
+checks, followed by 32 targeted repeats and a ten-case graph replay.
+These counts overlap.
+
+## Reviewed growth after batch 15
+
+| Two-owner production sources | Batch 10 | Batch 11 | Batch 12 | Batch 13 | Batch 14 | Batch 15 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lines | 194,708 | 194,793 | 195,015 | 194,952 | 194,824 | 194,789 |
+| Files | 792 | 794 | 800 | 803 | 805 | 811 |
+| Files with at least 1,000 lines | 31 | 31 | 29 | 27 | 27 | 25 |
+| Functions over 800 lines | 7 | 7 | 6 | 4 | 4 | 2 |
+| Matching pairs | 171 | 171 | 171 | 166 | 160 | 158 |
+| Implementation pairs | 28 | 28 | 28 | 23 | 17 | 15 |
+
+The first two batches added 307 lines, including the extracted hooks
+and explicit dependencies. Shared table controls, process signaling
+and browser management types helped recover 226 lines. Implementation
+files now have 151,739 lines. The other categories were unchanged.
+The main application and workspace functions still span 1,245 and
+886 lines. Both remain in the report alongside the extracted modules.
+
+The report now tracks implementation growth separately and counts
+literal receiver reads in parameter defaults. The graph digest uses
+17 members including its default notes reader. The old count missed
+that read. The two per-file maxima for explicit `Pick` keys and direct
+reads may come from different operations. Both remain advisory.

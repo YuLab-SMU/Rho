@@ -53,3 +53,23 @@ test('smaller entry points cannot hide an oversized new helper and an added hook
   assert.ok(warnings.includes('totals longFunctions 0 → 1'));
   assert.deepEqual(changes(before, before), []);
 });
+
+test('operation scopes include declared Pick keys and receiver reads in parameter defaults', () => {
+  const stats = measure('src/graph/item.ts',
+    "function read(this: Pick<Ports, 'openNotes' | 'read' | 'peer'>, notes = this.openNotes) { this['read'](notes); }");
+  assert.equal(stats.picked, 3);
+  assert.equal(stats.used, 2);
+});
+
+test('moving code to an extracted module or trading styles for implementation stays visible', () => {
+  const paths = [
+    'web/shell-state.ts', 'web/shell/workspace-windows.ts', 'web/shell/layout-edits.ts', 'web/use-graph-viewport.ts',
+    'web/layout-save.tsx', 'web/mcp-editor.tsx', 'src/graph/project-watch.ts', 'src/conversation/send.ts',
+    'src/browser-management.ts', 'plugins/tables/src/ui-controls.tsx', 'packages/process/src/group-signals.ts',
+  ];
+  const before = snapshot(new Map([['web/style.css', 'a {}\n'.repeat(paths.length)]]));
+  const after = snapshot(new Map(paths.map(file => [file, 'export const value = 1;'])));
+  assert.equal(before.totals.lines, after.totals.lines);
+  assert.deepEqual(Object.keys(after.entries), paths);
+  assert.ok(changes(before, after).includes('totals implementationLines 0 → ' + paths.length));
+});
