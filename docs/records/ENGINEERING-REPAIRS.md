@@ -245,3 +245,33 @@ After replaying the affected behavior, compare the candidate from
 reviewed file. Retain improvements and explain any increases before
 updating it. Continue running `npm run check:costs` and `npm run check:pack`
 for runtime and distribution limits.
+
+## Conversation input and delivery
+
+Chrome reproduced a queued send after a refused stop. Double-clicking
+Stop & send made two stop requests. Both failed. Pressing Stop afterward
+sent the queued message anyway. The old flag survived the refusal.
+
+The delivery hook now owns starting, replying, continuing, retrying and
+stopping. It ties the confirmed stop to the original turn and the queued
+item. In the same browser episode, the double click made one stop request.
+Ordinary Stop left the message queued and the newer draft intact. Moving
+a different message to the front during a delayed stop kept both queued.
+Dropping a send response, reloading and retrying used the same request and
+produced one turn. Local Agent executables stand in for remote providers.
+
+The input owns composition, history keys and sizing. Skill and reference
+completion share a picker and keyboard handler. Selecting the same chat
+with Tab and Enter produced one reference and no send. The component
+entry fell from 1,178 to 428 lines and its longest function from 1,007
+to 328. The six affected sources grew by 180 lines in total, including
+typed interfaces and the stop checks. Their state calls fell from 35 to
+32 and effects rose from 19 to 20. The reviewed two-owner snapshot now
+has 31 large files, seven long functions and 171 duplicate pairs.
+
+On macOS, 88 focused checks passed with one Windows skip. Chrome screenshots
+showed the explicit retry, retained queue and draft, and skill completion.
+Build and package budgets passed. History reads used 57 requests in each
+case. All 14 plugin packages passed isolated installation. The default
+desktop test picked a previous Rho 0.5.38 package and failed to find its
+Chinese language control. That package does not contain this change.

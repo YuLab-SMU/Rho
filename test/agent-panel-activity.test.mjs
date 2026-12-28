@@ -268,6 +268,23 @@ test('Conversation keeps drafts and search local and retries a lost acknowledgem
   };
   await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=agent');
   await select('Alpha');
+  // Completing a reference uses Tab or Enter without submitting the draft.
+  for (const key of ['Tab', 'Enter']) {
+    await input.fill('@chat:Beta');
+    await expect(page.locator('.composer-ref-pop .composer-ac-item')).toHaveCount(1);
+    await input.press('ArrowDown');
+    await input.press(key);
+    await expect(input).toHaveValue('');
+    await expect(page.locator('.composer-ref-chip-main')).toHaveCount(1);
+  }
+  await input.fill('@chat:Beta');
+  await input.press('Escape');
+  await expect(page.locator('.composer-ref-pop')).toHaveCount(0);
+  await expect(input).toHaveValue('@chat:Beta');
+  await select('Beta');
+  await expect(page.locator('.composer-ref-chip-main')).toHaveCount(0);
+  await select('Alpha');
+  assert.equal((await read(first)).turns.length, 1);
   await input.fill('草稿 α');
   await page.getByRole('button', { name: 'Stash draft', exact: true }).click();
   await expect(input).toHaveValue('');
@@ -344,5 +361,53 @@ test('Conversation keeps drafts and search local and retries a lost acknowledgem
   assert.deepEqual(requests[4], requests[3]);
   assert.deepEqual((await read(slow)).turns.map(t => t.text), ['slow-queue', 'Queued follow-up']);
   if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'conversation-queue-retry.png') });
+  // A refused Stop & send must not turn a later ordinary Stop into a send.
+  const another = await start('slow-refused-stop');
+  await expect.poll(async () => (await read(another)).turns.at(-1).steps.length).toBeGreaterThan(0);
+  await select('slow-refused-stop');
+  await input.fill('Keep this queued');
+  await page.locator('.composer-send:not(.stop)').click();
+  await input.fill('New draft β');
+  const stops = [];
+  await page.route('**/api/v2/conversation.stop', route => {
+    stops.push(route.request().postDataJSON());
+    return route.fulfill({ status: 409, json: { ok: false, error: { kind: 'conflict', message: 'Stop refused' } } });
+  });
+  await page.getByRole('button', { name: 'Stop & send', exact: true }).evaluate(button => { button.click(); button.click(); });
+  await expect(page.locator('.conversation [role=alert]')).toContainText('Stop refused');
+  await page.unroute('**/api/v2/conversation.stop');
+  await page.locator('.composer-send.stop').click();
+  await expect(page.locator('.composer-send.stop')).toHaveCount(0);
+  await expect.poll(async () => (await read(another)).turns.at(-1).state).toBe('stopped');
+  await expect(page.locator('.composer-queue-text')).toHaveText('Keep this queued');
+  await expect(input).toHaveValue('New draft β');
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].conversationId, another);
+  assert.equal(requests.length, 5);
+  if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'conversation-stop-refused.png') });
+
+  // Hold the stop while the user changes which item is first.
+  const reordered = await start('slow-reorder');
+  await expect.poll(async () => (await read(reordered)).turns.at(-1).steps.length).toBeGreaterThan(0);
+  await select('slow-reorder');
+  for (const text of ['First item', 'Second item']) {
+    await input.fill(text);
+    await input.press('Enter');
+  }
+  const queuedText = page.locator('.composer-queue-text');
+  await expect(queuedText).toHaveText(['First item', 'Second item']);
+  let release;
+  const pendingStop = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v2/conversation.stop', route => release(route), { times: 1 });
+  await page.getByRole('button', { name: 'Stop & send', exact: true }).click();
+  const route = await pendingStop;
+  assert.equal(route.request().postDataJSON().conversationId, reordered);
+  await page.getByRole('button', { name: 'Move up', exact: true }).click();
+  await expect(queuedText).toHaveText(['Second item', 'First item']);
+  await route.continue();
+  await expect(page.getByRole('button', { name: 'Send now', exact: true })).toBeVisible();
+  await expect.poll(async () => (await read(reordered)).turns.at(-1).state).toBe('stopped');
+  await expect(queuedText).toHaveText(['Second item', 'First item']);
+  assert.equal(requests.length, 5);
   assert.deepEqual(errors, []);
 });

@@ -2,7 +2,7 @@ import { uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState, type RefObject, type SetStateAction } from 'react';
 import type { UiLocation } from '../src/ui-context.js';
 import type { Backend } from './agent-settings.js';
-import { loadStash, saveStash, type StashEntry } from './composer-refs.js';
+import { loadStash, saveStash, type ContextRefItem, type ReplyQuote, type StashEntry } from './composer-refs.js';
 import type { QueuedMessage } from './conversation-tools.js';
 
 export type Pending = { kind: 'start' | 'send'; changeId: string; text: string; queued?: Omit<QueuedMessage, 'text'>; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
@@ -76,7 +76,23 @@ export function useConversationDraft(projectId: string, openId: string | null,
   const [stash, setStash] = useState<StashEntry[]>(() => loadStash());
   const [stashOpen, setStashOpen] = useState(false);
   const historyIdxRef = useRef<number | null>(null), historyStashRef = useRef('');
-  useEffect(() => { historyIdxRef.current = null; }, [scope]);
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [refs, setRefs] = useState<ContextRefItem[]>([]);
+  const [replyQuote, setReplyQuote] = useState<ReplyQuote | null>(null);
+  useEffect(() => {
+    historyIdxRef.current = null;
+    setComposerExpanded(false);
+    setRefs([]);
+    setReplyQuote(null);
+  }, [scope]);
+
+  function startQuote(author: string, excerpt: string, turnId?: string) {
+    const clean = excerpt.trim().replace(/\n{3,}/g, '\n\n').slice(0, 500);
+    if (!clean) return;
+    setReplyQuote({ author, excerpt: clean, turnId });
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+
   function stashCurrentOrToggle() {
     const trimmed = draft.trim();
     if (trimmed) {
@@ -122,7 +138,10 @@ export function useConversationDraft(projectId: string, openId: string | null,
   }
 
   return {
+    input, scope, refs, setRefs, replyQuote, setReplyQuote, startQuote, composerExpanded, setComposerExpanded,
     draft, edit, queue, setQueue, restoreQueued, waiting, remember, historyIdxRef, historyStashRef,
     stash, stashOpen, setStashOpen, stashCurrentOrToggle, restoreStash, deleteStash,
   };
 }
+
+export type ConversationDraft = ReturnType<typeof useConversationDraft>;

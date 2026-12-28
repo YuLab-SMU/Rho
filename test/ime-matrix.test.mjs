@@ -26,6 +26,8 @@ test('static IME guardrails: no wall-clock 50ms heuristic, opt-in terminal Optio
     'web/answer-board.tsx',
     'web/commands.tsx',
     'web/conversation.tsx',
+    'web/conversation-input.tsx',
+    'web/conversation-composer.tsx',
     'web/graph.tsx',
     'web/agent-settings.tsx',
     'web/settings-menu.tsx',

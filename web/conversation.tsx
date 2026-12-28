@@ -7,33 +7,30 @@ import type { LiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { PanelDraft } from './studio-panel.js';
-import { SelectedItems } from './studio-panel.js';
 import type { UiLocation } from '../src/ui-context.js';
-import { agentTurnLimit, currentPlanEntry } from '../src/conversation-presentation.js';
+import { agentTurnLimit } from '../src/conversation-presentation.js';
 import { projectName } from './home.js';
-import { isImeComposing, useImeGuard } from './platform.js';
+import { platform, isImeComposing, useImeGuard } from './platform.js';
 import { backendOf, useAgentSettings, type SettingValue } from './agent-settings.js';
 import { day } from './agent-work.js';
 import { ComposerSettings, OpenSettings } from './settings-menu.js';
 import { agentDisplayName, ProviderMark } from './brand-marks.js';
-import { money, tokens } from './agent-manage.js';
 import { Icon, type IconName } from './icons.js';
-import { spendAmount, spendBasis, spendOf } from './holds.js';
-import type { Spend } from '../src/file-describer.js';
 import { stepFocus, useOutside } from './ui/index.js';
 import { conversationAgentName, workAgent } from '../src/external-work.js';
 import { clock as clockAt } from './timeline-kinds.js';
 import { sessionAgent, sessionWhere, type ExternalSummary, type SessionTurn } from './external-conversations.js';
 import { customConversationTitle, renameConversationTitle } from './canvas.js';
 import type { ProjectFile } from './sources.js';
-import { applyComposerInsert, detectComposerTrigger, formatSkillToken, targetAgentFromBackend, type ComposerSuggestion, type ComposerTrigger } from './composer-autocomplete.js';
-import { ComposerSkillPopover, useComposerSuggestions, useLocalAgentSkills } from './composer-skills.js';
-import { buildContextRefCandidates, buildMessagePayload, ContextRefPopover, detectAtTrigger, readDroppedFilesToRefs, refIconName, stripAtTrigger, type AtTrigger, type ContextRefItem, type RemotePlaceRef, type ReplyQuote } from './composer-refs.js';
-import { ConversationMoreMenu, ConversationTurnRail, FindInConversationBar, PromptStashBar, QueuedMessagesPanel, SelectionQuoteButton } from './conversation-tools.js';
-import { ConversationEnvPicker, defaultPlaceIdOf, detectHostFailure, EnvFailureBanner, loadConversationEnv, saveConversationEnv, type KernelEnvironmentsState } from './conversation-env.js';
-import { clock, useConversationHistory } from './conversation-history.js';
+import { targetAgentFromBackend } from './composer-autocomplete.js';
+import type { RemotePlaceRef } from './composer-refs.js';
+import { ConversationMoreMenu, ConversationTurnRail, FindInConversationBar, SelectionQuoteButton } from './conversation-tools.js';
+import { defaultPlaceIdOf, detectHostFailure, loadConversationEnv, saveConversationEnv, type KernelEnvironmentsState } from './conversation-env.js';
+import { useConversationHistory } from './conversation-history.js';
 import { OutsideTurn, TurnView } from './conversation-turns.js';
-import { store, stored, useConversationDraft, type Pending } from './use-conversation-draft.js';
+import { store, stored, useConversationDraft } from './use-conversation-draft.js';
+import { ConversationComposer } from './conversation-composer.js';
+import { useConversationDelivery } from './use-conversation-delivery.js';
 import './conversation.css';
 
 // A conversation with an Agent in this project: the person's messages, the Agent's words as they
@@ -41,8 +38,6 @@ import './conversation.css';
 // editor or the Agent's own app opens here too, with its history from the Agent's own record, and
 // the next message continues that same session (or a copy, while another window holds it open).
 type Read = RhoOutput<'conversation.read'>;
-type Turn = Read['turns'][number];
-type Observation = Read['observation'];
 const dayDividerLabel = (ms: number) => {
   const d = new Date(ms), now = new Date();
   if (d.toDateString() === now.toDateString()) return uiText("Today");
@@ -51,77 +46,11 @@ const dayDividerLabel = (ms: number) => {
   if (d.toDateString() === yest.toDateString()) return getLanguage().t.yesterday;
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 };
-const gaugeTier = (pct: number | null) => pct === null ? 'low' : pct >= 90 ? 'crit' : pct >= 75 ? 'high' : pct >= 50 ? 'mid' : 'low';
-const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 function CopyCommand({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return <button className="text-button session-command" title={text} onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}>
     <Icon name={copied ? 'check' : 'prompt'} size={13} />{copied ? uiText("Copied") : uiText("Copy terminal command")}</button>;
 }
-
-// Above the composer: Alma-style collapsible Plan checklist when the Agent reported plan entries.
-function PlanStrip({ observation }: { observation: NonNullable<Observation> }) {
-  const entries = observation.plan?.entries ?? [];
-  if (!entries.length) return null;
-  const plan = currentPlanEntry(observation);
-  const done = entries.filter(e => e.status === 'completed').length;
-  return <details className="composer-plan-card">
-    <summary title={plan?.content ?? uiText("Plan complete")}>
-      <span className={'plan-state ' + (plan?.status ?? 'completed')} aria-hidden="true" />
-      <span className="composer-plan-text">{plan ? plan.content : uiText("Plan complete")}</span>
-      <span className="composer-plan-count">{done}/{entries.length}</span>
-      <span className="composer-plan-chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
-    </summary>
-    <ol className="composer-plan-list">
-      {entries.map((entry, i) => <li key={i} data-status={entry.status}><span className={'plan-state ' + entry.status} aria-label={entry.status.replace('_', ' ')} /><span>{entry.content}</span></li>)}
-    </ol>
-    {(observation.plan?.omitted ?? 0) > 0 && <p className="composer-plan-omitted">{observation.plan!.omitted} {uiText("more entries were not kept.")}</p>}
-  </details>;
-}
-
-// Inside the composer toolbar: Alma-style Context Usage ring button + rich Session Details popover
-// anchored cleanly to .composer-box so it never overflows narrow panels.
-function ContextGaugePopover({ observation, agent, spend, describing, onDescribing, onClose }: {
-  observation: NonNullable<Observation>; agent: string; spend: Spend | null; describing: boolean;
-  onDescribing: (enabled: boolean) => void; onClose: () => void;
-}) {
-  const entries = observation.plan?.entries ?? [];
-  const usage = observation.usage, share = usage && usage.size > 0 ? Math.min(1, usage.used / usage.size) : null;
-  const pct = share !== null ? Math.round(share * 100) : null;
-  const left = usage && usage.size > 0 ? Math.max(0, usage.size - usage.used) : null;
-  const tier = gaugeTier(pct);
-  const spent = usage?.cost ? money(usage.cost.amount, usage.cost.currency) : null;
-  return <div className="session-popover" role="dialog" aria-label={uiText("Context usage and session details")}
-    onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event)) { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
-    {usage && <section className="session-context">
-      <p className="session-row"><span>{uiText("Context Usage")}</span><strong className={'session-pct tier-' + tier}>{pct !== null ? pct + '%' : '—'}</strong></p>
-      {share !== null && <span className={'session-bar tier-' + tier} aria-hidden="true"><span style={{ width: Math.max(0.8, share * 100) + '%' }} /></span>}
-      <p className="session-note">{usage.used.toLocaleString()} / {usage.size.toLocaleString()} {uiText("tokens")}{left !== null ? ` · ${tokens(left)} left` : ''}</p>
-      {pct !== null && pct >= 75 && left !== null && <p className="session-note">{uiText("About")} {tokens(left)} {uiText("left before context compacts.")}</p>}
-      {spent && <p className="session-row"><span>{uiText("Cost")}</span><strong>{spent}</strong></p>}
-    </section>}
-    {entries.length > 0 && <section className="session-plan-list">
-      <p className="session-row"><span>{uiText("Plan")}</span><strong>{entries.filter(e => e.status === 'completed').length} {uiText("of")} {entries.length} {uiText("done")}</strong></p>
-      <ol>{entries.map((entry, i) => <li key={i} data-status={entry.status}><span className={'plan-state ' + entry.status} aria-label={entry.status.replace('_', ' ')} /><span>{entry.content}</span></li>)}</ol>
-      {(observation.plan?.omitted ?? 0) > 0 && <p className="session-note">{observation.plan!.omitted} {uiText("more entries were not kept.")}</p>}
-    </section>}
-    {!usage && !entries.length && <p className="session-note">{agent} {uiText("has not reported its context, cost or a plan for this session.")}</p>}
-    {(usage || entries.length > 0) && <p className="session-source">{uiText("As")} {agent} {uiText("reported them at")} {clock(usage?.at ?? observation.plan?.at ?? observation.at)}{uiText(". Rho does not measure these.")}</p>}
-    <section className="session-describe">
-      <button type="button" className="session-switch" role="switch" aria-checked={describing} onClick={() => onDescribing(!describing)}>
-        <span>{uiText("Describe new files")}</span><span className={'menu-switch' + (describing ? ' on' : '')} aria-hidden="true" />
-      </button>
-      <p className="session-note">{describing
-        ? uiText("One sentence on each file the Agent writes, from this conversation's model through your Claude Code. Figures go as images when models.dev lists the model as reading them, else as the code that made them.")
-        : uiText("No model is asked; each file shows the facts read from it.")} {uiText("For all conversations.")}</p>
-      {spend && spend.calls > 0 && <>
-        <p className="session-row"><span>{uiText("Descriptions")}</span><strong>{spendAmount(spend)}</strong></p>
-        <p className="session-note">{spendBasis(spend)} {uiText("Not in the cost above; your provider's bill may differ.")}</p>
-      </>}
-    </section>
-  </div>;
-}
-
 
 // One conversation as the panel's title lists it: its Agent's mark, its name and when it last moved.
 type Listed = { id: string; title: string; mark: string; originLabel?: string | null; lastAt: string; meta: string };
@@ -202,32 +131,18 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   const panel = openId && openId === panelDraft?.conversationId ? panelDraft : null;
   const [loaded, setRead] = useState<Read | null>(null);
   const read = loaded?.conversation.conversationId === openId ? loaded : null;
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
-  const inFlight = useRef(false);
+  const [problem, setProblem] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
-  const {
-    draft, edit, queue, setQueue, restoreQueued, waiting, remember, historyIdxRef, historyStashRef,
-    stash, stashOpen, setStashOpen, stashCurrentOrToggle, restoreStash, deleteStash,
-  } = useConversationDraft(projectId, openId, input, setProblem);
+  const composer = useConversationDraft(projectId, openId, input, setProblem);
+  const { edit, waiting, startQuote } = composer;
   const settings = useAgentSettings(client, projectId), [configuring, setConfiguring] = useState(false);
   const [choosing, setChoosing] = useState<string | null>(null);
-  const [composerExpanded, setComposerExpanded] = useState(false);
-  const [gaugeOpen, setGaugeOpen] = useState(false);
-  const [envPickerOpen, setEnvPickerOpen] = useState(false);
   const [manualPlaceId, setManualPlaceId] = useState<string | null>(() => loadConversationEnv(projectId, selectedId ? (selectedId === 'new' ? null : selectedId) : stored(openKey)));
   const [dismissedFailureKey, setDismissedFailureKey] = useState<string | null>(null);
-  const [refs, setRefs] = useState<ContextRefItem[]>([]);
-  const [refPickerOpen, setRefPickerOpen] = useState(false);
-  const [refPickerQuery, setRefPickerQuery] = useState('');
-  const [dismissedAtKey, setDismissedAtKey] = useState<string | null>(null);
-  const [activeRefIdx, setActiveRefIdx] = useState(0);
-  const [dragOver, setDragOver] = useState(false);
-  const [replyQuote, setReplyQuote] = useState<ReplyQuote | null>(null);
   const [workFoldAll, setWorkFoldAll] = useState<{ seq: number; open: boolean } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const dragDepthRef = useRef(0), prevAnsweringRef = useRef(false), sendNextAfterStopRef = useRef(false), renameIme = useImeGuard();
+  const renameIme = useImeGuard();
   const replayAt = replaying !== null && openId === replayOf ? replaying : null;
   const list = snapshot.conversations ?? [];
   // Every conversation here, whichever window its session began in: Rho's own, then the sessions
@@ -268,40 +183,11 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     hasAnyWork, turnRailEntries, visibleTurnIdx, jumpToTurn, highlights,
     copyConversationMd, exportConversationMd, findOpen, setFindOpen, find,
   } = useConversationHistory(openId, read, outside?.turns, replayAt, title, agentName);
-  const composerBoxRef = useRef<HTMLDivElement>(null), gaugeBtnRef = useRef<HTMLButtonElement>(null), ime = useImeGuard();
-  useOutside(gaugeOpen, composerBoxRef, () => setGaugeOpen(false));
   useEffect(() => {
-    if (!gaugeOpen) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !isImeComposing(event)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setGaugeOpen(false);
-        gaugeBtnRef.current?.focus({ preventScroll: true });
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [gaugeOpen]);
-  const localSkills = useLocalAgentSkills(client, snapshot, true);
-  const [caret, setCaret] = useState(0);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerQuery, setPickerQuery] = useState('');
-  const [dismissedTriggerKey, setDismissedTriggerKey] = useState<string | null>(null);
-  const [activeSuggestion, setActiveSuggestion] = useState(0);
-  useEffect(() => {
-    setComposerExpanded(false);
-    setGaugeOpen(false);
-    setEnvPickerOpen(false);
     setManualPlaceId(loadConversationEnv(projectId, openId));
     setDismissedFailureKey(null);
-    setRefs([]);
-    setReplyQuote(null);
-    setRefPickerOpen(false);
     setWorkFoldAll(null);
     setRenaming(false);
-    sendNextAfterStopRef.current = false;
-    prevAnsweringRef.current = false;
   }, [projectId, openId]);
   // 'new' asks for the composer of a new conversation.
   useEffect(() => { if (selectedId) { open(selectedId === 'new' ? null : selectedId); onSelected?.(); if (selectedId === 'new') setTimeout(() => input.current?.focus()); } }, [selectedId]);
@@ -346,122 +232,35 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     [kernelPlaces?.enabled, kernelPlaces?.places, selectedPlaceId, last],
   );
   const hostFailure = detectedHostFailure && detectedHostFailure.key !== dismissedFailureKey ? detectedHostFailure : null;
-  // The request identity is chosen once, kept until the service answers, and reused by Retry,
-  // so a lost reply never turns one message into two.
-  async function deliver(next: Pending) {
-    // Synchronous events can share the same render before the button is disabled.
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setProblem('');
-    remember(next);
-    try {
-      const reply = next.kind === 'start'
-        ? await client.call('conversation.start', { projectId, changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}), ...(next.backend ? { backend: next.backend } : {}), ...(next.continue ? { continue: next.continue } : {}) })
-        : await client.call('conversation.send', { projectId, conversationId: next.conversationId!, changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}), ...(next.continuationOf ? { continuationOf: next.continuationOf } : {}) });
-      remember(null);
-      if (!next.continuationOf && !next.queued) edit('');
-      if (panel && next.uiContext?.panelSelection === panel.selection) removePanel?.(panel);
-      if (next.kind === 'start' && validManualPlace) {
-        saveConversationEnv(projectId, reply.conversation.conversationId, validManualPlace);
-        saveConversationEnv(projectId, null, null);
-      }
-      onStarted?.(reply.conversation.conversationId);
-      if (next.kind === 'start') open(reply.conversation.conversationId);
-      else setRead(current => current && current.conversation.conversationId === reply.conversation.conversationId ? { ...current, conversation: reply.conversation, turns: [...current.turns.filter(t => t.id !== reply.turn.id), reply.turn] } : current);
-    } catch (error) {
-      if (error instanceof BrowserApiError) {
-        // A refusal returns the message to its original queue or draft.
-        remember(null);
-        if (next.queued) restoreQueued({ ...next.queued, text: next.text });
-        else if (!next.continuationOf) edit(next.text);
-        setProblem(error.message);
-      }
-      // A transport error leaves the original request available for explicit Retry.
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }
   const useContextFork = Boolean(sessionOpen && session && (!session.continueWith || handoff));
   const blocked = sessionOpen && (!session || (!useContextFork && !!session.open && !copy));
-  function dispatchText(payload: string, queued?: Pending['queued']) {
-    const clean = payload.trim() ? payload : '';
-    if (!clean || panel?.problem || inFlight.current) return;
-    if (queued) setQueue(prev => prev.filter(item => item.id !== queued.id));
-    const includeEnv = Boolean(kernelPlaces?.enabled && (isManualEnv || selectedPlaceId !== 'local'));
-    const envCtx: UiLocation | undefined = uiContext
-      ? { ...uiContext, ...(includeEnv ? { executionPlace: selectedPlaceId } : {}) }
-      : (includeEnv ? { page: 'overview', executionPlace: selectedPlaceId } : undefined);
-    const location = panel?.selection && envCtx ? { ...envCtx, panelSelection: panel.selection } : envCtx;
-    followLatest(); setComposerExpanded(false); historyIdxRef.current = null; onSent?.();
-    void deliver(sessionOpen
-      ? {
-          kind: 'start',
-          changeId: 'm-' + crypto.randomUUID(),
-          text: clean,
-          uiContext: envCtx,
-          ...(useContextFork ? { backend: settings.backend } : {}),
-          continue: useContextFork
-            ? { session: openId!, copy: true, mode: 'context-fork' }
-            : { session: openId!, copy, mode: 'native' },
-        }
-      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: location, queued } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: envCtx });
-    if (attachment) onDetach?.();
-  }
-  // Consume each rendered draft once, even when two clicks precede the next render.
-  const submitted = useRef(false);
-  useLayoutEffect(() => { submitted.current = false; }, [openId, draft, refs, replyQuote, waiting]);
-  function send() {
-    if (submitted.current || waiting || inFlight.current) return;
-    const payload = buildMessagePayload(draft, refs, replyQuote);
-    if (!payload || panel?.problem) return;
-    submitted.current = true;
-    if (answering && openId && !sessionOpen) {
-      const message = { id: 'q-' + crypto.randomUUID(), text: payload, refs: refs.length ? [...refs] : undefined, createdAt: Date.now() };
-      setQueue(prev => [...prev, message]);
-      edit('');
-      setRefs([]);
-      setReplyQuote(null);
-      setComposerExpanded(false);
-      historyIdxRef.current = null;
-      return;
-    }
-    setRefs([]);
-    setReplyQuote(null);
-    dispatchText(payload);
-  }
-  function sendNextQueued() {
-    if (!queue.length || !openId || sessionOpen || busy || waiting || blocked || panel?.problem) return;
-    if (answering) {
-      sendNextAfterStopRef.current = true;
-      void stop();
-      return;
-    }
-    const { text, ...queued } = queue[0]!;
-    dispatchText(text, queued);
-  }
-  // Auto-dispatch the next queued follow-up once the active turn finishes (or after explicit Stop & send).
-  useEffect(() => {
-    const wasAnswering = prevAnsweringRef.current;
-    prevAnsweringRef.current = answering;
-    if (!wasAnswering || answering) return;
-    const forced = sendNextAfterStopRef.current;
-    sendNextAfterStopRef.current = false;
-    if (forced || last?.state === 'completed') sendNextQueued();
-  }, [answering, last?.state, openId, sessionOpen, busy, waiting, blocked, queue.length]);
-  function startQuote(author: string, excerpt: string, turnId?: string) {
-    const clean = excerpt.trim().replace(/\n{3,}/g, '\n\n').slice(0, 500);
-    if (!clean) return;
-    setReplyQuote({ author, excerpt: clean, turnId });
-    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-  }
-  function continueWork(turn: Turn) {
-    if (!openId || busy || waiting || answering || !agentTurnLimit(turn)) return;
-    followLatest(); onSent?.();
-    void deliver({ kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), continuationOf: turn.id, uiContext,
-      text: 'Continue the unfinished work from the original task. First inspect the retained results and the state of any work that may still be running. Do not repeat completed actions merely to recover context. Finish what remains and report any uncertainty.' });
-  }
+
+  const includeEnv = Boolean(kernelPlaces?.enabled && (isManualEnv || selectedPlaceId !== 'local'));
+  const envCtx: UiLocation | undefined = uiContext
+    ? { ...uiContext, ...(includeEnv ? { executionPlace: selectedPlaceId } : {}) }
+    : (includeEnv ? { page: 'overview', executionPlace: selectedPlaceId } : undefined);
+  const location = panel?.selection && envCtx ? { ...envCtx, panelSelection: panel.selection } : envCtx;
+  const delivery = useConversationDelivery(composer, {
+    client, projectId, openId, last, answering, blocked: blocked || !!panel?.problem, uiContext,
+    location: sessionOpen ? envCtx : location,
+    session: sessionOpen ? (useContextFork
+      ? { backend: settings.backend, continue: { session: openId!, copy: true, mode: 'context-fork' } }
+      : { continue: { session: openId!, copy, mode: 'native' } }) : undefined,
+    setProblem, setRead,
+    onSent() { followLatest(); onSent?.(); },
+    onDispatch() { if (attachment) onDetach?.(); },
+    onAccepted(next, conversationId, current) {
+      if (panel && next.uiContext?.panelSelection === panel.selection) removePanel?.(panel);
+      if (next.kind === 'start' && validManualPlace) {
+        saveConversationEnv(projectId, conversationId, validManualPlace);
+        saveConversationEnv(projectId, null, null);
+      }
+      if (!current) return;
+      onStarted?.(conversationId);
+      if (next.kind === 'start') open(conversationId);
+    },
+  });
+  const { busy, retry, continueWork } = delivery;
   // A setting of the open conversation, for its next messages.
   async function configure(configId: string, value: SettingValue) {
     if (!openId) return;
@@ -472,35 +271,6 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     } catch (error) { setProblem(error instanceof Error ? error.message : uiText("Rho couldn't update that Agent setting — try again.")); }
     finally { setConfiguring(false); }
   }
-  async function stop() {
-    if (!openId || !last) return;
-    try { const reply = await client.call('conversation.stop', { projectId, conversationId: openId, turnId: last.id }); setRead(current => current ? { ...current, turns: current.turns.map(t => t.id === reply.turn.id ? reply.turn : t) } : current); }
-    catch (error) { setProblem(error instanceof Error ? error.message : uiText("Rho couldn't confirm the stop request — refresh to check whether the Agent stopped.")); }
-  }
-  const text = waiting ? waiting.text : draft;
-  // The box grows with what is written, up to about ten lines, then scrolls.
-  useLayoutEffect(() => {
-    const box = input.current;
-    if (!box) return;
-    if (composerExpanded) { box.style.height = ''; return; }
-    // A sheet's children mount before showModal(). Measuring a closed
-    // dialog would collapse a populated prompt to the two padding pixels.
-    let measured = 0;
-    const fit = () => {
-      const width = box.offsetWidth;
-      if (!width || width === measured) return;
-      measured = width;
-      box.style.height = 'auto';
-      box.style.height = Math.min(box.scrollHeight + 2, 220) + 'px';
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [text, openId, composerExpanded]);
-  const hasPayload = Boolean(draft.trim() || refs.length > 0);
-  const canSend = !panel?.problem && !busy && !waiting && hasPayload && !blocked;
-  const canQueue = Boolean(answering && openId && !sessionOpen && canSend);
   const targetAgent = targetAgentFromBackend(
     sessionOpen
       ? (useContextFork ? { backend: settings.backend } : { producer: session?.producer })
@@ -509,154 +279,17 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
         : { backend: settings.backend },
   );
   const activeAgentDisplay = sessionOpen && useContextFork ? settings.name(settings.backend) : agentName;
-  const rawTrigger: ComposerTrigger | null = !waiting && !blocked && !pickerOpen && !refPickerOpen ? detectComposerTrigger(text, caret) : null;
-  const triggerKey = rawTrigger ? `${rawTrigger.from}:${rawTrigger.sigil}:${rawTrigger.query}` : null;
-  const activeTrigger = rawTrigger && dismissedTriggerKey !== triggerKey ? rawTrigger : null;
-  const acMode: 'trigger' | 'picker' | null = pickerOpen ? 'picker' : activeTrigger ? 'trigger' : null;
-  const { items: acItems, total: acTotal } = useComposerSuggestions({
-    targetAgent,
-    observedCommands: read?.observation?.commands?.items,
-    localSkills: localSkills.list?.skills,
-    snapshot,
-    query: acMode === 'picker' ? pickerQuery : (activeTrigger?.query ?? ''),
-    sigil: acMode === 'trigger' ? activeTrigger?.sigil ?? null : null,
-  });
-  const acOpen = Boolean(acMode && (acMode === 'picker' || acItems.length > 0 || localSkills.loading));
-  const safeActiveIndex = acItems.length ? Math.min(activeSuggestion, acItems.length - 1) : 0;
-
-  // Alma `@` context reference picker (files, live variables, remote servers, conversations).
-  const rawAtTrigger: AtTrigger | null = !waiting && !blocked && !acOpen && !refPickerOpen ? detectAtTrigger(text, caret) : null;
-  const atKey = rawAtTrigger ? `${rawAtTrigger.from}:${rawAtTrigger.query}` : null;
-  const activeAtTrigger = rawAtTrigger && dismissedAtKey !== atKey ? rawAtTrigger : null;
-  const atMode: 'trigger' | 'picker' | null = refPickerOpen ? 'picker' : activeAtTrigger ? 'trigger' : null;
-  const refCandidates = useMemo(() => (atMode ? buildContextRefCandidates({
-    files,
-    values,
-    remotePlaces,
-    conversations: listed,
-    currentConversationId: openId,
-    query: atMode === 'picker' ? refPickerQuery : (activeAtTrigger?.query ?? ''),
-  }) : []), [atMode, files, values, remotePlaces, listed, openId, refPickerQuery, activeAtTrigger?.query]);
-  const atOpen = Boolean(atMode && (atMode === 'picker' || refCandidates.length > 0));
-  const safeRefIndex = refCandidates.length ? Math.min(activeRefIdx, refCandidates.length - 1) : 0;
-  const selectedRefIds = useMemo(() => new Set(refs.map(r => r.id)), [refs]);
-
-  useEffect(() => { setActiveSuggestion(0); }, [triggerKey, pickerQuery, acMode]);
-  useEffect(() => { if (!rawTrigger && dismissedTriggerKey) setDismissedTriggerKey(null); }, [rawTrigger, dismissedTriggerKey]);
-  useEffect(() => { setActiveRefIdx(0); }, [atKey, refPickerQuery, atMode]);
-  useEffect(() => { if (!rawAtTrigger && dismissedAtKey) setDismissedAtKey(null); }, [rawAtTrigger, dismissedAtKey]);
-
-  function selectContextRef(item: ContextRefItem) {
-    setRefs(prev => prev.some(r => r.id === item.id) ? prev : [...prev, item]);
-    if (atMode === 'trigger' && activeAtTrigger) {
-      const stripped = stripAtTrigger(text, activeAtTrigger);
-      edit(stripped.nextValue);
-      setCaret(stripped.nextCaret);
-      requestAnimationFrame(() => {
-        input.current?.focus({ preventScroll: true });
-        input.current?.setSelectionRange(stripped.nextCaret, stripped.nextCaret);
-      });
-    } else {
-      requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-    }
-    setRefPickerOpen(false);
-    setRefPickerQuery('');
-    setDismissedAtKey(null);
-  }
-  async function attachFileList(fileList: FileList | null | undefined) {
-    if (!fileList || !fileList.length) return;
-    const added = await readDroppedFilesToRefs(fileList, files);
-    if (!added.length) return;
-    setRefs(prev => {
-      const seenIds = new Set(prev.map(r => r.id));
-      const merged = [...prev];
-      for (const item of added) {
-        if (!seenIds.has(item.id)) { seenIds.add(item.id); merged.push(item); }
-      }
-      return merged;
-    });
-    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-  }
-
   function commitRename() {
     if (!openId) { setRenaming(false); return; }
     const next = renameDraft.trim();
     if (next && next !== title) renameConversationTitle(projectId, openId, next);
     setRenaming(false);
   }
-  useEffect(() => {
-    if (!question || selectedId) return;
-    if (waiting || blocked) {
-      setProblem(uiText("This conversation cannot accept a draft right now. Open a new conversation and ask again."));
-      onInsertedQuestion?.();
-      return;
-    }
-    // Keep existing text intact and let a second click return to the same question.
-    const start = draft.indexOf(question.message);
-    const prefix = draft ? draft + '\n\n' : '';
-    const pos = start < 0 ? prefix.length : start;
-    if (start < 0) edit(prefix + question.message);
-    setCaret(pos);
-    setPickerOpen(false);
-    onInsertedQuestion?.();
-    requestAnimationFrame(() => {
-      const box = input.current;
-      if (!box) return;
-      box.focus();
-      box.scrollTop = 0;
-      box.setSelectionRange(pos, pos);
-    });
-  }, [question, selectedId]);
-  useEffect(() => {
-    if (!insertSkill?.name) return;
-    const token = formatSkillToken(insertSkill.name, targetAgent, 'skill');
-    if (!token) return;
-    const box = input.current;
-    const pos = box ? (box.selectionStart ?? draft.length) : draft.length;
-    const applied = applyComposerInsert(draft, pos, token, null);
-    edit(applied.nextValue);
-    setCaret(applied.nextCaret);
-    setPickerOpen(false);
-    setDismissedTriggerKey(null);
-    onInsertedSkill?.();
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(applied.nextCaret, applied.nextCaret);
-    });
-  }, [insertSkill?.seq]);
-
-  function selectSuggestion(item: ComposerSuggestion) {
-    const box = input.current;
-    const pos = box ? (box.selectionStart ?? caret) : caret;
-    const triggerForApply = acMode === 'trigger' ? activeTrigger : null;
-    const applied = applyComposerInsert(text, pos, item.insertText, triggerForApply);
-    edit(applied.nextValue);
-    setCaret(applied.nextCaret);
-    setPickerOpen(false);
-    setPickerQuery('');
-    setDismissedTriggerKey(null);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(applied.nextCaret, applied.nextCaret);
-    });
-  }
-
   const resolveConversationTitle = (cid: string) => {
     const found = listed.find(item => item.id === cid);
     return found?.title ?? notesTitles?.get(cid) ?? customConversationTitle(projectId, cid) ?? null;
   };
-  const totalAvailableSkills = (localSkills.list?.skills.length ?? 0) + (read?.observation?.commands?.items.filter(c => c.kind === 'skill').length ?? 0);
   const promptHistory = items.map(entry => entry.outside ? entry.outside.prompt : entry.rho?.text ?? '').filter(Boolean);
-  const obsUsage = read?.observation?.usage ?? null;
-  const obsShare = obsUsage && obsUsage.size > 0 ? Math.min(1, obsUsage.used / obsUsage.size) : null;
-  const obsPct = obsShare !== null ? Math.round(obsShare * 100) : null;
-  const obsLeft = obsUsage && obsUsage.size > 0 ? Math.max(0, obsUsage.size - obsUsage.used) : null;
-  const obsTier = gaugeTier(obsPct);
-  const obsSpent = obsUsage?.cost ? money(obsUsage.cost.amount, obsUsage.cost.currency) : null;
-  const obsTooltip = obsUsage
-    ? uiText("Context: {0} / {1} ({2}%{3}){4} — click for details", tokens(obsUsage.used), tokens(obsUsage.size), obsPct ?? 0, obsLeft !== null ? ` · ${tokens(obsLeft)} left` : '', obsSpent ? ' · ' + obsSpent : '')
-    : uiText("Session details & file descriptions");
-  const showExpandHint = composerExpanded || text.split('\n').length >= 3 || text.length > 140;
   const introStarters = [
     { icon: 'search' as IconName, label: uiText("Explore this project and summarize its structure and files"), prompt: `Explore ${projectName(snapshot.project)} and summarize its folder structure, key files, and current state.` },
     { icon: 'code' as IconName, label: uiText("Inspect scripts, data, or active notebook work"), prompt: 'Inspect the main scripts, data files, and any active notebook sessions in this project.' },
@@ -697,7 +330,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
             {activeAgentsCount > 0 && <span className="conv-activity-badge">{activeAgentsCount}</span>}
           </button>
         )}
-        {openId && items.length > 0 && <button type="button" className={'icon-button' + (findOpen ? ' is-active' : '')} aria-label={uiText("Find in conversation")} aria-pressed={findOpen} title={uiText("Find in conversation ({0})", isMac ? '⌘F' : 'Ctrl+F')} onClick={() => setFindOpen(v => !v)}><Icon name="search" size={14} /></button>}
+        {openId && items.length > 0 && <button type="button" className={'icon-button' + (findOpen ? ' is-active' : '')} aria-label={uiText("Find in conversation")} aria-pressed={findOpen} title={uiText("Find in conversation ({0})", platform !== 'other' ? '⌘F' : 'Ctrl+F')} onClick={() => setFindOpen(v => !v)}><Icon name="search" size={14} /></button>}
         {openId && <button type="button" className="icon-button" aria-label={uiText("New conversation")} title={uiText("New conversation")} onClick={() => { open(null); setTimeout(() => input.current?.focus()); }}><Icon name="plus" size={15} /></button>}
         {(openId || onAll) && <ConversationMoreMenu
           openId={openId}
@@ -764,7 +397,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
         <Icon name="arrow-down" size={14} />
         {unseen && <span>{uiText("New")}</span>}
       </button>}
-      {waiting && !busy && <p role="alert">{uiText("Your message was not confirmed. Retry sends the same message once.")}<button className="small-button" onClick={() => void deliver(waiting)}>{uiText("Retry")}</button></p>}
+      {waiting && !busy && <p role="alert">{uiText("Your message was not confirmed. Retry sends the same message once.")}<button className="small-button" onClick={retry}>{uiText("Retry")}</button></p>}
       {problem && <p role="alert">{problem}</p>}
       {sessionOpen && session && <div className="session-notice" role="status">
         {useContextFork ? <p>{session.where === 'Rho CLI / MCP'
@@ -776,401 +409,18 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
           : <p>{uiText("Matched this project folder in local")} {agentName} {uiText("history (started in")} {where}{uiText("). Your message continues this same")} {agentName} {uiText("session.")} <button className="text-button" onClick={() => setHandoff(true)}>{uiText("Hand off to another Agent")}</button></p>}
         {session.resume && !session.open && <CopyCommand text={session.resume} />}
       </div>}
-      <QueuedMessagesPanel
-        queue={queue}
-        answering={answering}
-        onEdit={(id, nextText) => setQueue(prev => prev.map(q => q.id === id ? { ...q, text: nextText } : q))}
-        onMove={(id, dir) => setQueue(prev => {
-          const i = prev.findIndex(q => q.id === id);
-          const j = i + dir;
-          if (i < 0 || j < 0 || j >= prev.length) return prev;
-          const next = [...prev];
-          [next[i], next[j]] = [next[j]!, next[i]!];
-          return next;
-        })}
-        onDelete={id => setQueue(prev => prev.filter(q => q.id !== id))}
-        onSendNow={sendNextQueued}
-        onClear={() => setQueue([])}
-      />
-      <PromptStashBar
-        entries={stash}
-        open={stashOpen}
-        onToggle={() => setStashOpen(v => !v)}
-        onRestore={restoreStash}
-        onDelete={deleteStash}
-      />
-      {hostFailure && kernelPlaces && (
-        <EnvFailureBanner
-          client={client}
-          projectId={projectId}
-          failure={hostFailure}
-          environments={kernelPlaces}
-          onSwitchHost={chooseExecutionEnv}
-          onOpenPicker={() => {
-            setGaugeOpen(false);
-            setPickerOpen(false);
-            setRefPickerOpen(false);
-            setEnvPickerOpen(true);
-          }}
-          onRetryPrompt={prompt => { if (!draft.trim()) edit(prompt); requestAnimationFrame(() => input.current?.focus()); }}
-          onDismiss={() => setDismissedFailureKey(hostFailure.key)}
-        />
-      )}
-      {read?.observation && <PlanStrip observation={read.observation} />}
-      <div
-        ref={composerBoxRef}
-        className={'composer-box' + (answering ? ' is-streaming' : '') + (composerExpanded ? ' is-expanded' : '') + (dragOver ? ' is-drag-over' : '')}
-        onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); input.current?.focus(); } }}
-        onDragEnter={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); dragDepthRef.current++; setDragOver(true); } }}
-        onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
-        onDragLeave={() => { dragDepthRef.current = Math.max(0, dragDepthRef.current - 1); if (dragDepthRef.current === 0) setDragOver(false); }}
-        onDrop={e => {
-          if (!e.dataTransfer.files?.length) return;
-          e.preventDefault();
-          dragDepthRef.current = 0;
-          setDragOver(false);
-          void attachFileList(e.dataTransfer.files);
-        }}
-      >
-        {dragOver && (
-          <div className="composer-drop-overlay" aria-hidden="true">
-            <Icon name="paperclip" size={20} />
-            <span>{uiText("Drop files to reference in prompt")}</span>
-          </div>
-        )}
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="visually-hidden"
-          aria-hidden="true"
-          tabIndex={-1}
-          onChange={e => { void attachFileList(e.target.files); e.currentTarget.value = ''; }}
-        />
-        <ComposerSkillPopover
-          open={acOpen}
-          anchor={composerBoxRef.current}
-          mode={acMode ?? 'trigger'}
-          targetAgent={targetAgent}
-          agentLabel={activeAgentDisplay}
-          items={acItems}
-          total={acTotal}
-          activeIndex={safeActiveIndex}
-          search={pickerQuery}
-          loading={localSkills.loading}
-          onSearch={setPickerQuery}
-          onHover={setActiveSuggestion}
-          onSelect={selectSuggestion}
-          onClose={refocus => {
-            setPickerOpen(false);
-            setPickerQuery('');
-            if (triggerKey) setDismissedTriggerKey(triggerKey);
-            if (refocus) input.current?.focus({ preventScroll: true });
-          }}
-        />
-        <ContextRefPopover
-          open={atOpen}
-          anchor={composerBoxRef.current}
-          mode={atMode ?? 'trigger'}
-          items={refCandidates}
-          activeIndex={safeRefIndex}
-          search={refPickerQuery}
-          selectedIds={selectedRefIds}
-          onSearch={setRefPickerQuery}
-          onHover={setActiveRefIdx}
-          onSelect={selectContextRef}
-          onClose={refocus => {
-            setRefPickerOpen(false);
-            setRefPickerQuery('');
-            if (atKey) setDismissedAtKey(atKey);
-            if (refocus) input.current?.focus({ preventScroll: true });
-          }}
-        />
-        {gaugeOpen && read?.observation && <ContextGaugePopover observation={read.observation} agent={agentName} spend={spendOf(read.turns.map(t => t.descriptionSpend))} describing={settings.describing} onDescribing={enabled => void settings.describeFiles(enabled)} onClose={() => setGaugeOpen(false)} />}
-        {replyQuote && (
-          <div className="composer-reply-bar" role="status" aria-label={uiText("Replying to {0}", replyQuote.author)}>
-            <span className="composer-reply-accent" aria-hidden="true" />
-            <span className="composer-reply-body">
-              <strong className="composer-reply-author">{uiText("Replying to")} {replyQuote.author}</strong>
-              <span className="composer-reply-excerpt">{replyQuote.excerpt.replace(/\s+/g, ' ')}</span>
-            </span>
-            <button type="button" className="icon-button" aria-label={uiText("Clear reply quote")} title={uiText("Clear quote")} onClick={() => setReplyQuote(null)}>
-              <Icon name="close" size={12} />
-            </button>
-          </div>
-        )}
-        {refs.length > 0 && (
-          <div className="composer-refs-strip" role="list" aria-label={uiText("Referenced context")}>
-            {refs.map(ref => (
-              <span key={ref.id} className={'composer-ref-chip kind-' + ref.kind} role="listitem" title={ref.sublabel ? `${ref.label} — ${ref.sublabel}` : ref.label}>
-                <button
-                  type="button"
-                  className="composer-ref-chip-main"
-                  disabled={ref.kind !== 'file' || !ref.path || !onPath}
-                  onClick={() => { if (ref.kind === 'file' && ref.path) onPath?.(ref.path); }}
-                >
-                  <Icon name={refIconName(ref)} size={12} />
-                  <span>{ref.label}</span>
-                  {ref.kind === 'variable' && ref.badge && <small>{ref.badge.replace(' var', '')}</small>}
-                </button>
-                <button type="button" className="composer-ref-chip-rm" aria-label={uiText("Remove {0}", ref.label)} onClick={() => setRefs(prev => prev.filter(r => r.id !== ref.id))}>
-                  <Icon name="close" size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        {panel && <div className="panel-attachment">
-          {panel.selection ? <SelectedItems selection={panel.selection} /> : <span role="alert">{panel.problem}</span>}
-          <button className="icon-button" type="button" aria-label={uiText("Remove panel selection")} title={uiText("Remove panel selection")} onClick={() => removePanel?.(panel)}><Icon name="close" size={13} /></button>
-        </div>}
-        {attachment && <div className="composer-attachment" role="status" title={uiText("These marks and their rows go with your next message")}><Icon name="chart" size={14} /><span>{attachment.label}</span>
-          <button type="button" className="icon-button" aria-label={uiText("Don't send the selected marks")} title={uiText("Don't send the selected marks")} onClick={onDetach}><Icon name="close" size={13} /></button></div>}
-        <label htmlFor="conversation-input" className="visually-hidden">{openId ? (uiText("Message") + " ") + agentName : uiText("Start a conversation")}</label>
-        <div className="composer-input-wrap">
-          <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
-            placeholder={blocked ? uiText("Continue it where it is open, or continue a copy.") : attachment && !answering ? uiText("Ask about the selected marks…") : answering ? uiText("Queue follow-up for {0} — press Enter to queue…", agentName) : useContextFork ? uiText("Continue a copy with ") + settings.name(settings.backend) + '…' : sessionOpen ? (uiText("Continue this session with") + " ") + agentName + '…' : openId ? uiText("Reply to {0} — @ for context, / or $ for skills", agentName) : uiText("Ask {0} — @ for context, / or $ for skills", agentName)}
-            onChange={e => {
-              const nextVal = e.target.value;
-              const nextPos = e.target.selectionStart ?? nextVal.length;
-              historyIdxRef.current = null;
-              edit(nextVal);
-              setCaret(nextPos);
-            }}
-            onPaste={e => {
-              if (e.clipboardData?.files?.length) {
-                e.preventDefault();
-                void attachFileList(e.clipboardData.files);
-              }
-            }}
-            onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
-            onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
-            {...ime.bind}
-            onKeyDown={e => {
-              if (ime.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
-              // ⌘⇧S / Ctrl+Shift+S stashes or pops the composer draft (Alma composer_stash.go).
-              if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
-                e.preventDefault();
-                stashCurrentOrToggle();
-                return;
-              }
-              if (acOpen && acMode === 'trigger') {
-                if (e.key === 'ArrowDown' && acItems.length > 0) {
-                  e.preventDefault();
-                  setActiveSuggestion(prev => (prev + 1) % acItems.length);
-                  return;
-                }
-                if (e.key === 'ArrowUp' && acItems.length > 0) {
-                  e.preventDefault();
-                  setActiveSuggestion(prev => (prev - 1 + acItems.length) % acItems.length);
-                  return;
-                }
-                if ((e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey)) && acItems[safeActiveIndex]) {
-                  e.preventDefault();
-                  selectSuggestion(acItems[safeActiveIndex]!);
-                  return;
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (triggerKey) setDismissedTriggerKey(triggerKey);
-                  return;
-                }
-              }
-              if (atOpen && atMode === 'trigger') {
-                if (e.key === 'ArrowDown' && refCandidates.length > 0) {
-                  e.preventDefault();
-                  setActiveRefIdx(prev => (prev + 1) % refCandidates.length);
-                  return;
-                }
-                if (e.key === 'ArrowUp' && refCandidates.length > 0) {
-                  e.preventDefault();
-                  setActiveRefIdx(prev => (prev - 1 + refCandidates.length) % refCandidates.length);
-                  return;
-                }
-                if ((e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey)) && refCandidates[safeRefIndex]) {
-                  e.preventDefault();
-                  selectContextRef(refCandidates[safeRefIndex]!);
-                  return;
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (atKey) setDismissedAtKey(atKey);
-                  return;
-                }
-              }
-              if (replyQuote && !text && e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                setReplyQuote(null);
-                return;
-              }
-              if (composerExpanded && e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                setComposerExpanded(false);
-                return;
-              }
-              // Alma-style prompt history cycling with ArrowUp / ArrowDown at draft edges.
-              if (!composerExpanded && !acOpen && !atOpen && !waiting && !blocked && promptHistory.length > 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-                const ta = e.currentTarget;
-                if (e.key === 'ArrowUp' && ta.selectionStart === 0 && ta.selectionEnd === 0 && (!text || historyIdxRef.current !== null)) {
-                  e.preventDefault();
-                  const nextIdx = historyIdxRef.current === null ? promptHistory.length - 1 : Math.max(0, historyIdxRef.current - 1);
-                  if (historyIdxRef.current === null) historyStashRef.current = text;
-                  historyIdxRef.current = nextIdx;
-                  const recalled = promptHistory[nextIdx]!;
-                  edit(recalled);
-                  setCaret(recalled.length);
-                  requestAnimationFrame(() => ta.setSelectionRange(recalled.length, recalled.length));
-                  return;
-                }
-                if (e.key === 'ArrowDown' && historyIdxRef.current !== null && ta.selectionStart === text.length && ta.selectionEnd === text.length) {
-                  e.preventDefault();
-                  const nextIdx = historyIdxRef.current + 1;
-                  if (nextIdx >= promptHistory.length) {
-                    historyIdxRef.current = null;
-                    const restored = historyStashRef.current;
-                    edit(restored);
-                    setCaret(restored.length);
-                    requestAnimationFrame(() => ta.setSelectionRange(restored.length, restored.length));
-                  } else {
-                    historyIdxRef.current = nextIdx;
-                    const recalled = promptHistory[nextIdx]!;
-                    edit(recalled);
-                    setCaret(recalled.length);
-                    requestAnimationFrame(() => ta.setSelectionRange(recalled.length, recalled.length));
-                  }
-                  return;
-                }
-              }
-              if (composerExpanded) {
-                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && (canQueue || (!answering && canSend))) { e.preventDefault(); send(); }
-                return;
-              }
-              if (ime.isSubmitKey(e) && (canQueue || (!answering && canSend))) { e.preventDefault(); send(); }
-            }} />
-          {!waiting && !blocked && <button type="button" className={'icon-button composer-expand-btn' + (showExpandHint ? ' is-visible' : '')}
-            aria-label={composerExpanded ? uiText("Collapse composer") : uiText("Expand composer")}
-            title={composerExpanded ? uiText("Collapse (Esc)") : uiText("Expand writing area")}
-            onClick={() => { setComposerExpanded(v => !v); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }}>
-            <Icon name={composerExpanded ? 'collapse' : 'expand'} size={13} />
-          </button>}
-        </div>
-        <div className="composer-bar">
-          {sessionOpen ? (useContextFork && !waiting ? <ComposerSettings state={settings} onManageAgents={onManageAgents} /> : <span />) : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
-            disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}
-            onChoose={(id, value) => void configure(id, value)} />)
-            : !waiting && <ComposerSettings state={settings} onManageAgents={onManageAgents} />}
-          {kernelPlaces?.enabled && !waiting && !blocked && (
-            <ConversationEnvPicker
-              client={client}
-              projectId={projectId}
-              environments={kernelPlaces}
-              selectedPlaceId={selectedPlaceId}
-              isManualOverride={isManualEnv}
-              disabled={busy}
-              open={envPickerOpen}
-              onOpenChange={next => {
-                if (next) {
-                  setGaugeOpen(false);
-                  setPickerOpen(false);
-                  setRefPickerOpen(false);
-                }
-                setEnvPickerOpen(next);
-              }}
-              onSelect={chooseExecutionEnv}
-              onOpenServers={onOpenServers}
-            />
-          )}
-          <span className="composer-bar-right">
-            {composerExpanded && <span className="composer-expand-hint" aria-hidden="true">{isMac ? '⌘↵' : 'Ctrl+↵'}</span>}
-            {!waiting && !blocked && (
-              <>
-                <button
-                  type="button"
-                  className={'icon-button composer-tool-btn' + (refPickerOpen ? ' is-active' : '')}
-                  aria-haspopup="dialog"
-                  aria-expanded={refPickerOpen}
-                  aria-label={uiText("Reference files, variables, or servers")}
-                  title={uiText("Reference files, variables, servers, or chats (@)")}
-                  onClick={() => {
-                    setGaugeOpen(false);
-                    setPickerOpen(false);
-                    setRefPickerOpen(v => !v);
-                    setRefPickerQuery('');
-                    setDismissedAtKey(null);
-                  }}
-                >
-                  <Icon name="at" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button composer-tool-btn"
-                  aria-label={uiText("Attach local files")}
-                  title={uiText("Attach local files (or drag & drop onto box)")}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Icon name="paperclip" size={14} />
-                </button>
-                {(draft.trim().length > 0 || stash.length > 0) && (
-                  <button
-                    type="button"
-                    className={'icon-button composer-tool-btn' + (stashOpen ? ' is-active' : '')}
-                    aria-label={draft.trim() ? uiText("Stash draft") : uiText("Stashed drafts ({0})", stash.length)}
-                    title={draft.trim() ? uiText("Stash current draft ({0})", isMac ? '⌘⇧S' : 'Ctrl+Shift+S') : uiText("Restore stashed drafts ({0})", stash.length)}
-                    onClick={stashCurrentOrToggle}
-                  >
-                    <Icon name="bookmark" size={13} />
-                  </button>
-                )}
-              </>
-            )}
-            {localSkills.allowed && !waiting && !blocked && (
-              <button
-                type="button"
-                className="composer-skills-btn"
-                aria-haspopup="listbox"
-                aria-expanded={pickerOpen}
-                title={uiText("Insert a skill or command for {0} (/ or $)", activeAgentDisplay)}
-                onClick={() => {
-                  setGaugeOpen(false);
-                  setRefPickerOpen(false);
-                  setPickerOpen(v => !v);
-                  setPickerQuery('');
-                  setDismissedTriggerKey(null);
-                }}
-              >
-                <Icon name="book" size={13} />
-                <span className="composer-skills-label">{getLanguage().t.skills}</span>
-                {totalAvailableSkills > 0 && <span className="composer-skills-btn-count">{totalAvailableSkills}</span>}
-              </button>
-            )}
-            {read?.observation && <button
-              ref={gaugeBtnRef}
-              type="button"
-              className={'composer-gauge-btn tier-' + obsTier + ((obsPct ?? 0) >= 70 ? ' show-pct' : '')}
-              aria-haspopup="dialog"
-              aria-expanded={gaugeOpen}
-              aria-label={obsUsage ? uiText("Context usage {0}%, {1} of {2} tokens", obsPct ?? 0, tokens(obsUsage.used), tokens(obsUsage.size)) : uiText("Session details")}
-              title={obsTooltip}
-              onClick={() => { setPickerOpen(false); setRefPickerOpen(false); setGaugeOpen(v => !v); }}
-            >
-              <svg className="composer-gauge-ring" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-                <circle className="gauge-track" cx="8" cy="8" r="5.5" />
-                {obsShare !== null && <circle className="gauge-fill" cx="8" cy="8" r="5.5" strokeDasharray={`${Math.max(1.2, obsShare * 34.56)} 34.56`} transform="rotate(-90 8 8)" />}
-              </svg>
-              {obsPct !== null && <span className="composer-gauge-pct">{obsPct >= 75 && obsLeft !== null ? uiText("{0}% · {1} left", obsPct, tokens(obsLeft)) : `${obsPct}%`}</span>}
-            </button>}
-            {answering ? <>
-              <button type="button" className="composer-send stop" aria-label={last?.stop ? uiText("Stopping…") : uiText("Stop")} title={last?.stop ? uiText("Stopping…") : uiText("Stop generation")} onClick={() => void stop()} disabled={!!last?.stop}><span className="stop-square" aria-hidden="true" /></button>
-              {canQueue && <button type="button" className="composer-send" aria-label={uiText("Queue message")} title={uiText("Queue follow-up message (Enter)")} onClick={send}><Icon name="arrow-up" size={15} stroke={2.1} /></button>}
-            </>
-              : <button type="button" className="composer-send" aria-label={busy ? uiText("Sending…") : openId ? uiText("Send") : uiText("Start")} title={(openId ? uiText("Send") : uiText("Start")) + (composerExpanded ? ` (${isMac ? '⌘Enter' : 'Ctrl+Enter'})` : (" " + uiText("(Enter · Shift+Enter for new line)")))} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={15} stroke={2.1} /></button>}
-          </span>
-        </div>
-      </div>
+      <ConversationComposer composer={composer} delivery={delivery} read={read} agentName={agentName}
+        settings={settings} blocked={blocked} promptHistory={promptHistory}
+        placeholder={blocked ? uiText("Continue it where it is open, or continue a copy.") : attachment && !answering ? uiText("Ask about the selected marks…") : answering ? uiText("Queue follow-up for {0} — press Enter to queue…", agentName) : useContextFork ? uiText("Continue a copy with ") + settings.name(settings.backend) + '…' : sessionOpen ? (uiText("Continue this session with") + " ") + agentName + '…' : openId ? uiText("Reply to {0} — @ for context, / or $ for skills", agentName) : uiText("Ask {0} — @ for context, / or $ for skills", agentName)}
+        sources={{ client, snapshot, listed, openId, files, values, remotePlaces, targetAgent, activeAgentDisplay,
+          selectedId, question, onInsertedQuestion, insertSkill, onInsertedSkill, setProblem }}
+        attachments={{ panel, removePanel, attachment, onDetach, onPath }}
+        environment={{ kernelPlaces, hostFailure, selectedPlaceId, isManualEnv, chooseExecutionEnv, onOpenServers, setDismissedFailureKey }}>
+        {sessionOpen ? (useContextFork && !waiting ? <ComposerSettings state={settings} onManageAgents={onManageAgents} /> : <span />) : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
+          disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}
+          onChoose={(id, value) => void configure(id, value)} />)
+          : !waiting && <ComposerSettings state={settings} onManageAgents={onManageAgents} />}
+      </ConversationComposer>
     </div>
     {/* After the composer, so the newest lines end above it rather than behind it. */}
     <div ref={end} />
