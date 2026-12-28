@@ -29,8 +29,8 @@ import {
 import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
 import { linksOf } from '../notes-links.js';
-import { notebookWork } from '../kernel-work.js';
-import { commandWork, type ConsoleCommandRecord, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
+import { contentSignature, graphFingerprint, mergeGraphTurns, type GraphConversation } from './graph-inputs.js';
+import type { ConsoleCommandRecord, TerminalCommandRecord } from '../terminal-work.js';
 import {
   buildWorkGraph,
   foldVersions,
@@ -139,19 +139,6 @@ export interface ProjectGraphProjection {
   filesTruncated?: boolean;
   truncatedDirs?: string[];
 }
-
-type GraphConversation = {
-  id: string;
-  title: string;
-  agent: string;
-  principal: string | null;
-  sessionId: string | null;
-  // Only a confirmed native session of this producer can shadow a transcript.
-  producer?: string | null;
-  trashed: boolean;
-  turns: any[];
-  observation?: any;
-};
 
 interface ProjectCacheEntry {
   store: WorkGraphSqliteStore;
@@ -831,30 +818,12 @@ export class WorkLayersService {
       : await readFigureIndexCold(project.root, ports.figuresMetadata).catch(() => emptyFigureIndex);
     const pendingOperations = await readColdManagedOperations(project.root, observationIssues, ports.metadata);
 
-    // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
-    const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
-    // Text deltas, replaced messages, tool results and renamed conversations
-    // can all change the projection without incrementing a structural count.
-    const contentSignature = (items: readonly unknown[]) => {
-      const hash = createHash('sha256');
-      for (const item of items) hash.update(JSON.stringify(item)).update('\0');
-      return hash.digest('hex');
-    };
-    const ownedSig = contentSignature([...ownedConvs.filter(c => !c.trashed), ...parentBySource]);
-    const fileSig = contentSignature(walkedFiles);
-    const cellSig = contentSignature([nbNames, agentLabels, ...rawCells]);
-    const termSig = contentSignature(history.terminal);
-    const consoleSig = contentSignature(history.commands);
-    const harnessSig = contentSignature(harnessTurns);
-    const mcpSig = contentSignature(mcpTurns);
-    const pathSig = contentSignature([!!project.workspace, ...(project.sources ?? [])]);
+    const turnInputs = { ownedConvs, parentBySource, harnessTurns, mcpTurns, rawCells, nbNames, history };
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
-    const notesSig = contentSignature(openNotes);
-    const figureSig = contentSignature([figureIndex.changeMarker, figureIndex.entries]);
-    const personSig = contentSignature([personPerspective]);
-    const opsSig = contentSignature(pendingOperations);
-    const fingerprint = contentSignature([project.root, project.name ?? path.basename(project.root), notes ?? null, walk.filesTruncated, walk.truncatedDirs,
-      cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, mcpSig, pathSig, notesSig, figureSig, personSig, opsSig, ledger.token]);
+    const fingerprint = graphFingerprint(turnInputs, {
+      project, notes, walk, agentLabels, openNotes, figureIndex, personPerspective, pendingOperations,
+      cursors: store.listCursors(), ledgerToken: ledger.token,
+    });
 
     if (!observationIssues.length && entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
@@ -876,46 +845,7 @@ export class WorkLayersService {
       }
     }
 
-    // 5. Assemble unified turns across Rho conversations, cached native JSONL turns, Harness, Notebook, and Terminal
-    const ownedTurns: GraphTurn[] = [];
-    const termOwners: TerminalOwner[] = [];
-    for (const c of ownedConvs) {
-      if (c.trashed) continue;
-      termOwners.push({ conversationId: c.id, principal: c.principal });
-      for (const t of c.turns) {
-        ownedTurns.push({
-          conversationId: c.id,
-          conversationTitle: c.title,
-          agent: c.agent,
-          turn: t,
-          observation: c.observation ?? null,
-        });
-      }
-    }
-
-    const cachedNativeRows = store.getAllNormalizedTurns();
-    const nativeTurns: GraphTurn[] = [];
-    for (const row of cachedNativeRows) {
-      try {
-        // A parent can be continued or restored while the child's bytes
-        // stay unchanged. Rebind even rows written by older cache versions.
-        const turn = JSON.parse(row.turnJson) as GraphTurn;
-        if (turn.subagent) turn.parentConversationId = parentBySource.get(row.sourceKey);
-        nativeTurns.push(turn);
-      } catch { /* skip malformed cached row */ }
-    }
-
-    const baseTurns = [...ownedTurns, ...nativeTurns, ...harnessTurns, ...mcpTurns];
-    const notebookTurns = notebookWork(rawCells as any, nbNames, {
-      includeExternal: true,
-      existingTurns: baseTurns,
-      owners: termOwners,
-      principalName,
-    });
-    const mergedWithTerminal = commandWork(
-      commandWork([...baseTurns, ...notebookTurns], history.terminal, termOwners, nowMs),
-      history.commands, termOwners, nowMs,
-    );
+    const mergedWithTerminal = mergeGraphTurns(turnInputs, store.getAllNormalizedTurns(), principalName, nowMs);
 
     const covered = new Set(walkedFiles.map(w => w.path));
     for (const cache of [entry.fileHashCache, entry.tableProfileCache, entry.workbookProfileCache]) {

@@ -1,13 +1,15 @@
+import { useWorkspaceWindows, useWorkspaceDrag } from './workspace-windows.js';
+import { useLayoutEdits } from './layout-edits.js';
 import { getLanguage } from '../i18n/index.js';
 import { pluralSuffix, uiText } from '../i18n/messages.js';
 import { lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
+import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
-import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, readingColumns, regions, regionsForViews, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
-import { getWindowId, openCompanionWindow, readLastCompanionViews, screenToClient, WindowCoordinator, type CrossWindowDragItem, type RoutedAction, type WindowRole } from '../window-coordinator.js';
-import { isFileViewId, type FilePlacement } from '../canvas.js';
+import { addBeside, closeView, groupNode, groupOf, moveView, placeView, readingColumns, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
+import { getWindowId, readLastCompanionViews, WindowCoordinator, type RoutedAction, type WindowRole } from '../window-coordinator.js';
+import { type FilePlacement } from '../canvas.js';
 import type { Command, CommandGroup } from '../commands.js';
 import { Icon } from '../icons.js';
 import { useImeGuard } from '../platform.js';
@@ -19,7 +21,7 @@ import { StudioFlow } from '../studio-flow.js';
 import { useStudioMotion } from './studio-motion.js';
 import { useLive } from './live.js';
 import { OwnerView, availableEntry, title, viewIcon } from './owner.js';
-import { AgentColumn, Digest, Evidence, Interruption, waiting } from './layer.js';
+import { AgentColumn, Digest, Interruption, waiting } from './layer.js';
 import { openRun, runFirstLine, RunView, SourceLine } from './facts.js';
 import { ActionForm } from './action-form.js';
 import { CommandPane } from '../console.js';
@@ -37,7 +39,7 @@ import { ShellContext } from '../shell-services.js';
 import { WorkspaceViewsContext, type WorkspaceViews } from './workspace-views.js';
 import type { ShellServices } from '../../src/ui-contract.js';
 import { boundResource } from '../executions.js';
-import { AddButton, Slot, Split, TabGroup, place, unplace, useTabOverflow, type Dragged, type DropTarget, type GhostTabItem, type TabDrag, type TabRender, type TabTools } from './regions.js';
+import { AddButton, Slot, Split, TabGroup, place, unplace, useTabOverflow, type GhostTabItem, type TabRender, type TabTools } from './regions.js';
 import { useStudioCollab } from '../studio-collab.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 import { hudVariants, RollingNumber, springs } from '../ui/index.js';
@@ -64,88 +66,17 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   // Its controls and panes must use that same revision before effects run.
   const layout = process ? recorded : live.layout;
   const effectiveWindowId = useMemo(() => getWindowId(givenWindowId), [givenWindowId]);
-  // Views owned by this companion window (empty/unused in primary mode).
-  const [ownedViews, setOwnedViews] = useState<string[]>(() => initialWindowViews ? [...new Set(initialWindowViews.filter(Boolean))] : []);
-  const ownedViewsRef = useRef(ownedViews);
-  ownedViewsRef.current = ownedViews;
-  // A second window may show the very same layout node without moving it or copying its buffer.
-  const [sharedViews, setSharedViews] = useState<string[]>([]);
-  const stopSharing = (ids: readonly string[]) => setSharedViews(prev => prev.some(id => ids.includes(id)) ? prev.filter(id => !ids.includes(id)) : prev);
-  function movedOut(ids: readonly string[]) {
-    // A hold left behind here would resurrect the tab after the recipient closes it.
-    ids.forEach(live.release);
-    stopSharing(ids);
-  }
-  const knownViewIdsRef = useRef<Set<string>>(new Set(layout.views.map(v => v.id)));
-  const [peersVersion, setPeersVersion] = useState(0);
-  const [popupFallback, setPopupFallback] = useState<{ url: string; count: number } | null>(null);
-  const [remoteDrag, setRemoteDrag] = useState<{ fromWindowId: string; item: CrossWindowDragItem; target: DropTarget | null } | null>(null);
-  const coordinatorRef = useRef<WindowCoordinator | null>(null);
-  const lastCompanionKeyRef = useRef('');
-  useEffect(() => {
-    const key = snapshot.project.id + ':' + layout.compositionId + ':' + (initialWindowViews?.join(',') ?? '');
-    if (windowMode === 'companion' && initialWindowViews?.length && lastCompanionKeyRef.current !== key) {
-      lastCompanionKeyRef.current = key;
-      setOwnedViews([...new Set(initialWindowViews.filter(Boolean))]);
-    }
-  }, [windowMode, snapshot.project.id, layout.compositionId, initialWindowViews]);
-  // In a companion window, if a new view is added via the companion's "+" button while visible,
-  // automatically claim it in ownedViews so it appears right in this companion window.
-  useEffect(() => {
-    const currentIds = new Set(layout.views.map(v => v.id));
-    if (windowMode === 'companion' && document.visibilityState === 'visible') {
-      // File placements have an explicit destination. A snapshot can also contain files opened
-      // by another window while this one happens to have keyboard focus.
-      const added = layout.views.filter(v => !knownViewIdsRef.current.has(v.id) && v.component !== 'rho.files' && !isFileViewId(v.id)).map(v => v.id);
-      if (added.length && document.hasFocus()) {
-        setOwnedViews(prev => [...new Set([...prev, ...added])]);
-      }
-    }
-    knownViewIdsRef.current = currentIds;
-  }, [layout.views, windowMode]);
-  // Keep only views that still exist in layout when pruning companion lease, preserving initial
-  // IDs briefly while the layout is hydrating.
-  const activeOwnedViews = useMemo(() => {
-    if (windowMode !== 'companion') return [];
-    if (!layout.views.length) return ownedViews;
-    const present = new Set(layout.views.map(v => v.id));
-    return ownedViews.filter(id => present.has(id));
-  }, [windowMode, ownedViews, layout.views]);
-  const companionPeers = useMemo(() => {
-    void peersVersion;
-    return coordinatorRef.current?.getCompanionPeers() ?? [];
-  }, [peersVersion]);
-  const companionViewCount = new Set(companionPeers.flatMap(peer => peer.viewIds)).size;
-  const leasedElsewhere = useMemo(() => {
-    void peersVersion;
-    if (windowMode !== 'primary' || process) return new Set<string>();
-    return coordinatorRef.current?.getLeasedViewsElsewhere() ?? new Set<string>();
-  }, [peersVersion, windowMode, process]);
-  useEffect(() => {
-    // A docked or closed peer ends the extra projection. A future pop-out is exclusive again.
-    if (windowMode === 'primary' && sharedViews.some(id => !leasedElsewhere.has(id))) {
-      setSharedViews(prev => prev.filter(id => leasedElsewhere.has(id)));
-    }
-  }, [sharedViews, leasedElsewhere, windowMode]);
+  const windows = useWorkspaceWindows(initialWindowViews, snapshot, windowMode, process, live, layout);
+  const {
+    setOwnedViews, sharedViews, setSharedViews, stopSharing, peersVersion, popupFallback, setPopupFallback,
+    coordinatorRef, activeOwnedViews, companionPeers, companionViewCount, leasedElsewhere, root, order, byId,
+  } = windows;
   // A question sent from another browser session has no context in this one. Preparing it under
   // the question's own changeId (as the table's send does) keeps one context per question version.
   async function prepareQuestion(annotationId: string) {
     const version = (snapshot.annotations as Array<{ annotationId: string; version: number }>).find(a => a.annotationId === annotationId)?.version ?? 1;
     return ((await client.call('context.create', { projectId: snapshot.project.id, changeId: version === 1 ? annotationId : annotationId + '@' + version, expectedVersion: 0, annotations: [{ annotationId, version }] } as never, AbortSignal.timeout(30000))) as { contextId: string }).contextId;
   }
-  const root = useMemo(() => {
-    if (process) return regions(layout);
-    if (windowMode === 'companion') {
-      const allowedIds = new Set(activeOwnedViews);
-      return regionsForViews(layout, id => allowedIds.has(id));
-    }
-    if (leasedElsewhere.size > 0) {
-      return regionsForViews(layout, id => !leasedElsewhere.has(id) || sharedViews.includes(id));
-    }
-    return regions(layout);
-  }, [layout, process, windowMode, activeOwnedViews, leasedElsewhere, sharedViews]);
-  const order = useMemo(() => viewOrder(root), [root]);
-  const byId = useMemo(() => new Map(layout.views.map(v => [v.id, v])), [layout]);
   const [narrowWindow, setNarrowWindow] = useState(() => matchMedia('(max-width: 767px)').matches);
   useEffect(() => { const q = matchMedia('(max-width: 767px)'), change = () => setNarrowWindow(q.matches); q.addEventListener('change', change); return () => q.removeEventListener('change', change); }, []);
   // Views side by side need room: on a stage narrower than this, as when the notes and the Agent
@@ -293,37 +224,11 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const { flow, tabGroup, toolbar } = useWindowLayout(layout, snapshot, order, focused, selectWindow, process, windowMode === 'primary');
   const visible = flow ? flow.rows.filter(r => r.near && !r.folded && byId.has(r.id)).map(r => r.id)
     : narrow ? (focused ? [focused] : []) : alone ? [shown(alone)] : groups.map(shown);
-  // Divider positions the person set in this tab, until the owner's layout changes.
-  const [weights, setWeights] = useState<{ version: number; values: Record<string, number[]> }>({ version: layout.version, values: {} });
-  const own = weights.version === layout.version ? weights.values : {};
-  // Layout commands given without dragging: one conditional
-  // replacement of the owner's tree, or the owner's own undo. The person's change is adopted
-  // at once; a refusal (a protected view, a newer layout) is said, and nothing is retried.
-  const [layoutProblem, setLayoutProblem] = useState('');
-  const allowed = (method: string) => (arrange || !method.startsWith('composition.')) && snapshot.catalog.operations.some(o => o.method === method && o.state === 'available' && o.authorized);
-  const tree: LayoutTree | null = recorded.rootId && recorded.nodes?.length ? { rootId: recorded.rootId, nodes: recorded.nodes as unknown as LayoutNode[] } : null;
-  // A command runs against the newest layout this tab knows: the last read, or the owner's
-  // reply to this tab's own last change when that is newer than the read.
-  const replied = useRef<{ compositionId: string; version: number; rootId?: string; nodes?: unknown[] } | null>(null);
-  const latest = useRef(recorded);
-  latest.current = replied.current && replied.current.compositionId === recorded.compositionId && replied.current.version > recorded.version ? { ...recorded, ...replied.current } as typeof recorded : recorded;
-  const treeNow = (): LayoutTree | null => latest.current.rootId && latest.current.nodes?.length ? { rootId: latest.current.rootId, nodes: latest.current.nodes as unknown as LayoutNode[] } : null;
-  const remember = (result: { compositionId: string; version: number; rootId?: string; nodes?: unknown[] }) => { replied.current = { compositionId: result.compositionId, version: result.version, rootId: result.rootId, nodes: result.nodes }; latest.current = { ...latest.current, ...replied.current } as typeof recorded; };
-  const newId = (kind: string) => `${kind}-${crypto.randomUUID().slice(0, 8)}`;
-  const refusal = (error: unknown) => setLayoutProblem(error instanceof Error ? error.message : uiText("Rho couldn't apply that layout change."));
-  async function writeLayout(next: LayoutTree | null) {
-    if (!next) return false;
-    setLayoutProblem('');
-    try { remember(await client.call('composition.apply', { projectId: snapshot.project.id, compositionId: latest.current.compositionId, expectedVersion: latest.current.version, changeId: 'layout-' + crypto.randomUUID(), operations: [{ op: 'replace', rootId: next.rootId, nodes: next.nodes }] } as never, AbortSignal.timeout(30000)) as never); return true; }
-    catch (error) { refusal(error); return false; }
-  }
-  async function undoLayout() {
-    setLayoutProblem('');
-    try { remember(await client.call('composition.undo', { projectId: snapshot.project.id, compositionId: latest.current.compositionId, expectedVersion: latest.current.version, changeId: 'layout-undo-' + crypto.randomUUID() }, AbortSignal.timeout(30000)) as never); return true; }
-    catch (error) { refusal(error); return false; }
-  }
-  // The recovery for a view this build cannot draw: the same binding in a view it can, as a
-  // new tab beside it (or split side-by-side for linked scatter plots on wide stages).
+  const edits = useLayoutEdits(arrange, snapshot, recorded, client, layout);
+  const {
+    own, setLayoutProblem, layoutProblem, allowed, tree, latest, treeNow, remember, newId, refusal,
+    writeLayout, undoLayout, resized,
+  } = edits;
   async function openBeside(viewId: string, beside: { component: string; version: string; props: Record<string, unknown>; bindings: Record<string, unknown> }) {
     const view = byId.get(viewId), now = treeNow();
     if (beside.component === 'rho.scatter' && canSplit && view && now) {
@@ -508,435 +413,14 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       setMaximized(m => m === g.id ? null : g.id);
     },
   };
-  // A divider is written back once the person stops moving it.
-  const resizing = useRef<ReturnType<typeof setTimeout>>(undefined);
-  function resized(splitId: string, values: number[]) {
-    setWeights(w => ({ version: layout.version, values: { ...(w.version === layout.version ? w.values : {}), [splitId]: values } }));
-    clearTimeout(resizing.current);
-    if (tree && allowed('composition.apply')) resizing.current = setTimeout(() => { const now = treeNow(); void writeLayout(now && resizeSplit(now, splitId, values)); }, 600);
-  }
-  useEffect(() => () => clearTimeout(resizing.current), []);
-  // A tab or a whole group dragged to another place via dnd-kit pointer sensor:
-  // lifts a crisp floating ghost, leaves a dashed slot at the origin, lets sibling tabs
-  // smoothly make room, and writes the same one conditional layout update on drop.
-  // Dragging across windows broadcasts screen coordinates over BroadcastChannel so an open
-  // companion/primary window highlights drop targets, and dropping past the viewport edge
-  // pops the dragged view(s) out into a new companion window.
-  const [dragging, setDragging] = useState<{ item: Dragged; target: DropTarget | null; tearOff: boolean; remoteWindowId: string | null } | null>(null);
-  const pointerStart = useRef<{ x: number; y: number } | null>(null);
-  const lastPointer = useRef<{ clientX: number; clientY: number; screenX: number; screenY: number } | null>(null);
-  const remoteHoverWindowRef = useRef<string | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
-
-  const hitTestDropTarget = useCallback((item: Dragged, clientX: number, clientY: number): DropTarget | null => {
-    const stageEl = stage.current;
-    if (!stageEl || narrow) return null;
-    const stageRect = stageEl.getBoundingClientRect();
-    if (clientX < stageRect.left || clientX > stageRect.right || clientY < stageRect.top || clientY > stageRect.bottom) {
-      return null;
-    }
-    if (clientX - stageRect.left < 18) return { edge: 'left' };
-    if (stageRect.right - clientX < 18) return { edge: 'right' };
-    if (clientY - stageRect.top < 18) return { edge: 'top' };
-    if (stageRect.bottom - clientY < 18) return { edge: 'bottom' };
-    const strips = [...stageEl.querySelectorAll<HTMLElement>('[data-tabstrip-group]')];
-    for (const strip of strips) {
-      const groupId = strip.dataset.tabstripGroup;
-      if (!groupId || (item.kind === 'group' && item.id === groupId)) continue;
-      const box = strip.getBoundingClientRect();
-      if (clientX >= box.left && clientX <= box.right && clientY >= box.top - 6 && clientY <= box.bottom + 6) {
-        const tabs = [...strip.querySelectorAll<HTMLElement>('.shell-tab[data-view-id]')];
-        const beforeEl = tabs.find(tab => {
-          const r = tab.getBoundingClientRect();
-          return clientX < r.left + r.width / 2;
-        });
-        return { group: groupId, zone: 'tab', before: beforeEl?.dataset.viewId ?? null };
-      }
-    }
-    const bodies = [...stageEl.querySelectorAll<HTMLElement>('[data-body-group]')];
-    for (const bodyEl of bodies) {
-      const groupId = bodyEl.dataset.bodyGroup;
-      if (!groupId || (item.kind === 'group' && item.id === groupId)) continue;
-      const box = bodyEl.getBoundingClientRect();
-      if (clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom) {
-        const rx = (clientX - box.left) / Math.max(1, box.width);
-        const ry = (clientY - box.top) / Math.max(1, box.height);
-        const [side, dist] = ([['left', rx], ['right', 1 - rx], ['top', ry], ['bottom', 1 - ry]] as Array<[Side, number]>).sort((a, b) => a[1] - b[1])[0];
-        return { group: groupId, zone: dist < 0.25 ? side : 'center' };
-      }
-    }
-    return null;
-  }, [narrow]);
-
-  const draggedViewIdsOf = useCallback((item: Dragged): string[] => {
-    if (item.kind === 'view') return [item.id];
-    const region = groups.find(g => g.id === item.id);
-    return region ? [...region.views] : [];
-  }, [groups]);
-
-  function popOutViews(ids: string[], screenPos?: { screenX: number; screenY: number } | null) {
-    const clean = [...new Set(ids.filter(id => byId.has(id)))];
-    if (!clean.length || process) return;
-    const res = openCompanionWindow({
-      projectId: snapshot.project.id,
-      compositionId: layout.compositionId,
-      viewIds: clean,
-      screenPos: screenPos ?? null,
-    });
-    if (!res.opened) {
-      setPopupFallback({ url: res.url, count: clean.length });
-      return;
-    }
-    setPopupFallback(null);
-    movedOut(clean);
-    setPeersVersion(v => v + 1);
-  }
-
-  function moveToCompanion(ids: string[], targetWindowId: string) {
-    const clean = [...new Set(ids.filter(id => byId.has(id)))];
-    if (!clean.length || !coordinatorRef.current) return;
-    coordinatorRef.current.adoptInCompanion(targetWindowId, clean, clean[0]);
-    movedOut(clean);
-    if (windowMode === 'companion') {
-      const remaining = ownedViewsRef.current.filter(v => !clean.includes(v));
-      setOwnedViews(remaining);
-      if (!remaining.length) onDockAllComplete?.();
-    }
-  }
-
-  function dockBackViews(ids: string[]) {
-    const clean = [...new Set(ids.filter(Boolean))];
-    if (!clean.length || windowMode !== 'companion') return;
-    movedOut(clean);
-    const remaining = ownedViewsRef.current.filter(v => !clean.includes(v));
-    setOwnedViews(remaining);
-    coordinatorRef.current?.updateSelf({ viewIds: remaining });
-    coordinatorRef.current?.dockBackToPrimary(clean, clean[0]);
-    if (!remaining.length) onDockAllComplete?.();
-  }
-
-  function dockAllBack() {
-    if (windowMode === 'companion') {
-      const all = [...ownedViewsRef.current];
-      setOwnedViews([]);
-      coordinatorRef.current?.releaseNow();
-      if (all.length) coordinatorRef.current?.dockBackToPrimary(all, focused || all[0]);
-      onDockAllComplete?.();
-      return;
-    }
-    coordinatorRef.current?.requestDockAll();
-  }
-
-  // Keep latest handlers in refs so the WindowCoordinator subscription never misses updates.
-  const latestWorkspaceOps = useRef({
-    explore,
-    openObject,
-    showCell,
-    showSessionView,
-    onConversation,
-    onRoutedAction,
-    onDockAllComplete,
-    show,
-    hitTestDropTarget,
-    dropDragged,
+  const {
+    dragging, sensors, popOutViews, moveToCompanion, dockBackViews, dockAllBack, onDndStart, onDndMove,
+    onDndEnd, onDndCancel, canArrange, drag,
+  } = useWorkspaceDrag({
+    windows, edits, snapshot, layout, process, windowMode, effectiveWindowId, stage, narrow, groups,
+    focused, setMaximized, shown, show, notebooks, explore, openObject, showSessionView, showCell,
+    agentTarget, onConversation, onDockAllComplete, onRoutedAction, onWindowCoordinator, onWindowLayoutChanged, onPersonMoved,
   });
-  latestWorkspaceOps.current = {
-    explore,
-    openObject,
-    showCell,
-    showSessionView,
-    onConversation,
-    onRoutedAction,
-    onDockAllComplete,
-    show,
-    hitTestDropTarget,
-    dropDragged,
-  };
-
-  useEffect(() => {
-    if (process) {
-      coordinatorRef.current = null;
-      onWindowCoordinator?.(null);
-      return;
-    }
-    const coord = new WindowCoordinator({
-      windowId: effectiveWindowId,
-      role: windowMode,
-      projectId: snapshot.project.id,
-      compositionId: layout.compositionId,
-      initialViewIds: windowMode === 'companion' ? ownedViewsRef.current : order,
-      hasAgentPanel: !!agentTarget,
-      hasNotebook: notebooks.some(n => order.includes(n.id)),
-    });
-    coordinatorRef.current = coord;
-    onWindowCoordinator?.(coord);
-    setPeersVersion(v => v + 1);
-    const offPeers = coord.subscribePeers(() => setPeersVersion(v => v + 1));
-    const offMessages = coord.subscribeMessages(msg => {
-      if (msg.kind === 'views.adopt' && msg.targetWindowId === coord.windowId && windowMode === 'companion') {
-        stopSharing(msg.viewIds);
-        setOwnedViews(prev => [...new Set([...prev, ...msg.viewIds])]);
-        if (msg.focusViewId) latestWorkspaceOps.current.show(msg.focusViewId);
-        return;
-      }
-      if (msg.kind === 'views.dock-back' && windowMode === 'primary') {
-        setPeersVersion(v => v + 1);
-        if (msg.focusViewId) setTimeout(() => latestWorkspaceOps.current.show(msg.focusViewId!), 30);
-        return;
-      }
-      if (msg.kind === 'views.dock-all' && windowMode === 'companion') {
-        if (!msg.targetWindowId || msg.targetWindowId === coord.windowId) {
-          const all = [...ownedViewsRef.current];
-          setOwnedViews([]);
-          coord.releaseNow();
-          if (all.length) coord.dockBackToPrimary(all, all[0]);
-          latestWorkspaceOps.current.onDockAllComplete?.();
-        }
-        return;
-      }
-      if (msg.kind === 'window.focus' && msg.targetWindowId === coord.windowId) {
-        if (msg.viewId) latestWorkspaceOps.current.show(msg.viewId);
-        return;
-      }
-      if (msg.kind === 'action.route' && windowMode === 'primary') {
-        const action = msg.action;
-        if (action.type === 'explore') void latestWorkspaceOps.current.explore('', action.path, action.language, action.script);
-        else if (action.type === 'show-cell') latestWorkspaceOps.current.showCell(action.cellId, action.notebook);
-        else if (action.type === 'show-plot') { askPlot(action.cellId, action.plot); latestWorkspaceOps.current.showSessionView('plots'); }
-        else if (action.type === 'open-object') latestWorkspaceOps.current.openObject(action.language, action.name, action.notebook);
-        else if (action.type === 'open-conversation') latestWorkspaceOps.current.onConversation?.(action.conversationId);
-        latestWorkspaceOps.current.onRoutedAction?.(action);
-        return;
-      }
-      if (msg.kind === 'drag.move') {
-        const pt = screenToClient(msg.screenX, msg.screenY);
-        const stageEl = stage.current;
-        const inBounds = !!(pt && stageEl && (() => {
-          const r = stageEl.getBoundingClientRect();
-          return pt.clientX >= r.left && pt.clientX <= r.right && pt.clientY >= r.top && pt.clientY <= r.bottom;
-        })());
-        if (!inBounds || !pt) {
-          setRemoteDrag(prev => (prev && prev.fromWindowId === msg.fromWindowId ? null : prev));
-          coord.post({ kind: 'drag.hover', fromWindowId: coord.windowId, targetWindowId: msg.fromWindowId, projectId: coord.projectId, compositionId: coord.compositionId, hit: false });
-          return;
-        }
-        const syntheticItem: Dragged = { kind: msg.item.kind, id: msg.item.id };
-        const target = latestWorkspaceOps.current.hitTestDropTarget(syntheticItem, pt.clientX, pt.clientY);
-        setRemoteDrag({ fromWindowId: msg.fromWindowId, item: msg.item, target });
-        coord.post({ kind: 'drag.hover', fromWindowId: coord.windowId, targetWindowId: msg.fromWindowId, projectId: coord.projectId, compositionId: coord.compositionId, hit: true });
-        return;
-      }
-      if (msg.kind === 'drag.hover' && msg.targetWindowId === coord.windowId) {
-        if (msg.hit) {
-          remoteHoverWindowRef.current = msg.fromWindowId;
-          setDragging(prev => (prev ? { ...prev, remoteWindowId: msg.fromWindowId, tearOff: false } : prev));
-        } else if (remoteHoverWindowRef.current === msg.fromWindowId) {
-          remoteHoverWindowRef.current = null;
-          setDragging(prev => (prev ? { ...prev, remoteWindowId: null } : prev));
-        }
-        return;
-      }
-      if (msg.kind === 'drag.drop' && msg.targetWindowId === coord.windowId) {
-        setRemoteDrag(null);
-        const ids = msg.item.viewIds;
-        stopSharing(ids);
-        if (windowMode === 'companion') {
-          setOwnedViews(prev => [...new Set([...prev, ...ids])]);
-        }
-        const pt = screenToClient(msg.screenX, msg.screenY);
-        if (pt) {
-          const syntheticItem: Dragged = { kind: msg.item.kind, id: msg.item.id };
-          const dropTarget = latestWorkspaceOps.current.hitTestDropTarget(syntheticItem, pt.clientX, pt.clientY);
-          if (dropTarget) {
-            setTimeout(() => latestWorkspaceOps.current.dropDragged(syntheticItem, dropTarget), 20);
-          }
-        }
-        if (ids[0]) setTimeout(() => latestWorkspaceOps.current.show(ids[0]!), 30);
-        return;
-      }
-      if (msg.kind === 'drag.cancel') {
-        setRemoteDrag(prev => (prev && prev.fromWindowId === msg.fromWindowId ? null : prev));
-      }
-    });
-    return () => {
-      offPeers();
-      offMessages();
-      coord.dispose();
-      if (coordinatorRef.current === coord) coordinatorRef.current = null;
-      onWindowCoordinator?.(null);
-    };
-  }, [process, effectiveWindowId, windowMode, snapshot.project.id, layout.compositionId]);
-
-  useEffect(() => {
-    const viewIds = windowMode === 'companion' ? activeOwnedViews : order;
-    coordinatorRef.current?.updateSelf({
-      viewIds,
-      sharedViewIds: sharedViews,
-      hasAgentPanel: !!agentTarget,
-      hasNotebook: notebooks.some(n => order.includes(n.id)),
-    });
-    onWindowLayoutChanged?.(viewIds.join(','));
-  }, [windowMode, activeOwnedViews, sharedViews, order, agentTarget, notebooks, onWindowLayoutChanged]);
-
-  // Track exact native pointer screen coordinates while dragging for cross-window drag & tear-off.
-  // Also shield sandboxed HTML iframes from swallowing pointer events and show a grabbing cursor.
-  const draggingItemRef = useRef<Dragged | null>(null);
-  draggingItemRef.current = dragging?.item ?? null;
-  useEffect(() => {
-    if (!dragging) return;
-    document.body.dataset.draggingLayout = 'active';
-    const onLiveMove = (ev: globalThis.PointerEvent) => {
-      lastPointer.current = { clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY };
-      const item = draggingItemRef.current;
-      const coord = coordinatorRef.current;
-      if (!item || !coord) return;
-      const viewIds = draggedViewIdsOf(item);
-      if (!viewIds.length) return;
-      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : uiText("{0} views", viewIds.length);
-      coord.post({
-        kind: 'drag.move',
-        fromWindowId: coord.windowId,
-        projectId: coord.projectId,
-        compositionId: coord.compositionId,
-        item: { kind: item.kind, id: item.id, viewIds, label },
-        screenX: ev.screenX,
-        screenY: ev.screenY,
-      });
-      const outOfViewport = ev.clientX < -36 || ev.clientX > window.innerWidth + 36 || ev.clientY < -36 || ev.clientY > window.innerHeight + 36;
-      const nextTearOff = windowMode === 'primary' && !process && !remoteHoverWindowRef.current && outOfViewport;
-      setDragging(prev => (prev && prev.tearOff !== nextTearOff ? { ...prev, tearOff: nextTearOff } : prev));
-    };
-    window.addEventListener('pointermove', onLiveMove, { passive: true });
-    return () => {
-      window.removeEventListener('pointermove', onLiveMove);
-      delete document.body.dataset.draggingLayout;
-    };
-  }, [!!dragging, draggedViewIdsOf, byId, windowMode, process]);
-
-  function dropDragged(item: Dragged, target: DropTarget) {
-    const now = treeNow();
-    if (!now) return;
-    let next: LayoutTree | null = null, bringing: string | undefined;
-    if (item.kind === 'group') {
-      const region = groups.find(g => g.id === item.id), from = groupNode(item.id);
-      if (!region) return;
-      bringing = shown(region);
-      next = 'edge' in target ? moveToEdge(now, from, target.edge, newId)
-        : moveGroup(now, from, groupNode(target.group), target.zone === 'tab' ? 'center' : target.zone, target.zone === 'tab' ? target.before : null, newId);
-    } else {
-      const view = byId.get(item.id);
-      if (!view || ('group' in target && target.zone === 'center' && groupOf(root, view.id)?.id === target.group)) return;
-      const ready = placeView(now, view, newId);
-      bringing = view.id;
-      next = !ready ? null : 'edge' in target ? moveToEdge(ready, view.id, target.edge, newId)
-        : target.zone === 'tab' ? moveTab(ready, view.id, groupNode(target.group), target.before, newId)
-        : target.zone === 'center' ? moveTab(ready, view.id, groupNode(target.group), null, newId)
-        : dockView(ready, view.id, groupNode(target.group), target.zone, newId);
-    }
-    if (!next) return;
-    onPersonMoved?.(); if (bringing) show(bringing); void writeLayout(next);
-  }
-
-  function onDndStart(event: DragStartEvent) {
-    const item = event.active.data.current as Dragged | undefined;
-    if (!item) return;
-    const ev = event.activatorEvent as MouseEvent | TouchEvent | null;
-    if (ev && 'clientX' in ev) {
-      pointerStart.current = { x: ev.clientX, y: ev.clientY };
-      lastPointer.current = { clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY };
-    } else if (ev && 'touches' in ev && ev.touches[0]) {
-      pointerStart.current = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
-      lastPointer.current = { clientX: ev.touches[0].clientX, clientY: ev.touches[0].clientY, screenX: ev.touches[0].screenX, screenY: ev.touches[0].screenY };
-    } else {
-      pointerStart.current = null;
-      lastPointer.current = null;
-    }
-    remoteHoverWindowRef.current = null;
-    setMaximized(null);
-    setDragging({ item, target: null, tearOff: false, remoteWindowId: null });
-    const coord = coordinatorRef.current;
-    const viewIds = draggedViewIdsOf(item);
-    if (coord && viewIds.length) {
-      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : uiText("{0} views", viewIds.length);
-      coord.post({ kind: 'drag.start', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId, item: { kind: item.kind, id: item.id, viewIds, label } });
-    }
-  }
-
-  function onDndMove(event: DragMoveEvent) {
-    const item = event.active.data.current as Dragged | undefined;
-    const start = pointerStart.current;
-    if (!item || !start) return;
-    const cx = start.x + event.delta.x, cy = start.y + event.delta.y;
-    const next = hitTestDropTarget(item, cx, cy);
-    const outOfViewport = cx < -36 || cx > window.innerWidth + 36 || cy < -36 || cy > window.innerHeight + 36;
-    const nextTearOff = windowMode === 'primary' && !process && !remoteHoverWindowRef.current && !next && outOfViewport;
-    setDragging(prev => {
-      if (!prev) return prev;
-      if (JSON.stringify(prev.target) === JSON.stringify(next) && prev.tearOff === nextTearOff) return prev;
-      return { ...prev, target: next, tearOff: nextTearOff };
-    });
-  }
-
-  function onDndEnd(_event: DragEndEvent) {
-    const currentDrag = dragging;
-    const ptr = lastPointer.current;
-    const targetRemote = remoteHoverWindowRef.current;
-    setDragging(null);
-    pointerStart.current = null;
-    lastPointer.current = null;
-    remoteHoverWindowRef.current = null;
-    const coord = coordinatorRef.current;
-    if (currentDrag?.item && targetRemote && coord) {
-      const viewIds = draggedViewIdsOf(currentDrag.item);
-      movedOut(viewIds);
-      const label = currentDrag.item.kind === 'view' ? (byId.get(currentDrag.item.id) ? title(byId.get(currentDrag.item.id)!) : currentDrag.item.id) : uiText("{0} views", viewIds.length);
-      coord.post({
-        kind: 'drag.drop',
-        fromWindowId: coord.windowId,
-        targetWindowId: targetRemote,
-        projectId: coord.projectId,
-        compositionId: coord.compositionId,
-        item: { kind: currentDrag.item.kind, id: currentDrag.item.id, viewIds, label },
-        screenX: ptr?.screenX ?? 0,
-        screenY: ptr?.screenY ?? 0,
-      });
-      if (windowMode === 'companion') {
-        const remaining = ownedViewsRef.current.filter(v => !viewIds.includes(v));
-        setOwnedViews(remaining);
-        coord.updateSelf({ viewIds: remaining });
-        if (!remaining.length) onDockAllComplete?.();
-      }
-      return;
-    }
-    if (coord) {
-      coord.post({ kind: 'drag.cancel', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId });
-    }
-    if (currentDrag?.item && currentDrag.tearOff && windowMode === 'primary' && !process) {
-      const viewIds = draggedViewIdsOf(currentDrag.item);
-      popOutViews(viewIds, ptr ? { screenX: ptr.screenX, screenY: ptr.screenY } : null);
-      return;
-    }
-    if (currentDrag?.item && currentDrag.target) {
-      dropDragged(currentDrag.item, currentDrag.target);
-    }
-  }
-
-  function onDndCancel() {
-    setDragging(null);
-    pointerStart.current = null;
-    lastPointer.current = null;
-    remoteHoverWindowRef.current = null;
-    const coord = coordinatorRef.current;
-    if (coord) {
-      coord.post({ kind: 'drag.cancel', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId });
-    }
-  }
-
-  const canArrange = !!tree && allowed('composition.apply');
-  const drag: TabDrag | undefined = canArrange ? {
-    dragging: dragging?.item ?? (remoteDrag ? { kind: remoteDrag.item.kind, id: remoteDrag.item.id } : null),
-    target: dragging?.target ?? remoteDrag?.target ?? null,
-  } : undefined;
   // Closing a view the person chose: its node leaves the saved layout and its records, input and
   // runs stay with their owners. Undo is offered until the layout changes again.
   const [closed, setClosed] = useState<{ label: string; version: number; ids: string[] } | null>(null);
