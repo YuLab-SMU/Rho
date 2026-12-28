@@ -1126,3 +1126,125 @@ SHA-256 of the unsigned local files
   `f87f0f767935f98995eb786501bbdfe5a2a7e1cd3cdaa50bf661fb6d1a771486`
 - `Rho-0.5.59-win32-x64.zip`\
   `d2cd0d1a47769d2e3243aad6842d96c788b15ca7fdfbd06a1a32dc824f63bd39`
+
+### First launch after a Windows upgrade
+
+On December 29 we traced the [previous 13.06-second launch](#starting-node-after-windows-verification)
+on Windows 11 x64. The application was installed on C. The profile and
+its private service directory were on D. In a controlled reproduction,
+most of the extra wait came from opening the **installed files** on C
+for the first time.
+
+Extracting the 0.5.59 service with 7-Zip did not reproduce the delay.
+Writing a fresh source tree on C with Node and copying it to D did.
+During verification the D reader finished in about 0.49 seconds and
+the C reader took 4.29 seconds. With that same C source and another
+empty destination the entire verification took 0.83 seconds. These
+timings do not identify which Windows component delayed the opens.
+
+The Windows utility process now opens up to 16 large installed files
+for reading while the copies run. The installed Node executable is
+included even though its private copy has a separate version check.
+Up to eight small files in the new copy can have an early read-only
+open in flight. When those slots are busy, copying continues without
+the optional open. Opening every small file delayed copying. Doubling
+the slots did not consistently help.
+
+All early handles close before both complete trees are opened again
+and hashed in packaging order. A failure stops new work and drains
+pending reads and writes before cleanup. Reopening a retained runtime
+is unchanged. We kept all service files. An experimental filter would
+have omitted JSON parser modules loaded at runtime.
+
+**Preparation without Electron, in seconds.** We used identical 0.5.59
+files and a new destination each time in the order old, new, new, old.
+Each D run used a separately written C source. The C runs used the
+existing installation. The total includes the Node version check and
+both complete digests.
+
+| Profile | Old | New |
+| --- | --- | --- |
+| D | 5.68, 5.88 | 3.79, 3.68 |
+| C | 4.17, 4.17 | 3.95, 3.94 |
+
+The [previous CI run](https://github.com/YuLab-SMU/Rho/actions/runs/52367425733)
+passed Windows, Linux and documentation. The installer job was skipped.
+We built from `beb390e8` with `ef238bd4`. Local selection `a3e5e5d4`
+changes only version fields to Desktop 0.5.60 and Rho 0.5.56. The
+selection keeps Plugins `13149d2`, Core `19b7ed7` and Node 22.22.3.
+
+All 31 desktop checks passed, including changes to the source and
+copy after the early reads. Delayed reads occupied at most eight
+small-file slots. A simulated failure waited for the remaining handles
+to close. The same tests and the background launcher checks passed
+on the local selection (35 total).
+
+On the unpacked app we inspected the English copy and Chinese verification
+screens. Closing either screen released the temporary Node name and the
+staging directory before any service started. Changing one byte in the
+staged documentation produced the expected error. The installation
+was untouched and no private runtime or service state remained.
+The service passed YAML, CSV, XML, Skills, Hono, ACP imports, a local
+MCP stdio handshake and tool filtering.
+
+The EXE and ZIP passed content verification. The unsigned per-user
+installer upgraded 0.5.59 in 64 seconds. The installed composition,
+app archive and Node executable matched the build. The service still
+contains 3,123 files. Both the extracted and installed app passed
+all four Electron checks, including reuse of CLI 0.5.38 and project
+recovery after an explicit switch to Rho 0.5.56. The installed service
+also passed the parsing, import and MCP checks above.
+
+**Seconds from the Start menu shortcut.** As before, the app was on C,
+with fresh profiles on C and D. Verified marks the appearance of the
+verified runtime directory, File the new connection file, and List
+the first selectable example. File polling paused for 15 ms and UI
+polling for at least 46 ms. The timing PATH excluded the global CLI
+and PowerShell. Runs are listed in order by Desktop version, profile
+drive and run number. The first launch after installing 0.5.60 was
+60D1.
+
+| Run | Verified | File | List |
+| --- | ---: | ---: | ---: |
+| 59C1 | 5.05 | 7.59 | 8.81 |
+| 59C2 | 5.18 | 7.94 | 9.10 |
+| 59D1 | 4.68 | 8.28 | 9.87 |
+| 59C3 | 5.12 | 7.86 | 9.08 |
+| 60D1 | 6.02 | 9.21 | 10.67 |
+| 60C1 | 4.79 | 7.31 | 8.47 |
+| 60C2 | 4.37 | 6.82 | 7.96 |
+| 60D2 | 4.57 | 7.97 | 9.48 |
+| 60C3 | 5.18 | 7.68 | 8.82 |
+| 60C4 | 4.73 | 7.28 | 8.46 |
+| 60C5 | 4.80 | 7.32 | 8.55 |
+
+The two first launches immediately after upgrades were **13.06 seconds
+on 0.5.59** in the [previous round](#starting-node-after-windows-verification)
+and **10.67 seconds on 0.5.60** here. Both used a new D profile. The
+verified directory appeared at 7.76 and 6.02 seconds respectively.
+A second empty D profile took 9.10 seconds last round and 9.48 this
+round. The 0.5.59 run labelled 59D1 above was on an already used
+installation.
+
+Across three old and five new C profiles in this round, median
+preparation fell from 5.12 to 4.79 seconds and the median time to
+the list from 9.08 to 8.47 seconds. Compared with the previous
+0.5.59 medians of 4.86 and 8.59 seconds, the differences are small.
+The new C preparation times ranged from 4.37 to 5.18 seconds.
+These are observations on one machine without clearing OS caches.
+Each version has only one first launch after upgrading.
+
+Settings & tools showed Connected. Reopening 60C1 with the same
+service PID took 2.83 seconds. We also reopened the 59D1 profile
+on 0.5.60 after stopping its dedicated service. The new runtime
+appeared at 4.08 seconds, the connection file changed at 5.80 and
+the existing project was selectable at 7.41. Both runtime digests
+still matched. Every test service returned HTTP 200. We checked
+its identity and idle state before stopping it.
+
+SHA-256 of the unsigned local files
+
+- `Rho-0.5.60-win32-x64.exe`\
+  `24e8f8e35f5e71cb16a11d4ed91428059b24c9459cf89990ec5f750e566eeeef`
+- `Rho-0.5.60-win32-x64.zip`\
+  `e0766c69705c6cc3c633c959260783ea6683d869727c750fbc69050bc40294e1`
