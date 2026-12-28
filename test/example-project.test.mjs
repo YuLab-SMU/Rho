@@ -9,11 +9,11 @@ import { earlierQuestions } from '../dist/conversations.js';
 
 const opened = [];
 test.afterEach(async () => { for (const state of opened.splice(0)) await state.close().catch(() => {}); });
-async function workspace() {
+async function workspace(onAcquired, checkFormat) {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-example-'));
   const projects = path.join(root, 'projects'), stateDirectory = path.join(root, 'state');
   await fs.mkdir(projects, { recursive: true }); await fs.mkdir(stateDirectory);
-  const state = new State(projects, stateDirectory); await state.init();
+  const state = new State(projects, stateDirectory, onAcquired, checkFormat); await state.init();
   opened.push(state);
   return { root, state, projects, stateDirectory };
 }
@@ -49,6 +49,43 @@ test('the example is copied into the projects folder once and registered as an o
   assert.equal(await seedExampleProject(again, { directory: source, name: 'Example study' }), null);
   assert.equal(JSON.parse(await fs.readFile(path.join(stateDirectory, 'projects.json'), 'utf8')).length, 1);
 });
+
+test('Windows lists a leased example while project access and shutdown wait for one import',
+  { skip: process.platform !== 'win32', timeout: 15000 }, async () => {
+    const gate = Promise.withResolvers();
+    let starts = 0;
+    const { state, root } = await workspace(async () => { starts++; await gate.promise; });
+    try {
+      const seeded = await seedExampleProject(state, { directory: await example(root), name: 'Import' });
+      const project = state.projects[0];
+      assert.equal(seeded.projectId, project.id);
+      assert.ok(state.hasProjectLease(project.id));
+      const access = state.acquire(project);
+      assert.equal(access, state.acquire(project));
+      let done = false;
+      const drain = state.settleAcquisitions().then(() => { done = true; });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(done, false);
+      gate.resolve();
+      await Promise.all([access, drain]);
+      assert.equal(starts, 1);
+    } finally { gate.resolve(); }
+  });
+
+test('Windows refuses an unverified example before registration and preserves an import failure',
+  { skip: process.platform !== 'win32' }, async () => {
+    const refused = await workspace(undefined, async () => { throw new Error('Unknown volume'); });
+    const skipped = await seedExampleProject(refused.state, { directory: await example(refused.root), name: 'Refused' });
+    assert.equal(skipped.problem, 'Unknown volume');
+    assert.equal(refused.state.projects.length, 0);
+    let starts = 0;
+    const { state, root } = await workspace(async () => { starts++; throw new Error('Import failed'); });
+    const seeded = await seedExampleProject(state, { directory: await example(root), name: 'Import' });
+    await state.settleAcquisitions();
+    assert.equal(state.hasProjectLease(seeded.projectId), false);
+    await assert.rejects(state.acquire(state.projects[0]), /Import failed/);
+    assert.equal(starts, 1);
+  });
 
 test('a folder the person already has is never overwritten and the example is not re-offered', async () => {
   const { root, state, projects } = await workspace();
