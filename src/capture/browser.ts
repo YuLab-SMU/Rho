@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { CaptureError, captureLimits, type BrowserDiagnostics, type CaptureAddress } from './types.js';
 
 const firstLine = (error: unknown) => String((error as Error)?.message ?? error).split('\n')[0]!.slice(0, 300);
@@ -65,6 +65,7 @@ export function buildTargetUrl(baseUrl: string, address: CaptureAddress): string
 }
 
 export async function launchCaptureBrowser(choice = 'auto'): Promise<{ browser: Browser; name: string }> {
+  const { chromium } = await import('playwright-core');
   const names = choice === 'auto' ? ['chrome', 'msedge', 'chromium'] : [choice];
   const attempts: string[] = [];
   for (const name of names) {

@@ -149,6 +149,28 @@ async function publish(staging, destination, windows) {
   }
 }
 
+async function firstWindowsCopy(roots, show, prepare) {
+  // Loading the progress page and starting the copy are independent.
+  // Neither a late window failure nor an unfinished writer may outlive
+  // the staging directory. Report the most recent progress on load.
+  if (!show) return prepare(roots);
+  let report, latest, failure;
+  const ready = Promise.resolve(show()).then(callback => {
+    report = callback;
+    if (latest) report?.(...latest);
+  }).catch(error => { failure = error || new Error('Startup window failed.'); });
+  let digests;
+  try {
+    digests = await prepare(roots, (...progress) => {
+      if (failure) throw failure;
+      if (report) report(...progress);
+      else latest = progress;
+    });
+  } finally { await ready; }
+  if (failure) throw failure;
+  return digests;
+}
+
 async function retainedRuntime(resources, profile, expected, onFirstCopy, prepare = prepareWindows) {
   const source = join(resources, 'service');
   const windows = process.platform === 'win32';
@@ -170,7 +192,7 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy, prepar
     let checked;
     if (windows) {
       const [original, retained] = staging
-        ? await prepare([source, copy], await onFirstCopy?.())
+        ? await firstWindowsCopy([source, copy], onFirstCopy, prepare)
         : await windowsFingerprints([source, copy]);
       if (original !== id) throw new Error('Bundled runtime differs from its composition.');
       checked = retained;

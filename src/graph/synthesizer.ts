@@ -8,7 +8,6 @@ import { generic, harnessCommand, type Command } from '../agent-commands.js';
 import { resolveClaudePreferred } from '../agent-preferences.js';
 import { blankSettings, type AgentSettings, type Backend, type Choices } from '../conversation-types.js';
 import { fileFacts } from '../file-describer.js';
-import { notesMeaning } from '../notes-meaning.js';
 import { buildWorkGraph, foldVersions } from '../work-graph.js';
 import { ancestors, buildWorkLayers, type WorkLayers, type WorkNode } from '../work-layers.js';
 import {
@@ -122,7 +121,7 @@ function detectDominantLanguage(texts: string[]): 'en' | 'zh-CN' {
   return cjk >= 12 && cjk * 4 >= alpha ? 'zh-CN' : 'en';
 }
 
-export function buildLayersFromProjection(project: GraphProjectRef, proj: ProjectGraphProjection): WorkLayers {
+export async function buildLayersFromProjection(project: GraphProjectRef, proj: ProjectGraphProjection): Promise<WorkLayers> {
   const nowMs = Date.now();
   const graph = foldVersions(buildWorkGraph({
     turns: proj.turns,
@@ -133,7 +132,7 @@ export function buildLayersFromProjection(project: GraphProjectRef, proj: Projec
     scriptAst: proj.scriptAst ? new Map(Object.entries(proj.scriptAst)) : undefined,
     now: nowMs,
   }));
-  const parsedNotes = proj.notesText ? notesMeaning(proj.notesText) : [];
+  const parsedNotes = proj.notesText ? (await import('../notes-meaning.js')).notesMeaning(proj.notesText) : [];
   return buildWorkLayers({
     turns: proj.turns,
     graph,
@@ -542,7 +541,7 @@ export class GraphSynthesizer {
   async status(project: GraphProjectRef): Promise<GraphSynthesisStatus> {
     const rt = this.runtime(project.id);
     const proj = await this.ports.readProjection(project);
-    const layers = buildLayersFromProjection(project, proj);
+    const layers = await buildLayersFromProjection(project, proj);
     const fingerprint = projectWorkFingerprint(layers);
     const existingRaw = await this.ports.readGraphNotesContent(project).catch(() => null);
     const existingWeb = readInquiryWeb(existingRaw);
@@ -632,7 +631,7 @@ export class GraphSynthesizer {
 
     const rt = this.runtime(project.id);
     const proj = await this.ports.readProjection(project);
-    const layers = buildLayersFromProjection(project, proj);
+    const layers = await buildLayersFromProjection(project, proj);
     const fingerprint = projectWorkFingerprint(layers);
     if (!fingerprint) return this.status(project);
 
@@ -661,7 +660,7 @@ export class GraphSynthesizer {
       rt.lastError = null;
       try {
         const freshProj = await this.ports.readProjection(project);
-        const freshLayers = buildLayersFromProjection(project, freshProj);
+        const freshLayers = await buildLayersFromProjection(project, freshProj);
         const freshFp = projectWorkFingerprint(freshLayers);
         if (!freshFp) return;
 

@@ -144,6 +144,37 @@ if (process.platform === 'win32') test('first-copy progress counts both trees an
   assert.equal(await prepare(() => assert.fail('Repeated first-copy screen')), saved);
 });
 
+if (process.platform === 'win32') test('first copy overlaps page loading but publication requires a working window', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-start-page-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service');
+  fs.mkdirSync(source);
+  fs.writeFileSync(join(source, 'cli'), 'selected');
+  const digest = fingerprint(source);
+  const parent = join(root, 'runtimes');
+  for (const fail of [true, false]) {
+    const page = Promise.withResolvers();
+    const updates = [];
+    let started = false;
+    const result = retainedRuntime(root, root, digest, () => page.promise, async (roots, progress) => {
+      started = true;
+      const verified = await prepareWindows(roots, progress);
+      assert.equal(fs.existsSync(join(parent, digest)), false);
+      if (fail) page.reject(new Error('Window failed to load'));
+      else page.resolve((...batch) => updates.push(batch));
+      return verified;
+    });
+    assert.ok(started);
+    if (fail) {
+      await assert.rejects(result, /Window failed to load/);
+      assert.deepEqual(fs.readdirSync(parent), []);
+    } else {
+      assert.equal(await result, join(parent, digest));
+      assert.deepEqual(updates, [[4, 4]]);
+    }
+  }
+});
+
 test('Windows preparation reopens large files and verifies the final contents of both trees', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'rho-prepare-check-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
