@@ -48,10 +48,10 @@ const runtimeIds = (await import(pathToFileURL(path.join(root, 'dist/plugins.js'
 if ([...runtimeIds].sort().join() !== [...pluginIds].sort().join()) throw new Error('The packed plugins differ from the application selection: ' + runtimeIds.join(','));
 const application = await source(root, ['assets', 'src', 'web', 'scripts', 'protocol', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.web.json', 'vite.config.ts', 'README.md', 'LICENSE', 'docs/HEADLESS.md', 'docs/COLLABORATION.md', 'docs/FRONTEND.md', 'docs/PLUGIN-AUTHORING.md']);
 const uiSources=[...new Set((await import('../ui-selection.mjs')).selectedUiEntries().filter(e=>e.extension&&e.directory).map(e=>path.relative(pluginRoot,e.directory)).filter(p=>p&&!p.startsWith('..')&&!path.isAbsolute(p)))];
-const plugins = await source(pluginRoot, ['packages/contracts', ...uiSources, ...selected.map(id => 'plugins/' + id), 'scripts', 'package.json', 'package-lock.json', 'LICENSE']);
+const plugins = await source(pluginRoot, ['packages/contracts', 'packages/process', ...uiSources, ...selected.map(id => 'plugins/' + id), 'scripts', 'package.json', 'package-lock.json', 'LICENSE']);
 // The descriptive inventory contains all reviewed owners, including owners
 // physically omitted from a reduced package. Freeze those inputs too.
-const catalogSource = await source(pluginRoot, ['packages/contracts', ...uiSources, ...pluginIds.map(id => 'plugins/' + id), 'scripts', 'package.json', 'package-lock.json', 'LICENSE']);
+const catalogSource = await source(pluginRoot, ['packages/contracts', 'packages/process', ...uiSources, ...pluginIds.map(id => 'plugins/' + id), 'scripts', 'package.json', 'package-lock.json', 'LICENSE']);
 // One Core per platform, all built from the selected Core source. Each binary's own header
 // must name the platform it is selected for, so a mislabelled build cannot be packed.
 function executableTarget(bytes) {

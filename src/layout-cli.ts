@@ -1,8 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { RhoClient } from './client.js';
-import { foundationPaths } from './foundation.js';
+import { serviceClient } from './service-client.js';
 
 const help = `Rho Studio workspace layout templates (rho.workspace-template/1)
   rho layout list [--connection FILE]
@@ -20,30 +19,6 @@ Templates are purely declarative JSON (no executable code, no project paths or s
 export without --dir prints JSON (with --dir it writes layout.json and RECIPE.md).
 Uses --connection FILE or, if omitted, connection.json in RHO_STATE_DIR / platform state.
 `;
-
-async function serviceClient(connection?: string) {
-  const stateDir = process.env.RHO_STATE_DIR;
-  if (connection !== undefined && !connection.trim()) {
-    throw new Error('--connection requires a non-empty file path.');
-  }
-  if (connection === undefined && stateDir !== undefined && !stateDir.trim()) {
-    throw new Error('RHO_STATE_DIR requires a non-empty directory path.');
-  }
-  const { state, home } = foundationPaths();
-  const discover = connection === undefined && stateDir === undefined;
-  const candidates = [connection === undefined ? path.join(state, 'connection.json') : path.resolve(connection)];
-  if (discover) candidates.push(path.join(home, 'Rho', 'state', 'connection.json'));
-  for (const file of candidates) {
-    try { return await RhoClient.fromFile(file); }
-    catch (error) {
-      if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ENOENT') throw error;
-    }
-  }
-  const hint = discover
-    ? 'Start Rho with "rho --open --background" or pass --connection <file>.'
-    : 'Check the selected path or pass --connection <file>.';
-  throw new Error(`No Rho service connection found (looked for ${candidates.join(' and ')}). ${hint}`);
-}
 
 export async function layoutCli(args: string[]) {
   const { values, positionals } = parseArgs({

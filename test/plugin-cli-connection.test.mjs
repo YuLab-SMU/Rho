@@ -5,6 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
 import { foundationPaths } from '../dist/foundation.js';
+import { layoutCli } from '../dist/layout-cli.js';
 import { pluginCli } from '../dist/plugin-cli.js';
 
 async function isolatedHome(t) {
@@ -43,12 +44,14 @@ test('plugin commands prefer the platform connection and respect explicit target
   await old.extensions.install(source);
   const enabled = () => [current, old].map(service => service.extensions.list().plugins[0].enabled);
   const disable = ['disable', 'test-plugin'];
+  await assert.rejects(layoutCli(['list', '--connection', '']), /--connection/);
   await assert.rejects(pluginCli([...disable, '--connection', '']), /--connection/);
   await assert.rejects(pluginCli([...disable, '--connection', path.join(root, 'absent')]), /absent/);
   process.env.RHO_STATE_DIR = '';
   await assert.rejects(pluginCli(disable), /RHO_STATE_DIR/);
   process.env.RHO_STATE_DIR = path.join(root, 'missing-state');
   await assert.rejects(pluginCli(disable), /missing-state/);
+  await assert.rejects(layoutCli(['list']), /missing-state/);
   assert.deepEqual(enabled(), [true, true]);
 
   delete process.env.RHO_STATE_DIR;
@@ -66,12 +69,14 @@ test('plugin commands fall back to ~/Rho/state only when the default file is abs
   const { start, platform, legacy } = await isolatedHome(t);
   await start(legacy);
   await assert.doesNotReject(() => pluginCli(['list']));
+  await assert.doesNotReject(() => layoutCli(['list']));
   const file = path.join(platform, 'connection.json');
   await fs.mkdir(file, { recursive: true });
   await assert.rejects(pluginCli(['list']), { code: 'EISDIR' });
   await fs.rmdir(file);
   await fs.writeFile(file, 'malformed');
   await assert.rejects(pluginCli(['list']), SyntaxError);
+  await assert.rejects(layoutCli(['list']), SyntaxError);
 });
 
 test('plugin commands explain a missing service connection', async t => {
