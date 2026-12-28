@@ -253,15 +253,15 @@ export function StickyNoteCard({
   const [dragOffset, setDragOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [dragging, setDragging] = useState(false);
   const [basePos, setBasePos] = useState<{ left: number; top: number } | null>(() =>
-    spot !== undefined ? computePopoverCoords(spot, 292, 210, stackIndex) : null,
+    spot !== undefined ? computePopoverCoords(spot, 316, 200, stackIndex) : null,
   );
 
   const isFloating = spot !== undefined;
 
   useLayoutEffect(() => {
     if (!isFloating) return;
-    const h = cardRef.current?.offsetHeight || 210;
-    const w = cardRef.current?.offsetWidth || 292;
+    const h = cardRef.current?.offsetHeight || 200;
+    const w = cardRef.current?.offsetWidth || 316;
     setBasePos(computePopoverCoords(spot, w, h, stackIndex));
   }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, editingIntent, error]);
 
@@ -778,13 +778,30 @@ export function StickyNoteCard({
 
       {error && <p className="rho-postit-err" role="alert">{error}</p>}
 
-      <footer className="rho-postit-foot">
-        <div className="rho-postit-foot-left">
-          {!isResolved && !replyOpen && (
-            <button type="button" className="rho-postit-link" onClick={() => setReplyOpen(true)}>
-              {uiText("Reply")}
-            </button>
-          )}
+      <footer className="rho-postit-foot card-foot">
+        <div className="rho-postit-foot-actions">
+          <div className="rho-postit-foot-left">
+            {!isResolved && !replyOpen && (
+              <button type="button" className="rho-postit-link" onClick={() => setReplyOpen(true)}>
+                {uiText("Reply")}
+              </button>
+            )}
+            {thread.anchor?.path && thread.anchor.path !== currentPath && thread.anchor?.kind !== 'document' && isAgentNote && (
+              <button type="button" className="rho-postit-link" onClick={() => collab.openPath(thread.anchor.path)}>
+                {uiText("Open file")}
+              </button>
+            )}
+            {shell?.openReview && (
+              <button
+                type="button"
+                className="rho-postit-link"
+                title={uiText("Open in sticky board (thumbnails, stance, snapshots & evidence export)")}
+                onClick={() => shell.openReview!(thread.annotationId)}
+              >
+                {uiText("Details")}
+              </button>
+            )}
+          </div>
           {!isAgentNote && !isResolved && receipt.tone !== 'replied' && (
             <StickyHandoffSplitButton
               client={client}
@@ -795,26 +812,13 @@ export function StickyNoteCard({
               onDispatch={target => void handoff(target)}
             />
           )}
-          {thread.anchor?.path && thread.anchor.path !== currentPath && thread.anchor?.kind !== 'document' && isAgentNote && (
-            <button type="button" className="rho-postit-link" onClick={() => collab.openPath(thread.anchor.path)}>
-              {uiText("Open file")}
-            </button>
-          )}
-          {shell?.openReview && (
-            <button
-              type="button"
-              className="rho-postit-link"
-              title={uiText("Open in sticky board (thumbnails, stance, snapshots & evidence export)")}
-              onClick={() => shell.openReview!(thread.annotationId)}
-            >
-              {uiText("Sticky board")}
-            </button>
-          )}
         </div>
-        <span className={'rho-postit-receipt tone-' + receipt.tone} role="status" title={receipt.title}>
-          <span className="rho-postit-receipt-dot" aria-hidden="true" />
-          <span>{receipt.shortText}</span>
-        </span>
+        {(receipt.tone !== 'open' || isAgentNote) && (
+          <div className={'rho-postit-status tone-' + receipt.tone} role="status" title={receipt.title}>
+            <span className="rho-postit-receipt-dot" aria-hidden="true" />
+            <span>{receipt.shortText}</span>
+          </div>
+        )}
       </footer>
     </article>
   );
@@ -983,12 +987,13 @@ export function StickyNoteComposer({
           type="button"
           className={'rho-postit-ro-toggle' + (readOnly ? ' active' : '')}
           aria-pressed={readOnly}
+          aria-label={uiText("Mark read-only")}
           disabled={busy}
           title={uiText("Read-only discussion — remind Agent not to edit the anchored file")}
           onClick={() => setReadOnly(v => !v)}
         >
-          <Icon name="lock" size={11} />
-          <span>{uiText("Read-only")}</span>
+          <Icon name="lock" size={12} />
+          {readOnly && <span>{uiText("Read-only")}</span>}
         </button>
         <div className="rho-postit-inline-actions">
           <button
@@ -998,7 +1003,6 @@ export function StickyNoteComposer({
             title={uiText("Save sticky note here without messaging the Agent")}
             onClick={() => void submit()}
           >
-            <Icon name="sticky" size={11} />
             <span>{busy ? uiText("Sticking…") : uiText("Stick only")}</span>
           </button>
           <StickyHandoffSplitButton

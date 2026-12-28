@@ -115,12 +115,16 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   await page.getByText('run.R', { exact: true }).first().click();
   await page.locator('.cm-content').first().waitFor();
 
-  // 1. Dark-mode sticky card: no legacy 4-word stance dropdown, translucent dark reply/edit textareas, and split target button showing stale warning
+  // 1. Dark-mode sticky card: no legacy 4-word stance dropdown, translucent dark reply/edit textareas, single-line footer actions (no vertical wrap), and split target button showing stale warning
   await page.locator('.rho-cm-sticky-pin.human').first().click();
   const card = page.locator('article.rho-postit.human').first();
   await card.waitFor();
   assert.equal(await card.locator('.rho-postit-stance').count(), 0);
   assert.match(await card.locator('.rho-target-split').innerText(), /目标离线/);
+  const linkHeights = await card.locator('.rho-postit-foot .rho-postit-link').evaluateAll(els =>
+    els.map(el => Math.round(el.getBoundingClientRect().height)),
+  );
+  assert.ok(linkHeights.length > 0 && linkHeights.every(h => h <= 28), `Footer action links must stay single-line without vertical wrap, got heights ${JSON.stringify(linkHeights)}`);
 
   await card.getByRole('button', { name: '回复' }).click();
   await card.locator('.rho-postit-reply-box textarea').fill('dark reply');

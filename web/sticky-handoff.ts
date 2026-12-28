@@ -75,6 +75,22 @@ export interface StickyHandoffResolution {
 const STORAGE_PREFIX = 'rho.sticky.handoffTarget.v1:';
 const CHANGE_EVENT = 'rho:sticky-handoff-target-changed';
 
+function isExternalAgentOnline(a: ConnectedExternalAgent): boolean {
+  // Only treat an external Agent as genuinely online when Rho observes either:
+  // - a live OS process holding its session open (`state === 'open'`), or
+  // - an actively running session / live MCP call within the active window (`operating`).
+  return a.operating || a.state === 'open';
+}
+
+function cleanConversationTitle(raw: string, fallback: string): string {
+  const cleaned = raw
+    .replace(/^Context references:\s*/i, '')
+    .replace(/:\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || fallback;
+}
+
 function compactLabel(raw: string, maxChars = 16): string {
   const clean = raw.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxChars) return clean;
@@ -121,14 +137,14 @@ export function buildStickyHandoffCatalog(
     });
     for (const c of rawConvs.slice(0, 12)) {
       const { agentName, markName } = conversationAgentName(c);
-      const title = (c.agentTitle || c.title || agentName).replace(/\s+/g, ' ').trim();
+      const title = cleanConversationTitle(c.agentTitle || c.title || '', agentName);
       const running = c.state === 'running';
       conversations.push({
         id: `conv:${c.conversationId}`,
         channel: 'rho-conversation',
         conversationId: c.conversationId,
         label: title,
-        shortLabel: compactLabel(title === agentName ? agentName : title, 15),
+        shortLabel: compactLabel(title === agentName ? agentName : title, 14),
         agentName,
         markName,
         running,
@@ -187,13 +203,13 @@ export function buildStickyHandoffCatalog(
   const seenExternalKeys = new Set<string>();
   const liveConnectAgents: readonly ConnectedExternalAgent[] = ctx?.connectAgents ?? [];
   for (const a of liveConnectAgents) {
-    if (a.state === 'ended' && a.windowCount === 0 && a.sessionCount === 0) continue;
+    // Only offer external Agents that are genuinely online right now (live process or active MCP call).
+    // Never mislead the person with stale/ended grants from past sessions.
+    if (!isExternalAgentOnline(a)) continue;
     const key = a.key || a.name;
     if (seenExternalKeys.has(key)) continue;
     seenExternalKeys.add(key);
-    const live = a.operating || a.state === 'open' || a.state === 'connected' || a.state === 'waiting';
     const principal = a.principals[0];
-    const wherePart = a.where ? ` · ${a.where}` : '';
     externalAgents.push({
       id: `ext:${key}`,
       channel: 'external-agent',
@@ -201,13 +217,15 @@ export function buildStickyHandoffCatalog(
       ...(principal ? { principal } : {}),
       ...(a.sessionId ? { sessionId: a.sessionId } : {}),
       label: uiText("{0} (External)", a.name),
-      shortLabel: compactLabel(a.name, 13),
+      shortLabel: compactLabel(a.name, 12),
       agentName: a.name,
       markName: a.markName,
-      live,
-      subtitle: live
-        ? uiText("MCP queue + copy{0}", wherePart)
-        : uiText("Connected · queue + copy{0}", wherePart),
+      live: true,
+      subtitle: a.where
+        ? uiText("Online in {0} · copy prompt to nudge", a.where)
+        : a.operating
+          ? uiText("Active via MCP · auto-reads & copies prompt")
+          : uiText("Online via MCP · copy prompt to nudge"),
     });
   }
 
@@ -225,11 +243,13 @@ export function buildStickyHandoffCatalog(
       agentKey: key,
       sessionId: s.id,
       label: uiText("{0} (External)", name),
-      shortLabel: compactLabel(name, 13),
+      shortLabel: compactLabel(name, 12),
       agentName: name,
       markName: name,
       live: true,
-      subtitle: s.open.where ? uiText("Open in {0} · queue + copy", s.open.where) : uiText("External session · queue + copy"),
+      subtitle: s.open.where
+        ? uiText("Online in {0} · copy prompt to nudge", s.open.where)
+        : uiText("Online external window · copy prompt to nudge"),
     });
   }
 

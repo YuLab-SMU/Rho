@@ -114,45 +114,45 @@ button.rho-quick-note:hover {
 }
 
 /* ---------------------------------------------------------------------------
- * Airy Frosted-Vellum Sticky Note Card (.rho-postit)
+ * Airy Modern Glass Sticky Note Card (.rho-postit)
  * --------------------------------------------------------------------------- */
 .rho-postit {
-  --postit-bg: rgba(255, 253, 247, 0.93);
-  --postit-accent-bar: rgba(217, 146, 36, 0.50);
-  --postit-rim: rgba(255, 255, 255, 0.72);
-  --postit-strip: rgba(245, 206, 98, 0.065);
-  --postit-border: rgba(205, 164, 72, 0.30);
-  --postit-ink: #272116;
-  --postit-muted: #786848;
-  --postit-rule: rgba(168, 134, 52, 0.13);
-  --postit-input-bg: rgba(255, 255, 255, 0.56);
-  --postit-input-focus-bg: rgba(255, 255, 255, 0.88);
-  --postit-sub-bg: rgba(255, 255, 255, 0.50);
-  --postit-hover-bg: rgba(28, 22, 10, 0.05);
-  --postit-btn-bg: #c9770e;
+  --postit-bg: rgba(255, 255, 255, 0.96);
+  --postit-accent-bar: #d98c1c;
+  --postit-rim: rgba(255, 255, 255, 0.85);
+  --postit-strip: transparent;
+  --postit-border: rgba(15, 23, 42, 0.11);
+  --postit-ink: #18181b;
+  --postit-muted: #71717a;
+  --postit-rule: rgba(15, 23, 42, 0.08);
+  --postit-input-bg: rgba(15, 23, 42, 0.035);
+  --postit-input-focus-bg: #ffffff;
+  --postit-sub-bg: transparent;
+  --postit-hover-bg: rgba(15, 23, 42, 0.055);
+  --postit-btn-bg: var(--color-accent);
   --postit-btn-fg: #ffffff;
-  --postit-link-accent: #b45309;
-  --postit-chip-bg: rgba(255, 255, 255, 0.52);
-  --postit-chip-hover-bg: rgba(255, 255, 255, 0.84);
-  --postit-chip-border: rgba(180, 134, 42, 0.22);
-  --postit-chip-ink: #6e5932;
+  --postit-link-accent: var(--color-accent-strong);
+  --postit-chip-bg: rgba(15, 23, 42, 0.04);
+  --postit-chip-hover-bg: rgba(15, 23, 42, 0.08);
+  --postit-chip-border: rgba(15, 23, 42, 0.12);
+  --postit-chip-ink: #52525b;
   --postit-suggested-ink: #92400e;
-  --postit-shadow: 0 10px 30px -10px rgba(24, 24, 20, 0.13), 0 2px 8px -2px rgba(24, 24, 20, 0.05);
+  --postit-shadow: 0 14px 36px -12px rgba(15, 23, 42, 0.16), 0 2px 8px -2px rgba(15, 23, 42, 0.06);
 
-  width: 292px;
+  width: 316px;
   max-width: calc(100vw - 24px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--postit-border);
-  border-radius: 5px 12px 12px 12px;
+  border-radius: 11px;
   background: var(--postit-bg);
-  backdrop-filter: blur(22px) saturate(1.45);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
   color: var(--postit-ink);
   font-family: var(--font-ui);
-  font-size: 12.5px;
-  line-height: 1.54;
-  box-shadow: inset 0 1.5px 0 var(--postit-accent-bar), inset 0 0 0 0.5px var(--postit-rim), var(--postit-shadow);
+  font-size: 13px;
+  line-height: 1.56;
+  box-shadow: inset 2.5px 0 0 var(--postit-accent-bar), inset 0 1px 0 var(--postit-rim), var(--postit-shadow);
   overflow: hidden;
   transform-origin: 0% 0%;
   transition: transform 0.18s var(--ease-spring-ui), box-shadow 0.18s var(--ease-out-expo), border-color 0.14s ease;
@@ -162,7 +162,7 @@ button.rho-quick-note:hover {
 @keyframes rho-postit-pop {
   from {
     opacity: 0;
-    transform: translateY(3px) scale(0.95);
+    transform: translateY(3px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -171,30 +171,11 @@ button.rho-quick-note:hover {
 }
 
 .rho-postit.composer {
-  width: 344px;
+  width: 342px;
 }
 
 .rho-postit.agent {
-  --postit-bg: rgba(248, 250, 255, 0.94);
-  --postit-accent-bar: rgba(88, 108, 220, 0.52);
-  --postit-strip: rgba(128, 150, 245, 0.08);
-  --postit-border: rgba(124, 142, 232, 0.30);
-  --postit-ink: #1e2436;
-  --postit-muted: #586688;
-  --postit-rule: rgba(92, 112, 192, 0.14);
-  --postit-input-bg: rgba(255, 255, 255, 0.62);
-  --postit-input-focus-bg: rgba(255, 255, 255, 0.92);
-  --postit-sub-bg: rgba(255, 255, 255, 0.60);
-  --postit-hover-bg: rgba(30, 42, 92, 0.055);
-  --postit-btn-bg: #4f63d2;
-  --postit-btn-fg: #ffffff;
-  --postit-link-accent: #4354be;
-  --postit-chip-bg: rgba(255, 255, 255, 0.56);
-  --postit-chip-hover-bg: rgba(255, 255, 255, 0.88);
-  --postit-chip-border: rgba(99, 118, 212, 0.24);
-  --postit-chip-ink: #475580;
-  --postit-suggested-ink: #3746a8;
-  --postit-shadow: 0 12px 32px -10px rgba(32, 46, 118, 0.13), 0 2px 8px -2px rgba(32, 46, 118, 0.06);
+  --postit-accent-bar: #6366f1;
 }
 
 .rho-postit.resolved {
@@ -204,17 +185,17 @@ button.rho-quick-note:hover {
 .rho-postit.dragging {
   cursor: grabbing;
   user-select: none;
-  transform: scale(1.02) rotate(-0.35deg);
-  box-shadow: inset 0 1.5px 0 var(--postit-accent-bar), 0 22px 46px -10px rgba(15, 23, 42, 0.28);
+  transform: scale(1.015);
+  box-shadow: inset 2.5px 0 0 var(--postit-accent-bar), 0 24px 52px -12px rgba(0, 0, 0, 0.55);
 }
 
 /* Whisper-light top drag strip */
 .rho-postit-top {
   display: flex;
   align-items: center;
-  gap: 5px;
-  min-height: 31px;
-  padding: 5px 8px 4px 12px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 10px 6px 14px;
   background: var(--postit-strip);
   border-bottom: 1px solid var(--postit-rule);
   cursor: grab;
@@ -513,26 +494,68 @@ button.rho-quick-note:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 12px 7px;
+  padding: 8px 13px 9px;
   border-top: 1px solid var(--postit-rule);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--postit-muted);
+}
+
+.rho-postit-foot.card-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 13px 9px;
+}
+
+.rho-postit-foot-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
 }
 
 .rho-postit-foot-left {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  flex: none;
+}
+
+.rho-postit-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--postit-muted);
+}
+
+.rho-postit-status span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rho-postit-status.tone-replied,
+.rho-postit-status.tone-read {
+  color: var(--color-verified-text);
+}
+
+.rho-postit-status.tone-handed {
+  color: var(--color-hue-iris-ink);
 }
 
 .rho-postit-link {
+  flex: none;
   min-height: 0;
-  padding: 0;
+  padding: 2px 0;
   border: 0;
   background: transparent;
   color: var(--postit-muted);
-  font-size: 11px;
-  font-weight: 560;
+  font-size: 11.5px;
+  font-weight: 540;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 0.12s;
 }
@@ -540,8 +563,6 @@ button.rho-quick-note:hover {
 .rho-postit-link:hover {
   color: var(--postit-ink);
   background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .rho-postit-link.accent {
@@ -552,14 +573,14 @@ button.rho-quick-note:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 24px;
-  padding: 2px 10px;
+  min-height: 27px;
+  padding: 2px 11px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 7px;
   background: var(--postit-btn-bg);
   color: var(--postit-btn-fg);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 580;
   white-space: nowrap;
   cursor: pointer;
   transition: filter 0.12s ease, opacity 0.12s ease;
@@ -574,38 +595,38 @@ button.rho-quick-note:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 24px;
+  min-height: 27px;
   padding: 2px 9px;
-  border: 1px solid var(--postit-border);
-  border-radius: 999px;
-  background: var(--postit-sub-bg);
-  color: var(--postit-ink);
-  font-size: 11px;
-  font-weight: 560;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--postit-muted);
+  font-size: 11.5px;
+  font-weight: 540;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
 
 .rho-postit-btn-secondary:hover:not(:disabled) {
   background: var(--postit-hover-bg);
-  border-color: color-mix(in srgb, var(--postit-btn-bg) 52%, transparent);
+  color: var(--postit-ink);
 }
 
 .rho-postit-btn:disabled,
 .rho-postit-btn-secondary:disabled,
 .rho-postit-link:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
   cursor: default;
 }
 
 .rho-postit-foot.composer-foot {
-  gap: 6px;
-  padding: 7px 11px 8px;
+  gap: 8px;
+  padding: 8px 12px 9px;
 }
 
 .rho-postit-foot.composer-foot .rho-postit-inline-actions {
-  gap: 5px;
+  gap: 6px;
 }
 
 .rho-postit-micro-hint {
@@ -1229,51 +1250,35 @@ button.rho-quick-note:hover {
  * Dark-scheme airy smoked-glass calibration (all sticky surfaces & inline pins)
  * --------------------------------------------------------------------------- */
 :root[data-rho-scheme="dark"] .rho-postit {
-  --postit-bg: color-mix(in srgb, color-mix(in srgb, var(--color-surface) 95%, #f4b740 5%) 92%, transparent);
-  --postit-accent-bar: rgba(246, 198, 96, 0.52);
+  --postit-bg: color-mix(in srgb, var(--color-surface) 95%, #000000 5%);
+  --postit-accent-bar: #eab308;
   --postit-rim: rgba(255, 255, 255, 0.06);
-  --postit-strip: rgba(245, 202, 106, 0.04);
-  --postit-border: rgba(245, 202, 106, 0.20);
-  --postit-ink: #f4efe6;
-  --postit-muted: #b7ad9a;
-  --postit-rule: rgba(245, 208, 118, 0.11);
-  --postit-input-bg: rgba(255, 255, 255, 0.055);
-  --postit-input-focus-bg: rgba(255, 255, 255, 0.09);
-  --postit-sub-bg: rgba(255, 255, 255, 0.04);
-  --postit-hover-bg: rgba(255, 255, 255, 0.075);
-  --postit-btn-bg: #e5a43b;
-  --postit-btn-fg: #191204;
-  --postit-link-accent: #f6c45b;
-  --postit-chip-bg: rgba(255, 255, 255, 0.055);
-  --postit-chip-hover-bg: rgba(255, 255, 255, 0.11);
-  --postit-chip-border: rgba(245, 202, 106, 0.22);
-  --postit-chip-ink: #e4d5b4;
+  --postit-strip: transparent;
+  --postit-border: rgba(255, 255, 255, 0.11);
+  --postit-ink: var(--color-ink);
+  --postit-muted: var(--color-muted);
+  --postit-rule: rgba(255, 255, 255, 0.075);
+  --postit-input-bg: rgba(255, 255, 255, 0.045);
+  --postit-input-focus-bg: rgba(255, 255, 255, 0.075);
+  --postit-sub-bg: transparent;
+  --postit-hover-bg: rgba(255, 255, 255, 0.07);
+  --postit-btn-bg: var(--color-accent);
+  --postit-btn-fg: #ffffff;
+  --postit-link-accent: var(--color-accent);
+  --postit-chip-bg: rgba(255, 255, 255, 0.05);
+  --postit-chip-hover-bg: rgba(255, 255, 255, 0.10);
+  --postit-chip-border: rgba(255, 255, 255, 0.11);
+  --postit-chip-ink: var(--color-ink);
   --postit-suggested-ink: #fcd34d;
-  --postit-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.48), 0 2px 10px -2px rgba(0, 0, 0, 0.24);
+  --postit-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.62), 0 4px 14px -4px rgba(0, 0, 0, 0.34);
 }
 
 :root[data-rho-scheme="dark"] .rho-postit.agent,
 :root[data-rho-scheme="dark"] .rho-postit.is-agent {
-  --postit-bg: color-mix(in srgb, color-mix(in srgb, var(--color-surface) 92.5%, #7d92f7 7.5%) 92%, transparent);
-  --postit-accent-bar: rgba(148, 168, 255, 0.54);
-  --postit-rim: rgba(255, 255, 255, 0.06);
-  --postit-strip: rgba(148, 168, 255, 0.05);
-  --postit-border: rgba(148, 168, 255, 0.22);
-  --postit-ink: #eaefff;
-  --postit-muted: #a3b0d9;
-  --postit-rule: rgba(148, 168, 255, 0.13);
-  --postit-input-bg: rgba(255, 255, 255, 0.055);
-  --postit-input-focus-bg: rgba(255, 255, 255, 0.09);
-  --postit-sub-bg: rgba(255, 255, 255, 0.045);
-  --postit-hover-bg: rgba(255, 255, 255, 0.08);
-  --postit-btn-bg: #7d90f5;
-  --postit-btn-fg: #0c1024;
-  --postit-link-accent: #a8b8ff;
-  --postit-chip-bg: rgba(255, 255, 255, 0.055);
-  --postit-chip-hover-bg: rgba(255, 255, 255, 0.11);
-  --postit-chip-border: rgba(165, 180, 252, 0.24);
-  --postit-chip-ink: #d5ddff;
-  --postit-suggested-ink: #b4c2ff;
+  --postit-accent-bar: #818cf8;
+  --postit-btn-bg: var(--color-accent);
+  --postit-btn-fg: #ffffff;
+  --postit-link-accent: #a5b4fc;
 }
 
 :root[data-rho-scheme="dark"] .rho-postit-stance.stance-revise { background: rgba(245, 178, 66, 0.17); color: #fcd37a; }
@@ -1459,15 +1464,18 @@ button.rho-quick-note:hover {
 .rho-postit-ro-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  min-height: 24px;
-  padding: 2px 7px;
-  border: 1px solid var(--postit-chip-border);
-  border-radius: 999px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   background: transparent;
   color: var(--postit-muted);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 540;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
 }
@@ -1478,8 +1486,9 @@ button.rho-quick-note:hover {
 }
 
 .rho-postit-ro-toggle.active {
-  border-color: color-mix(in srgb, var(--color-verified) 45%, transparent);
-  background: color-mix(in srgb, var(--color-verified) 14%, transparent);
+  padding: 2px 8px;
+  border-color: color-mix(in srgb, var(--color-verified) 40%, transparent);
+  background: color-mix(in srgb, var(--color-verified) 13%, transparent);
   color: var(--color-verified-text);
 }
 
@@ -1642,31 +1651,28 @@ button.rho-quick-note:hover {
 }
 
 .rho-target-split.variant-primary {
-  background: var(--postit-btn-bg, var(--color-amber));
-  color: var(--postit-btn-fg, #ffffff);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  background: var(--color-accent);
+  color: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 .rho-target-split.variant-primary .rho-target-split-main {
-  min-height: 26px;
-  padding: 2px 8px 2px 9px;
+  min-height: 28px;
+  padding: 2px 9px 2px 10px;
   background: transparent;
   color: inherit;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 580;
 }
 
 .rho-target-split.variant-primary .rho-target-split-caret {
-  width: 22px;
-  min-height: 26px;
+  width: 24px;
+  min-height: 28px;
   padding: 0;
   background: transparent;
   color: inherit;
-  border-left: 1px solid rgba(255, 255, 255, 0.22);
-}
-
-:root[data-rho-scheme="dark"] .rho-target-split.variant-primary .rho-target-split-caret {
-  border-left-color: rgba(20, 14, 4, 0.24);
+  border-left: 1px solid rgba(255, 255, 255, 0.20);
 }
 
 .rho-target-split.variant-primary button:hover:not(:disabled) {
@@ -1674,7 +1680,7 @@ button.rho-quick-note:hover {
 }
 
 .rho-target-split.variant-primary button:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: default;
 }
 
@@ -1682,6 +1688,7 @@ button.rho-quick-note:hover {
   border: 1px solid var(--color-hairline-strong);
   background: var(--color-surface);
   color: var(--color-ink);
+  border-radius: 8px;
 }
 
 .rho-target-split.variant-subtle .rho-target-split-main {
@@ -1708,32 +1715,34 @@ button.rho-quick-note:hover {
 }
 
 .rho-target-split.variant-inline {
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--postit-link-accent) 26%, transparent);
-  background: color-mix(in srgb, var(--postit-link-accent) 9%, transparent);
-  color: var(--postit-link-accent);
+  border-radius: 7px;
+  border: 1px solid var(--postit-border);
+  background: var(--postit-chip-bg);
+  color: var(--postit-ink);
+  max-width: 176px;
 }
 
 .rho-target-split.variant-inline .rho-target-split-main {
-  min-height: 22px;
-  padding: 1px 6px;
+  min-height: 25px;
+  padding: 2px 8px;
   background: transparent;
   color: inherit;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 560;
 }
 
 .rho-target-split.variant-inline .rho-target-split-caret {
-  width: 18px;
-  min-height: 22px;
+  width: 20px;
+  min-height: 25px;
   padding: 0;
   background: transparent;
-  color: inherit;
-  border-left: 1px solid color-mix(in srgb, var(--postit-link-accent) 22%, transparent);
+  color: var(--postit-muted);
+  border-left: 1px solid var(--postit-rule);
 }
 
 .rho-target-split.variant-inline button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--postit-link-accent) 16%, transparent);
+  background: var(--postit-hover-bg);
+  color: var(--postit-ink);
 }
 
 .rho-target-split.is-warn.variant-subtle,
@@ -1752,14 +1761,14 @@ button.rho-quick-note:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 82%, transparent);
+  padding: 9px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 80%, transparent);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  backdrop-filter: blur(22px) saturate(1.4);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  background: color-mix(in srgb, var(--color-surface) 97%, #000000 3%);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
   color: var(--color-ink);
-  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.34), 0 2px 10px -2px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.52), 0 4px 12px -2px rgba(0, 0, 0, 0.22);
   font-family: var(--font-ui);
   scrollbar-width: thin;
 }

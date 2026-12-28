@@ -63,8 +63,16 @@ export interface StickyReceipt {
 export function deliveryNoticeText(res: NoteDelivery): string {
   const who = res.targetLabel;
   if (res.mode === 'dispatched') return who ? uiText("Sent to {0}.", who) : uiText("Sent to active Agent.");
-  if (res.mode === 'queued-copied') return who ? uiText("Queued for {0} & prompt copied.", who) : uiText("Queued & prompt copied.");
-  if (res.mode === 'queued') return who ? uiText("Queued in workspace for {0}.", who) : uiText("Queued in workspace for external Agent.");
+  if (res.mode === 'queued-copied') {
+    return who
+      ? uiText("Prompt copied — paste into {0} to wake it now, or wait for it to read via MCP.", who)
+      : uiText("Prompt copied — paste into your external Agent window, or wait for it to read via MCP.");
+  }
+  if (res.mode === 'queued') {
+    return who
+      ? uiText("Shared for {0} to read on its next MCP call.", who)
+      : uiText("Shared for your external Agent to read on its next MCP call.");
+  }
   return uiText("Prompt copied to clipboard.");
 }
 
@@ -101,8 +109,8 @@ export function deliveryReceipt(
     const who = agentInfo(activeClaim.label || activeClaim.principal);
     return {
       tone: 'read',
-      shortText: uiText("Claimed by {0}", activeClaim.label || who.name),
-      title: uiText("Claimed by {0} ({1}) · non-blocking advisory lease", activeClaim.label || who.name, shortClock(activeClaim.claimedAt)),
+      shortText: uiText("Working · {0}", activeClaim.label || who.name),
+      title: uiText("{0} is currently handling this note ({1})", activeClaim.label || who.name, shortClock(activeClaim.claimedAt)),
       who,
     };
   }
@@ -134,16 +142,20 @@ export function deliveryReceipt(
       if (delivery.mode === 'queued-copied') {
         return {
           tone: 'handed',
-          shortText: targetLabel ? uiText("Queued · {0}", targetLabel) : uiText("Prompt copied"),
-          title: targetLabel ? uiText("Queued in Rho for {0} and copied wakeup prompt.", targetLabel) : uiText("Paste the prompt into your Agent conversation."),
+          shortText: uiText("Copied · paste in external"),
+          title: targetLabel
+            ? uiText("Prompt copied — paste into {0} to wake it now, or wait for it to read via MCP.", targetLabel)
+            : uiText("Prompt copied — paste into your external Agent window, or wait for it to read via MCP."),
           who: null,
         };
       }
       if (delivery.mode === 'queued') {
         return {
           tone: 'handed',
-          shortText: targetLabel ? uiText("Queued · {0}", targetLabel) : uiText("Queued"),
-          title: targetLabel ? uiText("Queued in Rho for {0} to pick up via MCP.", targetLabel) : uiText("Queued for connected external Agent."),
+          shortText: targetLabel ? uiText("Waiting for {0}", targetLabel) : uiText("Waiting for external Agent"),
+          title: targetLabel
+            ? uiText("Shared for {0} to read on its next MCP call.", targetLabel)
+            : uiText("Shared for your external Agent to read on its next MCP call."),
           who: null,
         };
       }
@@ -157,8 +169,8 @@ export function deliveryReceipt(
     if (channel === 'external-agent' && targetLabel) {
       return {
         tone: 'handed',
-        shortText: uiText("Queued · {0}", targetLabel),
-        title: uiText("Queued in Rho for {0} to pick up via MCP.", targetLabel),
+        shortText: uiText("Waiting for {0}", targetLabel),
+        title: uiText("Shared for {0} to read on its next MCP call — or nudge again to copy the prompt.", targetLabel),
         who: null,
       };
     }

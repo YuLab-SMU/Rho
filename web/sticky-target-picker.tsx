@@ -85,22 +85,27 @@ export function StickyHandoffSplitButton({
   const [openIntent, setOpenIntent] = useState<'switch' | 'pick-and-send'>('switch');
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !wrapRef.current) return;
     const rect = wrapRef.current.getBoundingClientRect();
-    const menuW = 264;
-    const menuH = menuRef.current?.offsetHeight || 240;
+    const menuW = 280;
+    const menuH = menuRef.current?.offsetHeight || 280;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     let left = rect.right - menuW;
     if (left < 10) left = Math.max(10, Math.min(vw - menuW - 10, rect.left));
-    let top = rect.bottom + 6;
-    if (top + menuH > vh - 10 && rect.top - menuH - 6 >= 10) {
-      top = rect.top - menuH - 6;
+    const spaceBelow = vh - rect.bottom - 14;
+    const spaceAbove = rect.top - 14;
+    // Prefer opening below so the picker never covers the note composer above it;
+    // only flip upward when the button sits near the bottom edge of the viewport.
+    if (spaceBelow >= Math.min(menuH, 240) || spaceBelow >= spaceAbove) {
+      setPos({ left, top: rect.bottom + 6, maxHeight: Math.max(180, Math.min(448, spaceBelow)) });
+    } else {
+      const h = Math.min(menuH, spaceAbove, 448);
+      setPos({ left, top: Math.max(10, rect.top - h - 6), maxHeight: Math.max(180, Math.min(448, spaceAbove)) });
     }
-    setPos({ left, top: Math.max(10, top) });
   }, [open, catalog.all.length]);
 
   useEffect(() => {
@@ -132,12 +137,13 @@ export function StickyHandoffSplitButton({
   const isWarn = Boolean(staleSaved);
 
   function handlePrimaryClick() {
-    if (disabled || busy) return;
+    if (busy) return;
     if (selected && !needsExplicitPick) {
+      if (disabled) return;
       onDispatch(selected);
       return;
     }
-    setOpenIntent('pick-and-send');
+    setOpenIntent(disabled ? 'switch' : 'pick-and-send');
     setOpen(true);
   }
 
@@ -168,7 +174,7 @@ export function StickyHandoffSplitButton({
       <button
         type="button"
         className="rho-target-split-main"
-        disabled={disabled || busy}
+        disabled={busy || (disabled && !needsExplicitPick)}
         title={tooltip}
         onClick={handlePrimaryClick}
       >
@@ -205,7 +211,7 @@ export function StickyHandoffSplitButton({
           className="rho-target-menu"
           role="menu"
           aria-label={uiText("Choose Agent destination")}
-          style={pos ? { position: 'fixed', left: pos.left, top: pos.top, zIndex: 92 } : { position: 'fixed', visibility: 'hidden' }}
+          style={pos ? { position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight, zIndex: 92 } : { position: 'fixed', visibility: 'hidden' }}
         >
           <div className="rho-target-menu-head">
             <span>{uiText("Send sticky note to")}</span>
@@ -275,7 +281,7 @@ export function StickyHandoffSplitButton({
 
           {catalog.externalAgents.length > 0 && (
             <div className="rho-target-menu-group">
-              <div className="rho-target-menu-label">{uiText("Connected external Agents")}</div>
+              <div className="rho-target-menu-label">{uiText("Online external Agents")}</div>
               {catalog.externalAgents.map(item => {
                 const active = selected?.id === item.id;
                 return (
