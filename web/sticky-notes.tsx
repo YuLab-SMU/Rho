@@ -1,14 +1,16 @@
 import { uiText } from './i18n/messages.js';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { describeAnchor, EPISTEMIC_STANCES, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
+import { describeAnchor } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { isImeComposing, useImeGuard } from './platform.js';
 import { ShellContext } from './shell-services.js';
 import { useStudioCollab, type NoteDelivery } from './studio-collab.js';
-import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, shortClock, stanceCopy, stanceLabel } from './sticky-meta.js';
+import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, shortClock } from './sticky-meta.js';
+import { StickyHandoffSplitButton } from './sticky-target-picker.js';
+import type { StickyHandoffTarget } from './sticky-handoff.js';
 import './sticky-notes.css';
 
 export interface StickyProvenance {
@@ -245,7 +247,9 @@ export function StickyNoteCard({
   const [delivery, setDelivery] = useState<NoteDelivery | null>(initialHandoff?.mode === 'failed' ? null : initialHandoff ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
-  const [stancePickerOpen, setStancePickerOpen] = useState(false);
+  const [editingIntent, setEditingIntent] = useState(false);
+  const [intentDraft, setIntentDraft] = useState('');
+  const intentIme = useImeGuard();
   const [dragOffset, setDragOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [dragging, setDragging] = useState(false);
   const [basePos, setBasePos] = useState<{ left: number; top: number } | null>(() =>
@@ -259,7 +263,7 @@ export function StickyNoteCard({
     const h = cardRef.current?.offsetHeight || 210;
     const w = cardRef.current?.offsetWidth || 292;
     setBasePos(computePopoverCoords(spot, w, h, stackIndex));
-  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, stancePickerOpen, error]);
+  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, editingIntent, error]);
 
   useEffect(() => {
     if (replyOpen) replyInputRef.current?.focus();
@@ -394,7 +398,9 @@ export function StickyNoteCard({
     }
   }
 
-  async function changeStance(next: EpistemicStance | null) {
+  const isReadOnly = thread.stance === 'protect';
+
+  async function toggleReadOnly() {
     if (busy) return;
     setBusy(true); setError('');
     try {
@@ -402,22 +408,45 @@ export function StickyNoteCard({
         projectId,
         annotationId: thread.annotationId,
         expectedVersion: thread.version,
-        changeId: 'stance-' + crypto.randomUUID().slice(0, 12),
-        stance: next,
+        changeId: 'ro-' + crypto.randomUUID().slice(0, 12),
+        stance: isReadOnly ? null : 'protect',
       } as never);
-      setStancePickerOpen(false);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? uiText("Could not update stance."));
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update read-only guard."));
     } finally {
       setBusy(false);
     }
   }
 
-  async function handoff() {
+  async function saveIntent(nextIntent: string | null) {
+    if (busy) return;
+    const cleaned = nextIntent === null ? null : nextIntent.replace(/\s+/g, ' ').trim();
+    if (cleaned === (thread.intent ?? null) || (cleaned === '' && !thread.intent)) {
+      setEditingIntent(false);
+      return;
+    }
+    setBusy(true); setError('');
+    try {
+      await client.call('annotation.update', {
+        projectId,
+        annotationId: thread.annotationId,
+        expectedVersion: thread.version,
+        changeId: 'intent-' + crypto.randomUUID().slice(0, 12),
+        intent: cleaned || null,
+      } as never);
+      setEditingIntent(false);
+    } catch (e: any) {
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update intent."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handoff(target: StickyHandoffTarget) {
     if (busy) return;
     setBusy(true); setError(''); setDelivery(null);
     try {
-      setDelivery(await collab.handoffNote(thread));
+      setDelivery(await collab.handoffNote(thread, target));
     } catch (e: any) {
       setError(e?.error?.message ?? e?.message ?? uiText("Could not hand note to Agent."));
     } finally {
@@ -476,16 +505,14 @@ export function StickyNoteCard({
             </>
           )}
         </span>
-        {thread.stance && (
-          <button
-            type="button"
-            className={`rho-postit-stance stance-${thread.stance}`}
-            disabled={isResolved || busy}
-            title={isResolved ? uiText("Human intent stance: {0}", stanceLabel(thread.stance)) : uiText("Click to change stance")}
-            onClick={() => { if (!isResolved) setStancePickerOpen(v => !v); }}
+        {isReadOnly && (
+          <span
+            className="rho-postit-readonly-pill"
+            title={uiText("Read-only discussion — remind Agent not to edit the anchored file")}
           >
-            {stanceLabel(thread.stance)}
-          </button>
+            <Icon name="lock" size={10} />
+            <span>{uiText("Read-only")}</span>
+          </span>
         )}
         <button
           type="button"
@@ -496,6 +523,19 @@ export function StickyNoteCard({
           {label}
         </button>
         <div className="rho-postit-tools">
+          {!isResolved && !isAgentNote && (
+            <button
+              type="button"
+              className={'rho-postit-tool' + (isReadOnly ? ' active' : '')}
+              title={isReadOnly ? uiText("Disable read-only guard") : uiText("Mark read-only (keep anchored file untouched)")}
+              aria-label={isReadOnly ? uiText("Disable read-only guard") : uiText("Mark read-only")}
+              aria-pressed={isReadOnly}
+              disabled={busy}
+              onClick={() => void toggleReadOnly()}
+            >
+              <Icon name="lock" size={11} />
+            </button>
+          )}
           {onTogglePinOnScreen && (
             <button
               type="button"
@@ -542,24 +582,63 @@ export function StickyNoteCard({
         </div>
       </header>
 
-      {stancePickerOpen && !isResolved && (
-        <div className="rho-postit-stances card-inline" role="group" aria-label={uiText("Note intent stance")}>
-          {EPISTEMIC_STANCES.map(st => {
-            const active = thread.stance === st;
-            return (
-              <button
-                key={st}
-                type="button"
+      {(thread.intent || editingIntent) && (
+        <div className="rho-postit-intent-bar">
+          {editingIntent && !isResolved ? (
+            <div className="rho-postit-intent-edit">
+              <Icon name="spark" size={11} />
+              <input
+                type="text"
+                autoFocus
+                maxLength={120}
+                value={intentDraft}
+                placeholder={uiText("Summarize concrete intent…")}
                 disabled={busy}
-                className={`rho-postit-stance-chip stance-${st}` + (active ? ' active' : '')}
-                aria-pressed={active}
-                title={stanceCopy[st].hint()}
-                onClick={() => void changeStance(active ? null : st)}
-              >
-                {stanceCopy[st].label()}
+                onChange={e => setIntentDraft(e.target.value)}
+                {...intentIme.bind}
+                onKeyDown={e => {
+                  if (intentIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
+                  if (e.key === 'Enter') { e.preventDefault(); void saveIntent(intentDraft); }
+                  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEditingIntent(false); }
+                }}
+              />
+              <button type="button" className="rho-postit-tool" aria-label={uiText("Save")} disabled={busy} onClick={() => void saveIntent(intentDraft)}>
+                <Icon name="check" size={11} />
               </button>
-            );
-          })}
+              <button type="button" className="rho-postit-tool" aria-label={uiText("Cancel")} onClick={() => setEditingIntent(false)}>
+                <Icon name="close" size={11} />
+              </button>
+            </div>
+          ) : (
+            <div className="rho-postit-intent-view">
+              <button
+                type="button"
+                className="rho-postit-intent-chip"
+                disabled={isResolved || busy}
+                title={isResolved ? thread.intent : uiText("Click to edit AI-organized intent")}
+                onClick={() => {
+                  if (isResolved) return;
+                  setIntentDraft(thread.intent ?? '');
+                  setEditingIntent(true);
+                }}
+              >
+                <Icon name="spark" size={11} />
+                <span>{thread.intent}</span>
+              </button>
+              {!isResolved && (
+                <button
+                  type="button"
+                  className="rho-postit-intent-clear"
+                  aria-label={uiText("Clear intent")}
+                  title={uiText("Clear intent")}
+                  disabled={busy}
+                  onClick={() => void saveIntent(null)}
+                >
+                  <Icon name="close" size={10} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -707,15 +786,14 @@ export function StickyNoteCard({
             </button>
           )}
           {!isAgentNote && !isResolved && receipt.tone !== 'replied' && (
-            <button
-              type="button"
-              className="rho-postit-link accent"
-              disabled={busy}
-              title={uiText("Send to active Agent or copy wakeup prompt")}
-              onClick={() => void handoff()}
-            >
-              {thread.handoff ? uiText("Nudge Agent") : uiText("Ask Agent")}
-            </button>
+            <StickyHandoffSplitButton
+              client={client}
+              projectId={projectId}
+              verb={thread.handoff ? 'nudge' : 'ask'}
+              variant="inline"
+              busy={busy}
+              onDispatch={target => void handoff(target)}
+            />
           )}
           {thread.anchor?.path && thread.anchor.path !== currentPath && thread.anchor?.kind !== 'document' && isAgentNote && (
             <button type="button" className="rho-postit-link" onClick={() => collab.openPath(thread.anchor.path)}>
@@ -774,49 +852,53 @@ export function StickyNoteComposer({
   const boxRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
+  const [readOnly, setReadOnly] = useState(false);
   const ime = useImeGuard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const textRef = useRef('');
   textRef.current = text;
+  const readOnlyRef = useRef(false);
+  readOnlyRef.current = readOnly;
   const busyRef = useRef(false);
   busyRef.current = busy;
 
   const isFloating = spot !== undefined;
   const [pos, setPos] = useState<{ left: number; top: number } | null>(() =>
-    isFloating ? computePopoverCoords(spot, 316, 152) : null,
+    isFloating ? computePopoverCoords(spot, 336, 156) : null,
   );
 
   useLayoutEffect(() => {
     if (!isFloating) return;
-    const h = boxRef.current?.offsetHeight || 152;
-    setPos(computePopoverCoords(spot, 316, h));
+    const h = boxRef.current?.offsetHeight || 156;
+    setPos(computePopoverCoords(spot, 336, h));
   }, [isFloating, spot]);
 
   useEffect(() => {
     textareaRef.current?.focus();
   }, []);
 
-  const submit = useCallback(async (alsoHandoff: boolean) => {
+  const submit = useCallback(async (handoffTarget?: StickyHandoffTarget) => {
     const trimmed = textRef.current.trim();
     if (!trimmed || busyRef.current) return;
     setBusy(true); setError('');
     try {
       const annotationId = 'note-' + crypto.randomUUID().slice(0, 10);
-      const inferredKind = alsoHandoff || /[?？]/.test(trimmed) ? 'question' : defaultKind;
+      const inferredKind = handoffTarget || /[?？]/.test(trimmed) ? 'question' : defaultKind;
       const created = await client.call('annotation.create', {
         projectId,
         annotationId,
         expectedVersion: 0,
         changeId: 'create-' + annotationId,
         kind: inferredKind,
+        ...(readOnlyRef.current ? { stance: 'protect' } : {}),
         pinned: true,
         text: trimmed,
         anchor,
       } as never);
       // Creation succeeded. A failed handoff belongs on the saved card so
       // retrying cannot create a second note.
-      const handoff = alsoHandoff ? await collab.handoffNote(created).catch((error): InitialHandoff => ({
+      const handoff = handoffTarget ? await collab.handoffNote(created, handoffTarget).catch((error): InitialHandoff => ({
         mode: 'failed', message: (uiText("Note saved.") + " ") + (error instanceof Error ? error.message : uiText("Could not hand the note to the Agent.")),
       })) : undefined;
       onCreated(created, handoff);
@@ -830,9 +912,9 @@ export function StickyNoteComposer({
     if (!isFloating) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target || boxRef.current?.contains(target)) return;
+      if (!target || boxRef.current?.contains(target) || target.closest('[data-sticky-popover="true"]')) return;
       if (textRef.current.trim().length > 0) {
-        void submit(false);
+        void submit();
       } else {
         onCancel();
       }
@@ -886,7 +968,7 @@ export function StickyNoteComposer({
             }
             if (ime.isSubmitKey(e)) {
               e.preventDefault();
-              void submit(false);
+              void submit();
             } else if (ime.isEscape(e)) {
               e.preventDefault();
               e.stopPropagation();
@@ -897,28 +979,37 @@ export function StickyNoteComposer({
       </div>
       {error && <p className="rho-postit-err" role="alert">{error}</p>}
       <div className="rho-postit-foot composer-foot">
-        <span className="rho-postit-micro-hint">{uiText("Enter to stick")}</span>
+        <button
+          type="button"
+          className={'rho-postit-ro-toggle' + (readOnly ? ' active' : '')}
+          aria-pressed={readOnly}
+          disabled={busy}
+          title={uiText("Read-only discussion — remind Agent not to edit the anchored file")}
+          onClick={() => setReadOnly(v => !v)}
+        >
+          <Icon name="lock" size={11} />
+          <span>{uiText("Read-only")}</span>
+        </button>
         <div className="rho-postit-inline-actions">
           <button
             type="button"
             className="rho-postit-btn-secondary"
             disabled={busy || !text.trim()}
             title={uiText("Save sticky note here without messaging the Agent")}
-            onClick={() => void submit(false)}
+            onClick={() => void submit()}
           >
             <Icon name="sticky" size={11} />
             <span>{busy ? uiText("Sticking…") : uiText("Stick only")}</span>
           </button>
-          <button
-            type="button"
-            className="rho-postit-btn"
-            disabled={busy || !text.trim()}
-            title={uiText("Stick this note and send it directly to the active Agent")}
-            onClick={() => void submit(true)}
-          >
-            <Icon name="chat" size={11} />
-            <span>{uiText("Stick & Ask Agent")}</span>
-          </button>
+          <StickyHandoffSplitButton
+            client={client}
+            projectId={projectId}
+            verb="stick-and-ask"
+            variant="primary"
+            disabled={!text.trim()}
+            busy={busy}
+            onDispatch={target => void submit(target)}
+          />
         </div>
       </div>
     </div>
@@ -1124,11 +1215,14 @@ export function ViewNotesHeaderPill({
                     <span className="rho-view-notes-item-top">
                       {who.isAgent ? <ProviderMark name={who.markName} size={13} /> : <span className="rho-postit-dot" aria-hidden="true" />}
                       <strong>{label}</strong>
-                      {thread.stance && <span className={`rho-postit-stance stance-${thread.stance}`}>{stanceLabel(thread.stance)}</span>}
+                      {thread.stance === 'protect' && (
+                        <span className="rho-postit-readonly-pill"><Icon name="lock" size={9} />{uiText("Read-only")}</span>
+                      )}
                       {state && state !== 'exact' && <span className="rho-view-notes-tag">{state}</span>}
                       {replies > 0 && <span className="rho-view-notes-tag">{replies === 1 ? uiText("1 reply") : uiText("{0} replies", replies)}</span>}
                       {resolved && <span className="rho-view-notes-tag">{uiText("Resolved")}</span>}
                     </span>
+                    {thread.intent && <span className="rho-view-notes-item-intent">✦ {thread.intent}</span>}
                     <span className="rho-view-notes-item-text">{text}</span>
                   </button>
                 </li>

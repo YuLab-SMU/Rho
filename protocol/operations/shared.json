@@ -3580,46 +3580,7 @@
       ],
       "type": "object"
     },
-    "createOutput_4af08682": {
-      "additionalProperties": true,
-      "properties": {
-        "id": {
-          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-          "type": "string"
-        },
-        "missingRoot": {
-          "type": "boolean"
-        },
-        "name": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "nativeSelected": {
-          "type": "boolean"
-        },
-        "openedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "root": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "sources": {
-          "$ref": "shared.json#/definitions/sources_4e05e3ff"
-        },
-        "workspace": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "id",
-        "root",
-        "openedAt"
-      ],
-      "type": "object"
-    },
-    "createOutput_fbc48cf3": {
+    "createOutput_08e43213": {
       "additionalProperties": false,
       "properties": {
         "anchor": {
@@ -3745,6 +3706,14 @@
                   "minLength": 1,
                   "type": "string"
                 },
+                "targetChannel": {
+                  "enum": [
+                    "rho-conversation",
+                    "new-conversation",
+                    "external-agent",
+                    "copy-prompt"
+                  ]
+                },
                 "targetConversationId": {
                   "anyOf": [
                     {
@@ -3755,6 +3724,16 @@
                       "type": "null"
                     }
                   ]
+                },
+                "targetLabel": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "targetPrincipal": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
                 }
               },
               "required": [
@@ -3767,6 +3746,11 @@
               "type": "null"
             }
           ]
+        },
+        "intent": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
         },
         "kind": {
           "enum": [
@@ -4109,6 +4093,45 @@
         "messages",
         "receipts",
         "retainedFromVersion"
+      ],
+      "type": "object"
+    },
+    "createOutput_4af08682": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
+        "missingRoot": {
+          "type": "boolean"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "nativeSelected": {
+          "type": "boolean"
+        },
+        "openedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "root": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sources": {
+          "$ref": "shared.json#/definitions/sources_4e05e3ff"
+        },
+        "workspace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "root",
+        "openedAt"
       ],
       "type": "object"
     },

@@ -32,6 +32,11 @@
       "expectedVersion": {
         "const": 0
       },
+      "intent": {
+        "maxLength": 120,
+        "minLength": 1,
+        "type": "string"
+      },
       "kind": {
         "enum": [
           "question",
@@ -73,7 +78,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_fbc48cf3"
+    "$ref": "shared.json#/definitions/createOutput_08e43213"
   },
   "description": null
 }

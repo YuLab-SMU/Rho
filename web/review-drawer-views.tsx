@@ -1,13 +1,15 @@
+import { useState } from 'react';
 import { getLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
-import { EPISTEMIC_STANCES, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { Ref } from '../src/recorded-files.js';
 import { Icon, type IconName } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { ProviderMark } from './brand-marks.js';
-import type { useImeGuard } from './platform.js';
-import { deliveryReceipt, isLocalAuthor, shortClock, stanceCopy, stanceLabel } from './sticky-meta.js';
+import { useImeGuard } from './platform.js';
+import { deliveryReceipt, isLocalAuthor, shortClock } from './sticky-meta.js';
+import { StickyHandoffSplitButton } from './sticky-target-picker.js';
+import type { StickyHandoffTarget } from './sticky-handoff.js';
 import { StickyTargetThumb } from './sticky-thumb.js';
 
 export interface AnchorSummary {
@@ -61,8 +63,14 @@ export function ReviewNoteCard({
             {compactFile && !info.subloc && <strong>{info.title}</strong>}
           </span>
         </button>
-        {thread.stance && (
-          <span className={'review-stance-tag stance-' + thread.stance}>{stanceLabel(thread.stance)}</span>
+        {thread.stance === 'protect' && (
+          <span
+            className="review-ro-tag"
+            title={uiText("Read-only discussion — remind Agent not to edit the anchored file")}
+          >
+            <Icon name="lock" size={10} />
+            <span>{uiText("Read-only")}</span>
+          </span>
         )}
         <span className="review-card-quick">
           {canReview && (
@@ -102,6 +110,12 @@ export function ReviewNoteCard({
       />
 
       <button type="button" className="review-card-main" onClick={onSelect}>
+        {thread.intent && (
+          <div className="review-card-intent" title={thread.intent}>
+            <Icon name="spark" size={10} />
+            <span>{thread.intent}</span>
+          </div>
+        )}
         <p className="review-card-text">{text || '(Empty note)'}</p>
         <div className="review-card-foot">
           <span className="review-card-who">
@@ -131,6 +145,7 @@ export function ReviewNoteDetail({
   principalId,
   canReview,
   busy,
+  organizing,
   agentInfo,
   replyText,
   setReplyText,
@@ -142,7 +157,9 @@ export function ReviewNoteDetail({
   editIme,
   onJump,
   onOpenSnapshot,
-  onUpdateStance,
+  onToggleReadOnly,
+  onUpdateIntent,
+  onOrganizeIntent,
   onSaveEdit,
   onSubmitReply,
   onToggleStatus,
@@ -157,6 +174,7 @@ export function ReviewNoteDetail({
   principalId?: string;
   canReview: boolean;
   busy: boolean;
+  organizing: boolean;
   agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean };
   replyText: string;
   setReplyText: (next: string) => void;
@@ -168,17 +186,23 @@ export function ReviewNoteDetail({
   editIme: ReturnType<typeof useImeGuard>;
   onJump?: () => void;
   onOpenSnapshot: (ref: Ref) => void;
-  onUpdateStance: (next: EpistemicStance | null) => void;
+  onToggleReadOnly: () => void;
+  onUpdateIntent: (next: string | null) => void;
+  onOrganizeIntent: () => void;
   onSaveEdit: (messageId: string, originalText: string) => void;
   onSubmitReply: (resolveAfter: boolean) => void;
   onToggleStatus: () => void;
-  onAskAgent: () => void;
+  onAskAgent: (target: StickyHandoffTarget) => void;
   onExport: () => void;
   onDelete: () => void;
 }) {
+  const [editingIntent, setEditingIntent] = useState(false);
+  const [intentDraft, setIntentDraft] = useState('');
+  const intentIme = useImeGuard();
   const threadRef: Ref | null = thread.anchor?.resource ?? null;
   const firstAuthor = thread.messages?.[0]?.author;
   const isAgentThread = typeof firstAuthor === 'string' && firstAuthor.startsWith('agent:');
+  const isReadOnly = thread.stance === 'protect';
   const receipt = deliveryReceipt(thread, agentInfo);
   return (
     <>
@@ -221,24 +245,110 @@ export function ReviewNoteDetail({
             <span className="review-receipt-dot" aria-hidden="true" />
             {receipt.shortText}
           </span>
-          <div className="review-stance-row compact" role="group" aria-label={uiText("Review stance")}>
-            {EPISTEMIC_STANCES.map(st => {
-              const active = thread.stance === st;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  disabled={busy || thread.status === 'resolved'}
-                  className={'review-stance-chip stance-' + st + (active ? ' active' : '')}
-                  aria-pressed={active}
-                  title={stanceCopy[st].hint()}
-                  onClick={() => onUpdateStance(active ? null : st)}
-                >
-                  {stanceCopy[st].label()}
-                </button>
-              );
-            })}
-          </div>
+          {canReview && thread.status !== 'resolved' && !isAgentThread && (
+            <button
+              type="button"
+              disabled={busy}
+              className={'review-ro-chip' + (isReadOnly ? ' active' : '')}
+              aria-pressed={isReadOnly}
+              title={uiText("Read-only discussion — remind Agent not to edit the anchored file")}
+              onClick={onToggleReadOnly}
+            >
+              <Icon name="lock" size={11} />
+              <span>{uiText("Read-only")}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="review-detail-intent">
+          {editingIntent ? (
+            <div className="review-detail-intent-edit">
+              <Icon name="spark" size={12} />
+              <input
+                type="text"
+                autoFocus
+                maxLength={120}
+                value={intentDraft}
+                placeholder={uiText("Summarize concrete intent…")}
+                disabled={busy}
+                onChange={e => setIntentDraft(e.target.value)}
+                {...intentIme.bind}
+                onKeyDown={e => {
+                  if (intentIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onUpdateIntent(intentDraft);
+                    setEditingIntent(false);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setEditingIntent(false);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="small-button primary"
+                disabled={busy}
+                onClick={() => { onUpdateIntent(intentDraft); setEditingIntent(false); }}
+              >
+                {uiText("Save")}
+              </button>
+              <button type="button" className="icon-button" aria-label={getLanguage().t.cancel} onClick={() => setEditingIntent(false)}>
+                <Icon name="close" size={12} />
+              </button>
+            </div>
+          ) : thread.intent ? (
+            <div className="review-detail-intent-pill">
+              <Icon name="spark" size={12} />
+              <span>{thread.intent}</span>
+              {canReview && thread.status !== 'resolved' && (
+                <span className="review-detail-intent-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={uiText("Edit intent")}
+                    title={uiText("Edit intent")}
+                    disabled={busy}
+                    onClick={() => { setIntentDraft(thread.intent ?? ''); setEditingIntent(true); }}
+                  >
+                    <Icon name="pencil" size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={uiText("Clear intent")}
+                    title={uiText("Clear intent")}
+                    disabled={busy}
+                    onClick={() => onUpdateIntent(null)}
+                  >
+                    <Icon name="close" size={11} />
+                  </button>
+                </span>
+              )}
+            </div>
+          ) : canReview && thread.status !== 'resolved' ? (
+            <div className="review-detail-intent-empty">
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy || organizing}
+                onClick={onOrganizeIntent}
+              >
+                <Icon name="spark" size={11} />
+                <span>{organizing ? uiText("Organizing…") : uiText("AI distill intent")}</span>
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => { setIntentDraft(''); setEditingIntent(true); }}
+              >
+                <Icon name="pencil" size={11} />
+                <span>{uiText("Add intent")}</span>
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <ol className="review-thread-msgs">
@@ -364,10 +474,14 @@ export function ReviewNoteDetail({
           <span>{thread.status === 'resolved' ? uiText("Reopen") : uiText("Resolve")}</span>
         </button>
         {thread.status !== 'resolved' && !isAgentThread && (
-          <button type="button" className="small-button" disabled={busy} onClick={onAskAgent}>
-            <Icon name="chat" size={13} />
-            <span>{thread.handoff ? uiText("Nudge Agent") : uiText("Ask Agent")}</span>
-          </button>
+          <StickyHandoffSplitButton
+            client={client}
+            projectId={snapshot.project.id}
+            verb={thread.handoff ? 'nudge' : 'ask'}
+            variant="subtle"
+            busy={busy}
+            onDispatch={onAskAgent}
+          />
         )}
         <button type="button" className="small-button" disabled={busy} onClick={onExport} title={uiText("Preview and export offline read-only evidence bundle")}>
           <Icon name="download" size={13} />

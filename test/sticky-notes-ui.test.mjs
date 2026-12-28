@@ -32,7 +32,24 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   await fs.writeFile(path.join(projDir, 'data', 'de.csv'), csv);
   await fs.writeFile(path.join(projDir, 'scripts', 'run.R'), 'df <- read.csv("data/de.csv")\nfiltered <- subset(df, P_ADJ < 0.05)\n');
 
-  const service = await new RhoService({ root, stateDir, port: 0, example: false, coreBinary: '/missing', rscript: '/missing' }).start();
+  const service = await new RhoService({
+    root,
+    stateDir,
+    port: 0,
+    example: false,
+    coreBinary: '/missing',
+    rscript: '/missing',
+    stickyIntent: async (_project, req) => ({
+      items: req.notes.map(n => ({
+        annotationId: n.annotationId,
+        intent: n.annotationId === 'note-r-1' ? '核实 P_ADJ 过滤阈值' : '保留 P_ADJ 原始数值列',
+      })),
+      backend: 'claude-acp',
+      backendName: 'Claude Code',
+      model: 'claude-test',
+      durationMs: 12,
+    }),
+  }).start();
   t.after(async () => {
     try { await service.close(); }
     finally { await fs.rm(root, { recursive: true, force: true }); }
@@ -64,7 +81,6 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
     expectedVersion: 0,
     changeId: 'c-r1',
     kind: 'question',
-    stance: 'revise',
     pinned: true,
     text: 'Check P_ADJ threshold',
     anchor: { kind: 'document', documentId: doc.id, version: doc.version, from: 30, to: 66, path: 'scripts/run.R', lines: [2, 2] },
@@ -85,19 +101,26 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.addInitScript(() => {
+  await page.addInitScript(pid => {
     localStorage.setItem('rho.theme.v1', JSON.stringify({ mode: 'dark', preset: 'obsidian' }));
-  });
+    // Pre-seed a deleted conversation target to verify zero silent fallback.
+    localStorage.setItem('rho.sticky.handoffTarget.v1:' + pid, JSON.stringify({
+      id: 'conv:deleted-session-99',
+      channel: 'rho-conversation',
+      label: 'Deleted Session',
+    }));
+  }, project.id);
 
   await page.goto(service.url + '/#project=' + project.id);
   await page.getByText('run.R', { exact: true }).first().click();
   await page.locator('.cm-content').first().waitFor();
 
-  // 1. Dark-mode sticky card: localized stance badge + translucent dark reply/edit textareas (never white box on white ink)
+  // 1. Dark-mode sticky card: no legacy 4-word stance dropdown, translucent dark reply/edit textareas, and split target button showing stale warning
   await page.locator('.rho-cm-sticky-pin.human').first().click();
   const card = page.locator('article.rho-postit.human').first();
   await card.waitFor();
-  assert.equal((await card.locator('.rho-postit-stance').innerText()).trim(), '修订');
+  assert.equal(await card.locator('.rho-postit-stance').count(), 0);
+  assert.match(await card.locator('.rho-target-split').innerText(), /目标离线/);
 
   await card.getByRole('button', { name: '回复' }).click();
   await card.locator('.rho-postit-reply-box textarea').fill('dark reply');
@@ -115,16 +138,24 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   assert.ok(editBg && editBg.a <= 0.25, `Expected dark-translucent edit textarea background, got ${editStyle}`);
   await card.locator('.rho-postit-tool[aria-label="收起便签"]').click();
 
-  // 1b. Composer stays minimal (no stance chips) and clearly labels "仅贴便签" vs "贴上并问 Agent"
+  // 1b. Composer: minimal read-only toggle + "仅贴便签" + 4-channel Target Split Button (stale warning refuses silent fallback & clicking picker does not close composer)
   await page.locator('button.rho-view-notes-btn:not(.has-open)').first().click();
   const composer = page.locator('.rho-postit.composer');
   await composer.waitFor();
   assert.equal(await composer.locator('.rho-postit-stance-chip').count(), 0);
+  await composer.locator('.rho-postit-ro-toggle').waitFor();
   await composer.getByRole('button', { name: '仅贴便签' }).waitFor();
-  await composer.getByRole('button', { name: '贴上并问 Agent' }).waitFor();
+  await composer.locator('.rho-target-split-caret').click();
+  const targetMenu = page.locator('.rho-target-menu');
+  await targetMenu.waitFor();
+  assert.match(await targetMenu.locator('.rho-target-menu-warn').innerText(), /Deleted Session/);
+  await targetMenu.getByRole('menuitemradio', { name: /仅复制指令/ }).click();
+  // Composer stayed open and split button updated to chosen target!
+  await composer.waitFor();
+  assert.match(await composer.locator('.rho-target-split').innerText(), /贴上并复制/);
   await page.keyboard.press('Escape');
 
-  // 2. Sticky board (便签墙) management UI: renamed topbar button, target thumbnails, exact sub-locations, grouping, and jump-to-note
+  // 2. Sticky board (便签墙): AI organize intents + dynamic intent chips + read-only filter + target thumbnails + grouping + jump-to-note
   assert.match(await page.locator('.topbar').innerText(), /便签/);
   await page.locator('.nav-review-card').click();
   const drawer = page.locator('.review-drawer');
@@ -134,8 +165,18 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   assert.match(listText, /2 项待解决/);
   assert.match(listText, /L2/);
   assert.match(listText, /列 P_ADJ/);
+  assert.match(listText, /只读/);
   assert.ok(!listText.includes('operator'), 'Local notes should display localized You instead of raw operator');
   assert.ok(!listText.includes('Column P_ADJ'), 'Table column subloc should be localized in zh-CN');
+  assert.equal(await drawer.locator('.review-stance-filter').count(), 0, 'Hardcoded 4-word stance filter row should be gone');
+
+  // Trigger AI Organize Intents -> hits /api/browser/notes/intent and populates Agentic intents on cards
+  await drawer.locator('.review-ai-intent-btn').click();
+  await drawer.locator('.review-card-intent', { hasText: '核实 P_ADJ 过滤阈值' }).waitFor();
+  await drawer.locator('.review-card-intent', { hasText: '保留 P_ADJ 原始数值列' }).waitFor();
+  // Dynamic intent pills appear in filter bar
+  await drawer.locator('.review-intent-pill', { hasText: '核实 P_ADJ 过滤阈值' }).waitFor();
+
   // Target thumbnails render for code and table notes
   await drawer.locator('.note-thumb.is-code').first().waitFor();
   await drawer.locator('.note-thumb.is-table').first().waitFor();
@@ -145,11 +186,13 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   await drawer.locator('.review-file-group').first().waitFor();
   assert.equal(await drawer.locator('.review-file-group').count(), 2);
 
-  // Jump from table note card -> opens table and unfolds note clear of the ReviewDrawer
+  // Jump from table note card -> opens table and unfolds note with Read-only badge & AI intent clear of the Sticky Board
   await drawer.locator('.review-card').filter({ hasText: 'Keep P_ADJ column raw' }).locator('.review-card-act').last().click();
   await page.locator('.ag-root').first().waitFor();
   const jumpedCard = page.locator('article.rho-postit.human').first();
   await jumpedCard.waitFor();
+  await jumpedCard.locator('.rho-postit-readonly-pill').waitFor();
+  await jumpedCard.locator('.rho-postit-intent-chip', { hasText: '保留 P_ADJ 原始数值列' }).waitFor();
   const overlap = await page.evaluate(() => {
     const postit = document.querySelector('article.rho-postit')?.getBoundingClientRect();
     const panel = document.querySelector('.review-drawer')?.getBoundingClientRect();

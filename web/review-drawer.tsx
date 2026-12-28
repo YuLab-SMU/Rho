@@ -1,13 +1,15 @@
 import { getLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { describeAnchor, EPISTEMIC_STANCES, suggestEpistemicStance, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
+import { describeAnchor } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { type Ref, reviewPath } from '../src/recorded-files.js';
 import { Icon, type IconName } from './icons.js';
 import { useImeGuard } from './platform.js';
 import { useStudioCollab } from './studio-collab.js';
-import { localizeAnchorLabel, requestStickyFocus, stanceCopy, stanceLabel } from './sticky-meta.js';
+import { deliveryNoticeText, localizeAnchorLabel, requestStickyFocus } from './sticky-meta.js';
+import { StickyHandoffSplitButton } from './sticky-target-picker.js';
+import type { StickyHandoffTarget } from './sticky-handoff.js';
 import { ReviewNoteCard, ReviewNoteDetail, type AnchorSummary } from './review-drawer-views.js';
 import { Reader } from './result-reader.js';
 import { EvidenceExport } from './review.js';
@@ -102,7 +104,8 @@ export function ReviewDrawer({
   const projectId = snapshot.project.id;
   const threads = snapshot.annotations ?? [];
   const [filter, setFilter] = useState<FilterKind>('open');
-  const [stanceFilter, setStanceFilter] = useState<EpistemicStance | 'all'>('all');
+  const [readOnlyFilter, setReadOnlyFilter] = useState(false);
+  const [intentFilter, setIntentFilter] = useState<string>('all');
   const [groupByFile, setGroupByFile] = useState(false);
   const [query, setQuery] = useState('');
   const [loaded, setLoaded] = useState<any>(null);
@@ -110,13 +113,14 @@ export function ReviewDrawer({
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [organizing, setOrganizing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [readerRef, setReaderRef] = useState<Ref | null>(null);
   const [exportId, setExportId] = useState('');
   const [composingAnchor, setComposingAnchor] = useState<{ anchor: any; label: string; path?: string | null } | null>(null);
   const [composeText, setComposeText] = useState('');
-  const [composeStance, setComposeStance] = useState<EpistemicStance | null | undefined>(undefined);
+  const [composeReadOnly, setComposeReadOnly] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const searchIme = useImeGuard();
   const replyIme = useImeGuard();
@@ -129,7 +133,7 @@ export function ReviewDrawer({
     const info = anchorSummaryOf(initialAnchor, null, snapshot.resources);
     setComposingAnchor({ anchor: initialAnchor, label: info.location, path: info.path });
     setComposeText('');
-    setComposeStance(undefined);
+    setComposeReadOnly(false);
     onSelectId('');
     requestAnimationFrame(() => composeInputRef.current?.focus({ preventScroll: true }));
   }, [initialAnchor]);
@@ -155,13 +159,22 @@ export function ReviewDrawer({
   const thread = loaded?.annotationId === selectedId ? loaded : activeThreadSummary;
   const openCount = useMemo(() => threads.filter((t: any) => t.status !== 'resolved').length, [threads]);
   const resolvedCount = threads.length - openCount;
-  const availableStances = useMemo(() => {
-    const used = new Set<EpistemicStance>();
+  const readOnlyCount = useMemo(() => threads.filter((t: any) => t.stance === 'protect').length, [threads]);
+  const dynamicIntents = useMemo(() => {
+    const counts = new Map<string, number>();
     for (const t of threads as any[]) {
-      if (t.stance && EPISTEMIC_STANCES.includes(t.stance)) used.add(t.stance);
+      const intent = typeof t.intent === 'string' ? t.intent.trim() : '';
+      if (!intent) continue;
+      counts.set(intent, (counts.get(intent) ?? 0) + 1);
     }
-    return EPISTEMIC_STANCES.filter(st => used.has(st));
+    return [...counts.entries()].map(([intent, count]) => ({ intent, count }));
   }, [threads]);
+
+  useEffect(() => {
+    if (intentFilter !== 'all' && !dynamicIntents.some(item => item.intent === intentFilter)) {
+      setIntentFilter('all');
+    }
+  }, [dynamicIntents, intentFilter]);
 
   const filteredThreads = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -170,13 +183,14 @@ export function ReviewDrawer({
       .filter((t: any) => {
         if (filter === 'open' && t.status === 'resolved') return false;
         if (filter === 'resolved' && t.status !== 'resolved') return false;
-        if (stanceFilter !== 'all' && t.stance !== stanceFilter) return false;
+        if (readOnlyFilter && t.stance !== 'protect') return false;
+        if (intentFilter !== 'all' && (t.intent ?? '') !== intentFilter) return false;
         if (!q) return true;
         const info = anchorSummaryOf(t.anchor, t.source, snapshot.resources);
         const body = (t.messages ?? []).map((m: any) => m.draft?.text ?? '').join(' ');
-        return `${info.title} ${info.location} ${t.stance ?? ''} ${stanceLabel(t.stance)} ${body}`.toLowerCase().includes(q);
+        return `${info.title} ${info.location} ${t.intent ?? ''} ${body}`.toLowerCase().includes(q);
       });
-  }, [threads, filter, stanceFilter, query, snapshot.resources]);
+  }, [threads, filter, readOnlyFilter, intentFilter, query, snapshot.resources]);
 
   const groupedByFile = useMemo(() => {
     if (!groupByFile) return null;
@@ -221,7 +235,7 @@ export function ReviewDrawer({
       const anchor = { kind: 'resource', resource: ref, path: targetPath };
       setComposingAnchor({ anchor, label: targetPath.split('/').at(-1) ?? targetPath, path: targetPath });
       setComposeText('');
-      setComposeStance(undefined);
+      setComposeReadOnly(false);
       onSelectId('');
       requestAnimationFrame(() => composeInputRef.current?.focus({ preventScroll: true }));
     } catch (e: any) {
@@ -231,11 +245,7 @@ export function ReviewDrawer({
     }
   }
 
-  const suggestedStance = useMemo(() => suggestEpistemicStance(composeText), [composeText]);
-  const effectiveComposeStance: EpistemicStance | undefined =
-    composeStance === undefined ? suggestedStance?.stance : (composeStance ?? undefined);
-
-  async function submitCompose(alsoHandoff: boolean) {
+  async function submitCompose(handoffTarget?: StickyHandoffTarget) {
     if (!composingAnchor || !composeText.trim() || busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
@@ -243,19 +253,19 @@ export function ReviewDrawer({
       const trimmed = composeText.trim();
       const created = await client.call('annotation.create', {
         projectId, annotationId, expectedVersion: 0, changeId: 'create-' + annotationId,
-        kind: alsoHandoff || /[?？]/.test(trimmed) ? 'question' : 'note',
-        ...(effectiveComposeStance ? { stance: effectiveComposeStance } : {}),
+        kind: handoffTarget || /[?？]/.test(trimmed) ? 'question' : 'note',
+        ...(composeReadOnly ? { stance: 'protect' } : {}),
         pinned: true, text: trimmed, anchor: composingAnchor.anchor,
       } as never);
-      if (alsoHandoff) {
+      if (handoffTarget) {
         try {
-          const res = await collab.handoffNote(created);
-          setNotice(res.mode === 'copied' ? uiText("Note saved & prompt copied for Agent.") : uiText("Note saved & sent to active Agent."));
-        } catch {
-          setNotice(uiText("Note saved. Open an Agent conversation to ask about it."));
+          const res = await collab.handoffNote(created, handoffTarget);
+          setNotice(deliveryNoticeText(res));
+        } catch (err) {
+          setNotice(err instanceof Error ? `${uiText("Note saved.")} ${err.message}` : uiText("Note saved. Choose an Agent to ask about it."));
         }
       }
-      setComposingAnchor(null); setComposeText(''); onClearInitialAnchor();
+      setComposingAnchor(null); setComposeText(''); setComposeReadOnly(false); onClearInitialAnchor();
       onSelectId(created.annotationId); setLoaded(created);
     } catch (e: any) {
       setError(e?.error?.message ?? e?.message ?? uiText("Could not save review note."));
@@ -309,26 +319,96 @@ export function ReviewDrawer({
     } finally { setBusy(false); }
   }
 
-  async function updateStance(target: any, nextStance: EpistemicStance | null) {
+  async function toggleReadOnly(target: any) {
     if (!target || busy) return;
+    setBusy(true); setError('');
+    try {
+      const nextStance = target.stance === 'protect' ? null : 'protect';
+      const updated = await client.call('annotation.update', {
+        projectId, annotationId: target.annotationId, expectedVersion: target.version,
+        changeId: 'ro-' + crypto.randomUUID().slice(0, 12), stance: nextStance,
+      } as never);
+      if (thread?.annotationId === target.annotationId) setLoaded(updated);
+    } catch (e: any) {
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update read-only guard."));
+    } finally { setBusy(false); }
+  }
+
+  async function updateIntent(target: any, nextIntent: string | null) {
+    if (!target || busy) return;
+    const cleaned = nextIntent === null ? null : nextIntent.replace(/\s+/g, ' ').trim();
+    if (cleaned === (target.intent ?? null) || (cleaned === '' && !target.intent)) return;
     setBusy(true); setError('');
     try {
       const updated = await client.call('annotation.update', {
         projectId, annotationId: target.annotationId, expectedVersion: target.version,
-        changeId: 'stance-' + crypto.randomUUID().slice(0, 12), stance: nextStance,
+        changeId: 'intent-' + crypto.randomUUID().slice(0, 12), intent: cleaned || null,
       } as never);
       if (thread?.annotationId === target.annotationId) setLoaded(updated);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? uiText("Could not update stance."));
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update intent."));
     } finally { setBusy(false); }
   }
 
-  async function askAgentOnThread(target: any) {
+  async function organizeIntents(targets: any[]) {
+    const candidates = targets
+      .filter((t: any) => t && t.status !== 'resolved' && String(t.messages?.[0]?.draft?.text ?? '').trim())
+      .slice(0, 24);
+    if (!candidates.length || organizing || busy) return;
+    setOrganizing(true); setError(''); setNotice('');
+    try {
+      const payload = candidates.map((t: any) => {
+        const info = anchorSummaryOf(t.anchor, t.source, snapshot.resources);
+        const excerpt = typeof t.source?.text === 'string' ? t.source.text.slice(0, 240) : undefined;
+        return {
+          annotationId: String(t.annotationId),
+          anchorSummary: info.location,
+          text: String(t.messages?.[0]?.draft?.text ?? ''),
+          ...(excerpt ? { excerpt } : {}),
+          ...(t.stance === 'protect' ? { isReadOnly: true } : {}),
+          ...(typeof t.intent === 'string' && t.intent ? { existingIntent: t.intent } : {}),
+        };
+      });
+      const result = await client.synthesizeStickyIntents({
+        projectId,
+        locale: getLanguage().locale,
+        notes: payload,
+      });
+      let applied = 0;
+      const byId = new Map(candidates.map((t: any) => [String(t.annotationId), t]));
+      for (const item of result.items) {
+        const orig = byId.get(item.annotationId);
+        if (!orig || orig.intent === item.intent) continue;
+        try {
+          const updated = await client.call('annotation.update', {
+            projectId,
+            annotationId: orig.annotationId,
+            expectedVersion: orig.version,
+            changeId: 'ai-intent-' + crypto.randomUUID().slice(0, 10),
+            intent: item.intent,
+          } as never);
+          if (thread?.annotationId === orig.annotationId) setLoaded(updated);
+          applied++;
+        } catch { /* skip stale note if concurrently updated */ }
+      }
+      setNotice(
+        applied > 0
+          ? uiText("AI organized {0} note intents · {1}", applied, result.backendName)
+          : uiText("Intents are already up to date · {0}", result.backendName),
+      );
+    } catch (e: any) {
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not organize sticky note intents."));
+    } finally {
+      setOrganizing(false);
+    }
+  }
+
+  async function askAgentOnThread(target: any, dest: StickyHandoffTarget) {
     if (!target || busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const res = await collab.handoffNote(target);
-      setNotice(res.mode === 'dispatched' ? uiText("Sent to active Agent.") : uiText("Prompt copied to clipboard."));
+      const res = await collab.handoffNote(target, dest);
+      setNotice(deliveryNoticeText(res));
     } catch (e: any) {
       setError(e?.message ?? uiText("Could not send note to Agent."));
     } finally { setBusy(false); }
@@ -422,37 +502,36 @@ export function ReviewDrawer({
             {...composeIme.bind}
             onKeyDown={e => {
               if (composeIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
-              if (composeIme.isSubmitKey(e) && composeText.trim()) { e.preventDefault(); void submitCompose(false); }
+              if (composeIme.isSubmitKey(e) && composeText.trim()) { e.preventDefault(); void submitCompose(); }
               else if (composeIme.isEscape(e)) { e.preventDefault(); e.stopPropagation(); setComposingAnchor(null); onClearInitialAnchor(); }
             }}
           />
-          <div className="review-stance-row" role="group" aria-label={uiText("Review stance")}>
-            {EPISTEMIC_STANCES.map(st => {
-              const active = effectiveComposeStance === st;
-              return (
-                <button
-                  key={st}
-                  type="button"
-                  className={'review-stance-chip stance-' + st + (active ? ' active' : '')}
-                  aria-pressed={active}
-                  title={stanceCopy[st].hint()}
-                  onClick={() => setComposeStance(curr => (curr === st ? null : st))}
-                >
-                  {stanceCopy[st].label()}
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            className={'review-readonly-toggle' + (composeReadOnly ? ' active' : '')}
+            aria-pressed={composeReadOnly}
+            disabled={busy}
+            onClick={() => setComposeReadOnly(v => !v)}
+          >
+            <Icon name="lock" size={12} />
+            <span>{uiText("Read-only discussion · keep anchored file untouched")}</span>
+          </button>
           <div className="review-compose-actions">
             <button type="button" className="small-button" disabled={busy} onClick={() => { setComposingAnchor(null); onClearInitialAnchor(); }}>
               {getLanguage().t.cancel}
             </button>
-            <button type="button" className="small-button" disabled={busy || !composeText.trim()} onClick={() => void submitCompose(false)}>
+            <button type="button" className="small-button" disabled={busy || !composeText.trim()} onClick={() => void submitCompose()}>
               {uiText("Stick only")}
             </button>
-            <button type="button" className="small-button primary" disabled={busy || !composeText.trim()} onClick={() => void submitCompose(true)}>
-              {uiText("Stick & Ask Agent")}
-            </button>
+            <StickyHandoffSplitButton
+              client={client}
+              projectId={projectId}
+              verb="stick-and-ask"
+              variant="primary"
+              disabled={!composeText.trim()}
+              busy={busy}
+              onDispatch={target => void submitCompose(target)}
+            />
           </div>
         </div>
       ) : thread && threadInfo ? (
@@ -464,6 +543,7 @@ export function ReviewDrawer({
           principalId={principalId}
           canReview={canReview}
           busy={busy}
+          organizing={organizing}
           agentInfo={collab.agentInfo}
           replyText={replyText}
           setReplyText={setReplyText}
@@ -475,11 +555,13 @@ export function ReviewDrawer({
           editIme={editIme}
           onJump={threadInfo.path && onOpenPath ? () => jumpToThread(thread) : undefined}
           onOpenSnapshot={setReaderRef}
-          onUpdateStance={next => void updateStance(thread, next)}
+          onToggleReadOnly={() => void toggleReadOnly(thread)}
+          onUpdateIntent={next => void updateIntent(thread, next)}
+          onOrganizeIntent={() => void organizeIntents([thread])}
           onSaveEdit={(id, orig) => void saveMessageEdit(id, orig)}
           onSubmitReply={res => void submitReply(res)}
           onToggleStatus={() => void toggleStatus(thread)}
-          onAskAgent={() => void askAgentOnThread(thread)}
+          onAskAgent={dest => void askAgentOnThread(thread, dest)}
           onExport={() => setExportId(thread.annotationId)}
           onDelete={() => void deleteThread(thread)}
         />
@@ -506,18 +588,32 @@ export function ReviewDrawer({
                     </button>
                   ))}
                 </div>
-                {threads.length > 1 && (
-                  <button
-                    type="button"
-                    className={'icon-button review-group-btn' + (groupByFile ? ' active' : '')}
-                    aria-pressed={groupByFile}
-                    aria-label={groupByFile ? uiText("List view") : uiText("Group by file")}
-                    title={groupByFile ? uiText("List view") : uiText("Group by file")}
-                    onClick={() => setGroupByFile(v => !v)}
-                  >
-                    <Icon name={groupByFile ? 'list' : 'folder'} size={14} />
-                  </button>
-                )}
+                <span className="review-filter-tools">
+                  {openCount > 0 && canReview && (
+                    <button
+                      type="button"
+                      className={'review-ai-intent-btn' + (organizing ? ' busy' : '')}
+                      disabled={organizing || busy}
+                      title={uiText("Use your local AI Agent (read-only) to summarize concrete intents for open sticky notes")}
+                      onClick={() => void organizeIntents(threads.filter((t: any) => t.status !== 'resolved'))}
+                    >
+                      <Icon name="spark" size={12} />
+                      <span>{organizing ? uiText("Organizing…") : uiText("AI organize")}</span>
+                    </button>
+                  )}
+                  {threads.length > 1 && (
+                    <button
+                      type="button"
+                      className={'icon-button review-group-btn' + (groupByFile ? ' active' : '')}
+                      aria-pressed={groupByFile}
+                      aria-label={groupByFile ? uiText("List view") : uiText("Group by file")}
+                      title={groupByFile ? uiText("List view") : uiText("Group by file")}
+                      onClick={() => setGroupByFile(v => !v)}
+                    >
+                      <Icon name={groupByFile ? 'list' : 'folder'} size={14} />
+                    </button>
+                  )}
+                </span>
               </div>
 
               {threads.length > 1 && (
@@ -526,7 +622,7 @@ export function ReviewDrawer({
                   <input
                     type="text"
                     value={query}
-                    placeholder={uiText("Filter by file, stance, or note…")}
+                    placeholder={uiText("Filter by file, intent, or note…")}
                     aria-label={uiText("Filter review notes")}
                     spellCheck={false}
                     onChange={e => setQuery(e.target.value)}
@@ -536,28 +632,44 @@ export function ReviewDrawer({
                 </div>
               )}
 
-              {availableStances.length > 1 && (
-                <div className="review-stance-filter" role="group" aria-label={uiText("Review stance")}>
-                  <button
-                    type="button"
-                    className={'review-stance-pill' + (stanceFilter === 'all' ? ' active' : '')}
-                    aria-pressed={stanceFilter === 'all'}
-                    onClick={() => setStanceFilter('all')}
-                  >
-                    {uiText("All stances")}
-                  </button>
-                  {availableStances.map(st => (
+              {(readOnlyCount > 0 || dynamicIntents.length > 0) && (
+                <div className="review-intent-filter" role="group" aria-label={uiText("Filter by intent or read-only")}>
+                  {readOnlyCount > 0 && (
                     <button
-                      key={st}
                       type="button"
-                      className={'review-stance-pill stance-' + st + (stanceFilter === st ? ' active' : '')}
-                      aria-pressed={stanceFilter === st}
-                      onClick={() => setStanceFilter(curr => (curr === st ? 'all' : st))}
+                      className={'review-intent-pill is-ro' + (readOnlyFilter ? ' active' : '')}
+                      aria-pressed={readOnlyFilter}
+                      onClick={() => setReadOnlyFilter(v => !v)}
                     >
-                      <span className={'review-stance-dot stance-' + st} aria-hidden="true" />
-                      {stanceCopy[st].label()}
+                      <Icon name="lock" size={10} />
+                      <span>{uiText("Read-only ({0})", readOnlyCount)}</span>
                     </button>
-                  ))}
+                  )}
+                  {dynamicIntents.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className={'review-intent-pill' + (intentFilter === 'all' ? ' active' : '')}
+                        aria-pressed={intentFilter === 'all'}
+                        onClick={() => setIntentFilter('all')}
+                      >
+                        {uiText("All intents")}
+                      </button>
+                      {dynamicIntents.slice(0, 8).map(item => (
+                        <button
+                          key={item.intent}
+                          type="button"
+                          className={'review-intent-pill' + (intentFilter === item.intent ? ' active' : '')}
+                          aria-pressed={intentFilter === item.intent}
+                          title={item.intent}
+                          onClick={() => setIntentFilter(curr => (curr === item.intent ? 'all' : item.intent))}
+                        >
+                          <Icon name="spark" size={10} />
+                          <span>{item.intent}</span>
+                        </button>
+                      ))}
+                    </>
+                  )}
                 </div>
               )}
             </div>

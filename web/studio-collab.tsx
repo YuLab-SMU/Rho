@@ -1,7 +1,10 @@
 import { uiText } from './i18n/messages.js';
 import { createContext, useContext } from 'react';
+import type { WorkspaceSnapshot } from '../src/browser.js';
+import type { ConnectedExternalAgent, ExternalSessionItem } from '../src/connection-activity.js';
 import type { AnnotationUpdateOutput } from '../src/contracts/contract.generated.js';
 import type { LiveSubLocus } from '../src/studio-agents.js';
+import type { StickyHandoffChannel, StickyHandoffTarget } from './sticky-handoff.js';
 
 export interface IntentPreviewItem {
   previewId: string;
@@ -31,14 +34,28 @@ export interface IntentPreviewItem {
 
 export interface NoteDelivery {
   version: number;
-  mode: 'dispatched' | 'copied';
+  mode: 'dispatched' | 'queued-copied' | 'queued' | 'copied';
+  targetChannel?: StickyHandoffChannel;
+  targetLabel?: string;
+  conversationId?: string;
+}
+
+export interface StickyHandoffContext {
+  projectId: string | null;
+  snapshot: WorkspaceSnapshot | null;
+  connectAgents: readonly ConnectedExternalAgent[];
+  externalSessions: readonly ExternalSessionItem[];
+  panelConversation: string | null;
+  isLink: boolean;
+  openConversation: (conversationId: string) => void;
 }
 
 export interface StudioCollabValue {
   loci: readonly LiveSubLocus[];
   previews: readonly IntentPreviewItem[];
+  handoffContext?: StickyHandoffContext;
   agentInfo: (principal: string) => { name: string; markName: string; isAgent: boolean };
-  handoffNote: (thread: Pick<AnnotationUpdateOutput, 'annotationId' | 'version'>, targetConversationId?: string | null) => Promise<NoteDelivery>;
+  handoffNote: (thread: Pick<AnnotationUpdateOutput, 'annotationId' | 'version'>, target?: StickyHandoffTarget | string | null) => Promise<NoteDelivery>;
   noteNotice: (projectId: string, message: string) => void;
   openPath: (path: string) => void;
   clearPreview: (previewId: string) => Promise<void>;

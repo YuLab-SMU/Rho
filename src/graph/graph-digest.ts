@@ -92,16 +92,19 @@ export function formatDigest(this: Pick<HotWorkGraphPorts,
   const previewSteps = shownNotes.length === 1 ? [800, 600, 480, 380, 300, 260, 220, 140, 96] : [320, 240, 160, 110, 72];
   for (const note of shownNotes) {
     const stancePart = note.stance ? `,STANCE=${note.stance}` : note.suggestedStance ? `,HINT=${note.suggestedStance}` : '';
+    const intentPart = note.intent ? `,INTENT="${clipText(redactSecrets(note.intent), 48)}"` : '';
     const baseFlags = [
       ...(note.handedOff ? ['HANDED-OFF'] : []),
       ...(note.unread ? ['UNREAD'] : []),
     ].join(',');
-    const tag = (baseFlags || stancePart) ? `[${baseFlags}${baseFlags && stancePart ? stancePart : stancePart.replace(/^,/, '')}] ` : '';
+    const metaTail = stancePart + intentPart;
+    const tag = (baseFlags || metaTail) ? `[${baseFlags}${baseFlags && metaTail ? metaTail : metaTail.replace(/^,/, '')}] ` : '';
     const resTag = note.resource ? `, res=${note.resource.id.slice(0, 8)}@${note.resource.version.slice(0, 8)}` : '';
     const vTag = typeof note.version === 'number' ? `, v=${note.version}` : '';
     const epochTag = note.handedOff && typeof note.handoffEpoch === 'number' ? `, epoch=${note.handoffEpoch}` : '';
+    const targetTag = note.handedOff && note.handoffTarget?.label ? `, to=${clipText(note.handoffTarget.label, 36)}` : '';
     const claimTag = note.claim ? `, claimed=${note.claim.label || note.claim.principal}` : '';
-    const anchor = `${clipText(note.anchorSummary, 96)}${resTag}${vTag}${epochTag}${claimTag}`;
+    const anchor = `${clipText(note.anchorSummary, 96)}${resTag}${vTag}${epochTag}${targetTag}${claimTag}`;
     const cleanPreview = redactSecrets(note.preview);
     let appended = false;
     for (const maxChars of previewSteps) {

@@ -379,7 +379,8 @@ export function buildPerspectiveSummary(options: {
   const openOrDeferred: string[] = [];
   for (const n of openNotes.slice(0, 4)) {
     const stance = n.stance ?? n.suggestedStance;
-    openOrDeferred.push(`note:${n.annotationId}${stance ? ` [${stance}]` : ''} (${n.anchorSummary})`);
+    const tag = n.intent ? `${stance ? `${stance}: ` : ''}${n.intent}` : stance;
+    openOrDeferred.push(`note:${n.annotationId}${tag ? ` [${tag}]` : ''} (${n.anchorSummary})`);
   }
   if (unconsumedInputs.length > 0) {
     openOrDeferred.push(`SCOPE unconsumed inputs: ${unconsumedInputs.slice(0, 3).join(', ')}`);

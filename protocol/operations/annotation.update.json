@@ -63,6 +63,14 @@
           {
             "additionalProperties": false,
             "properties": {
+              "targetChannel": {
+                "enum": [
+                  "rho-conversation",
+                  "new-conversation",
+                  "external-agent",
+                  "copy-prompt"
+                ]
+              },
               "targetConversationId": {
                 "anyOf": [
                   {
@@ -73,10 +81,32 @@
                     "type": "null"
                   }
                 ]
+              },
+              "targetLabel": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "targetPrincipal": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
               }
             },
             "required": [],
             "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "intent": {
+        "anyOf": [
+          {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
           },
           {
             "type": "null"
@@ -121,7 +151,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_fbc48cf3"
+    "$ref": "shared.json#/definitions/createOutput_08e43213"
   },
   "description": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message."
 }

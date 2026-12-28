@@ -171,7 +171,7 @@ button.rho-quick-note:hover {
 }
 
 .rho-postit.composer {
-  width: 316px;
+  width: 344px;
 }
 
 .rho-postit.agent {
@@ -1436,4 +1436,451 @@ button.rho-quick-note:hover {
 :root[data-rho-scheme="dark"] .cm-line.rho-note-line-agent {
   background: rgba(122, 144, 248, 0.09);
   border-left-color: rgba(148, 168, 255, 0.54) !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Read-only guard pill, Agentic intent strip & 4-Channel Target Split Button
+ * --------------------------------------------------------------------------- */
+.rho-postit-readonly-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-verified) 32%, transparent);
+  background: color-mix(in srgb, var(--color-verified) 12%, transparent);
+  color: var(--color-verified-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  flex: none;
+}
+
+.rho-postit-ro-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--postit-chip-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--postit-muted);
+  font-size: 10.5px;
+  font-weight: 540;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.rho-postit-ro-toggle:hover:not(:disabled) {
+  background: var(--postit-hover-bg);
+  color: var(--postit-ink);
+}
+
+.rho-postit-ro-toggle.active {
+  border-color: color-mix(in srgb, var(--color-verified) 45%, transparent);
+  background: color-mix(in srgb, var(--color-verified) 14%, transparent);
+  color: var(--color-verified-text);
+}
+
+.rho-postit-intent-bar {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--postit-rule);
+  background: color-mix(in srgb, var(--postit-strip) 70%, transparent);
+}
+
+.rho-postit-intent-view {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rho-postit-intent-chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--postit-ink);
+  font-size: 11.5px;
+  font-weight: 560;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rho-postit-intent-chip > svg {
+  flex: none;
+  color: var(--postit-link-accent);
+}
+
+.rho-postit-intent-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rho-postit-intent-chip:hover:not(:disabled) {
+  background: var(--postit-hover-bg);
+}
+
+.rho-postit-intent-clear {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--postit-muted);
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.rho-postit-intent-clear:hover {
+  opacity: 1;
+  background: var(--postit-hover-bg);
+  color: var(--postit-ink);
+}
+
+.rho-postit-intent-edit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rho-postit-intent-edit > svg {
+  flex: none;
+  color: var(--postit-link-accent);
+}
+
+.rho-postit-intent-edit input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--postit-chip-border);
+  border-radius: 6px;
+  background: var(--postit-input-bg);
+  color: var(--postit-ink);
+  font-size: 11.5px;
+}
+
+.rho-postit-intent-edit input:focus {
+  outline: none;
+  border-color: var(--postit-link-accent);
+  background: var(--postit-input-focus-bg);
+}
+
+.rho-view-notes-item-intent {
+  display: block;
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--color-amber-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Split target button */
+.rho-target-split {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 7px;
+  overflow: hidden;
+  flex: none;
+  max-width: 196px;
+}
+
+.rho-target-split button {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.rho-target-split-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 168px;
+}
+
+.rho-target-split-mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.rho-target-split-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rho-target-split-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.rho-target-split-caret svg {
+  transform: rotate(90deg);
+}
+
+.rho-target-split.variant-primary {
+  background: var(--postit-btn-bg, var(--color-amber));
+  color: var(--postit-btn-fg, #ffffff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.rho-target-split.variant-primary .rho-target-split-main {
+  min-height: 26px;
+  padding: 2px 8px 2px 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.rho-target-split.variant-primary .rho-target-split-caret {
+  width: 22px;
+  min-height: 26px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+:root[data-rho-scheme="dark"] .rho-target-split.variant-primary .rho-target-split-caret {
+  border-left-color: rgba(20, 14, 4, 0.24);
+}
+
+.rho-target-split.variant-primary button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.rho-target-split.variant-primary button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rho-target-split.variant-subtle {
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.rho-target-split.variant-subtle .rho-target-split-main {
+  min-height: 28px;
+  padding: 2px 8px 2px 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 540;
+}
+
+.rho-target-split.variant-subtle .rho-target-split-caret {
+  width: 22px;
+  min-height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-muted);
+  border-left: 1px solid var(--color-hairline);
+}
+
+.rho-target-split.variant-subtle button:hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.rho-target-split.variant-inline {
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--postit-link-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--postit-link-accent) 9%, transparent);
+  color: var(--postit-link-accent);
+}
+
+.rho-target-split.variant-inline .rho-target-split-main {
+  min-height: 22px;
+  padding: 1px 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rho-target-split.variant-inline .rho-target-split-caret {
+  width: 18px;
+  min-height: 22px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border-left: 1px solid color-mix(in srgb, var(--postit-link-accent) 22%, transparent);
+}
+
+.rho-target-split.variant-inline button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--postit-link-accent) 16%, transparent);
+}
+
+.rho-target-split.is-warn.variant-subtle,
+.rho-target-split.is-warn.variant-inline {
+  border-color: color-mix(in srgb, var(--color-amber) 55%, transparent);
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+
+/* Portaled Target Picker Menu */
+.rho-target-menu {
+  width: 280px;
+  max-width: calc(100vw - 20px);
+  max-height: min(448px, calc(100vh - 24px));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 82%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  color: var(--color-ink);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.34), 0 2px 10px -2px rgba(0, 0, 0, 0.14);
+  font-family: var(--font-ui);
+  scrollbar-width: thin;
+}
+
+.rho-target-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 6px 5px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.rho-target-menu-head span {
+  font-size: 11.5px;
+  font-weight: 620;
+  color: var(--color-ink);
+}
+
+.rho-target-menu-head small {
+  font-size: 10px;
+  color: var(--color-meta);
+}
+
+.rho-target-menu-warn {
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--color-amber) 38%, transparent);
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.rho-target-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rho-target-menu-label {
+  padding: 3px 6px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-meta);
+}
+
+.rho-target-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rho-target-menu-item:hover {
+  background: var(--color-hover);
+}
+
+.rho-target-menu-item.active {
+  background: var(--color-selected);
+}
+
+.rho-target-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--color-muted);
+}
+
+.rho-target-menu-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rho-target-menu-body strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.rho-target-menu-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rho-target-menu-body small {
+  font-size: 10.5px;
+  color: var(--color-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rho-target-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-verified);
+  flex: none;
+}
+
+.rho-target-live-dot.ext {
+  background: var(--color-accent);
 }

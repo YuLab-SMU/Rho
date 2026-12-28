@@ -112,8 +112,10 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       annotationId: n.annotationId,
       handedOff: n.handedOff,
       ...(typeof n.handoffEpoch === 'number' ? { handoffEpoch: n.handoffEpoch } : {}),
+      ...(n.handoffTarget ? { handoffTarget: n.handoffTarget } : {}),
       ...(n.stance ? { stance: n.stance } : {}),
       ...(n.suggestedStance ? { suggestedStance: n.suggestedStance } : {}),
+      ...(n.intent ? { intent: n.intent } : {}),
       ...(n.claim ? { claim: { principal: n.claim.principal, ...(n.claim.label ? { label: n.claim.label } : {}), expiresAt: n.claim.expiresAt } } : {}),
       unread: n.unread,
       anchorSummary: clipText(n.anchorSummary, 96),
@@ -160,11 +162,13 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     }
     for (const n of compactNotes) {
       const stanceTag = n.stance ? `,STANCE=${n.stance}` : n.suggestedStance ? `,HINT=${n.suggestedStance}` : '';
+      const intentTag = n.intent ? `,INTENT="${clipText(n.intent, 36)}"` : '';
       const baseFlags = [
         ...(n.handedOff ? ['HANDED-OFF'] : []),
         ...(n.unread ? ['UNREAD'] : []),
       ].join(',');
-      const tag = (baseFlags || stanceTag) ? `[${baseFlags}${baseFlags && stanceTag ? stanceTag : stanceTag.replace(/^,/, '')}] ` : '';
+      const metaTail = stanceTag + intentTag;
+      const tag = (baseFlags || metaTail) ? `[${baseFlags}${baseFlags && metaTail ? metaTail : metaTail.replace(/^,/, '')}] ` : '';
       topoLines.push(`★ note:${n.annotationId} ${tag}(${clipText(n.anchorSummary, 64)}): "${clipText(n.preview, 96)}"`);
     }
     for (const pLine of formatPerspectiveDigestLines(this.perspective, rankedOpenNotes)) {

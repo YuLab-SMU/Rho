@@ -179,6 +179,8 @@ export interface ConversationPorts {
   describe?(project: Project, request: DescribeRequest): Promise<{ text: string; model: string | null; cost: Cost }>;
   // Optional override/test port for inline Notebook AI code generation & suggestions.
   codeAssist?(project: Project, request: import('./conversation/code.js').CodeAssistRequest): Promise<import('./conversation/code.js').CodeAssistResult>;
+  // Optional override/test port for read-only local AI organization of sticky note intents.
+  stickyIntent?(project: Project, request: import('./conversation/sticky-intent.js').StickyIntentRequest): Promise<import('./conversation/sticky-intent.js').StickyIntentResult>;
   modelFacts?(model: string): Promise<{ images: boolean; listed: string } | null>;
   // Whether the project's live R and Python sessions are selected, which the session is told about.
   notebook?(): boolean;

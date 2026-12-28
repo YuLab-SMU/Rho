@@ -34,6 +34,11 @@
         "minimum": 1,
         "type": "integer"
       },
+      "intent": {
+        "maxLength": 120,
+        "minLength": 1,
+        "type": "string"
+      },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -63,7 +68,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_fbc48cf3"
+    "$ref": "shared.json#/definitions/createOutput_08e43213"
   },
   "description": null
 }

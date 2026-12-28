@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 364038,
-    "sha256": "f84c17ce92b4b85a2cd806da09bb262dc85897df7505147d38d9d39582701409"
+    "bytes": 364722,
+    "sha256": "a821f8dc527026ee52084b12f672abd49b8ee7c1d1761e26b6c1f4461c9c02f8"
   },
   "operations": {
     "action.cancel": {
@@ -102,14 +102,14 @@
     "annotation.create": {
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
-      "bytes": 1564,
-      "sha256": "87bca86024216014e611ab349b2f65f7b8980ec33ce57002c9e37f64de3ebde3"
+      "bytes": 1666,
+      "sha256": "253bd993662d8954f06f0338ed4832a95307413fade535d27b41ae8e3ac4fe30"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
       "bytes": 1412,
-      "sha256": "a554342b2c2852d5ed6824ac76321d89d2383a90c255bfb50bfa220585f9b3f5"
+      "sha256": "3f822a51a44d1d879a1aef02e7d90173f25de3f203c451fd45a5725940afa21b"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
@@ -121,25 +121,25 @@
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
       "bytes": 269,
-      "sha256": "8cde19ff480dabf28df28ed139abb9643465cb4c27aac30faf11b827c3fe67bc"
+      "sha256": "9738579917f58cfc2222a55d8a47769244a50356c7cac5f57612f30488504132"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
       "bytes": 225,
-      "sha256": "176187719d78345c770194f4fcba8598a2c07be42d37e009a4c6b6d37e9b08e7"
+      "sha256": "d1bd1cd9fb6b18464e0ad098fa38950d38c95a18ee407952a0d3cc8e92ca9022"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 1397,
-      "sha256": "c1ba703bd58c131a0d88c33af4d9ca8e3580616e45dadc5317d5c014385c35a9"
+      "bytes": 1499,
+      "sha256": "dc6a7ea26a24b2211c5fc2fff681571d47a8e7829631cbff82e520da5504e273"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
-      "bytes": 2863,
-      "sha256": "64f3c4a6470d598d47c12c43855a3ca9b0ffe8da1e4ffc2787a3dd75d914a7c3"
+      "bytes": 3618,
+      "sha256": "b123ce7c1db71549a2c2878dabdb44de362661178a265afec42d089d7314fa6b"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",

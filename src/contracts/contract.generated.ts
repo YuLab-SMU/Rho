@@ -2318,8 +2318,12 @@ export interface RhoSharedCreateOutput {
     epoch?: number;
     requestedAt: string;
     requestedBy: string;
+    targetChannel?: 'rho-conversation' | 'new-conversation' | 'external-agent' | 'copy-prompt';
     targetConversationId?: string | null;
+    targetLabel?: string;
+    targetPrincipal?: string;
   } | null;
+  intent?: string;
   kind?: 'question' | 'note' | 'explanation';
   lastHandoffEpoch?: number;
   /**
@@ -4646,6 +4650,7 @@ export interface AnnotationCreateInput1 {
   changeId: string;
   draft?: RhoSharedDraft;
   expectedVersion: 0;
+  intent?: string;
   kind?: 'question' | 'note' | 'explanation';
   pinned?: boolean;
   projectId: string;
@@ -4696,6 +4701,7 @@ export interface AnnotationReplyInput1 {
   draft?: RhoSharedDraft;
   expectedVersion: number;
   handoffEpoch?: number;
+  intent?: string;
   projectId: string;
   replyTo?: string;
   resolve?: boolean;
@@ -4719,8 +4725,12 @@ export interface AnnotationUpdateInput {
   };
   expectedVersion: number;
   handoff?: {
+    targetChannel?: 'rho-conversation' | 'new-conversation' | 'external-agent' | 'copy-prompt';
     targetConversationId?: string | null;
+    targetLabel?: string;
+    targetPrincipal?: string;
   } | null;
+  intent?: string | null;
   pinned?: boolean;
   projectId: string;
   stance?: ('revise' | 'audit' | 'protect' | 'compare') | null;

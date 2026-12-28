@@ -10,7 +10,9 @@ export type ProjectSummary = RhoOutput<'project.list'>[number];
 import type { EntryPresentation, PluginPresentation } from '@rho-workspace/plugin-contracts';
 import type { RhoInput, RhoMethod, RhoOperationError, RhoOutput } from './contracts/contract.generated.js';
 import type { TaskMapState } from './task-frame.js';
+import type { StickyIntentInputNote, StickyIntentItem, StickyIntentResult } from './conversation/sticky-intent.js';
 export type { TaskMapState } from './task-frame.js';
+export type { StickyIntentInputNote, StickyIntentItem, StickyIntentResult };
 export type { EntryPresentation, PluginPresentation } from '@rho-workspace/plugin-contracts';
 export interface NativeAvailability { state: 'present' | 'missing' | 'unknown'; tool: string; scope: string; checkedAt: string; methods: string[]; title?: string; body?: string }
 export interface PluginSkill { id: string; version: string; digest: string; presentation?: EntryPresentation }
@@ -192,6 +194,12 @@ export class BrowserClient {
   }
   async localMcpTest(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<TestLocalMcpResult> {
     return this.browserPost('/api/browser/mcp/test', input, signal);
+  }
+  async synthesizeStickyIntents(
+    input: { projectId: string; notes: StickyIntentInputNote[]; locale?: string; backend?: string },
+    signal?: AbortSignal,
+  ): Promise<StickyIntentResult> {
+    return this.browserPost('/api/browser/notes/intent', input as unknown as Record<string, unknown>, signal ?? AbortSignal.timeout(55_000));
   }
   private async browserPost<T>(pathname: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     const fetcher = this.fetcher;

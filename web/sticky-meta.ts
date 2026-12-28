@@ -60,11 +60,13 @@ export interface StickyReceipt {
   who: { name: string; markName: string; isAgent: boolean } | null;
 }
 
-const handoffReceipts = {
-  dispatched: { get shortText() { return uiText("Sent to Agent"); }, get title() { return uiText("Message sent to the conversation"); } },
-  copied: { get shortText() { return uiText("Prompt copied"); }, get title() { return uiText("Paste the prompt into your Agent conversation."); } },
-  requested: { get shortText() { return uiText("Requested"); }, get title() { return uiText("Handoff requested. Check the conversation to confirm delivery."); } },
-};
+export function deliveryNoticeText(res: NoteDelivery): string {
+  const who = res.targetLabel;
+  if (res.mode === 'dispatched') return who ? uiText("Sent to {0}.", who) : uiText("Sent to active Agent.");
+  if (res.mode === 'queued-copied') return who ? uiText("Queued for {0} & prompt copied.", who) : uiText("Queued & prompt copied.");
+  if (res.mode === 'queued') return who ? uiText("Queued in workspace for {0}.", who) : uiText("Queued in workspace for external Agent.");
+  return uiText("Prompt copied to clipboard.");
+}
 
 export function deliveryReceipt(
   thread: any,
@@ -116,8 +118,72 @@ export function deliveryReceipt(
     };
   }
   if (thread.handoff?.requestedAt) {
-    const mode = delivery && delivery.version === thread.version ? delivery.mode : 'requested';
-    return { tone: 'handed', ...handoffReceipts[mode], who: null };
+    const targetLabel = (delivery && delivery.version === thread.version ? delivery.targetLabel : undefined)
+      ?? (typeof thread.handoff.targetLabel === 'string' ? thread.handoff.targetLabel : undefined);
+    const channel = (delivery && delivery.version === thread.version ? delivery.targetChannel : undefined)
+      ?? thread.handoff.targetChannel;
+    if (delivery && delivery.version === thread.version) {
+      if (delivery.mode === 'dispatched') {
+        return {
+          tone: 'handed',
+          shortText: targetLabel ? uiText("Sent · {0}", targetLabel) : uiText("Sent to Agent"),
+          title: targetLabel ? uiText("Message sent to {0}", targetLabel) : uiText("Message sent to the conversation"),
+          who: null,
+        };
+      }
+      if (delivery.mode === 'queued-copied') {
+        return {
+          tone: 'handed',
+          shortText: targetLabel ? uiText("Queued · {0}", targetLabel) : uiText("Prompt copied"),
+          title: targetLabel ? uiText("Queued in Rho for {0} and copied wakeup prompt.", targetLabel) : uiText("Paste the prompt into your Agent conversation."),
+          who: null,
+        };
+      }
+      if (delivery.mode === 'queued') {
+        return {
+          tone: 'handed',
+          shortText: targetLabel ? uiText("Queued · {0}", targetLabel) : uiText("Queued"),
+          title: targetLabel ? uiText("Queued in Rho for {0} to pick up via MCP.", targetLabel) : uiText("Queued for connected external Agent."),
+          who: null,
+        };
+      }
+      return {
+        tone: 'handed',
+        shortText: uiText("Prompt copied"),
+        title: uiText("Paste the prompt into your Agent conversation."),
+        who: null,
+      };
+    }
+    if (channel === 'external-agent' && targetLabel) {
+      return {
+        tone: 'handed',
+        shortText: uiText("Queued · {0}", targetLabel),
+        title: uiText("Queued in Rho for {0} to pick up via MCP.", targetLabel),
+        who: null,
+      };
+    }
+    if (channel === 'copy-prompt') {
+      return {
+        tone: 'handed',
+        shortText: uiText("Requested"),
+        title: uiText("Handoff requested. Copy and paste the prompt into your Agent window if not sent yet."),
+        who: null,
+      };
+    }
+    if (targetLabel) {
+      return {
+        tone: 'handed',
+        shortText: uiText("Requested · {0}", targetLabel),
+        title: uiText("Handoff requested for {0}. Check the conversation to confirm delivery.", targetLabel),
+        who: null,
+      };
+    }
+    return {
+      tone: 'handed',
+      shortText: uiText("Requested"),
+      title: uiText("Handoff requested. Check the conversation to confirm delivery."),
+      who: null,
+    };
   }
   return {
     tone: 'open',

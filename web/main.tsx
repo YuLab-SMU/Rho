@@ -178,7 +178,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const connectSummary = useConnectSummary(activeSnapshot, externalConversations.sessions);
   const { studioAgents, studioCollab, presences } = useStudioCollab({
     client, link, connection, project, currentProjectRef: current, snapshot, activeSnapshot, composition,
-    connectSummary, agentSessions, panelConversation, setNotice, setSelectedConversation, setAgentOpen, setContext, showPath,
+    connectSummary, externalSessions: externalConversations.sessions, agentSessions, panelConversation,
+    setNotice, setSelectedConversation, setAgentOpen, setContext, showPath,
   });
   const notesWanted = !!project && snapshot?.project.id === project.id && !link &&
     ((snapshot.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 || notesOpen || files.files.some(f => f.path === projectNotesPath));

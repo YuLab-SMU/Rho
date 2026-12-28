@@ -1,6 +1,7 @@
 import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
-import { type BrowserClient, type BrowserConnection, type ProjectSummary, type WorkspaceSnapshot, BrowserApiError } from '../src/browser.js';
+import { type BrowserClient, type BrowserConnection, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
+import type { ExternalSessionItem } from '../src/connection-activity.js';
 import { type RunningSessionNow, buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences } from '../src/studio-agents.js';
 import type { useAgentSessionsNow } from './agent-now.js';
 import { agentDisplayName, brandOf } from './brand-marks.js';
@@ -25,6 +26,7 @@ export function useStudioCollab({
   activeSnapshot,
   composition,
   connectSummary,
+  externalSessions = [],
   agentSessions,
   panelConversation,
   setNotice,
@@ -42,6 +44,7 @@ export function useStudioCollab({
   activeSnapshot: WorkspaceSnapshot | null;
   composition: WorkspaceSnapshot['compositions'][number] | undefined;
   connectSummary: ReturnType<typeof useConnectSummary>;
+  externalSessions?: readonly ExternalSessionItem[];
   agentSessions: ReturnType<typeof useAgentSessionsNow>;
   panelConversation: string | null;
   setNotice: ShellNoticeSetter;
@@ -105,9 +108,25 @@ export function useStudioCollab({
         byPrincipal.set(g.principal, { name: display, markName: display });
       }
     }
+    const handoffContext = {
+      projectId: activeSnapshot?.project.id ?? null,
+      snapshot: activeSnapshot,
+      connectAgents: connectSummary.agents,
+      externalSessions,
+      panelConversation,
+      isLink: !!link,
+      openConversation: (conversationId: string) => {
+        if (currentProjectRef.current?.id === activeSnapshot?.project.id) {
+          setSelectedConversation(conversationId);
+          setAgentOpen(true);
+          setContext(false);
+        }
+      },
+    };
     return {
       loci: liveSubLoci,
       previews: activePreviews,
+      handoffContext,
       agentInfo: (principal: string) => {
         if (!principal.startsWith('agent:')) {
           const isMe = !connection.principalId || principal === connection.principalId || principal === 'browser:local' || principal === 'operator';
@@ -119,44 +138,27 @@ export function useStudioCollab({
         return { name: fallback, markName: fallback, isAgent: true };
       },
       noteNotice: (projectId, message) => setNotice(message, projectId),
-      handoffNote: async (thread, targetConversationId) => {
-        const pid = activeSnapshot?.project.id;
-        if (!pid || !client) throw new Error(uiText("Open the project to ask an Agent."));
-        const inRhoConv = targetConversationId
-          ?? (panelConversation && !panelConversation.startsWith('ext:') ? panelConversation : null)
-          ?? (activeSnapshot.conversations ?? []).find(c => !c.trashedAt)?.conversationId
-          ?? null;
-        // A handoff request and its conversation message have separate receipts.
-        const actionId = crypto.randomUUID();
-        const updated = await client.call('annotation.update', {
-          projectId: pid,
-          annotationId: thread.annotationId,
-          expectedVersion: thread.version,
-          changeId: 'handoff-' + actionId,
-          handoff: { targetConversationId: inRhoConv },
-        });
-        const { describeAnchor } = await import('@rho-workspace/plugin-annotations/ui');
-        const anchorText = describeAnchor(updated);
-        const firstText = (updated.messages[0]?.draft.text ?? '').replace(/\s+/g, ' ').trim();
-        const prompt = `Please check sticky note ${thread.annotationId} (${anchorText}): "${firstText}". Use annotation.read to inspect its anchor and annotation.reply to respond.`;
-        const canSend = !link && !!inRhoConv && activeSnapshot.catalog.operations.some(o => o.method === 'conversation.send' && o.authorized && o.state === 'available');
-        if (canSend && inRhoConv) {
-          try {
-            await client.call('conversation.send', { projectId: pid, conversationId: inRhoConv, changeId: 'note-' + actionId, text: prompt });
-          } catch (error) {
-            if (error instanceof BrowserApiError) throw error;
-            throw new Error(uiText("Delivery unconfirmed. Check the conversation before sending again."));
-          }
-          if (currentProjectRef.current?.id === pid) {
-            setSelectedConversation(inRhoConv);
-            setAgentOpen(true);
-            setContext(false);
-          }
-          return { mode: 'dispatched', version: updated.version };
+      handoffNote: async (thread, targetOrConvId) => {
+        if (!handoffContext.projectId || !client) throw new Error(uiText("Open the project to ask an Agent."));
+        const mod = await import('./sticky-handoff.js');
+        let resolved = typeof targetOrConvId === 'object' && targetOrConvId !== null ? targetOrConvId : null;
+        if (!resolved && typeof targetOrConvId === 'string') {
+          const catalog = mod.buildStickyHandoffCatalog(handoffContext, null);
+          resolved = catalog.conversations.find(c => c.conversationId === targetOrConvId) ?? null;
+          if (!resolved) throw new Error(uiText("Selected conversation is no longer available. Choose another Agent target."));
         }
-        try { await navigator.clipboard.writeText(prompt); }
-        catch { throw new Error(uiText("Could not copy the prompt. Allow clipboard access or share the note manually.")); }
-        return { mode: 'copied', version: updated.version };
+        if (!resolved) {
+          const catalog = mod.buildStickyHandoffCatalog(handoffContext, null);
+          const saved = mod.readSavedHandoffTarget(handoffContext.projectId);
+          const sel = mod.resolveStickyHandoffSelection(catalog, saved, panelConversation);
+          if (sel.selected && !sel.needsExplicitPick) resolved = sel.selected;
+          else if (sel.staleSaved) {
+            throw new Error(uiText("Previous target \"{0}\" is no longer available. Choose a new Agent.", sel.staleSaved.label));
+          } else {
+            throw new Error(uiText("Multiple Agents are available. Choose a destination from the Agent menu."));
+          }
+        }
+        return mod.dispatchStickyHandoff({ client, ctx: handoffContext, thread, target: resolved });
       },
       openPath: path => showPath(path),
       clearPreview: async previewId => {
@@ -165,7 +167,7 @@ export function useStudioCollab({
         await client.call('workspace.preview.clear', { projectId: pid, previewId } as never);
       },
     };
-  }, [connectSummary.agents, activeSnapshot, liveSubLoci, activePreviews, connection.principalId, client, link, panelConversation]);
+  }, [connectSummary.agents, externalSessions, activeSnapshot, liveSubLoci, activePreviews, connection.principalId, client, link, panelConversation]);
 
   // Where active Agents are in the workspace now: every view touched by any running or recently active Agent.
   const presences = useMemo(() => {

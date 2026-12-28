@@ -54,6 +54,8 @@ import { isRhoMethod } from './contract-runtime.js';
 import { seedExampleProject, type ExampleSeed } from './example-project.js';
 import type { nativeActivityLimits, agentDeliveryLimits } from '@rho-workspace/plugin-agent';
 import { ownerContracts } from './contracts/owners.generated.js';
+import { stickyIntentLimits, type StickyIntentInputNote } from './conversation/sticky-intent.js';
+import type { Backend } from './conversation-types.js';
 import { Conversations, conversationLimits, type ConversationConfig } from './conversations.js';
 import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
@@ -85,7 +87,7 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { figures?: Partial<import('@rho-workspace/plugin-figures').FigureLimits>; storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; localApps?: Partial<typeof localAppLimits>; layoutTemplates?: Partial<typeof layoutTemplateLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; codeAssist?: import('./conversation-types.js').ConversationPorts['codeAssist']; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { figures?: Partial<import('@rho-workspace/plugin-figures').FigureLimits>; storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; localApps?: Partial<typeof localAppLimits>; layoutTemplates?: Partial<typeof layoutTemplateLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; codeAssist?: import('./conversation-types.js').ConversationPorts['codeAssist']; stickyIntent?: import('./conversation-types.js').ConversationPorts['stickyIntent']; graphSynthesis?: GraphSynthesisConfig; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -370,6 +372,7 @@ export class RhoService {
       },
       notebook: () => this.plugins.availableIds().includes('kernel'),
       ...(config.codeAssist ? { codeAssist: config.codeAssist } : {}),
+      ...(config.stickyIntent ? { stickyIntent: config.stickyIntent } : {}),
       hasLiveBrowser: (projectId: string) => this.visualLens.sessions.latest(projectId).status.connected,
       // start/send already holds the service's project serializer while this
       // observation is frozen, before the conversation is recorded or launched.
@@ -800,6 +803,21 @@ export class RhoService {
         }
         if (route.group === 'projects') {
           return reply(await manageProjects(route.action, this.config));
+        }
+        if (route.group === 'notes') {
+          requireThat(route.action === 'intent', 'not_found', 'Unknown sticky note management action.');
+          requireThat(typeof body.projectId === 'string' && body.projectId.length > 0, 'invalid', 'projectId is required.');
+          requireThat(Array.isArray(body.notes) && body.notes.length > 0, 'invalid', 'notes array is required.');
+          const project = await this.state.project(body.projectId, principal);
+          req.setTimeout(stickyIntentLimits.timeoutMs + 5000);
+          res.setTimeout(stickyIntentLimits.timeoutMs + 5000);
+          const backend = typeof body.backend === 'string' && /^(claude-acp|codex-acp|acp|acp:[a-z0-9][a-z0-9-]{0,39})$/.test(body.backend)
+            ? body.backend as Backend : undefined;
+          return reply(await this.conversations.stickyIntents(project, {
+            notes: body.notes as StickyIntentInputNote[],
+            ...(typeof body.locale === 'string' ? { locale: body.locale } : {}),
+            ...(backend ? { backend } : {}),
+          }));
         }
         const timeout = (ms: number) => { req.setTimeout(ms); res.setTimeout(ms); };
         const projectRoot = async () => typeof body.projectId === 'string' && body.projectId

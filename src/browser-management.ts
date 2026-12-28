@@ -18,6 +18,8 @@ const routes = [
     invalid: 'Process requests use a same-origin JSON POST without URL credentials.' },
   { group: 'projects', limit: 4096, scope: 'Default project folder settings belong to the person at this machine.',
     invalid: 'Project default requests use a same-origin JSON POST without URL credentials.' },
+  { group: 'notes', limit: 65536, scope: 'Sticky note AI organization belongs to the person at this machine.',
+    invalid: 'Sticky note requests use a same-origin JSON POST without URL credentials.' },
 ] as const;
 
 export function managementRoute(pathname: string) {
