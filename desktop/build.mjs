@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { build, Platform, Arch } from 'electron-builder';
 import { digest, record, scope } from './composition.mjs';
 import { host, target } from './platform.cjs';
-import { windowsServiceFilter } from './windows-service.mjs';
+import { copyWindowsService } from './windows-service.mjs';
 import { read, root } from '../scripts/release/versions.mjs';
 
 const desktop = join(root, 'desktop');
@@ -69,9 +69,9 @@ export function desktopBuild(feed, output = 'dist', { install, selection } = pre
         cpSync(runtime.node, join(service, 'bin', spec.node));
         cpSync(runtime.license, join(service, 'NODE-LICENSE'));
         for (const name of ['rho', 'core-' + platform]) {
-          const source = join(install, scope, name);
-          const filter = windows && name === 'rho' ? await windowsServiceFilter(source) : undefined;
-          cpSync(source, join(service, scope, name), { recursive: true, verbatimSymlinks: true, filter });
+          const source = join(install, scope, name), destination = join(service, scope, name);
+          if (windows && name === 'rho') await copyWindowsService(source, destination);
+          else cpSync(source, destination, { recursive: true, verbatimSymlinks: true });
         }
         if (!windows) symlinkSync('../' + scope + '/rho/dist/cli.js', join(service, 'bin/rho'));
         record(resources, packager.appInfo.version, install, selection, platform, runtime);

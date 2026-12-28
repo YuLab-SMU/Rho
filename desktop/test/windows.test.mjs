@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { launcher, layout, target } from '../platform.cjs';
 import { desktopUpdates, validOffer, canReplace } from '../updates.cjs';
-import { windowsServiceFilter } from '../windows-service.mjs';
+import { copyWindowsService } from '../windows-service.mjs';
 import { prepareWithNode } from '../windows-node.cjs';
 import { fingerprint } from '../runtime.cjs';
 
@@ -97,7 +98,17 @@ test('volumes without hard links still verify the complete service copy', async 
   assert.deepEqual(fs.readdirSync(stage), ['service']);
 });
 
-test('Windows stages the original modules for both Node loaders and keeps unreviewed packages intact', async t => {
+test('cancelling verification waits for both readers before releasing the private Node alias', async t => {
+  const { source, stage, copy } = nodeFixture(t);
+  for (let i = 0; i < 70; i++) writeFileSync(join(source, 'file' + i), 'content');
+  await assert.rejects(prepareWithNode([source, copy], (done, total) => {
+    if (total && done > total / 2) throw new Error('Window closed');
+  }, async () => {}), /Window closed/);
+  assert.deepEqual(fs.readdirSync(stage), ['service']);
+  assert.equal(fs.statSync(join(copy, 'bin/node.exe')).nlink, 1);
+});
+
+test('Windows traces both Node loaders and keeps unreviewed packages intact', async t => {
   const root = mkdtempSync(join(tmpdir(), 'rho service 测试-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const source = join(root, 'install', 'rho'), target = join(root, 'service');
@@ -123,7 +134,7 @@ test('Windows stages the original modules for both Node loaders and keeps unrevi
   write('node_modules/other/worker.js', 'independent()');
   write('node_modules/diff/package.json', JSON.stringify({ name: 'diff', version: '9.0.0' }));
   write('node_modules/diff/untraced.js', 'dynamic()');
-  cpSync(source, target, { recursive: true, filter: await windowsServiceFilter(source) });
+  await copyWindowsService(source, target);
   for (const file of ['index.mjs', 'lazy.js', 'index.cjs', 'parse.cjs', 'LICENSE', 'data.json', 'package.json',
     'node_modules/other/worker.js']) {
     assert.deepEqual(readFileSync(join(target, pkg, file)), readFileSync(join(source, pkg, file)));
@@ -138,13 +149,49 @@ test('Windows stages the original modules for both Node loaders and keeps unrevi
   const linked = join(root, 'linked');
   symlinkSync(join(root, 'install'), linked, 'junction');
   const alias = join(linked, 'rho');
-  const keepLinked = await windowsServiceFilter(alias);
+  const fromAlias = join(root, 'from-alias');
+  await copyWindowsService(alias, fromAlias);
   for (const file of ['index.mjs', 'lazy.js', 'index.cjs', 'parse.cjs', 'browser.js']) {
-    assert.equal(keepLinked(join(alias, pkg, file)), file !== 'browser.js', file);
+    assert.equal(existsSync(join(fromAlias, pkg, file)), file !== 'browser.js', file);
   }
   write(pkg + 'package.json', JSON.stringify({ ...manifest, version: '9.0.0' }));
-  const keep = await windowsServiceFilter(source);
-  assert.ok(keep(join(source, pkg, 'browser.js')));
+  const unknown = join(root, 'unknown');
+  await copyWindowsService(source, unknown);
+  assert.ok(existsSync(join(unknown, pkg, 'browser.js')));
+});
+
+test('Windows compacts only private modules behind one entry and keeps both loaders usable', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'rho-bundles-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'install'), target = join(root, 'copy');
+  const name = 'zod-to-json-schema', pkg = join('node_modules', name);
+  for (const format of ['esm', 'cjs']) {
+    const dir = join(source, pkg, 'dist', format);
+    mkdirSync(dir, { recursive: true });
+    const esm = format === 'esm';
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: esm ? 'module' : 'commonjs' }));
+    writeFileSync(join(dir, 'index.js'), esm ? "export { value } from './part.js'" : "exports.value = require('./part').value");
+    writeFileSync(join(dir, 'part.js'), esm ? "export const value = 'esm'" : "exports.value = 'cjs'");
+  }
+  writeFileSync(join(source, pkg, 'package.json'), JSON.stringify({ name, version: '3.25.2',
+    exports: { import: './dist/esm/index.js', require: './dist/cjs/index.js' } }));
+  writeFileSync(join(source, pkg, 'LICENSE'), 'keep');
+  writeFileSync(join(source, 'esm.mjs'), "export { value } from 'zod-to-json-schema'");
+  writeFileSync(join(source, 'cjs.cjs'), "module.exports = require('zod-to-json-schema')");
+  await copyWindowsService(source, target);
+  assert.equal((await import(pathToFileURL(join(target, 'esm.mjs')))).value, 'esm');
+  assert.equal((await import(pathToFileURL(join(target, 'cjs.cjs')))).default.value, 'cjs');
+  assert.equal(readFileSync(join(target, pkg, 'LICENSE'), 'utf8'), 'keep');
+  for (const format of ['esm', 'cjs']) {
+    const part = join(pkg, 'dist', format, 'part.js');
+    assert.ok(existsSync(join(source, part)));
+    assert.ok(!existsSync(join(target, part)));
+  }
+  writeFileSync(join(source, 'other.mjs'), "import './node_modules/zod-to-json-schema/dist/esm/part.js'");
+  const fallback = join(root, 'fallback');
+  await copyWindowsService(source, fallback);
+  assert.ok(existsSync(join(fallback, pkg, 'dist/esm/part.js')));
+  assert.ok(!existsSync(join(fallback, pkg, 'dist/cjs/part.js')));
 });
 
 test('Windows uses its own profile, target runtime and one case-insensitive PATH without a shell', () => {

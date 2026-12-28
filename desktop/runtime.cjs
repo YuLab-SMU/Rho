@@ -78,7 +78,7 @@ async function prepareWindows(roots, progress, verify = windowsFingerprints, cop
   const [root, copyTo] = roots;
   const large = [], small = [];
   const pending = new Set();
-  let installedNode, failure;
+  let openingNode, failure;
   let processed = 0;
   let stopped = false;
   function stop(error) {
@@ -112,11 +112,9 @@ async function prepareWindows(roots, progress, verify = windowsFingerprints, cop
   }
   async function flush() {
     large.sort((a, b) => a.header[2] - b.header[2]);
-    // Node was already copied for its version check. That check only
-    // reads the private executable, so include the installed one here.
-    const originals = large.slice();
-    if (installedNode) originals.push(installedNode);
-    installedNode = undefined;
+    // On the first launch after installation, medium source files can
+    // still delay the digest. Give larger ones priority in this queue.
+    const originals = small.filter(entry => entry.header[2] >= 8 * 1024).concat(large);
     const workers = (run, queue, limit) => Array.from({ length: Math.min(limit, queue.length) }, () =>
       run(queue).catch(stop));
     // Drain readers and writers before discarding or verifying staging.
@@ -126,32 +124,34 @@ async function prepareWindows(roots, progress, verify = windowsFingerprints, cop
     await Promise.all(pending);
     if (stopped) throw failure;
   }
-  for (const entry of entries(root, true)) {
-    if (entry.path) {
-      // bin precedes node_modules. Start the independent Node check
-      // while the rest of the tree is still being enumerated.
-      if (copyNode && entry.header[1] === 'bin/node.exe') {
-        copyNode(entry.path, join(copyTo, entry.header[1]));
-        installedNode = entry;
+  try {
+    for (const entry of entries(root, true)) {
+      if (stopped) break;
+      if (!entry.path) {
+        fs.mkdirSync(join(copyTo, entry.header[1]));
         processed++;
-        continue;
+      } else if (copyNode && entry.header[1] === 'bin/node.exe') {
+        // Open the installed executable while enumerating node_modules.
+        // The independent version check reads only the private copy.
+        copyNode(entry.path, join(copyTo, entry.header[1]));
+        openingNode = warm(entry.path).catch(stop);
+        processed++;
+      } else {
+        const queue = entry.header[2] >= 16 * 1024 ? large : small;
+        queue.push(entry);
+        // Bound queued path metadata even for an unexpectedly large tree.
+        if (large.length + small.length === 8192) await flush();
       }
-      const queue = entry.header[2] >= 16 * 1024 ? large : small;
-      queue.push(entry);
-      // Bound queued path metadata even for an unexpectedly large tree.
-      if (large.length + small.length === 8192) await flush();
-    } else {
-      fs.mkdirSync(join(copyTo, entry.header[1]));
-      processed++;
     }
-  }
-  await flush();
+    await flush();
+  } finally { await openingNode; }
+  if (stopped) throw failure;
   progress?.();
   // Only the first copy uses a wider read-ahead window on the new tree.
   return verify(roots, progress && (n => progress(n, processed * 2)), 192);
 }
 
-async function windowsFingerprints([source, copy], progress, copyWindow) {
+async function windowsFingerprints([source, copy], progress, copyWindow, readSource = windowsFingerprint) {
   // The two digests are independent. Wait for both readers to release
   // their files before either publishing or discarding the staging tree.
   const completed = [0, 0];
@@ -160,7 +160,7 @@ async function windowsFingerprints([source, copy], progress, copyWindow) {
     progress(completed[0] + completed[1]);
   });
   const [original, retained] = await Promise.allSettled([
-    windowsFingerprint(source, report(0)),
+    readSource(source, report(0)),
     windowsFingerprint(copy, report(1), copyWindow),
   ]);
   if (original.status === 'rejected') throw original.reason;
