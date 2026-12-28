@@ -226,6 +226,16 @@ export function useShellChromeEffects({
     };
   }, [connection, confirming]);
 
+  const layoutOpenRef = useRef(layoutOpen);
+  layoutOpenRef.current = layoutOpen;
+  const navigationRef = useRef(navigation);
+  navigationRef.current = navigation;
+  const setNavigationIfChanged = (next: boolean) => {
+    if (navigationRef.current === next) return;
+    navigationRef.current = next;
+    setNavigation(next);
+  };
+
   useEffect(() => {
     const media = matchMedia('(max-width: 767px)');
     let prev: boolean | null = null;
@@ -234,7 +244,8 @@ export function useShellChromeEffects({
       if (isNarrow === prev) return;
       prev = isNarrow;
       setNarrow(isNarrow);
-      setNavigation(!isNarrow);
+      const compactLayout = !isNarrow && layoutOpenRef.current && (matchMedia('(max-width: 1023px)').matches || window.innerWidth <= 1023);
+      setNavigationIfChanged(!isNarrow && !compactLayout);
     }
     change();
     media.addEventListener('change', change);
@@ -248,14 +259,33 @@ export function useShellChromeEffects({
   // Between 768 and 1023 a layout needs the width: the project navigation folds away while one
   // is open and comes back with the Overview. On medium widths (<= 1120px), opening the right
   // Agent or Notes panel also folds the left sidebar so main content stays unobstructed.
-  useEffect(() => { if (!narrow && matchMedia('(max-width: 1023px)').matches) setNavigation(!layoutOpen); }, [layoutOpen, narrow]);
+  useEffect(() => {
+    if (narrow) return;
+    const width = matchMedia('(max-width: 1023px)');
+    const narrowMedia = matchMedia('(max-width: 767px)');
+    let prev: boolean | null = null;
+    function fit() {
+      const isNarrow = narrowMedia.matches || window.innerWidth <= 767;
+      const compact = !isNarrow && (width.matches || window.innerWidth <= 1023);
+      if (compact === prev) return;
+      prev = compact;
+      if (compact) setNavigationIfChanged(!layoutOpen);
+    }
+    fit();
+    width.addEventListener('change', fit);
+    window.addEventListener('resize', fit);
+    return () => {
+      width.removeEventListener('change', fit);
+      window.removeEventListener('resize', fit);
+    };
+  }, [layoutOpen, narrow]);
 
   // Preserve the reading pane when a docked conversation outgrows the window.
   // Opening navigation manually still works, and closes the dock at this width.
   useEffect(() => {
     if (narrow || !(agentOpen || notesOpen || reviewOpen)) return;
     const width = matchMedia('(max-width: 1120px)');
-    const fit = () => { if (width.matches) setNavigation(false); };
+    const fit = () => { if (width.matches) setNavigationIfChanged(false); };
     fit();
     width.addEventListener('change', fit);
     return () => width.removeEventListener('change', fit);
