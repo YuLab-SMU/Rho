@@ -2,7 +2,7 @@ import path from 'node:path';
 import * as fs from 'node:fs/promises';
 import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
-import type { Conversation, Turn, Live, Backend, Step, Permission } from '../conversation-types.js';
+import { acpDriver, blankSettings, type Conversation, type Turn, type Live, type Backend, type Step, type Permission } from '../conversation-types.js';
 import { now, requireThat, Fault } from '@rho-workspace/plugin-contracts';
 import { disk, compare, hasNativeSessionChanged } from '../conversation-files.js';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,15 @@ import { type TurnEvidence, privateEvidencePath } from '../evidence-capture.js';
 import { cut, lostSession, earlierQuestions } from '../conversation-context.js';
 import { toolActivity, displayCommand } from '../conversation-presentation.js';
 import { uiContextPrompt } from '../ui-context.js';
+import {
+  effortOptionId,
+  modelOptionId,
+  parseEffortValidationError,
+  readClaudeCapabilityHints,
+  resolveDriverEffortPlan,
+  resolveEffectiveModelKey,
+  resolveEffortPolicy,
+} from './effort-constraints.js';
 
 export function launch(this: Pick<ConversationsPorts,
     'cancelPermissions' | 'capture' | 'describe' | 'drivers' | 'flushes'
@@ -75,8 +84,8 @@ export async function changedElsewhere(this: Pick<ConversationsPorts, 'ports'>, 
 }
 export async function driver(this: Pick<ConversationsPorts,
     'binary' | 'capture' | 'changedElsewhere' | 'config' | 'drivers'
-    | 'limits' | 'live' | 'offer' | 'ports' | 'retire'
-    | 'schedule' | 'serial'>, project: Project, c: Conversation) {
+    | 'limits' | 'live' | 'offer' | 'ports' | 'readSettings'
+    | 'retire' | 'schedule' | 'serial'>, project: Project, c: Conversation) {
   return this.serial('driver-pool', async () => {
     const key = project.id + '/' + c.id, old = this.drivers.get(key);
     if (old?.timer) clearTimeout(old.timer);
@@ -131,13 +140,30 @@ export async function driver(this: Pick<ConversationsPorts,
       : projectPathsInstructions(project, { workGraph: workGraphEnabled, bare: bareSession });
     const instructions = [notesBlock, pathsBlock, digestBlock].filter(Boolean).join('\n\n');
     const hasUiContext = Boolean(c.turns.at(-1)?.uiContext);
-    const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
+    const savedSettings = c.backend && c.backend !== 'claude-cli' ? await this.readSettings().catch(() => blankSettings()) : blankSettings();
+    const backendEnv = c.backend === 'claude-acp' ? { ...process.env, ...this.config.claudeAcp?.env } : process.env;
+    const knownOptions = c.observation?.config?.options ?? (c.backend && c.backend !== 'claude-cli' ? savedSettings.offered[c.backend]?.options : undefined);
+    const effortPlan = c.backend && c.backend !== 'claude-cli'
+      ? resolveDriverEffortPlan(knownOptions, {
+          backend: c.backend,
+          config: c.config,
+          resumed: Boolean(c.acpSessionId),
+          cwd: project.root,
+          env: backendEnv,
+          learnedConstraints: savedSettings.effortConstraints,
+        })
+      : { preferred: null, config: c.config, steppedConfig: false };
+    if (effortPlan.steppedConfig && effortPlan.config) c.config = effortPlan.config;
+    const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: effortPlan.config, instructions, ...observed };
     // A conversation started before Rho kept its ACP command uses the one named at this start.
     const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;
     requireThat(!generic(c.backend) || command, 'unavailable', 'This conversation\'s ACP Agent was named when Rho started, and this start names none. Start Rho with the same --acp-command to continue it.');
-    const claudePreferred = resolveClaudePreferred({ env: { ...process.env, ...this.config.claudeAcp?.env }, cwd: project.root });
+    const claudePreferred = {
+      ...resolveClaudePreferred({ env: backendEnv, cwd: project.root }),
+      ...(effortPlan.preferred ?? {}),
+    };
     const driver = c.backend === 'codex-acp'
-      ? new CodexAcpConversation({ ...this.config.codexAcp, ...common, codex: this.config.codex })
+      ? new CodexAcpConversation({ ...(effortPlan.preferred ? { preferred: effortPlan.preferred } : {}), ...this.config.codexAcp, ...common, codex: this.config.codex })
       : c.backend === 'claude-acp'
         ? new ClaudeAcpConversation({
             preferred: claudePreferred,
@@ -148,7 +174,7 @@ export async function driver(this: Pick<ConversationsPorts,
             plugins: [...this.config.claudeAcp?.plugins ?? [], ...await this.ports.claudePlugins?.(project, { hasUiContext }) ?? []],
           })
         : command
-          ? new GenericAcpConversation({ ...common, command })
+          ? new GenericAcpConversation({ ...(effortPlan.preferred ? { preferred: effortPlan.preferred } : {}), ...common, command })
           : new ClaudeCliConversation({ cwd: project.root, binary: this.binary, sessionId: c.nativeSessionId!, confirmed: c.confirmed, projectName: project.name ?? path.basename(project.root), mcpServers, limits: this.limits, instructions });
     this.drivers.set(key, { driver, project, conversation: c }); return driver;
   });
@@ -244,10 +270,55 @@ export function observe(this: Pick<ConversationsPorts, 'capture' | 'limits' | 'p
   }
   this.schedule(project, c);
 }
+async function learnEffortFailure(
+  ports: Pick<ConversationsPorts, 'config' | 'effortConstraints' | 'recordEffortConstraint'>,
+  project: Project,
+  c: Conversation,
+  turn: Turn,
+  driver: AgentConversation,
+): Promise<void> {
+  if (turn.state !== 'failed' || !c.backend || c.backend === 'claude-cli') return;
+  const lastText = [...turn.steps].reverse().find(s => s.kind === 'text' && s.text)?.text ?? '';
+  const diagnostic = [turn.problem, turn.result?.message, lastText].filter(Boolean).join('\n');
+  const parsed = parseEffortValidationError(diagnostic);
+  if (!parsed) return;
+  const env = c.backend === 'claude-acp' ? { ...process.env, ...ports.config.claudeAcp?.env } : process.env;
+  const hints = c.backend === 'claude-acp' ? readClaudeCapabilityHints(project.root, env) : undefined;
+  const options = c.observation?.config?.options;
+  const modelId = modelOptionId(options);
+  const effortOpt = options?.find(o => o.category === 'thought_level' && o.type === 'select');
+  const effortId = effortOptionId(options);
+  const chosenModel = typeof c.config?.[modelId] === 'string' ? c.config[modelId] as string : turn.model;
+  const modelKey = resolveEffectiveModelKey(options, chosenModel, hints);
+  if (!modelKey) return;
+  const activeEffort = typeof c.config?.[effortId] === 'string'
+    ? c.config[effortId] as string
+    : (typeof effortOpt?.current === 'string' ? effortOpt.current : null);
+  const learnedConstraints = await ports.recordEffortConstraint(c.backend, modelKey, parsed, activeEffort)
+    .catch(() => ports.effortConstraints());
+  const policy = resolveEffortPolicy(options, {
+    backend: c.backend,
+    chosenModel,
+    cwd: project.root,
+    env,
+    claudeHints: hints,
+    learnedConstraints,
+  });
+  if (!policy.safeFallback) return;
+  c.config = { ...c.config, [effortId]: policy.safeFallback };
+  if (acpDriver(driver) && driver.connected && effortOpt && (effortOpt.values ?? []).some(v => v.value === policy.safeFallback)) {
+    await driver.configure(effortId, policy.safeFallback).catch(() => {});
+  }
+  const suffix = `Rho hid unsupported effort values for ${modelKey} and switched effort to ${policy.safeFallback}. Try sending again.`;
+  turn.problem = lastText && parseEffortValidationError(lastText)
+    ? suffix
+    : (turn.problem ? `${turn.problem}\n${suffix}` : suffix);
+}
+
 export async function run(this: Pick<ConversationsPorts,
-    'describe' | 'describing' | 'driver' | 'limits' | 'observe'
-    | 'permissions' | 'ports' | 'retire' | 'schedule' | 'serial'
-    | 'write'>, live: Live) {
+    'config' | 'describe' | 'describing' | 'driver' | 'effortConstraints'
+    | 'limits' | 'observe' | 'permissions' | 'ports' | 'recordEffortConstraint'
+    | 'retire' | 'schedule' | 'serial' | 'write'>, live: Live) {
   const { project, conversation: c, turn, controller } = live;
   if (turn.stop) { turn.state = 'stopped'; return; }
   live.before = await disk(project.root, this.limits.maxComparedFiles).catch(() => null);
@@ -323,6 +394,7 @@ export async function run(this: Pick<ConversationsPorts,
       completion = await again();
     }
     Object.assign(turn, completion); turn.retry = null; turn.endedAt = now();
+    await learnEffortFailure(this, project, c, turn, driver);
   } finally {
     clearTimeout(wall); clearInterval(ticking);
     // Readers can see the driver's final state while file snapshots are still pending.

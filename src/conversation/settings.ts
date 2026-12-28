@@ -3,36 +3,86 @@ import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
 import { requireThat, Fault, readJson, now, atomicJson } from '@rho-workspace/plugin-contracts';
 import { generic, type Command, locateProducerAcpCommand, sameCommand, harnessCommand, opencodeCommand, antigravityCommand, backendName, builtIn } from '../agent-commands.js';
-import { acpDriver, type Choices, type AgentSettings, blankSettings, type Backend, type Offered, type AddedAgent } from '../conversation-types.js';
+import { acpDriver, type Choices, type AgentSettings, blankSettings, type Backend, type Offered, type AddedAgent, type LearnedEffortConstraint } from '../conversation-types.js';
 import type { ConfigOption } from '@rho-workspace/plugin-agent/conversation';
 import { installedAcpAgents, missingClient, acpEnvironment, knownAcpAgent, locate } from '@rho-workspace/plugin-agent/acp-command';
 import { resolveClaudePreferred } from '../agent-preferences.js';
 import { detectLocalAgents } from '../local-agents.js';
+import {
+  constraintKey,
+  effortOptionId,
+  filterEffortOptionsForModel,
+  isEffortAllowed,
+  mergeLearnedEffortConstraint,
+  modelOptionId,
+  parseEffortValidationError,
+  resolveEffectiveModelKey,
+  resolveEffortPolicy,
+  sanitizeConfigForEffortOptions,
+  type ParsedEffortError,
+} from './effort-constraints.js';
+
+function envForBackend(config: ConversationsPorts['config'], backend: string): NodeJS.ProcessEnv {
+  return backend === 'claude-acp' ? { ...process.env, ...config.claudeAcp?.env } : process.env;
+}
 
 // A setting for the messages that follow. An open session changes now; otherwise the choice is
 // recorded and applied when the session next opens. Never while a message is being answered.
 export async function configure(this: Pick<ConversationsPorts,
-    'choices' | 'drivers' | 'listed' | 'liveTurn' | 'load'
-    | 'offers' | 'readSettings' | 'serial' | 'sessionObservation' | 'summary'
-    | 'write'>, project: Project, by: string, input: { conversationId: string; configId: string; value: string | boolean }) {
+    'choices' | 'config' | 'drivers' | 'listed' | 'liveTurn'
+    | 'load' | 'offers' | 'readSettings' | 'recordEffortConstraint' | 'serial'
+    | 'sessionObservation' | 'summary' | 'write'>, project: Project, by: string, input: { conversationId: string; configId: string; value: string | boolean }) {
   this.choices({ [input.configId]: input.value });
   return this.serial(project.id, async () => {
     const c = await this.load(project, input.conversationId), last = c.turns.at(-1);
     requireThat(c.backend === 'claude-acp' || c.backend === 'codex-acp' || generic(c.backend), 'unavailable', 'This conversation\'s Agent has no settings Rho can change.');
     requireThat(!c.trashedAt, 'conflict', 'This conversation is in the trash. Restore it to change its settings.');
     requireThat(!last || last.state !== 'running' || !this.liveTurn(project, c, last), 'conflict', 'The Agent is answering. Change its settings after this message.');
+    const s = await this.readSettings();
+    const rawOffered = c.observation?.config?.options ?? s.offered[c.backend]?.options;
+    const modelId = modelOptionId(rawOffered), effortId = effortOptionId(rawOffered);
+    const targetModel = input.configId === modelId && typeof input.value === 'string'
+      ? input.value
+      : (typeof c.config?.[modelId] === 'string' ? c.config[modelId] as string : undefined);
+    const backendEnv = envForBackend(this.config, c.backend);
+    const filteredOffered = rawOffered
+      ? filterEffortOptionsForModel(rawOffered, { backend: c.backend, chosenModel: targetModel, cwd: project.root, env: backendEnv, learnedConstraints: s.effortConstraints })
+      : undefined;
+    if (filteredOffered && input.configId === effortId) {
+      this.offers(filteredOffered, input.configId, input.value);
+    }
     const driver = this.drivers.get(project.id + '/' + c.id)?.driver;
     if (acpDriver(driver) && driver.connected) {
       try { await driver.configure(input.configId, input.value); }
-      catch (error) { throw new Fault('invalid', error instanceof Error ? error.message : 'The Agent did not accept this setting.'); }
+      catch (error) {
+        const msg = error instanceof Error ? error.message : 'The Agent did not accept this setting.';
+        const parsed = parseEffortValidationError(msg);
+        if (parsed) {
+          const modelKey = resolveEffectiveModelKey(rawOffered, targetModel);
+          if (modelKey) await this.recordEffortConstraint(c.backend, modelKey, parsed, input.configId === effortId && typeof input.value === 'string' ? input.value : null).catch(() => {});
+        }
+        throw new Fault('invalid', msg);
+      }
     } else {
-      const offered = c.observation?.config?.options ?? (await this.readSettings()).offered[c.backend]?.options;
-      requireThat(offered, 'unavailable', 'The Agent has not reported its settings yet. Check what it offers first.');
-      this.offers(offered, input.configId, input.value);
+      requireThat(filteredOffered, 'unavailable', 'The Agent has not reported its settings yet. Check what it offers first.');
+      this.offers(filteredOffered, input.configId, input.value);
     }
     c.config = { ...c.config, [input.configId]: input.value };
+    if (input.configId === modelId && typeof input.value === 'string') {
+      const latestOptions = c.observation?.config?.options ?? rawOffered;
+      const latestEffortOpt = latestOptions?.find(o => o.category === 'thought_level' && o.type === 'select');
+      const policy = resolveEffortPolicy(latestOptions, { backend: c.backend, chosenModel: input.value, cwd: project.root, env: backendEnv, learnedConstraints: s.effortConstraints });
+      const activeEffort = c.config[latestEffortOpt?.id ?? effortId] ?? latestEffortOpt?.current;
+      if (latestEffortOpt && policy.safeFallback && typeof activeEffort === 'string' && !isEffortAllowed(activeEffort, policy)) {
+        c.config = { ...c.config, [latestEffortOpt.id]: policy.safeFallback };
+        if (acpDriver(driver) && driver.connected && (latestEffortOpt.values ?? []).some(v => v.value === policy.safeFallback)) {
+          await driver.configure(latestEffortOpt.id, policy.safeFallback).catch(() => {});
+        }
+      }
+    }
     await this.write(project, c);
-    return { conversation: this.listed(project, this.summary(c)), observation: this.sessionObservation(project, c), config: c.config };
+    const observation = this.sessionObservation(project, c);
+    return { conversation: this.listed(project, this.summary(c)), observation, config: sanitizeConfigForEffortOptions(c.config, observation?.config?.options) };
   });
 }
 export function choices(this: Pick<ConversationsPorts, 'limits'>, values: Choices) {
@@ -45,14 +95,68 @@ export function offers(options: ConfigOption[], id: string, value: string | bool
   requireThat(option, 'invalid', `The Agent does not offer the setting ${id}.`);
   requireThat(option.type === 'boolean' ? typeof value === 'boolean' : (option.values ?? []).some(v => v.value === value), 'invalid', `The Agent does not offer ${String(value)} for ${option.name}.`);
 }
-export async function readSettings(this: Pick<ConversationsPorts, 'config'>): Promise<AgentSettings> {
+export async function readSettings(this: Pick<ConversationsPorts, 'config' | 'setEffortConstraints'>): Promise<AgentSettings> {
   if (!this.config.settingsFile) return blankSettings();
   const value = await readJson<AgentSettings>(this.config.settingsFile, blankSettings());
   requireThat(value?.format === 1 && value.choices && value.offered, 'storage', 'The Agent settings file is unreadable; it is kept as it is.');
+  this.setEffortConstraints(value.effortConstraints ?? {});
   return value;
 }
-export function settingsView(this: Pick<ConversationsPorts, 'agents' | 'binary' | 'checks' | 'config'>, s: AgentSettings) {
+// Records server-learned effort constraints for one (backend, model) pair and evicts oldest
+// entries past `maxEffortConstraints`. Never mutates external Agent config files.
+export async function recordEffortConstraint(this: Pick<ConversationsPorts,
+    'config' | 'effortConstraints' | 'limits' | 'readSettings' | 'serial'
+    | 'setEffortConstraints'>, backend: Backend, modelKey: string, parsed: ParsedEffortError, activeEffort: string | null | undefined): Promise<Record<string, LearnedEffortConstraint>> {
+  const key = constraintKey(backend, modelKey);
+  const at = now();
+  const mergeMap = (prev: Record<string, LearnedEffortConstraint>) => {
+    const next: Record<string, LearnedEffortConstraint> = {
+      ...prev,
+      [key]: mergeLearnedEffortConstraint(prev[key], parsed, activeEffort, at),
+    };
+    const entries = Object.entries(next);
+    if (entries.length > this.limits.maxEffortConstraints) {
+      entries.sort((a, b) => a[1].updatedAt.localeCompare(b[1].updatedAt));
+      for (const [evict] of entries.slice(0, entries.length - this.limits.maxEffortConstraints)) {
+        delete next[evict];
+      }
+    }
+    return next;
+  };
+  if (!this.config.settingsFile) {
+    const merged = mergeMap(this.effortConstraints());
+    this.setEffortConstraints(merged);
+    return merged;
+  }
+  return this.serial('settings', async () => {
+    const s = await this.readSettings();
+    s.effortConstraints = mergeMap(s.effortConstraints ?? {});
+    s.version++; s.updatedAt = at;
+    await atomicJson(this.config.settingsFile!, s);
+    this.setEffortConstraints(s.effortConstraints);
+    return s.effortConstraints;
+  });
+}
+export function settingsView(this: Pick<ConversationsPorts, 'agents' | 'binary' | 'checks' | 'config' | 'effortConstraints'>, s: AgentSettings) {
   const service = this.config.backend ?? 'claude-acp', added = s.added ?? [];
+  const learnedConstraints = s.effortConstraints ?? this.effortConstraints();
+  const filteredOffered: Partial<Record<Backend, Offered>> = {};
+  const sanitizedChoices: Partial<Record<Backend, Choices>> = { ...s.choices };
+  for (const [backend, off] of Object.entries(s.offered) as Array<[Backend, Offered | undefined]>) {
+    if (!off) continue;
+    const modelId = modelOptionId(off.options);
+    const chosenModel = typeof s.choices[backend]?.[modelId] === 'string' ? s.choices[backend]![modelId] as string : undefined;
+    const options = filterEffortOptionsForModel(off.options, {
+      backend,
+      chosenModel,
+      env: envForBackend(this.config, backend),
+      learnedConstraints,
+    });
+    filteredOffered[backend] = { ...off, options };
+    if (s.choices[backend]) {
+      sanitizedChoices[backend] = sanitizeConfigForEffortOptions(s.choices[backend], options);
+    }
+  }
   const installedBase = installedAcpAgents(process.env);
   const extraInstalled: Array<{ id: string; name: string; command: Command }> = [];
   for (const [id, name] of [['opencode', 'OpenCode'], ['antigravity', 'Antigravity']] as const) {
@@ -61,7 +165,7 @@ export function settingsView(this: Pick<ConversationsPorts, 'agents' | 'binary' 
     if (cmd) extraInstalled.push({ id, name, command: cmd });
   }
   const allInstalled = [...installedBase, ...extraInstalled];
-  return { version: s.version, updatedAt: s.updatedAt, backend: s.backend, serviceBackend: service, choices: s.choices, offered: s.offered, checking: [...this.checks.keys()], describe: { enabled: s.describe?.enabled !== false }, agents: this.agents(s),
+  return { version: s.version, updatedAt: s.updatedAt, backend: s.backend, serviceBackend: service, choices: sanitizedChoices, offered: filteredOffered, checking: [...this.checks.keys()], describe: { enabled: s.describe?.enabled !== false }, agents: this.agents(s),
     added: added.map(a => ({ backend: a.backend, name: a.name, command: [a.command.file, ...a.command.args], addedAt: a.addedAt })),
     // The ACP Agents Rho knows that are installed here and not yet added. Finding them reads PATH and user bin folders.
     installed: allInstalled.filter(i => !(this.config.acpCommand && sameCommand(i.command, this.config.acpCommand)) && !added.some(a => sameCommand(a.command, i.command)))
@@ -140,8 +244,27 @@ export async function updateSettings(this: Pick<ConversationsPorts,
       this.choices(values);
       const offered = s.offered[backend]?.options;
       requireThat(offered || !Object.keys(values).length, 'unavailable', 'Check what this Agent offers first.');
-      for (const [id, value] of Object.entries(values)) this.offers(offered!, id, value);
-      s.choices[backend] = values;
+      const modelId = modelOptionId(offered), effortId = effortOptionId(offered);
+      const nextValues: Choices = { ...values };
+      const filtered = offered
+        ? filterEffortOptionsForModel(offered, {
+            backend,
+            chosenModel: typeof nextValues[modelId] === 'string' ? nextValues[modelId] as string : undefined,
+            env: envForBackend(this.config, backend),
+            learnedConstraints: s.effortConstraints,
+          })
+        : [];
+      // When switching models, drop a carried-over effort choice that the newly chosen model
+      // does not support so the model switch succeeds cleanly.
+      const prevChoices = s.choices[backend];
+      if (prevChoices && nextValues[modelId] !== prevChoices[modelId] && effortId in nextValues && nextValues[effortId] === prevChoices[effortId]) {
+        const effOpt = filtered.find(o => o.id === effortId);
+        if (!effOpt || (typeof nextValues[effortId] === 'string' && !(effOpt.values ?? []).some(v => v.value === nextValues[effortId]))) {
+          delete nextValues[effortId];
+        }
+      }
+      for (const [id, value] of Object.entries(nextValues)) this.offers(filtered, id, value);
+      s.choices[backend] = nextValues;
     }
     if (input.backend !== undefined) s.backend = input.backend as Backend | null;
     if (input.describe) { requireThat(typeof input.describe.enabled === 'boolean', 'invalid', 'Say whether files are described.'); s.describe = { enabled: input.describe.enabled }; }

@@ -7,6 +7,7 @@ import { agentTurnLimit } from '../conversation-presentation.js';
 import { isSameProcessAlive } from '../conversation-files.js';
 import { buildWorkGraph } from '../work-graph.js';
 import type { SessionObservation } from '@rho-workspace/plugin-agent/conversation';
+import { filterEffortOptionsForModel, modelOptionId, sanitizeConfigForEffortOptions } from './effort-constraints.js';
 
 function savedRecords(owner: Pick<ConversationsPorts, 'ports'>, project: Project) {
   const records = owner.ports.records(project);
@@ -250,11 +251,32 @@ export async function read(this: Pick<ConversationsPorts,
   };
   const { c, start, end, summary } = savedRecords(this, project).page(id, range, turnId);
   const turns = summary ? c.turns : c.turns.slice(start, end);
-  return { conversation: this.listed(project, summary ?? this.summary(c)), observation: this.sessionObservation(project, c),
-    config: c.config ?? {}, first: start, turns: turns.map(t => this.view(project, c, t)) };
+  const observation = this.sessionObservation(project, c);
+  return { conversation: this.listed(project, summary ?? this.summary(c)), observation,
+    config: sanitizeConfigForEffortOptions(c.config, observation?.config?.options), first: start, turns: turns.map(t => this.view(project, c, t)) };
 }
-export function sessionObservation(this: Pick<ConversationsPorts, 'drivers'>, project: Project, c: Conversation): SessionObservation | null {
-  return c.observation ? { ...c.observation, connected: !!this.drivers.get(project.id + '/' + c.id)?.driver.connected } : null;
+export function sessionObservation(this: Pick<ConversationsPorts, 'config' | 'drivers' | 'effortConstraints'>, project: Project, c: Conversation): SessionObservation | null {
+  if (!c.observation) return null;
+  const connected = !!this.drivers.get(project.id + '/' + c.id)?.driver.connected;
+  const rawConfig = c.observation.config;
+  if (!rawConfig?.options?.length || !c.backend || c.backend === 'claude-cli') {
+    return { ...c.observation, connected };
+  }
+  const modelId = modelOptionId(rawConfig.options);
+  const chosenModel = typeof c.config?.[modelId] === 'string' ? c.config[modelId] as string : undefined;
+  const env = c.backend === 'claude-acp' ? { ...process.env, ...this.config.claudeAcp?.env } : process.env;
+  const options = filterEffortOptionsForModel(rawConfig.options, {
+    backend: c.backend,
+    chosenModel,
+    cwd: project.root,
+    env,
+    learnedConstraints: this.effortConstraints(),
+  });
+  return {
+    ...c.observation,
+    connected,
+    config: options === rawConfig.options ? rawConfig : { ...rawConfig, options },
+  };
 }
 export async function work(this: Pick<ConversationsPorts, 'list' | 'listed' | 'load' | 'sessionObservation' | 'summary'>, project: Project, limit = 8) {
   const list = await this.list(project), sessions = [];

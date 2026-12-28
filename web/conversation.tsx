@@ -217,6 +217,14 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   useEffect(() => { onShown?.(openId); return () => onShown?.(null); }, [openId]);
   function askAgain(text: string) { followLatest(); edit(text); input.current?.focus(); }
   const last = read?.turns.at(-1), answering = !!openId && (last?.state === 'running' || summary?.state === 'running');
+  const refreshedFailureRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (last?.state !== 'failed' || !openId) return;
+    const key = `${openId}:${last.id}:${last.endedAt ?? ''}`;
+    if (refreshedFailureRef.current === key) return;
+    refreshedFailureRef.current = key;
+    void settings.refresh();
+  }, [openId, last?.id, last?.state, last?.endedAt]);
   const defaultPlaceId = kernelPlaces ? defaultPlaceIdOf(kernelPlaces.use) : 'local';
   const validManualPlace = manualPlaceId && (manualPlaceId === 'local' || kernelPlaces?.places.some(p => p.placeId === manualPlaceId)) ? manualPlaceId : null;
   const selectedPlaceId = validManualPlace ?? defaultPlaceId;

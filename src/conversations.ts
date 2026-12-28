@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
 import { start, owns, notHeld, send } from './conversation/send.js';
-import { configure, choices, offers, readSettings, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation/settings.js';
+import { configure, choices, offers, readSettings, recordEffortConstraint, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation/settings.js';
 import { launch, changedElsewhere, driver, capture, observe, run } from './conversation/driver.js';
 import { describe, describeFile, madeContext } from './conversation/describe.js';
 import { generateCode } from './conversation/code.js';
 import { synthesizeStickyIntents } from './conversation/sticky-intent.js';
-import { conversationLimits, type Live, type Conversation, type Permission, type Backend, type ConversationPorts, type ConversationConfig, type Turn, type Decision, type DecisionBasis } from './conversation-types.js';
+import { conversationLimits, type Live, type Conversation, type Permission, type Backend, type ConversationPorts, type ConversationConfig, type Turn, type Decision, type DecisionBasis, type LearnedEffortConstraint } from './conversation-types.js';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import type { AgentConversation } from '@rho-workspace/plugin-agent/conversation';
 import type { Project } from './state.js';
@@ -45,6 +46,7 @@ export class Conversations {
       get describing() { return host.describing; },
       get driver() { return host.driver.bind(host); },
       get drivers() { return host.drivers; },
+      get effortConstraints() { return host.effortConstraints.bind(host); },
       get flushes() { return host.flushes; },
       get holderLookups() { return host.holderLookups; },
       get index() { return host.index.bind(host); },
@@ -68,6 +70,7 @@ export class Conversations {
       get ports() { return host.ports; },
       get readSettings() { return host.readSettings.bind(host); },
       get recent() { return host.recent; },
+      get recordEffortConstraint() { return host.recordEffortConstraint.bind(host); },
       get relist() { return host.relist.bind(host); },
       get reply() { return host.reply.bind(host); },
       get retire() { return host.retire.bind(host); },
@@ -75,6 +78,7 @@ export class Conversations {
       get schedule() { return host.schedule.bind(host); },
       get serial() { return host.serial.bind(host); },
       get sessionObservation() { return host.sessionObservation.bind(host); },
+      get setEffortConstraints() { return host.setEffortConstraints.bind(host); },
       get settings() { return host.settings.bind(host); },
       get settingsView() { return host.settingsView.bind(host); },
       get settling() { return host.settling; },
@@ -105,6 +109,8 @@ export class Conversations {
   private adding = new Map<string, Promise<ReturnType<Conversations['settingsView']>>>();
   // Descriptions being written by a model now, by project, conversation, message and file.
   private writing = new Set<string>();
+  // Cached server-learned effort constraints loaded from agent-settings.json (cold-read safe).
+  private effortConstraintsCache: Record<string, LearnedEffortConstraint> | null = null;
   describing = { ...describeLimits };
   constructor(private ports: ConversationPorts, public binary = 'claude', limits: Partial<typeof conversationLimits> = {}, private config: ConversationConfig = {}) {
     this.limits = { ...conversationLimits, ...limits };
@@ -171,6 +177,26 @@ export class Conversations {
   private choices = choices.bind(this.operations);
   private offers = offers.bind(this.operations);
   private readSettings = readSettings.bind(this.operations);
+  private recordEffortConstraint = recordEffortConstraint.bind(this.operations);
+  private effortConstraints(): Record<string, LearnedEffortConstraint> {
+    if (this.effortConstraintsCache !== null) return this.effortConstraintsCache;
+    if (this.config.settingsFile) {
+      try {
+        const parsed = JSON.parse(readFileSync(this.config.settingsFile, 'utf8'));
+        if (parsed?.effortConstraints && typeof parsed.effortConstraints === 'object') {
+          this.effortConstraintsCache = parsed.effortConstraints as Record<string, LearnedEffortConstraint>;
+          return this.effortConstraintsCache;
+        }
+      } catch {
+        // Settings file does not exist yet or is unreadable; treat as empty without mutating.
+      }
+    }
+    this.effortConstraintsCache = {};
+    return this.effortConstraintsCache;
+  }
+  private setEffortConstraints(next: Record<string, LearnedEffortConstraint>) {
+    this.effortConstraintsCache = next;
+  }
   private settingsView = settingsView.bind(this.operations);
   private commandOf = commandOf.bind(this.operations);
   private agents = agents.bind(this.operations);

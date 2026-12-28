@@ -5,10 +5,16 @@ import type { Project } from '../state.js';
 import { blankSettings, type AgentSettings, type Backend } from '../conversation-types.js';
 import { generic } from '../agent-commands.js';
 import { resolveClaudePreferred } from '../agent-preferences.js';
+import {
+  parseEffortValidationError,
+  readClaudeCapabilityHints,
+  resolveDriverEffortPlan,
+  resolveEffectiveModelKey,
+} from './effort-constraints.js';
 
 export type OneShotPorts = Pick<ConversationsPorts,
   'agents' | 'binary' | 'closing' | 'commandOf' | 'config'
-  | 'limits' | 'ports' | 'readSettings'>;
+  | 'limits' | 'ports' | 'readSettings'> & Partial<Pick<ConversationsPorts, 'recordEffortConstraint'>>;
 
 export interface OneShotRunOptions {
   system: string;
@@ -97,6 +103,7 @@ async function runClaudeZeroToolOneShot(
   cwd: string,
   opts: Pick<OneShotRunOptions, 'system' | 'user' | 'timeoutMs' | 'maxOutputBytes' | 'stopGraceMs' | 'timeoutError' | 'outputLimitError'>,
   model: string | null,
+  effortOverride?: string | null,
 ): Promise<{ text: string; model: string | null }> {
   const args = [
     '-p',
@@ -109,7 +116,8 @@ async function runClaudeZeroToolOneShot(
     '--system-prompt', opts.system,
     ...(model ? ['--model', model] : []),
   ];
-  const child = spawn(binary, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: process.env });
+  const childEnv = effortOverride ? { ...process.env, CLAUDE_CODE_EFFORT_LEVEL: effortOverride } : process.env;
+  const child = spawn(binary, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: childEnv });
   let out = Buffer.alloc(0);
   let reason: string | null = null;
   const stop = (why: string) => {
@@ -165,14 +173,37 @@ export async function runZeroToolOneShot(
   const name = oneShotBackendLabel(backend, s, agentsMap);
   const savedConfig = s.choices[backend];
   const savedModel = typeof savedConfig?.model === 'string' ? savedConfig.model : null;
+  const backendEnv = backend === 'claude-acp' ? { ...process.env, ...ports.config.claudeAcp?.env } : process.env;
+  const effortPlan = resolveDriverEffortPlan(s.offered[backend]?.options, {
+    backend,
+    config: savedConfig,
+    resumed: false,
+    cwd: project.root,
+    env: backendEnv,
+    learnedConstraints: s.effortConstraints,
+  });
 
   let rawText = '';
   let reportedModel: string | null = savedModel;
 
   if (backend === 'claude-acp' && !ports.config.claudeAcp?.command) {
-    const res = await runClaudeZeroToolOneShot(ports.binary, project.root, opts, savedModel);
-    rawText = res.text;
-    reportedModel = res.model;
+    const safeEffort = typeof effortPlan.config?.[effortPlan.effortId] === 'string'
+      ? effortPlan.config[effortPlan.effortId] as string
+      : effortPlan.preferred?.[effortPlan.effortId]?.value ?? null;
+    try {
+      const res = await runClaudeZeroToolOneShot(ports.binary, project.root, opts, savedModel, safeEffort);
+      rawText = res.text;
+      reportedModel = res.model;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const parsed = parseEffortValidationError(msg);
+      if (parsed && ports.recordEffortConstraint) {
+        const hints = readClaudeCapabilityHints(project.root, backendEnv);
+        const modelKey = resolveEffectiveModelKey(s.offered[backend]?.options, savedModel, hints);
+        if (modelKey) await ports.recordEffortConstraint(backend, modelKey, parsed, safeEffort ?? hints.defaultEffort).catch(() => {});
+      }
+      throw error;
+    }
   } else {
     const { ClaudeAcpConversation, CodexAcpConversation, GenericAcpConversation } = await import('@rho-workspace/plugin-agent/conversation');
     const common = {
@@ -185,15 +216,18 @@ export async function runZeroToolOneShot(
         stopGraceMs: opts.stopGraceMs,
       },
       instructions: opts.system,
-      ...(savedConfig ? { config: savedConfig } : {}),
+      ...(effortPlan.config ? { config: effortPlan.config } : {}),
     };
     const command = generic(backend) ? ports.commandOf(backend, s) : undefined;
     requireThat(!generic(backend) || command, 'unavailable', 'The selected ACP Agent command is not configured.');
-    const claudePreferred = resolveClaudePreferred({ env: { ...process.env, ...ports.config.claudeAcp?.env }, cwd: project.root });
+    const claudePreferred = {
+      ...resolveClaudePreferred({ env: backendEnv, cwd: project.root }),
+      ...(effortPlan.preferred ?? {}),
+    };
     const driver = backend === 'codex-acp'
-      ? new CodexAcpConversation({ ...ports.config.codexAcp, ...common, codex: ports.config.codex })
+      ? new CodexAcpConversation({ ...(effortPlan.preferred ? { preferred: effortPlan.preferred } : {}), ...ports.config.codexAcp, ...common, codex: ports.config.codex })
       : command
-        ? new GenericAcpConversation({ ...common, command })
+        ? new GenericAcpConversation({ ...(effortPlan.preferred ? { preferred: effortPlan.preferred } : {}), ...common, command })
         : new ClaudeAcpConversation({ preferred: claudePreferred, ...ports.config.claudeAcp, ...common, claude: ports.binary });
 
     const controller = new AbortController();

@@ -59,6 +59,9 @@ export const conversationLimits = {
   // ACP Agents the person adds in Rho, kept in this service's Agent settings and offered in every
   // project; adding another is refused until one is removed.
   maxAddedAgents: 16,
+  // Server-learned per-model effort constraints kept in Agent settings; past this the oldest
+  // updated entries are evicted so the settings file stays bounded.
+  maxEffortConstraints: 64,
   // Files compared on disk before and after a message, to record which changed during it; past
   // this many the comparison stops and the record says it is partial. Changes kept per message;
   // more are counted.
@@ -134,9 +137,11 @@ export type Choices = Record<string, string | boolean>;
 // What one Agent offered when a session last opened without the person's choices: a check
 // (an explicit action that starts the Agent and sends nothing) or a conversation's first session.
 export interface Offered { at: string; source: 'check' | 'conversation'; adapter: { name: string; version?: string } | null; options: ConfigOption[]; omitted: number }
+// Effort levels learned from server/gateway validation errors for a specific (backend, model) pair.
+export interface LearnedEffortConstraint { allowed?: string[]; rejected?: string[]; updatedAt: string }
 // The person's Agent and settings for new conversations, kept by this service for every project.
 // `describe`: whether a model describes the files a message writes (on unless switched off).
-export interface AgentSettings { format: 1; version: number; updatedAt: string | null; backend: Backend | null; choices: Partial<Record<Backend, Choices>>; offered: Partial<Record<Backend, Offered>>; describe?: { enabled: boolean; policy?: DescribePolicy }; added?: AddedAgent[] }
+export interface AgentSettings { format: 1; version: number; updatedAt: string | null; backend: Backend | null; choices: Partial<Record<Backend, Choices>>; offered: Partial<Record<Backend, Offered>>; effortConstraints?: Record<string, LearnedEffortConstraint>; describe?: { enabled: boolean; policy?: DescribePolicy }; added?: AddedAgent[] }
 export const blankSettings = (): AgentSettings => ({ format: 1, version: 0, updatedAt: null, backend: null, choices: {}, offered: {} });
 type AcpDriver = Pick<ClaudeAcpConversation, 'configure' | 'inspect' | 'connected'>;
 export const acpDriver = (driver: AgentConversation | undefined): driver is AgentConversation & AcpDriver => !!driver && 'configure' in driver;
