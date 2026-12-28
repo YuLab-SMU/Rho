@@ -1,12 +1,13 @@
 // Package locally without publishing. Keep the service outside Electron's ASAR.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, Platform, Arch } from 'electron-builder';
 import { digest, record, scope } from './composition.mjs';
 import { host, target } from './platform.cjs';
+import { windowsServiceFilter } from './windows-service.mjs';
 import { read, root } from '../scripts/release/versions.mjs';
 
 const desktop = join(root, 'desktop');
@@ -58,7 +59,7 @@ export function desktopBuild(feed, output = 'dist', { install, selection } = pre
         notarize: false,
         signIgnore: ['/Contents/Resources/service/'],
       },
-      afterPack({ appOutDir, packager }) {
+      async afterPack({ appOutDir, packager }) {
         const resources = join(appOutDir, windows ? 'resources' : 'Rho.app/Contents/Resources');
         const service = join(resources, 'service');
         for (const name of ['LICENSE', 'LICENSES.chromium.html'])
@@ -67,11 +68,9 @@ export function desktopBuild(feed, output = 'dist', { install, selection } = pre
         cpSync(runtime.node, join(service, 'bin', spec.node));
         cpSync(runtime.license, join(service, 'NODE-LICENSE'));
         for (const name of ['rho', 'core-' + platform]) {
-          // Omit TypeScript declarations only from the private Windows
-          // runtime, before recording its digest. Keep the npm install intact.
-          const filter = windows && name === 'rho'
-            ? file => !/\.d\.[cm]?ts$/.test(file) || !lstatSync(file).isFile() : undefined;
-          cpSync(join(install, scope, name), join(service, scope, name), { recursive: true, verbatimSymlinks: true, filter });
+          const source = join(install, scope, name);
+          const filter = windows && name === 'rho' ? await windowsServiceFilter(source) : undefined;
+          cpSync(source, join(service, scope, name), { recursive: true, verbatimSymlinks: true, filter });
         }
         if (!windows) symlinkSync('../' + scope + '/rho/dist/cli.js', join(service, 'bin/rho'));
         record(resources, packager.appInfo.version, install, selection, platform, runtime);
