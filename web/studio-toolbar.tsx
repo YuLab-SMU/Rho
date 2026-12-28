@@ -680,12 +680,12 @@ export function StudioToolbarButtons({
           type="button"
           className={vertical ? 'rail-tool-btn' : 'side-toggle'}
           aria-expanded={reviewOpen}
-          aria-label={reviewCount > 0 ? uiText("Review notes ({0} open)", reviewCount) : uiText("Review notes")}
-          title={reviewOpen ? uiText("Hide review notes") : uiText("Show contextual review notes")}
+          aria-label={reviewCount > 0 ? uiText("Sticky notes ({0} open)", reviewCount) : uiText("Sticky notes")}
+          title={reviewOpen ? uiText("Hide sticky notes board") : uiText("Show sticky notes board")}
           onClick={onToggleReview}
         >
           <Icon name="sticky" size={16} />
-          {!vertical && <span>{uiText("Reviews")}</span>}
+          {!vertical && <span>{uiText("Sticky notes")}</span>}
           {!vertical && reviewCount > 0 && <span className="review-toggle-count">{reviewCount}</span>}
           {vertical && reviewCount > 0 && <span className="review-rail-dot" aria-hidden="true" />}
         </button>

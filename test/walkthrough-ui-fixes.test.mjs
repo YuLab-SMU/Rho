@@ -179,10 +179,10 @@ test('walkthrough UI fixes: graph claim status colors, non-overlapping check tab
   assert.ok(!introText.includes('类型 @'), `expected fixed translation instead of "类型 @", got: ${introText}`);
   assert.match(introText, /使用 @/);
 
-  // Bottom sidebar review badge should be localized ("1 条审阅", not "1 note").
+  // Bottom sidebar sticky-notes badge should be localized ("1 条便签", not "1 note").
   const reviewDock = page.locator('.nav-review-dock');
   await reviewDock.waitFor();
-  assert.match(await reviewDock.innerText(), /1 条审阅/);
+  assert.match(await reviewDock.innerText(), /1 条便签/);
   assert.ok(!(await reviewDock.innerText()).includes('1 note'));
 
   // Graph bottom timeline button must remain unclipped inside the dock when Agent panel is open.

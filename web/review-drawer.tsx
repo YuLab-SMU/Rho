@@ -73,22 +73,6 @@ function anchorSummaryOf(anchor: any, source: any, resources: readonly any[]): A
   return { title: uiText("Result"), subloc: '', location: path ?? uiText("Project artifact"), path, icon };
 }
 
-function anchorExcerptOf(anchor: any): string | null {
-  if (!anchor) return null;
-  if (anchor.kind === 'document' && typeof anchor.quote?.exact === 'string') {
-    const clean = anchor.quote.exact.trim();
-    if (clean) return clean.length > 220 ? clean.slice(0, 218) + '…' : clean;
-  }
-  if (anchor.kind === 'table') {
-    if (Array.isArray(anchor.rowSnapshots) && anchor.rowSnapshots.length > 0) {
-      const labels = anchor.rowSnapshots.slice(0, 4).map((r: any) => r.label ?? `#${(r.index ?? 0) + 1}`);
-      return labels.join(', ') + (anchor.rowSnapshots.length > 4 ? ` +${anchor.rowSnapshots.length - 4}` : '');
-    }
-    if (anchor.filter) return `${anchor.filter.column} ${anchor.filter.op} ${anchor.filter.value ?? ''}`.trim();
-  }
-  return null;
-}
-
 export function ReviewDrawer({
   client,
   snapshot,
@@ -367,14 +351,14 @@ export function ReviewDrawer({
   const threadInfo = thread ? anchorSummaryOf(thread.anchor, thread.source, snapshot.resources) : null;
 
   return (
-    <aside className="review-drawer" aria-label={uiText("Review notes")}>
+    <aside className="review-drawer" aria-label={uiText("Sticky board")}>
       <header className="review-drawer-head">
         {thread || composingAnchor ? (
           <button
             type="button"
             className="icon-button"
-            aria-label={uiText("Back to all review notes")}
-            title={uiText("All review notes")}
+            aria-label={uiText("Back to sticky board")}
+            title={uiText("All sticky notes")}
             onClick={() => { onSelectId(''); setComposingAnchor(null); onClearInitialAnchor(); setError(''); setNotice(''); }}
           >
             <Icon name="back" size={15} />
@@ -384,7 +368,7 @@ export function ReviewDrawer({
         )}
         <div className="review-drawer-title">
           <strong>
-            {composingAnchor ? uiText("New review note") : thread ? (threadInfo?.title ?? uiText("Review note")) : uiText("Review notes")}
+            {composingAnchor ? uiText("New sticky note") : thread ? (threadInfo?.title ?? uiText("Sticky note")) : uiText("Sticky board")}
           </strong>
           {!thread && !composingAnchor && (
             <small>
@@ -407,7 +391,7 @@ export function ReviewDrawer({
               <span>{uiText("Stick note")}</span>
             </button>
           )}
-          <button type="button" className="icon-button" aria-label={uiText("Close review drawer")} title={getLanguage().t.close} onClick={onClose}>
+          <button type="button" className="icon-button" aria-label={uiText("Close sticky notes board")} title={getLanguage().t.close} onClick={onClose}>
             <Icon name="close" size={15} />
           </button>
         </span>
@@ -464,7 +448,7 @@ export function ReviewDrawer({
               {getLanguage().t.cancel}
             </button>
             <button type="button" className="small-button" disabled={busy || !composeText.trim()} onClick={() => void submitCompose(false)}>
-              {uiText("Stick note")}
+              {uiText("Stick only")}
             </button>
             <button type="button" className="small-button primary" disabled={busy || !composeText.trim()} onClick={() => void submitCompose(true)}>
               {uiText("Stick & Ask Agent")}
@@ -475,7 +459,8 @@ export function ReviewDrawer({
         <ReviewNoteDetail
           thread={thread}
           info={threadInfo}
-          excerpt={anchorExcerptOf(thread.anchor)}
+          client={client}
+          snapshot={snapshot}
           principalId={principalId}
           canReview={canReview}
           busy={busy}
@@ -499,7 +484,7 @@ export function ReviewDrawer({
           onDelete={() => void deleteThread(thread)}
         />
       ) : (
-        <div className="review-drawer-body">
+        <div className="review-drawer-body review-drawer-wall">
           {threads.length > 0 && (
             <div className="review-controls">
               <div className="review-filter-bar">
@@ -607,6 +592,8 @@ export function ReviewDrawer({
                             key={t.annotationId}
                             thread={t}
                             info={info}
+                            client={client}
+                            snapshot={snapshot}
                             compactFile
                             canReview={canReview}
                             busy={busy}
@@ -630,6 +617,8 @@ export function ReviewDrawer({
                       key={t.annotationId}
                       thread={t}
                       info={info}
+                      client={client}
+                      snapshot={snapshot}
                       compactFile={false}
                       canReview={canReview}
                       busy={busy}
@@ -645,7 +634,7 @@ export function ReviewDrawer({
           ) : (
             <div className="review-drawer-empty">
               <span className="review-empty-emblem" aria-hidden="true"><Icon name="sticky" size={20} /></span>
-              <strong>{threads.length > 0 ? uiText("No matching review notes") : uiText("Review happens directly on your work")}</strong>
+              <strong>{threads.length > 0 ? uiText("No matching sticky notes") : uiText("Sticky notes stay right on your work")}</strong>
               <p>
                 {threads.length > 0
                   ? uiText("Try switching filters or clearing the search query.")

@@ -171,7 +171,7 @@ button.rho-quick-note:hover {
 }
 
 .rho-postit.composer {
-  width: 286px;
+  width: 316px;
 }
 
 .rho-postit.agent {
@@ -549,7 +549,10 @@ button.rho-quick-note:hover {
 }
 
 .rho-postit-btn {
-  min-height: 23px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
   padding: 2px 10px;
   border: 0;
   border-radius: 999px;
@@ -557,6 +560,7 @@ button.rho-quick-note:hover {
   color: var(--postit-btn-fg);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: filter 0.12s ease, opacity 0.12s ease;
 }
@@ -566,10 +570,42 @@ button.rho-quick-note:hover {
   filter: brightness(1.07);
 }
 
+.rho-postit-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 1px solid var(--postit-border);
+  border-radius: 999px;
+  background: var(--postit-sub-bg);
+  color: var(--postit-ink);
+  font-size: 11px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.rho-postit-btn-secondary:hover:not(:disabled) {
+  background: var(--postit-hover-bg);
+  border-color: color-mix(in srgb, var(--postit-btn-bg) 52%, transparent);
+}
+
 .rho-postit-btn:disabled,
+.rho-postit-btn-secondary:disabled,
 .rho-postit-link:disabled {
   opacity: 0.42;
   cursor: default;
+}
+
+.rho-postit-foot.composer-foot {
+  gap: 6px;
+  padding: 7px 11px 8px;
+}
+
+.rho-postit-foot.composer-foot .rho-postit-inline-actions {
+  gap: 5px;
 }
 
 .rho-postit-micro-hint {

@@ -733,7 +733,7 @@ export function ShellNavigation({
             <button type="button" className="nav-review-card" onClick={pick(onOpenReviews)}>
               <span className="nav-review-card-top">
                 <span className="nav-review-dot" aria-hidden="true" />
-                <strong>{uiText("In review")}</strong>
+                <strong>{uiText("Sticky notes")}</strong>
                 <span>{openReviewCount === 1 ? uiText("{0} note", openReviewCount) : uiText("{0} notes", openReviewCount)}</span>
               </span>
               {latestReviewLabel && <span className="nav-review-card-sub">{latestReviewLabel}</span>}

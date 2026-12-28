@@ -115,16 +115,30 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
   assert.ok(editBg && editBg.a <= 0.25, `Expected dark-translucent edit textarea background, got ${editStyle}`);
   await card.locator('.rho-postit-tool[aria-label="收起便签"]').click();
 
-  // 2. ReviewDrawer management UI: exact sub-locations, localized labels, grouping, and jump-to-note without overlap
+  // 1b. Composer stays minimal (no stance chips) and clearly labels "仅贴便签" vs "贴上并问 Agent"
+  await page.locator('button.rho-view-notes-btn:not(.has-open)').first().click();
+  const composer = page.locator('.rho-postit.composer');
+  await composer.waitFor();
+  assert.equal(await composer.locator('.rho-postit-stance-chip').count(), 0);
+  await composer.getByRole('button', { name: '仅贴便签' }).waitFor();
+  await composer.getByRole('button', { name: '贴上并问 Agent' }).waitFor();
+  await page.keyboard.press('Escape');
+
+  // 2. Sticky board (便签墙) management UI: renamed topbar button, target thumbnails, exact sub-locations, grouping, and jump-to-note
+  assert.match(await page.locator('.topbar').innerText(), /便签/);
   await page.locator('.nav-review-card').click();
   const drawer = page.locator('.review-drawer');
   await drawer.waitFor();
   const listText = await drawer.innerText();
+  assert.match(listText, /便签墙/);
   assert.match(listText, /2 项待解决/);
   assert.match(listText, /L2/);
   assert.match(listText, /列 P_ADJ/);
   assert.ok(!listText.includes('operator'), 'Local notes should display localized You instead of raw operator');
   assert.ok(!listText.includes('Column P_ADJ'), 'Table column subloc should be localized in zh-CN');
+  // Target thumbnails render for code and table notes
+  await drawer.locator('.note-thumb.is-code').first().waitFor();
+  await drawer.locator('.note-thumb.is-table').first().waitFor();
 
   // Toggle group-by-file mode
   await drawer.locator('.review-group-btn').click();

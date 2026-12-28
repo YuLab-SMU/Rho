@@ -1,8 +1,7 @@
-import { getLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { describeAnchor, EPISTEMIC_STANCES, suggestEpistemicStance, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
+import { describeAnchor, EPISTEMIC_STANCES, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
@@ -93,19 +92,19 @@ function computePopoverCoords(
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const pad = 12;
-  if (!spot) {
-    let rightClearance = 28;
-    if (typeof document !== 'undefined') {
-      const panel = document.querySelector<HTMLElement>('.side-panel, .review-drawer');
-      if (panel) {
-        const rect = panel.getBoundingClientRect();
-        if (rect.width > 0 && rect.left > cardWidth + pad * 2) {
-          rightClearance = Math.max(rightClearance, vw - rect.left + 16);
-        }
+  let rightEdge = vw - pad;
+  if (typeof document !== 'undefined') {
+    const panel = document.querySelector<HTMLElement>('.side-panel, .review-drawer');
+    if (panel) {
+      const rect = panel.getBoundingClientRect();
+      if (rect.width > 0 && rect.left > cardWidth + pad * 2 && (!spot || spot.left < rect.left)) {
+        rightEdge = Math.min(rightEdge, rect.left - pad);
       }
     }
+  }
+  if (!spot) {
     return {
-      left: Math.max(pad, vw - cardWidth - rightClearance - stackIndex * 18),
+      left: Math.max(pad, rightEdge - cardWidth - 16 - stackIndex * 18),
       top: Math.min(vh - cardHeight - pad, 118 + stackIndex * 24),
     };
   }
@@ -123,13 +122,13 @@ function computePopoverCoords(
     left = spot.left - cardWidth - 10;
     if (left < pad) left = spot.right + 10;
   } else {
-    if (left + cardWidth > vw - pad) {
+    if (left + cardWidth > rightEdge) {
       const tryLeft = spot.left - cardWidth - 10;
-      left = tryLeft >= pad ? tryLeft : vw - cardWidth - pad;
+      left = tryLeft >= pad ? tryLeft : rightEdge - cardWidth;
     }
   }
 
-  left = Math.max(pad, Math.min(vw - cardWidth - pad, left));
+  left = Math.max(pad, Math.min(rightEdge - cardWidth, left));
   top = Math.max(52, Math.min(vh - Math.min(cardHeight, vh - 64) - pad, top));
   return { left, top };
 }
@@ -727,10 +726,10 @@ export function StickyNoteCard({
             <button
               type="button"
               className="rho-postit-link"
-              title={uiText("Open in review drawer (decisions, snapshots & evidence export)")}
+              title={uiText("Open in sticky board (thumbnails, stance, snapshots & evidence export)")}
               onClick={() => shell.openReview!(thread.annotationId)}
             >
-              {getLanguage().t.review}
+              {uiText("Sticky board")}
             </button>
           )}
         </div>
@@ -775,11 +774,6 @@ export function StickyNoteComposer({
   const boxRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
-  const [explicitStance, setExplicitStance] = useState<EpistemicStance | null | undefined>(undefined);
-  const suggestion = useMemo(() => suggestEpistemicStance(text), [text]);
-  const activeStance: EpistemicStance | undefined = explicitStance === undefined ? suggestion?.stance : (explicitStance ?? undefined);
-  const stanceRef = useRef<EpistemicStance | undefined>(undefined);
-  stanceRef.current = activeStance;
   const ime = useImeGuard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -790,13 +784,13 @@ export function StickyNoteComposer({
 
   const isFloating = spot !== undefined;
   const [pos, setPos] = useState<{ left: number; top: number } | null>(() =>
-    isFloating ? computePopoverCoords(spot, 286, 176) : null,
+    isFloating ? computePopoverCoords(spot, 316, 152) : null,
   );
 
   useLayoutEffect(() => {
     if (!isFloating) return;
-    const h = boxRef.current?.offsetHeight || 176;
-    setPos(computePopoverCoords(spot, 286, h));
+    const h = boxRef.current?.offsetHeight || 152;
+    setPos(computePopoverCoords(spot, 316, h));
   }, [isFloating, spot]);
 
   useEffect(() => {
@@ -816,7 +810,6 @@ export function StickyNoteComposer({
         expectedVersion: 0,
         changeId: 'create-' + annotationId,
         kind: inferredKind,
-        ...(stanceRef.current ? { stance: stanceRef.current } : {}),
         pinned: true,
         text: trimmed,
         anchor,
@@ -902,45 +895,29 @@ export function StickyNoteComposer({
           }}
         />
       </div>
-      <div className="rho-postit-stances" role="group" aria-label={uiText("Note intent stance")}>
-        {EPISTEMIC_STANCES.map(st => {
-          const isExplicit = explicitStance === st;
-          const isSuggested = explicitStance === undefined && suggestion?.stance === st;
-          const labelMap: Record<EpistemicStance, string> = {
-            revise: uiText("Revise"),
-            audit: uiText("Audit"),
-            protect: uiText("Protect"),
-            compare: uiText("Compare"),
-          };
-          const titleMap: Record<EpistemicStance, string> = {
-            revise: uiText("Confirm revision and propagate downstream (Δ)"),
-            audit: uiText("Verify / audit prerequisites first; defer cleanly if missing"),
-            protect: uiText("Keep this branch / baseline untouched (K-set)"),
-            compare: uiText("Compare versions or explain discrepancy without overwriting"),
-          };
-          return (
-            <button
-              key={st}
-              type="button"
-              className={'rho-postit-stance-chip' + (isExplicit ? ' active' : isSuggested ? ' suggested' : '')}
-              aria-pressed={isExplicit || isSuggested}
-              title={isSuggested && suggestion ? uiText("Suggested ({0}) — click to confirm or switch", suggestion.reason) : titleMap[st]}
-              onClick={() => setExplicitStance(curr => (curr === st ? null : st))}
-            >
-              {labelMap[st]}
-            </button>
-          );
-        })}
-      </div>
       {error && <p className="rho-postit-err" role="alert">{error}</p>}
-      <div className="rho-postit-foot">
-        <span className="rho-postit-micro-hint">{uiText("Enter to stick · Esc")}</span>
+      <div className="rho-postit-foot composer-foot">
+        <span className="rho-postit-micro-hint">{uiText("Enter to stick")}</span>
         <div className="rho-postit-inline-actions">
-          <button type="button" className="rho-postit-link accent" disabled={busy || !text.trim()} onClick={() => void submit(true)}>
-            {uiText("Ask Agent")}
+          <button
+            type="button"
+            className="rho-postit-btn-secondary"
+            disabled={busy || !text.trim()}
+            title={uiText("Save sticky note here without messaging the Agent")}
+            onClick={() => void submit(false)}
+          >
+            <Icon name="sticky" size={11} />
+            <span>{busy ? uiText("Sticking…") : uiText("Stick only")}</span>
           </button>
-          <button type="button" className="rho-postit-btn" disabled={busy || !text.trim()} onClick={() => void submit(false)}>
-            {busy ? uiText("Sticking…") : uiText("Stick")}
+          <button
+            type="button"
+            className="rho-postit-btn"
+            disabled={busy || !text.trim()}
+            title={uiText("Stick this note and send it directly to the active Agent")}
+            onClick={() => void submit(true)}
+          >
+            <Icon name="chat" size={11} />
+            <span>{uiText("Stick & Ask Agent")}</span>
           </button>
         </div>
       </div>

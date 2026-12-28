@@ -100,7 +100,7 @@ export function buildShellCommandGroups(opts: {
           { id: 'agents', label: t.manageAgents, icon: 'spark', meta: t.agentsConnections, run: () => opts.showAgentPage('agents') },
           { id: 'conversations', label: t.conversations, icon: 'chat', meta: name(project), run: () => opts.showAgentPage('conversations') },
           ...(opts.openNotes ? [{ id: 'project-notes', label: t.projectNotes, icon: 'document', meta: 'project-notes.md', run: () => opts.openNotes!() }] satisfies Command[] : []),
-          ...(canReview ? [{ id: 'review', label: uiText("Open review notes"), icon: 'sticky', meta: uiText("Contextual drawer"), run: () => opts.openReviewDrawer() }] satisfies Command[] : []),
+          ...(canReview ? [{ id: 'review', label: uiText("Open sticky notes"), icon: 'sticky', meta: uiText("Sticky board"), run: () => opts.openReviewDrawer() }] satisfies Command[] : []),
           { id: 'plugins', label: t.plugins, icon: 'plugins', run: opts.plugins },
           { id: 'skills', label: t.skills, icon: 'book', run: opts.openSkills },
           ...(opts.openMcp ? [{ id: 'mcp', label: t.mcpServers, icon: 'plug', run: opts.openMcp }] satisfies Command[] : []),

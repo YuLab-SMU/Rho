@@ -1,12 +1,14 @@
 import { getLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
 import { EPISTEMIC_STANCES, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
+import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { Ref } from '../src/recorded-files.js';
 import { Icon, type IconName } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { ProviderMark } from './brand-marks.js';
 import type { useImeGuard } from './platform.js';
 import { deliveryReceipt, isLocalAuthor, shortClock, stanceCopy, stanceLabel } from './sticky-meta.js';
+import { StickyTargetThumb } from './sticky-thumb.js';
 
 export interface AnchorSummary {
   title: string;
@@ -19,6 +21,8 @@ export interface AnchorSummary {
 export function ReviewNoteCard({
   thread,
   info,
+  client,
+  snapshot,
   compactFile,
   canReview,
   busy,
@@ -29,6 +33,8 @@ export function ReviewNoteCard({
 }: {
   thread: any;
   info: AnchorSummary;
+  client: BrowserClient;
+  snapshot: WorkspaceSnapshot;
   compactFile: boolean;
   canReview: boolean;
   busy: boolean;
@@ -45,22 +51,60 @@ export function ReviewNoteCard({
   const receipt = deliveryReceipt(thread, agentInfo);
   return (
     <li className={'review-card' + (who.isAgent ? ' is-agent' : ' is-human') + (resolved ? ' resolved' : '')}>
-      <button type="button" className="review-card-main" onClick={onSelect}>
-        <div className="review-card-top">
+      <div className="review-card-head">
+        <button type="button" className="review-card-loc-btn" onClick={onSelect}>
           <span className="review-card-loc">
-            {!compactFile && <Icon name={info.icon} size={12} />}
+            {who.isAgent ? <ProviderMark name={who.markName} size={12} /> : <span className="review-pin-tack" aria-hidden="true" />}
+            {!compactFile && <Icon name={info.icon} size={11} />}
             {!compactFile && <strong>{info.title}</strong>}
             {info.subloc && <span className="review-card-subloc">{info.subloc}</span>}
             {compactFile && !info.subloc && <strong>{info.title}</strong>}
           </span>
-          {thread.stance && (
-            <span className={'review-stance-tag stance-' + thread.stance}>{stanceLabel(thread.stance)}</span>
+        </button>
+        {thread.stance && (
+          <span className={'review-stance-tag stance-' + thread.stance}>{stanceLabel(thread.stance)}</span>
+        )}
+        <span className="review-card-quick">
+          {canReview && (
+            <button
+              type="button"
+              className="icon-button review-card-act"
+              disabled={busy}
+              aria-label={resolved ? uiText("Reopen sticky note") : uiText("Resolve sticky note")}
+              title={resolved ? uiText("Reopen") : uiText("Resolve")}
+              onClick={e => { e.stopPropagation(); onToggleStatus(); }}
+            >
+              <Icon name={resolved ? 'restore' : 'check'} size={12} />
+            </button>
           )}
-        </div>
+          {onJump && (
+            <button
+              type="button"
+              className="icon-button review-card-act"
+              aria-label={uiText("Jump to note in Studio")}
+              title={uiText("Open {0} in Studio", info.path ?? info.title)}
+              onClick={e => { e.stopPropagation(); onJump(); }}
+            >
+              <Icon name="arrow-up-right" size={12} />
+            </button>
+          )}
+        </span>
+      </div>
+
+      <StickyTargetThumb
+        thread={thread}
+        path={info.path}
+        client={client}
+        snapshot={snapshot}
+        isAgent={who.isAgent}
+        variant="card"
+        onJump={onJump}
+      />
+
+      <button type="button" className="review-card-main" onClick={onSelect}>
         <p className="review-card-text">{text || '(Empty note)'}</p>
         <div className="review-card-foot">
           <span className="review-card-who">
-            {who.isAgent ? <ProviderMark name={who.markName} size={12} /> : <span className="review-msg-dot" aria-hidden="true" />}
             <span>{who.name}</span>
           </span>
           <span className={'review-card-state tone-' + (resolved ? 'resolved' : receipt.tone)}>
@@ -75,31 +119,6 @@ export function ReviewNoteCard({
           <time className="review-card-age">{shortClock(first?.at)}</time>
         </div>
       </button>
-      <div className="review-card-quick">
-        {canReview && (
-          <button
-            type="button"
-            className="icon-button review-card-act"
-            disabled={busy}
-            aria-label={resolved ? uiText("Reopen sticky note") : uiText("Resolve sticky note")}
-            title={resolved ? uiText("Reopen") : uiText("Resolve")}
-            onClick={e => { e.stopPropagation(); onToggleStatus(); }}
-          >
-            <Icon name={resolved ? 'restore' : 'check'} size={13} />
-          </button>
-        )}
-        {onJump && (
-          <button
-            type="button"
-            className="icon-button review-card-act"
-            aria-label={uiText("Jump to note in Studio")}
-            title={uiText("Open {0} in Studio", info.path ?? info.title)}
-            onClick={e => { e.stopPropagation(); onJump(); }}
-          >
-            <Icon name="arrow-up-right" size={13} />
-          </button>
-        )}
-      </div>
     </li>
   );
 }
@@ -107,7 +126,8 @@ export function ReviewNoteCard({
 export function ReviewNoteDetail({
   thread,
   info,
-  excerpt,
+  client,
+  snapshot,
   principalId,
   canReview,
   busy,
@@ -132,7 +152,8 @@ export function ReviewNoteDetail({
 }: {
   thread: any;
   info: AnchorSummary;
-  excerpt: string | null;
+  client: BrowserClient;
+  snapshot: WorkspaceSnapshot;
   principalId?: string;
   canReview: boolean;
   busy: boolean;
@@ -182,11 +203,15 @@ export function ReviewNoteDetail({
           </div>
         </div>
 
-        {excerpt && (
-          <div className="review-anchor-excerpt" aria-label={uiText("Anchored excerpt")}>
-            <code>{excerpt}</code>
-          </div>
-        )}
+        <StickyTargetThumb
+          thread={thread}
+          path={info.path}
+          client={client}
+          snapshot={snapshot}
+          isAgent={isAgentThread}
+          variant="detail"
+          onJump={onJump}
+        />
 
         <div className="review-detail-meta">
           <span className={'review-status-pill ' + (thread.status === 'resolved' ? 'resolved' : 'open')}>
@@ -348,7 +373,7 @@ export function ReviewNoteDetail({
           <Icon name="download" size={13} />
           <span>{uiText("Evidence")}</span>
         </button>
-        <button type="button" className="icon-button review-delete-btn" disabled={busy} aria-label={uiText("Delete review note")} title={uiText("Delete note")} onClick={onDelete}>
+        <button type="button" className="icon-button review-delete-btn" disabled={busy} aria-label={uiText("Delete sticky note")} title={uiText("Delete note")} onClick={onDelete}>
           <Icon name="trash" size={13} />
         </button>
       </footer>

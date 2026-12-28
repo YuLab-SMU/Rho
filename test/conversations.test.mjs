@@ -80,7 +80,6 @@ test('Ask Agent and Nudge Agent on a chart note distinguish saving, copying and 
       const area = page.locator('.rho-media-overlay.annotating');
       await area.click({ position: { x, y: 120 } });
       await page.getByRole('dialog').getByRole('textbox').fill(text);
-      await button('Audit').click();
     };
     await page.screenshot({ path: path.join(p.root, 'chart.png'), clip: { x: 0, y: 0, width: 720, height: 420 } });
     const { id, version } = await operator.call('agent.activity.capture', { projectId, path: 'chart.png' });
@@ -96,7 +95,7 @@ test('Ask Agent and Nudge Agent on a chart note distinguish saving, copying and 
       value: { writeText: async () => { throw new Error('denied'); } },
     }));
     await draft(100, '核查第一个标签');
-    await button('Stick').click();
+    await button('Stick only').click();
     await card.getByRole('button', { name: 'Ask Agent' }).click();
     await expect(alert).toContainText('Could not copy');
     await expect(receipt).toHaveText('Requested');
@@ -114,7 +113,7 @@ test('Ask Agent and Nudge Agent on a chart note distinguish saving, copying and 
     await expect(receipt).toHaveText('Requested');
     await button('Fold sticky note').click();
     await draft(240, '核查第二个标签');
-    await button('Ask Agent').click();
+    await button('Stick & Ask Agent').click();
     await expect(alert).toContainText('still answering');
     await expect(receipt).toHaveText('Requested');
     assert.equal((await f.starts()).length, 1);
@@ -145,7 +144,7 @@ test('Ask Agent and Nudge Agent on a chart note distinguish saving, copying and 
 
     await page.reload();
     await draft(380, '核查第三个标签');
-    await button('Ask Agent').click();
+    await button('Stick & Ask Agent').click();
     await expect(receipt).toHaveText('Sent to Agent');
     assert.match((await f.settled(conversationId, 4)).turns[3].text, /核查第三个标签/);
   } finally {
