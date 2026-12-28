@@ -993,3 +993,136 @@ SHA-256 of the unsigned local files
   `95b236c88990bd8b8f093610f2bc9c023147c6c7850c2854055f624b8bbb42f0`
 - `Rho-0.5.58-win32-x64.zip`\
   `7e822928fd52bffde340206fcddbbf29841d0d390e52cc6de1e1d42478360588`
+
+### Starting Node after Windows verification
+
+On December 29 we investigated the [earlier 3.36-second wait](#reducing-windows-first-copy-and-verification-time)
+from the appearance of the verified service directory to the first
+Connecting label. This interval precedes most of the service's work.
+On Desktop 0.5.58 the first new C profile in this round took 944 ms
+between these observations. Windows recorded the launcher's process
+start 802 ms after publication. The service state appeared after 959 ms.
+A separate trace measured 837 ms inside the call that creates the
+launcher process. We did not reproduce the full 3.36 seconds on demand.
+
+An independent version check shortened that call. Waiting for the
+check before hashing the service delayed publication. We tested overlapping
+the check with both tree digests. With the same 0.5.58 files, the call
+returned in 20 and 19 ms and the verified connection took 2.90 and
+2.96 seconds after publication. The intervening control took 790 ms
+and 3.47 seconds. These probes exclude the Electron UI.
+
+- On the first Windows copy only, the utility process copies Node when
+  it encounters `bin/node.exe`. It makes a temporary hard link in a
+  separate directory next to the new service tree. Neither name links
+  to the installed executable or any earlier runtime.
+- A worker checks the executable against the packager's SHA-256 pin.
+  It then runs `node --version` in that directory. The child gets only
+  `SystemRoot`. It has a ten-second timeout. A bad hash, wrong version
+  or failed check blocks publication. Where hard links are unavailable
+  the normal copy and full verification still apply.
+- No service script runs until both complete trees match the composition.
+  Closing the window cancels preparation and drains the worker before
+  cleanup. An early packaged test hit a sharing violation removing the
+  temporary name. Cleanup now waits for the readers and the worker and
+  retries transient sharing failures.
+
+We built from `029b9d4b` plus `7ac78eea`. The local version selection
+`d75a2291` changes only version fields to Desktop 0.5.59 and Rho 0.5.55.
+The build used Plugins `13149d2`, Core `19b7ed7` and Node 22.22.3. The
+[previous Windows change](https://github.com/YuLab-SMU/Rho/actions/runs/52350096078)
+passed Windows, Linux and documentation. Its Mac test was cancelled and
+the workflow reported failure. [Upstream CI](https://github.com/YuLab-SMU/Rho/actions/runs/52359403487)
+passed on the new base. Its Windows installer job was skipped.
+
+The sandbox denied hard links and directory junctions. All 29 desktop
+checks passed on NTFS outside it, including a simulated volume without
+hard links. The first launcher run overlapped the Plugins rebuild
+and could not import `external-session.js`. After packing the plugins, all
+33 desktop and background launcher checks passed on the same selection.
+
+On the unpacked app we inspected the English copy and Chinese verification
+screens. The new executable had two names while the installation's file
+had one. Closing during either phase discarded staging without starting
+the service. Changing one byte of the new documentation produced the
+preparation error and left the installed file intact. No service started.
+The packaged service passed YAML, CSV, XML, Skills, Hono, ACP imports,
+a real MCP stdio handshake and tool filtering.
+
+The EXE and ZIP passed content verification. The unsigned per-user
+installer took 65 seconds to upgrade 0.5.58. The installed manifest,
+application archive and Node executable matched the build. The private
+service contains 3,123 files, up from 3,106 with the older sources.
+All four Electron tests passed on both the extracted and installed app,
+including reuse of CLI 0.5.38 and recovery of the project after switching
+explicitly to 0.5.55.
+
+We used the Start menu shortcut and fresh Windows 11 x64 profiles on C
+and D, with the app on C. The timing PATH excluded PowerShell and the
+global CLI. Each run identifies the Desktop version (58 or 59), the
+profile drive and the run number on that drive.
+
+**Seconds from launch.** Verified marks the appearance of the verified
+runtime directory. File marks the service's connection file and List
+the first selectable example project.
+
+| Run | Verified | File | List |
+| --- | ---: | ---: | ---: |
+| 58C1 | 4.97 | 8.03 | 9.19 |
+| 58C2 | 4.62 | 7.61 | 8.78 |
+| 58D1 | 3.64 | 7.47 | 9.03 |
+| 58C3 | 4.45 | 7.42 | 8.51 |
+| 59D1 | 7.76 | 11.23 | 13.06 |
+| 59C1 | 4.84 | 7.39 | 8.60 |
+| 59C2 | 4.86 | 7.40 | 8.59 |
+| 59D2 | 4.26 | 7.53 | 9.10 |
+| 59C3 | 4.96 | 7.54 | 8.77 |
+| 59C4 | 4.89 | 7.38 | 8.52 |
+| 59C5 | 4.84 | 7.36 | 8.53 |
+
+**Milliseconds after verification.** Launcher is the Windows process
+start time for the retained Node launcher. Connecting is the first
+observation of the on-screen label. File is the same connection file
+as above. File sampling paused for 15 ms and UI polling waited at least
+46 ms between reads. Values near zero indicate no resolvable delay.
+
+| Run | Launcher | Connecting | File |
+| --- | ---: | ---: | ---: |
+| 58C1 | 802 | 944 | 3054 |
+| 58C2 | 777 | 926 | 2991 |
+| 58D1 | 391 | 568 | 3833 |
+| 58C3 | 751 | 892 | 2973 |
+| 59D1 | 9 | 174 | 3467 |
+| 59C1 | 13 | 153 | 2555 |
+| 59C2 | 7 | 277 | 2542 |
+| 59D2 | 4 | 131 | 3270 |
+| 59C3 | 12 | 213 | 2576 |
+| 59C4 | 13 | 138 | 2491 |
+| 59C5 | 14 | 140 | 2516 |
+
+Across the three old and five new C profiles, the median wait after
+verification fell from 926 to 153 ms for Connecting and from 2.99 to
+2.54 seconds for the connection file. The median time from launch to
+the verified directory increased from 4.62 to 4.86 seconds. The project
+list median fell from 8.78 to 8.59 seconds and the mean fell from
+8.83 to 8.60 seconds. The full startup improvement was
+smaller than the change in launcher time.
+
+The first D launch after upgrading took 13.06 seconds, up from 12.14
+in the previous upgrade. The longer wait was before publication. The
+next fresh D profile took 9.10 seconds compared with 9.03 on 0.5.58.
+We cannot attribute the first D difference to one cause. These small
+samples use one machine without clearing Windows caches. New upstream
+sources also changed the service between installations.
+
+Settings & tools showed Connected. Reopening the first C profile on
+0.5.59 took 3.04 seconds with the same PID. Each test service answered
+HTTP 200. We checked the lock, executable, example and idle state
+before stopping each dedicated service.
+
+SHA-256 of the unsigned local files
+
+- `Rho-0.5.59-win32-x64.exe`\
+  `f87f0f767935f98995eb786501bbdfe5a2a7e1cd3cdaa50bf661fb6d1a771486`
+- `Rho-0.5.59-win32-x64.zip`\
+  `d2cd0d1a47769d2e3243aad6842d96c788b15ca7fdfbd06a1a32dc824f63bd39`
