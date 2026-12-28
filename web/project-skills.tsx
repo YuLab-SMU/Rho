@@ -107,7 +107,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
   if (selection) {
     if (selection.kind === 'create-project') {
       return (
-        <section className="project-page skills-page sw-page" aria-labelledby="skills-title">
+        <section className="project-page skills-page sw-page" aria-labelledby="skill-title">
           <ProjectSkillEditor
             client={client}
             projectId={projectId}

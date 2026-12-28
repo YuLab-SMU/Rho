@@ -1,7 +1,6 @@
 import { getLanguage } from '../i18n/index.js';
 import { uiText } from '../i18n/messages.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient } from '../../src/browser.js';
 import type { RhoOutput } from '../../src/contracts/contract.generated.js';
 import { when } from '../home.js';
@@ -9,11 +8,10 @@ import { Icon } from '../icons.js';
 import { AgentMarkdown } from '../markdown.js';
 import { size } from '../project.js';
 import { failure, skillPath } from '../skills-work.js';
-import { AnchoredPopover, easings } from '../ui/index.js';
 import { localAgentLabel, type LocalSkillItem } from '../composer-autocomplete.js';
 import { buildSkillTree, buildStarterPrompts, downloadSkillMarkdown, skillFileIcon, SkillIconBadge } from '../skill-visuals.js';
 import { readSkillMetadata } from '@rho-workspace/plugin-contracts/skill-file';
-import { type Summary, SkillFileTree, skillStatus, withoutFrontmatter } from './shared.js';
+import { type Summary, SkillDetail, SkillActionsMenu, SkillFileTree, skillStatus, withoutFrontmatter } from './shared.js';
 
 type LocalRead = RhoOutput<'agent.skills.read'>;
 
@@ -47,9 +45,7 @@ export function InstalledSkillWorkbench({
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState('');
   const [rawView, setRawView] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const moreRef = useRef<HTMLButtonElement>(null);
 
   const loadFile = (filePath: string) => {
     setLoading(true);
@@ -99,19 +95,9 @@ export function InstalledSkillWorkbench({
   };
 
   return (
-    <motion.article
-      className="skills-detail sw-detail-shell"
-      aria-labelledby="skill-title"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: easings.outExpo }}
-    >
-      <div className="sw-detail-bar">
-        <button type="button" className="sw-back-btn" onClick={onBack}>
-          <Icon name="back" size={15} />
-          <span>{uiText("Back")}</span>
-        </button>
-
+    <SkillDetail
+      onBack={onBack}
+      modes={
         <div className="sw-mode-seg" role="group" aria-label={uiText("Skill view mode")}>
           <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>
             {getLanguage().t.overview}
@@ -121,55 +107,36 @@ export function InstalledSkillWorkbench({
             <em>{fileCountBadge}</em>
           </button>
         </div>
-
-        <div className="sw-detail-actions">
-          <button
-            ref={moreRef}
-            type="button"
-            className="icon-button"
-            aria-label={uiText("More skill actions")}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(v => !v)}
-          >
-            <Icon name="more-horizontal" size={15} />
-          </button>
-          <AnchoredPopover
-            open={menuOpen}
-            anchor={moreRef.current}
-            placement="bottom-end"
-            sideOffset={6}
-            onClose={() => setMenuOpen(false)}
-            className="sw-filter-pop"
-            role="menu"
-            label={uiText("Skill actions")}
-          >
-            <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); copyText(`$${item.name}`); }}>
+      }
+      actions={
+        <>
+          <SkillActionsMenu label={uiText("Skill actions")}>
+            <button type="button" role="menuitem" className="sw-pop-item" onClick={() => copyText(`$${item.name}`)}>
               <span><Icon name="copy" size={13} />{uiText("Copy")} <code>${item.name}</code></span>
             </button>
-            <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); copyText(`/${item.name}`); }}>
+            <button type="button" role="menuitem" className="sw-pop-item" onClick={() => copyText(`/${item.name}`)}>
               <span><Icon name="copy" size={13} />{uiText("Copy")} <code>/{item.name}</code></span>
             </button>
             {(skillMdBody || read?.content) && (
-              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); downloadSkillMarkdown(item.name, skillMdBody || read!.content); }}>
+              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => downloadSkillMarkdown(item.name, skillMdBody || read!.content)}>
                 <span><Icon name="download" size={13} />{uiText("Download SKILL.md")}</span>
               </button>
             )}
             {projectMatch && onPath && (
-              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onPath(skillPath(projectMatch.name)); }}>
+              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => onPath(skillPath(projectMatch.name))}>
                 <span><Icon name="pencil" size={13} />{uiText("Open in Studio editor")}</span>
               </button>
             )}
-          </AnchoredPopover>
+          </SkillActionsMenu>
           {onUseSkill && (
             <button type="button" className="primary sw-cta-pill" title={uiText("Insert into Agent composer without sending")} onClick={() => onUseSkill(item.name)}>
               <Icon name="chat" size={14} />
               <span>{uiText("Use in chat")}</span>
             </button>
           )}
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {problem && (
         <div className="inline-error" role="alert">
           <p>{problem}</p>
@@ -395,6 +362,6 @@ export function InstalledSkillWorkbench({
           </div>
         </div>
       )}
-    </motion.article>
+    </SkillDetail>
   );
 }
