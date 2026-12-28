@@ -179,21 +179,32 @@ function placed(current: { rootId?: string; nodes?: unknown[] } | null, view: No
     target = { id: agentGroup + side, kind: 'group', children: [] };
     nodes.push(target);
     // What an explorer or a list of files opens goes beside it: the first script or note takes
-    // the pane to its right, wherever the explorer's pane is on the page.
-    const browser = nodes.find(isBrowser), holder = browser && parentOf(browser.id), above = holder && parentOf(holder.id);
+    // the pane to its right, wherever the explorer's pane is on the page. When the explorer sits
+    // inside a vertical sidebar column (e.g. Files stacked above Variables), climb out of that
+    // vertical stack so the document opens as a full-height column beside the sidebar instead of
+    // cramming a nested horizontal split into the narrow sidebar column.
+    const browser = nodes.find(isBrowser), holder = browser && parentOf(browser.id);
     const browses = (n: Node | undefined) => !!n && isTabs(n) && !!n.children?.length && n.children.every(child => { const v = byId(child); return !!v && isBrowser(v); });
+    const containsBrowser = (n: Node | undefined): boolean => !!n && (browses(n) || (n.kind === 'group' && !!n.children?.some(c => { const ch = byId(c); return !!ch && (ch.id === holder?.id || containsBrowser(ch)); })));
     const split = () => { let id = 'split', n = 1; while (byId(id)) id = 'split-' + ++n; return id; };
     if (side === 'code' && holder && isTabs(holder)) {
-      if (above?.presentation?.mode === 'split' && above.presentation.axis === 'horizontal') {
-        const weights = above.presentation.weights?.length === above.children!.length ? [...above.presentation.weights] : above.children!.map(() => 1);
-        const index = above.children!.indexOf(holder.id) + 1, others = weights.filter((_, i) => i !== index - 1 && !browses(byId(above.children![i]!)));
-        above.children!.splice(index, 0, target.id);
-        weights.splice(index, 0, others.length ? others.reduce((x, y) => x + y, 0) / others.length : weights[index - 1]! * 3);
-        above.presentation = { ...above.presentation, weights };
+      let branch: Node = holder;
+      let ancestor = parentOf(holder.id);
+      while (ancestor?.presentation?.mode === 'split' && ancestor.presentation.axis !== 'horizontal') {
+        branch = ancestor;
+        ancestor = parentOf(ancestor.id);
+      }
+      if (ancestor?.presentation?.mode === 'split' && ancestor.presentation.axis === 'horizontal') {
+        const weights = ancestor.presentation.weights?.length === ancestor.children!.length ? [...ancestor.presentation.weights] : ancestor.children!.map(() => 1);
+        const index = ancestor.children!.indexOf(branch.id) + 1;
+        const others = weights.filter((_, i) => i !== index - 1 && !containsBrowser(byId(ancestor.children![i]!)));
+        ancestor.children!.splice(index, 0, target.id);
+        weights.splice(index, 0, others.length ? others.reduce((x, y) => x + y, 0) / others.length : weights[index - 1]! * 2);
+        ancestor.presentation = { ...ancestor.presentation, weights };
       } else {
         const id = split();
-        nodes.push({ id, kind: 'group', children: [holder.id, target.id], presentation: { mode: 'split', axis: 'horizontal', weights: [0.24, 0.76] } });
-        if (above) above.children = above.children!.map(child => child === holder.id ? id : child); else rootId = id;
+        nodes.push({ id, kind: 'group', children: [branch.id, target.id], presentation: { mode: 'split', axis: 'horizontal', weights: [0.24, 0.76] } });
+        if (ancestor) ancestor.children = ancestor.children!.map(child => child === branch.id ? id : child); else rootId = id;
       }
     } else if (root.presentation?.mode === 'split' && root.presentation.axis === 'horizontal') {
       const weights = root.presentation.weights?.length === root.children!.length ? [...root.presentation.weights] : root.children!.map(() => 1);

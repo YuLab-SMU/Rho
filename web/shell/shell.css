@@ -1,10 +1,11 @@
 .shell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .shell-stage { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; background: var(--color-surface); overflow: hidden; }
 .shell-split { display: flex; flex: 1; min-width: 0; min-height: 0; }
-.shell-stage > .shell-split[data-axis=horizontal] { overflow-x: auto; scrollbar-width: thin; }
+.shell-split[data-axis=horizontal] { overflow-x: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-meta) 55%, transparent) transparent; }
 .shell-split[data-axis=vertical] { flex-direction: column; }
-.shell-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.shell-split[data-axis=horizontal] > .shell-pane { min-width: 260px; }
+.shell-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; isolation: isolate; }
+.shell-stage > .shell-split[data-axis=horizontal] > .shell-pane { min-width: 260px; }
+.shell-pane .shell-split[data-axis=horizontal] > .shell-pane { min-width: min(180px, 100%); }
 .shell-divider { flex: none; position: relative; touch-action: none; background: var(--color-well); }
 .shell-split[data-axis=horizontal] > .shell-divider { width: 8px; cursor: col-resize; }
 .shell-split[data-axis=vertical] > .shell-divider { height: 8px; cursor: row-resize; }
@@ -14,7 +15,8 @@
 .shell-divider:hover::after, .shell-divider:focus-visible::after { background: var(--color-accent); }
 .shell-divider:focus-visible { outline-offset: -2px; }
 .shell-group { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--color-surface); }
-.shell-split[data-axis=horizontal] > .shell-group { min-width: 260px; }
+.shell-stage > .shell-split[data-axis=horizontal] > .shell-group { min-width: 260px; }
+.shell-pane .shell-split[data-axis=horizontal] > .shell-group { min-width: min(180px, 100%); }
 .shell-tabbar { display: flex; flex-wrap: nowrap; align-items: center; flex: none; height: 34px; min-height: 34px; padding: 0 8px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface-subtle); }
 /* Tabs and + stay on one fixed 40px strip; pane actions (Split, Maximize) stay permanently
    anchored on the right edge instead of wrapping to a second row in split panes. */
@@ -60,9 +62,17 @@
 .shell-tabstrip-narrow > .shell-tabs { flex: 1 1 auto; }
 .shell-tabbar > .shell-tabs { flex: 0 1 auto; }
 .shell-tabbar > .shell-tabs > .shell-tab { flex: none; min-width: 0; }
-.shell-tabs-fill { flex: 1 1 0; min-width: 12px; cursor: default; }
+.shell-tabs-fill { flex: 1 1 0; min-width: 4px; cursor: default; }
 .shell-tabs-fill[data-movable] { cursor: grab; }
 .shell-tabs-fill[data-movable]:active { cursor: grabbing; }
+@container pane (max-width: 260px) {
+  .shell-tabbar { padding: 0 4px; }
+  .shell-tabs-fill { min-width: 0; }
+  .shell-tab > [role=tab] { padding-left: 6px; }
+  .shell-tab[data-closable]:has([aria-selected=true]) > [role=tab] { padding-right: 22px; }
+  .shell-tab-close { right: 2px; }
+  .shell-tab-stem { min-width: 1ch; }
+}
 .shell-restore { flex: none; min-height: 28px; margin-left: 4px; padding: 4px 9px; gap: 5px; border: 0; border-radius: 6px; background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 12px; font-weight: 500; }
 .shell-tab-name { display: inline-flex; align-items: baseline; min-width: 0; max-width: 176px; line-height: 1.5; overflow: hidden; }
 .shell-tab:only-child .shell-tab-name { max-width: 355px; }
@@ -137,7 +147,7 @@
 /* A closed view, with Undo while the layout is as the close left it. */
 .shell-closed { position: absolute; left: 50%; bottom: 24px; translate: -50% 0; z-index: 9; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 48px); padding: 5px 6px 5px 14px; border: 1px solid var(--hud-glass-border, rgba(255, 255, 255, 0.14)); border-radius: 8px; background: var(--hud-glass-bg, rgba(16, 20, 26, 0.94)); color: #f8fafc; font-size: 13px; box-shadow: var(--color-shadow-md); }
 .shell-closed > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 6px; }
-.shell-closed .shell-link { color: #7ae0b0; font-weight: 600; }
+.shell-closed .shell-link { background: #ffffff; color: #16211c; font-weight: 600; }
 .shell-closed .shell-quiet { color: #cbd5e1; }
 /* Menus over the page: a tab's commands, and what can be added into a group. */
 .floating-menu { position: fixed; z-index: 40; min-width: 200px; max-width: min(360px, calc(100vw - 16px)); overflow: auto; padding: 6px; background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 9px; box-shadow: var(--color-shadow-md); }
