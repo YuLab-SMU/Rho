@@ -549,3 +549,111 @@ SHA-256 of the local files
   `b721a9206c19cab2f943250644d8f772cf2e85bc61d95195f14ab07469c21675`
 - `Rho-0.5.54-win32-x64.zip`\
   `080cbd509130002c1461b5aaeb4ae6cf2222bcd82d9f94f54b6158f4da213188`
+
+### Windows launch from the updated service
+
+On December 28 we repeated [issue #122](https://github.com/YuLab-SMU/Rho/issues/122)
+on Windows 11 x64 build 26200.9550 at 150% scaling. We fast-forwarded to
+`47108288` and built the selected Plugins `25676a7` and Core `19b7ed7`
+combination in isolated checkouts, reusing the verified Core artifacts.
+The [upstream run](https://github.com/YuLab-SMU/Rho/actions/runs/52304416215)
+passed Windows, macOS and documentation checks. Linux failed and the
+installer job was skipped.
+
+The unpacked upstream build spent 7.15 seconds between showing the
+connection message and displaying the connected example project. A trace
+showed two status processes taking 0.96 and 0.55 seconds. Even a status
+probe loaded the kernel plugin. The server also compiled every operation
+schema before the first request. An early timing probe broke the promise
+interface of `execFile` and produced a spurious disk error. The corrected
+probe and uninstrumented launches both opened the example.
+
+On Windows the verified bundle can now check, start if necessary and
+recheck the service from one launcher. Desktop still checks the lock,
+responding loopback service and API before navigation. Older bundles,
+folder opens and reconnects keep their previous paths. Status skips the
+kernel import and protocol validation reuses the request validator for
+the selected operation. Both service trees still undergo full integrity
+checks.
+
+In a separate development comparison we timed connection after integrity
+checks, without rendering. On fresh copies of the same service the old,
+new, new and old runs took 5.98, 5.11, 5.04 and 6.28 seconds. Each returned
+one example project. The next comparison includes rendering.
+
+For the local unsigned build we used `6f9adb8f` with version-only changes
+in a disposable checkout (`9fc709a2`). We installed desktop dependencies
+with npm 10 because npm 11 rejected the optional dependency entries in
+the lock. Offline assembly with npm 10 failed while reading a dependency
+specification. Assembly with npm 11 succeeded with the same lockfiles.
+All 84 focused checks passed. Three folder and browser reconnect tests
+passed after the plugin build finished. The initial run during the
+rebuild could not import the plugin.
+
+Playwright observed the unpacked desktop and a different empty profile
+for each run on the data drive. It waited for the live connection
+indicator and a visible City bike-share demand project. We stopped
+each dedicated service before the next run and left OS caches intact.
+Desktop 0.5.54 bundled Rho 0.5.50 and 0.5.55 bundled 0.5.51. Setup
+ends at the first connecting message. Connection ends when the list
+is ready. All times in the table are in milliseconds.
+
+| Desktop | Setup | Connection | Total |
+| --- | ---: | ---: | ---: |
+| 0.5.54 | 5195 | 7153 | 12348 |
+| 0.5.55 | 4820 | 5214 | 10034 |
+| 0.5.55 | 5207 | 5750 | 10957 |
+| 0.5.54 | 5457 | 7148 | 12605 |
+
+In these four runs mean time to the list fell from 12.48 to 10.50
+seconds. The connection phase accounted for 1.67 seconds of the
+difference. Two runs per build cannot establish a typical startup time.
+
+We upgraded the previous local 0.5.54 test installation as a standard
+user by opening the EXE through the Windows shell. Setup exited with
+code 0 without elevation. We checked the Start menu shortcut, installed
+version and application archive. The test process excluded the global
+Rho CLI and PowerShell from its search path. We used fresh profiles
+under the same Windows account.
+
+With Desktop installed on the system drive and the profile on the data
+drive, Windows UI Automation first saw copy progress at 2.80 seconds,
+verification at 4.12, connecting at 10.85 and a selectable project at
+16.52. We confirmed Connected under Settings & tools afterwards.
+F10 showed Desktop 0.5.55 and Rho 0.5.51 for both bundled and connected.
+The verification message lasted 6.73 seconds, longer than the previous
+5.6-second observation with Rho 0.5.47.
+
+A second fresh profile on the system drive showed progress at 0.92
+seconds, verification at 3.78, connecting at 10.40 and the list at
+14.29. We confirmed Connected and stopped the idle example service.
+The first activity check assumed a second project. We corrected the
+test script and checked the single example before stopping it.
+
+All four Electron tests passed both on the extracted build and on
+the installed application. They covered the lock and service response,
+folder restoration, reuse of 0.5.38 with the same PID, switching to
+0.5.51, theme sync and window bounds. We also checked the installed
+client against the remaining steps of the issue.
+
+- File → Open Folder registered `Rho 测试 01`. We read both rows of
+  `数据.csv` in the grid, 苏州 12 and 深圳 19. Closing that window last
+  and opening the shortcut again returned to its overview in 3.31 seconds.
+- We copied `新增.csv` in File Explorer. Ctrl+R showed two CSV files
+  with the same service PID and project ID.
+- We checked the answering process, state, executable, lock and empty
+  activity lists before stopping only that service. The open window
+  reported the lost connection and retained the earlier contents.
+  We copied `离线新增.csv` in Explorer and pressed Ctrl+R once.
+  The same window showed Connected and all three files. We read 杭州 42.
+  The PID changed and the project ID stayed the same. There was still
+  one test registration plus the example. Both projects had zero actions,
+  runs, commands, terminals, kernel sessions and cells. We stopped the
+  idle test service after closing the window.
+
+SHA-256 of the unsigned local files
+
+- `Rho-0.5.55-win32-x64.exe`\
+  `ba8bb76de1ba93d8ab36dd200a504200a4c2374622e71eb0535d02dbe78102d3`
+- `Rho-0.5.55-win32-x64.zip`\
+  `d26d0762a13f6cd9146b57515f6b57336f1a364b27906101fb929eca8d9b324e`

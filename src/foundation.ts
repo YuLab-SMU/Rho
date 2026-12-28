@@ -213,6 +213,16 @@ export function foundationPathsForState(stateDirectory: string, projectsDirector
   return foundationPaths({ ...env, RHO_APP_DIR: base, RHO_CONFIG_DIR: path.join(base, 'config'), RHO_DATA_DIR: base, RHO_STATE_DIR: path.resolve(stateDirectory), RHO_RUNTIME_DIR: path.join(base, 'runtime'), RHO_CACHE_DIR: path.join(base, 'cache'), RHO_LOG_DIR: path.join(base, 'logs'), RHO_PROJECTS_DIR: path.resolve(projectsDirectory), RHO_HOST_ROOT: path.join(base, 'hosts') });
 }
 
+// The desktop launcher and the service it starts must agree on which
+// state directory owns the writer lock, even with a named profile.
+export async function startupSettings(defaults: FoundationPaths, profileName = process.env.RHO_PROFILE) {
+  const userConfig = await readFoundationJson<Record<string, any>>(defaults.configFile, {});
+  const profiles = profileName ? await readFoundationJson<Record<string, { root?: string; state?: string; port?: number; logs?: string; plugins?: string[]; limits?: Record<string, unknown> }>>(path.join(defaults.config, 'profiles.json'), {}) : {};
+  const profile = profileName ? profiles[profileName] : undefined;
+  const state = process.env.RHO_STATE_DIR ?? profile?.state ?? userConfig.stateDir;
+  return { profile, userConfig, state };
+}
+
 export async function ensureFoundationPaths(paths: FoundationPaths, includeProjects = true) {
   const folders = [paths.app, paths.config, paths.data, paths.state, paths.runtime, paths.cache, paths.logs, paths.hosts];
   if (includeProjects) folders.push(paths.projects);
