@@ -395,3 +395,75 @@ compatibility, update and Windows packaging checks passed.
 The path correction added two more lines. The integrated snapshot has
 812 files and 194,858 lines including 151,808 implementation lines. Large
 file, long function and duplicate counts stayed at their batch 15 values.
+
+## Main shell, workspace and table resize
+
+Batch 16 extracted project routing and navigation actions into
+`web/shell-routes.ts` and the Agent panel body and main stage switch into
+`web/shell-views.tsx`, using grouped hook return objects instead of repeating
+flat prop lists. `web/main.tsx` fell from 1,375 to 657 lines (`App` from
+1,245 to 554 lines; `useState` calls from 27 to 12), reducing net production
+lines by 50 and removing `web/main.tsx` from both large-file and long-function
+counts. All 53 focused shell, local-app, MCP, theme, layout, i18n and
+multi-window checks passed.
+
+Batch 17 extracted workspace view/session/notebook bridging into
+`web/shell/workspace-views-bridge.ts`, the narrow single-group tab strip into
+`web/shell/workspace-narrow.tsx`, and view-body rendering plus layout palette
+commands into `web/shell/workspace-body.tsx`. `web/shell/workspace.tsx` fell
+from 946 to 497 lines (`Workspace` from 886 to 447 lines; `useState` from 21
+to 13; effects from 15 to 11; max JSX props from 11 to 10), bringing functions
+over 800 lines across both repositories to zero while staying two production
+lines below the pre-batch-16 baseline. Static IME guard checks moved with the
+narrow tab rename input to `web/shell/workspace-narrow.tsx` while keeping
+bare-Escape checks on both files. All 49 focused Studio, workspace, notebook,
+Markdown, figure and table checks passed.
+
+Batch 18 traced the earlier intermittent five-second timeout waiting for a
+wider table header in `test/table-background.test.mjs`. At the initial
+1,040 px desktop viewport with the 330 px sidebar open, the `id` column width
+is 168 px — already below the 180 px narrow threshold. When `resize(380)`
+polled immediately on that stale 168 px width before Blink dispatched the
+`767px` media change for the next frame, the following `resize(892)` arrived
+with `narrow` still `false`. Because `useShellChromeEffects` in
+`web/shell-observation.ts` only checked `matchMedia('(max-width: 1023px)')`
+when `[layoutOpen, narrow]` changed and had no `1023px` media/resize listener,
+crossing 1,023 px directly from 1,040 px to 892 px left project navigation
+stuck open (`el.offsetWidth = 562 px`, `id = 131 px <= 180 px`), reproducing
+the exact five-second timeout in 6 of 15 unmodified probe trials.
+
+`useShellChromeEffects` now listens to `(max-width: 1023px)` transitions
+strictly in the 768–1,023 px desktop band (never overriding narrow `<= 767px`
+resizes), avoids flashing navigation open on `<= 767px → 768–1,023px` Studio
+transitions, and skips no-op `setNavigation` dispatches so desktop resize
+cycles retain zero extra React updates. After the fix, the same 15-trial probe
+dropped from 6/15 to 0/15 timeouts, 12 concurrent full `table-background`
+stress runs passed 12/12 with zero leaked focus handlers or queued React
+updates, and a new regression test in `test/table-background.test.mjs` covers
+direct `1040 → 892 px` folding, manual sidebar reopen preservation across
+`892 → 960 px`, and Overview navigation restoration without loosening the
+original five-second assertions.
+
+| Two-owner production sources | Batch 15 (integrated) | Batch 16 | Batch 17 | Batch 18 |
+| --- | ---: | ---: | ---: | ---: |
+| Lines | 194,858 | 194,808 | 194,856 | 194,886 |
+| Implementation lines | 151,808 | 151,758 | 151,806 | 151,836 |
+| Files | 812 | 814 | 817 | 817 |
+| Files with at least 1,000 lines | 25 | 24 | 24 | 24 |
+| Functions over 800 lines | 2 | 1 | 0 | 0 |
+| Matching pairs | 158 | 158 | 158 | 158 |
+| Implementation pairs | 15 | 15 | 15 | 15 |
+
+The updated baseline watches 137 files including the six new and touched shell
+modules. Batches 16–18 added 28 net production lines (`+0.014%`); rebasing
+onto the concurrent Windows Node-check commit (`7ac78eea5`, `desktop/windows-node.cjs`)
+added 1 file and 91 production lines for an integrated baseline of 818 files
+and 194,977 lines (`151,927` implementation lines, 24 large files, 0 functions
+over 800 lines, 158 matching / 15 implementation pairs). Full local
+verification with pinned Core `19b7ed71` and untouched Plugins `13149d22`
+passed 849 Rho tests (4 platform skips, 0 failures), 442 Rho-plugins tests
+(12 platform skips, 0 failures), 190-operation contract checks
+(`test:contracts` 19/19), `check:pack` (`entry=320.6 KiB`,
+`initial=743.7 KiB`, `gzip=245.1 KiB`), `check:costs`, `docs:check`
+(56 documents), and `check:engineering` (`0` warnings,
+`test/engineering.test.mjs` 7/7).

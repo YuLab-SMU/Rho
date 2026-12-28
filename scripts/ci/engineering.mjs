@@ -92,8 +92,8 @@ export function duplicates(sources) {
 }
 
 const watch = [
-  /^web\/(?:(?:use-)?conversation[-.]|use-graph-|(?:main|graph|shell-state|command-words|mcp-(?:manage|editor)|layout-(?:gallery|save))\.)/,
-  /^web\/shell\/(?:workspace|workspace-windows|layout-edits)\./,
+  /^web\/(?:(?:use-)?conversation[-.]|use-graph-|(?:main|graph|shell-(?:state|routes|views|observation)|command-words|mcp-(?:manage|editor)|layout-(?:gallery|save))\.)/,
+  /^web\/shell\/(?:workspace(?:-(?:windows|views-bridge|narrow|body))?|layout-edits)\./,
   /^src\/(?:conversation\/|browser-management[-.]|(?:server|conversations|service-client|local-mcp|local-apps|processes)\.)/,
   /^src\/graph\/(?:service|hot-graph|graph-inputs|cold-records|project-watch)\./,
   /^plugins\/kernel\/src\/(?:index|ui|checkpoint[-\w]*|session-(?:close|control|launch))\./,
