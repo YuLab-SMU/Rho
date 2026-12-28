@@ -1,3 +1,4 @@
+import { useLocalApps } from './shell-local-apps.js';
 import { uiText } from './i18n/messages.js';
 import './theme.css';
 import './ui/ui.css';
@@ -9,7 +10,7 @@ import { getLanguage, initLanguage, useLanguage } from './i18n/index.js';
 import { initTheme, useTheme } from './theme.js';
 import { initDesktop } from './desktop.js';
 import { AnchoredPopover, easings, ActionButton } from './ui/index.js';
-import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type LocalAppSummary, type ProjectSummary, type SaveLocalAppInput, type WorkspaceSnapshot } from '../src/browser.js';
+import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import { localConnection, readFailureText, type ReadFailure, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
 import type { TextRequest } from './table-text.js';
 import { type PanelDraft, PanelContext } from './studio-panel.js';
@@ -157,12 +158,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const [projectsCollapsed, toggleProjectsCollapsed] = useProjectsCollapsed();
   const [railExpanded, toggleRailExpanded] = useProjectRailExpanded();
   const [installedExtensions, setInstalledExtensions] = useState<Array<{ id: string; title: string; enabled: boolean }>>([]);
-  const [localApps, setLocalApps] = useState<LocalAppSummary[]>([]);
-  const [activeAppId, setActiveAppId] = useState<string | null>(null);
-  const [openingAppId, setOpeningAppId] = useState<string | null>(null);
-  const [stoppingAppId, setStoppingAppId] = useState<string | null>(null);
-  const [appDialog, setAppDialog] = useState<{ open: boolean; editing: LocalAppSummary | null; saving: boolean; error: string }>({ open: false, editing: null, saving: false, error: '' });
-  const prevAppRef = useRef<{ section: Section; appId: string | null }>({ section: 'overview', appId: null });
   const [compositionId, setCompositionId] = useState(''), [openView, setOpenView] = useState<string | FilePlacement>(''), [openFollowed, setOpenFollowed] = useState(false), [overview, setOverview] = useState(false), [section, setSection] = useState<Section>('overview');
   // About from a view opens that plugin and offers the way back to the project.
   const [pluginId, setPluginId] = useState(''), [pluginReturn, setPluginReturn] = useState(false);
@@ -637,78 +632,21 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     if (link || phase !== 'live' || chrome === 'stage') return;
     let cancelled = false;
     void client.processes().then(r => { if (!cancelled) setProcessSummary(r.summary); }, () => {});
-    void client.localAppsList().then(r => { if (!cancelled) setLocalApps(r.apps); }, () => {});
     return () => { cancelled = true; };
   }, [client, link, phase, chrome]);
 
-  // When leaving the embedded Hoploom app back to Rho views, refresh Hoploom hosts silently
-  // so any newly added/edited server shows up right away in Servers & Agent environment picker.
-  useEffect(() => {
-    const prev = prevAppRef.current;
-    if (prev.section === 'app' && prev.appId === 'hoploom' && (section !== 'app' || activeAppId !== 'hoploom')) {
-      remote.refresh();
-    }
-    prevAppRef.current = { section, appId: activeAppId };
-  }, [section, activeAppId]);
-
-  async function openLocalApp(id: string, restart = false) {
-    setFollowing(false);
-    setActiveAppId(id);
-    setOverview(true);
-    setSection('app');
-    setScreen('project');
-    setMainFocus(true);
-    setOpeningAppId(id);
-    try {
-      const result = await client.localAppOpen({ id, projectId: project?.id, restart });
-      setLocalApps(prev => {
-        const exists = prev.some(a => a.id === result.app.id);
-        return exists ? prev.map(a => (a.id === result.app.id ? result.app : a)) : [...prev, result.app];
-      });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : uiText("The local app did not respond.");
-      setLocalApps(prev => prev.map(a => (a.id === id ? { ...a, status: 'error', lastError: message } : a)));
-    } finally {
-      setOpeningAppId(curr => (curr === id ? null : curr));
-    }
-  }
-
-  async function stopLocalApp(id: string) {
-    setStoppingAppId(id);
-    try {
-      const result = await client.localAppStop({ id });
-      setLocalApps(result.apps);
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : uiText("Could not stop the local app."), 'global');
-    } finally {
-      setStoppingAppId(curr => (curr === id ? null : curr));
-    }
-  }
-
-  async function saveLocalApp(input: SaveLocalAppInput, openAfter: boolean) {
-    setAppDialog(d => ({ ...d, saving: true, error: '' }));
-    try {
-      const result = await client.localAppSave(input);
-      setLocalApps(result.apps);
-      setAppDialog({ open: false, editing: null, saving: false, error: '' });
-      if (openAfter) void openLocalApp(result.app.id, false);
-    } catch (e) {
-      setAppDialog(d => ({ ...d, saving: false, error: e instanceof Error ? e.message : String(e) }));
-    }
-  }
-
-  async function removeLocalApp(id: string) {
-    try {
-      const result = await client.localAppRemove({ id });
-      setLocalApps(result.apps);
-      if (activeAppId === id) {
-        setActiveAppId(null);
-        if (section === 'app') showOverview();
-      }
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e), 'global');
-    }
-  }
+  const { localApps, activeAppId, activeApp, openingAppId, stoppingAppId, appDialog,
+    openLocalApp, stopLocalApp, saveLocalApp, removeLocalApp, editApp, closeDialog } = useLocalApps({
+    client, projectId: project?.id, enabled: !link && phase === 'live' && chrome !== 'stage',
+    inApp: section === 'app', showOverview, refreshHosts: () => remote.refresh(), setNotice,
+    showApp: () => {
+      setFollowing(false);
+      setOverview(true);
+      setSection('app');
+      setScreen('project');
+      setMainFocus(true);
+    },
+  });
   const projectVisible = screen !== 'home' && screen !== 'processes' && project;
   // Plugins has its own sidebar; the plugin shown names the page.
   const sidebarName = screen === 'plugins' ? t.pluginNav : t.projectNav;
@@ -831,7 +769,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const shell = useMemo(() => shellServices(client, () => shellNow.current, path => linked.current(path), (id, anchor) => reviewNavigation.current(id, anchor), ask => askFigure.current(ask), dataset => openFigureTable.current(dataset), claim => compareStaleClaimRef.current(claim),
     link ? undefined : (id, message) => draftAgent.current(id, message), path => openFileHistoryRef.current(path)), [client, link]);
   const fileOnScreen = section === 'file' && shownFile ? sources?.[shownFile.row].find(item => item.key === shownFile.key) : undefined;
-  const activeApp = activeAppId ? localApps.find(a => a.id === activeAppId) ?? null : null;
   const here = screen === 'plugins' ? 'plugins' : screen !== 'project' ? '' : studioOpen ? 'studio:' + (composition?.compositionId ?? compositionId) : section === 'app' && activeAppId ? 'app:' + activeAppId : section === 'sources' ? 'sources:' + category : section === 'file' && shownFile ? 'file:' + shownFile.row + ':' + shownFile.key : section === 'documents' ? 'files' : section === 'agent' ? 'agents' : section;
   const openConversation = (id: string) => { setSelectedConversation(id); setAgentOpen(true); setContext(false); };
   const showAgentActivity = () => {
@@ -921,61 +858,12 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onProject={next => pick(() => switchProject(next))()}
     />
   );
-  const renderNavigationContents = (railBeside: boolean) => (
-    <ShellNavigation
-      railBeside={railBeside}
-      client={client}
-      inProject={inProject} project={project} projects={projects} projectList={projectList} projectStates={projectStates}
-      pinnedProjectIds={pinnedIds} projectsCollapsed={projectsCollapsed} pickingProjectFolder={pickingProjectFolder}
-      projectVisible={!!projectVisible} screen={screen} overview={overview} section={section}
-      agentTab={agentTab} snapshot={snapshot} here={here} sources={sources} filesReadAt={files.readAt} files={files.files}
-      filesTruncated={files.truncated} filesFilter={filesFilter} addingSource={addingSource} remote={remote} narrow={narrow}
-      placeTabs={placeTabs} conversations={conversationsList} agentSessions={agentSessions} agentNow={agentNow}
-      studioAgentItems={studioAgents.items}
-      agentOpen={agentOpen} panelConversation={panelConversation} arrangeable={arrangeable} readsValues={readsValues}
-      values={values} link={link} pluginId={pluginId} installedExtensions={installedExtensions} commandTrigger={commandTrigger}
-      toolsBtnRef={toolsBtnRef} toolsMenuOpen={toolsMenuOpen} setToolsMenuOpen={setToolsMenuOpen} toolsActive={toolsActive}
-      processAttn={processAttn} processSummary={processSummary} canExportCapture={canExportCapture} captureExport={captureExport}
-      studioOpen={studioOpen} shownProcess={shownProcess} contextTrigger={contextTrigger} phase={phase}
-      readAt={readAt} offlineAt={offlineAt} connectionNote={connectionNote} connectSummary={connectSummary} context={context} feedbackContext={feedbackContext} onReread={reread}
-      sessionTitle={sessionTitle} pick={pick} closeTools={closeTools} onGoHome={goHome} onOpenCommands={() => setCommands(true)}
-      onCreateProject={() => openCreateProject()} onOpenProjectFolder={() => void openProjectFolder()}
-      onToggleProjectsCollapsed={toggleProjectsCollapsed} onTogglePinProject={target => togglePin(target.id)}
-      onSwitchProject={switchProject}
-      onProjectNewConversation={link ? undefined : openProjectNewConversation}
-      onProjectSettings={openProjectSettings}
-      onRevealProject={link ? undefined : target => void revealProject(target)}
-      onCopyError={message => setNotice(message, 'global')}
-      onRemoveProject={removeProject}
-      onShowOverview={showOverview} onChoosePlugin={choosePlugin} onShowRemoteFiles={showRemoteFiles}
-      onOpenServerFile={studioTools.openServerFile}
-      onShowAgentPage={showAgentPage} onTalk={startNewAgentWorkspace}
-      onOpenChatOnly={link ? undefined : openConversation}
-      onAskInWorkspace={link ? undefined : id => { layout(id); setAgentOpen(true); setContext(false); }}
-      onNewWorkspace={newWorkspace} onCloseWorkspace={closeWorkspace} onBatchRemoveWorkspaces={closeWorkspacesBatch}
-      onShowProcess={showProcess} onGo={go} onShowSources={showSources} onShowFile={showFile} onShowVariables={showVariables}
-      onOpenObject={openObject} onAddSource={() => void addSource()} onShowSection={showSection}
-      onChooseProject={chooseProject} onPlugins={plugins} onOpenSkills={openSkillsSection} onOpenMcp={!link ? openMcpSection : undefined} onOpenThemeStudio={() => setThemeStudioOpen(true)} onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined} onOpenProcesses={openProcesses}
-      onRunCaptureExport={runCaptureExport} onToggleConnect={toggleConnect}
-      localApps={!link ? localApps : undefined}
-      onOpenApp={!link ? id => void openLocalApp(id, false) : undefined}
-      onRestartApp={!link ? id => void openLocalApp(id, true) : undefined}
-      onStopApp={!link ? id => void stopLocalApp(id) : undefined}
-      onAddApp={!link ? () => setAppDialog({ open: true, editing: null, saving: false, error: '' }) : undefined}
-      onEditApp={!link ? app => setAppDialog({ open: true, editing: app, saving: false, error: '' }) : undefined}
-      onRemoveApp={!link ? id => void removeLocalApp(id) : undefined}
-      onOpenExtensionApp={!link ? id => { if (arrangeable) void openPluginInStudio(id); else choosePlugin(id); } : undefined}
-      openReviewCount={reviews}
-      latestReviewLabel={latestReviewLabel}
-      onOpenReviews={!link ? () => reviewNavigation.current(undefined, undefined) : undefined}
-    />
-  );
-  const railToolsPopover = (
+  const settingsPopover = (placement: 'right-end' | 'top-start') => (
     <SettingsToolsPopover
       open={toolsMenuOpen}
       anchorRef={toolsBtnRef}
-      placement="right-end"
-      matchWidth={false}
+      placement={placement}
+      matchWidth={placement === 'top-start'}
       inProject={inProject}
       project={project}
       projects={projects}
@@ -992,7 +880,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       connectionNote={connectionNote}
       connectSummary={connectSummary}
       onReread={reread}
-      onToggleConnect={toggleConnect}
+      onToggleConnect={placement === 'top-start' ? pick(toggleConnect) : toggleConnect}
       projectVisible={!!projectVisible}
       snapshot={snapshot}
       canExportCapture={canExportCapture}
@@ -1011,6 +899,53 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined}
       onOpenProcesses={openProcesses}
       onRunCaptureExport={runCaptureExport}
+    />
+  );
+  const renderNavigationContents = (railBeside: boolean) => (
+    <ShellNavigation
+      railBeside={railBeside}
+      toolsPopover={railBeside ? null : settingsPopover('top-start')}
+      client={client}
+      inProject={inProject} project={project} projects={projects} projectList={projectList} projectStates={projectStates}
+      pinnedProjectIds={pinnedIds} projectsCollapsed={projectsCollapsed} pickingProjectFolder={pickingProjectFolder}
+      screen={screen} snapshot={snapshot} here={here} sources={sources} filesReadAt={files.readAt} files={files.files}
+      filesTruncated={files.truncated} filesFilter={filesFilter} addingSource={addingSource} remote={remote} narrow={narrow}
+      placeTabs={placeTabs} conversations={conversationsList} agentSessions={agentSessions} agentNow={agentNow}
+      studioAgentItems={studioAgents.items}
+      agentOpen={agentOpen} panelConversation={panelConversation} arrangeable={arrangeable} readsValues={readsValues}
+      values={values} link={link} pluginId={pluginId} installedExtensions={installedExtensions} commandTrigger={commandTrigger}
+      toolsBtnRef={toolsBtnRef} toolsMenuOpen={toolsMenuOpen} setToolsMenuOpen={setToolsMenuOpen} toolsActive={toolsActive}
+      processAttn={processAttn} processSummary={processSummary}
+      phase={phase} connectionNote={connectionNote}
+      sessionTitle={sessionTitle} pick={pick} onGoHome={goHome} onOpenCommands={() => setCommands(true)}
+      onCreateProject={() => openCreateProject()} onOpenProjectFolder={() => void openProjectFolder()}
+      onToggleProjectsCollapsed={toggleProjectsCollapsed} onTogglePinProject={target => togglePin(target.id)}
+      onSwitchProject={switchProject}
+      onProjectNewConversation={link ? undefined : openProjectNewConversation}
+      onProjectSettings={openProjectSettings}
+      onRevealProject={link ? undefined : target => void revealProject(target)}
+      onCopyError={message => setNotice(message, 'global')}
+      onRemoveProject={removeProject}
+      onShowOverview={showOverview} onChoosePlugin={choosePlugin} onShowRemoteFiles={showRemoteFiles}
+      onOpenServerFile={studioTools.openServerFile}
+      onShowAgentPage={showAgentPage} onTalk={startNewAgentWorkspace}
+      onOpenChatOnly={link ? undefined : openConversation}
+      onAskInWorkspace={link ? undefined : id => { layout(id); setAgentOpen(true); setContext(false); }}
+      onNewWorkspace={newWorkspace} onCloseWorkspace={closeWorkspace} onBatchRemoveWorkspaces={closeWorkspacesBatch}
+      onShowProcess={showProcess} onGo={go} onShowSources={showSources} onShowFile={showFile} onShowVariables={showVariables}
+      onOpenObject={openObject} onAddSource={() => void addSource()}
+      apps={!link ? {
+        localApps, extensionApps: installedExtensions,
+        onOpenApp: id => pick(() => void openLocalApp(id))(),
+        onRestartApp: id => void openLocalApp(id, true),
+        onStopApp: id => void stopLocalApp(id),
+        onAddApp: () => editApp(null), onEditApp: editApp,
+        onRemoveApp: id => void removeLocalApp(id),
+        onOpenExtensionApp: id => pick(() => { if (arrangeable) void openPluginInStudio(id); else choosePlugin(id); })(),
+      } : undefined}
+      openReviewCount={reviews}
+      latestReviewLabel={latestReviewLabel}
+      onOpenReviews={!link ? () => reviewNavigation.current(undefined, undefined) : undefined}
     />
   );
   const closeAgent = () => { setAgentOpen(false); agentReturn(); };
@@ -1222,7 +1157,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           saving={appDialog.saving}
           error={appDialog.error}
           onSave={saveLocalApp}
-          onClose={() => setAppDialog({ open: false, editing: null, saving: false, error: '' })}
+          onClose={closeDialog}
         />
       </Suspense>
     )}
@@ -1258,7 +1193,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           toolsActive={toolsActive || (context && !feedbackContext)}
           processAttn={processAttn}
           orphanedCount={processSummary?.orphaned ?? 0}
-          toolsPopover={railToolsPopover}
+          toolsPopover={settingsPopover('right-end')}
           phase={phase}
           connectionNote={connectionNote}
         />
@@ -1431,7 +1366,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                   stopping={stoppingAppId === activeApp.id}
                   onOpen={restart => void openLocalApp(activeApp.id, Boolean(restart))}
                   onStop={() => void stopLocalApp(activeApp.id)}
-                  onEdit={activeApp.kind === 'custom' ? () => setAppDialog({ open: true, editing: activeApp, saving: false, error: '' }) : undefined}
+                  onEdit={activeApp.kind === 'custom' ? () => editApp(activeApp) : undefined}
                   onSyncHosts={activeApp.kind === 'builtin-hoploom' ? () => { remote.refresh(); setNotice(uiText("Refreshed Hoploom hosts."), 'global'); } : undefined}
                   onBackToStudio={studio}
                 /></Suspense>

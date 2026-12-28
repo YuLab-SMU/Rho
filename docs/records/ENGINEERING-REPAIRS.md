@@ -50,3 +50,50 @@ root files are loaded, up to 64 KiB each, with project rules applied last.
 A workbook created and read back with openpyxl had a literal entity in its
 heading. Using the XML decoder from `entities` once kept that heading intact.
 The profile still reads bounded ZIP and XML prefixes.
+
+## Skills, Notebook and navigation
+
+Opening a newly created project skill and clicking “Edit SKILL.md” left
+Chrome blank. The editor returned before a hook used by the overview.
+Both modes now call the hook. Chrome opened a built-in source, created a
+project skill with a quoted description, edited it, read the saved instructions
+back and used an installed skill in chat. The catalog delegates these three
+views to separate modules. Project edits and undo still use the same writer.
+
+The CLI, workbench and plugins now share the contract owner's metadata reader.
+A one-line change to a skill with 2,100 body lines used to report 2,105 added
+and 2,105 removed. The Skills plugin now trims common ends and uses `diff`
+for the middle. It reported one of each and undo restored the old version.
+Beyond 2,000 edits it marks a replacement of the unmatched middle as cut.
+The unused CodeMirror legacy modes dependency was removed.
+
+In Chrome two Notebook views switched from A to B. A delayed A reply changed
+both back to A. With the new read module, both stayed on B, sent one shared
+request on the next cursor and recovered after a failed read. The composer
+and cell editor have separate modules. Each queue entry point sees ten host
+members and the compiled queue code was byte-identical.
+
+The settings menu passes through navigation as one element. The local app
+hook owns the dialog and actions, and the app list owns its menu. Navigation
+went from 112 declared properties to 80. At widths of 390 and 1,440 pixels
+Escape returned focus to the settings trigger. Cancelling a local app edit
+kept the same running frame.
+
+## Verification follow-up
+
+The [first run](https://github.com/YuLab-SMU/Rho/actions/runs/52316150787)
+repeated three Linux R fixture failures also seen on the prior baseline.
+The [second run](https://github.com/YuLab-SMU/Rho/actions/runs/52318314398)
+passed the code and object table checks after provisioning `jsonlite`.
+The AI test checked the call count immediately after clicking. It now waits
+for the reply banner before checking the same count and context. Windows
+refused to open a test project when it could not verify the volume. The log
+does not distinguish a timeout from other probe failures. The local-volume
+requirement remains in place.
+
+Two full local runs inherited npm's global prefix and compared three commands
+from a separate installation with the checkout. Replaying with that prefix
+reproduced the failure. The update fixture now owns its prefix. One diagnostic
+run also saw an unexpected kernel refresh during an activity change.
+The same comparison passed on two focused reruns. With the selected Core,
+30 focused application checks passed and one Windows-only check was skipped.

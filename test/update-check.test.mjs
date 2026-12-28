@@ -163,6 +163,9 @@ test('rho upgrade --check, rho doctor --check-update, capability.index scopeHint
     RHO_RUNTIME_DIR: path.join(dir, 'runtime'),
     RHO_LOG_DIR: path.join(dir, 'logs'),
     RHO_HOST_ROOT: path.join(dir, 'hosts'),
+    // npm run passes its global prefix to children. Keep the fixture's
+    // installation manifest independent of any installed Rho commands.
+    npm_config_prefix: path.join(dir, 'prefix'),
     RHO_CACHE_DIR: cacheDir,
     RHO_STATE_DIR: stateDir,
     RHO_PROJECTS_DIR: root,

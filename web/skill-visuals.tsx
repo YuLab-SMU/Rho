@@ -181,14 +181,6 @@ export function buildStarterPrompts(name: string, _description: string, body?: s
   return prompts.slice(0, 3);
 }
 
-/** Extract frontmatter description and clean body for editing or previewing SKILL.md. */
-export function splitSkillMarkdown(raw: string): { frontmatter: string | null; body: string } {
-  const normalized = raw.replace(/^\uFEFF/, '');
-  const fm = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-  if (!fm) return { frontmatter: null, body: normalized };
-  return { frontmatter: fm[1]!, body: normalized.slice(fm[0].length).replace(/^\r?\n/, '') };
-}
-
 export function downloadSkillMarkdown(name: string, content: string) {
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
