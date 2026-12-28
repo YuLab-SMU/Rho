@@ -56,6 +56,18 @@ test('Windows rejects an unpinned executable before the version probe and remove
   assert.equal(fs.statSync(join(copy, 'bin/node.exe')).nlink, 1);
 });
 
+test('the installed Node file is opened independently of the private version check', async t => {
+  const { source, stage, copy } = nodeFixture(t);
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (file, flags) => {
+    if (file === join(source, 'bin/node.exe')) throw new Error('Unreadable installed Node');
+    return open(file, flags);
+  });
+  await assert.rejects(prepareWithNode([source, copy], undefined, async () => {}), /Unreadable installed Node/);
+  assert.deepEqual(fs.readdirSync(stage), ['service']);
+  assert.equal(fs.statSync(join(copy, 'bin/node.exe')).nlink, 1);
+});
+
 test('cancelling a Windows copy waits for the independent executable check', async t => {
   const { source, stage, copy } = nodeFixture(t);
   const closing = Promise.withResolvers();

@@ -76,32 +76,55 @@ async function windowsFingerprint(root, onBatch, maxPending = 96) {
 
 async function prepareWindows(roots, progress, verify = windowsFingerprints, copyNode) {
   const [root, copyTo] = roots;
-  // A new file's first read-only open can take longer than the copy.
-  // Copy larger files separately so small files need not wait for them.
   const large = [], small = [];
+  const pending = new Set();
+  let installedNode, failure;
   let processed = 0;
   let stopped = false;
+  function stop(error) {
+    if (!stopped) failure = error;
+    stopped = true;
+  }
+  // A first read-only open can be slow on either side of an upgrade.
+  // Close these handles before verification reopens both final trees.
+  async function warm(path) {
+    const handle = await fs.promises.open(path, 'r');
+    await handle.close();
+  }
+  async function warmSource(queue) {
+    while (!stopped && queue.length) await warm(queue.pop().path);
+  }
   async function copy(queue) {
     while (!stopped && queue.length) {
       const { path, header } = queue.pop();
       const target = join(copyTo, header[1]);
       await fs.promises.copyFile(path, target, fs.constants.COPYFILE_EXCL);
-      if (queue === large) {
-        // Overlap the cold open with other copies. Never use this handle
-        // as evidence of integrity. Verification reopens the final tree.
-        const handle = await fs.promises.open(target, 'r');
-        await handle.close();
+      if (stopped) return;
+      if (queue === large) await warm(target);
+      else if (pending.size < 8) {
+        // Never queue small copies behind a slow read. Skip the hint
+        // when all eight slots are busy. Verification still reads every file.
+        const read = warm(target).catch(stop).finally(() => pending.delete(read));
+        pending.add(read);
       }
       if (++processed % 32 === 0) progress?.();
     }
   }
   async function flush() {
     large.sort((a, b) => a.header[2] - b.header[2]);
-    const workers = (queue, limit) => Array.from({ length: Math.min(limit, queue.length) }, () =>
-      copy(queue).catch(error => { stopped = true; throw error; }));
-    // Drain both groups before the caller may discard the staging tree.
-    const results = await Promise.allSettled([...workers(large, 16), ...workers(small, 8)]);
-    for (const result of results) if (result.status === 'rejected') throw result.reason;
+    // Node was already copied for its version check. That check only
+    // reads the private executable, so include the installed one here.
+    const originals = large.slice();
+    if (installedNode) originals.push(installedNode);
+    installedNode = undefined;
+    const workers = (run, queue, limit) => Array.from({ length: Math.min(limit, queue.length) }, () =>
+      run(queue).catch(stop));
+    // Drain readers and writers before discarding or verifying staging.
+    await Promise.all([
+      ...workers(warmSource, originals, 16), ...workers(copy, large, 16), ...workers(copy, small, 8),
+    ]);
+    await Promise.all(pending);
+    if (stopped) throw failure;
   }
   for (const entry of entries(root, true)) {
     if (entry.path) {
@@ -109,6 +132,7 @@ async function prepareWindows(roots, progress, verify = windowsFingerprints, cop
       // while the rest of the tree is still being enumerated.
       if (copyNode && entry.header[1] === 'bin/node.exe') {
         copyNode(entry.path, join(copyTo, entry.header[1]));
+        installedNode = entry;
         processed++;
         continue;
       }

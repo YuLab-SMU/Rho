@@ -175,7 +175,7 @@ if (process.platform === 'win32') test('first copy overlaps page loading but pub
   }
 });
 
-test('Windows preparation reopens large files and verifies the final contents of both trees', async t => {
+test('Windows preparation reopens both trees after the early reads', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'rho-prepare-check-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = join(root, 'service'), copy = join(root, 'copy');
@@ -184,17 +184,54 @@ test('Windows preparation reopens large files and verifies the final contents of
   fs.writeFileSync(join(source, 'large'), body);
   fs.writeFileSync(join(source, 'small'), 'ok');
   const expected = fingerprint(source, true);
+  const opened = new Set(), open = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (file, flags) => {
+    opened.add(file);
+    return open(file, flags);
+  });
   let copied = false;
   const [original, retained] = await prepareWindows([source, copy], (_done, total) => {
     if (total) return;
     copied = true;
+    assert.deepEqual(opened, new Set([join(source, 'large'), join(copy, 'large'), join(copy, 'small')]));
+    fs.writeFileSync(join(source, 'large'), Buffer.alloc(body.length, 2));
     body[body.length - 1] ^= 1;
     fs.writeFileSync(join(copy, 'large'), body);
+    fs.writeFileSync(join(copy, 'small'), 'no');
   });
   assert.ok(copied);
-  assert.equal(original, expected);
+  assert.notEqual(original, expected);
+  assert.equal(original, fingerprint(source, true));
   assert.notEqual(retained, expected);
   assert.equal(retained, fingerprint(copy, true));
+});
+
+test('slow small-file reads are bounded, do not stall copying and drain on failure', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-prepare-reads-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service'), copy = join(root, 'copy');
+  fs.mkdirSync(source);
+  for (let i = 0; i < 64; i++) fs.writeFileSync(join(source, String(i)), 'ok');
+  const release = Promise.withResolvers();
+  let started = 0, closed = 0, beforeRelease;
+  t.mock.method(fs.promises, 'open', async () => {
+    const first = ++started === 1;
+    await release.promise;
+    if (first) throw new Error('Read refused');
+    return { async close() {
+      await new Promise(resolve => setImmediate(resolve));
+      closed++;
+    } };
+  });
+  const result = prepareWindows([source, copy], () => {
+    // At least 31 files have been copied even though no read has finished.
+    beforeRelease ??= started;
+    release.resolve();
+  }, () => assert.fail('Verified after a read failure'));
+  await assert.rejects(result, /Read refused/);
+  assert.equal(beforeRelease, 8);
+  assert.equal(started, 8);
+  assert.equal(closed, 7);
 });
 
 test('a failed Windows preparation stops scheduling and drains outstanding copies before cleanup', async t => {
