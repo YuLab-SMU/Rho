@@ -79,6 +79,20 @@ esac
   const server = { placeId: 'lab', via: 'hoploom', destination: 'Lab', folder };
   await assert.rejects(agent.call('document.open', { projectId, server, path: 'data/' + name }), /cannot open server files/);
   await assert.rejects(fs.stat(log), { code: 'ENOENT' });
+  // Browsing the sidebar can recover from a failed read without importing the file.
+  const tree = page.locator('#nav-server-lab');
+  await fs.writeFile(offline, '');
+  await button('List files on Research').press('Enter');
+  const failure = tree.getByRole('alert');
+  await failure.filter({ hasText: 'Server unavailable' }).waitFor();
+  await fs.rm(offline);
+  await failure.getByRole('button').click();
+  await tree.locator('.nav-folder-toggle').filter({ hasText: 'data' }).press('Space');
+  await tree.getByRole('button', { name, exact: true }).waitFor();
+  if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'remote-tree.png') });
+  await button('Hide files on Research').click();
+  await assert.rejects(fs.stat(path.join(project, 'remote')), { code: 'ENOENT' });
+  assert.equal(await fs.readFile(remote, 'utf8'), 'date,total\nMon,1\n');
   await button('Open in Files').click();
   await row('data').waitFor();
   assert.equal(await location.inputValue(), 'lab');

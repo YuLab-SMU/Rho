@@ -21,6 +21,27 @@ test('Studio keeps More tools open until selection and exposes clickable convers
     const page = await browser.newPage({ viewport: { width: 1440, height: 870 } });
     page.setDefaultTimeout(10000);
     await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
+    const session = page.locator('button.nav-session').first();
+    const rename = page.locator('.nav-rename-input');
+    await session.press('F2');
+    await expect(rename).toHaveAttribute('maxlength', '80');
+    await rename.fill('临时名称');
+    await rename.evaluate(el => {
+      el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+      el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    });
+    await expect(rename).toHaveValue('临时名称');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await rename.press('Escape');
+    await expect(rename).toHaveCount(0);
+    await expect(session).not.toContainText('临时名称');
+    const workspace = page.locator('button.nav-workspace').first();
+    await workspace.press('F2');
+    await expect(rename).toHaveAttribute('maxlength', '60');
+    await rename.fill('Review tables');
+    await rename.press('Enter');
+    await expect(workspace).toContainText('Review tables');
     await page.getByText('Views', { exact: true }).first().click();
     await page.locator('.topbar-open-pop .page-add-kind button').first().click();
     await page.locator('.shell-tab-add').first().click();
@@ -120,6 +141,16 @@ test('Views scrolls once and Files opens the original text of tables beyond the 
     assert.equal(start + await pageText.textContent(), long);
     await text.getByText('Previous', { exact: true }).click();
     await expect(pageText).toHaveText(start);
+    await page.keyboard.press('Escape');
+    const localFiles = page.locator('#nav-file-groups button.nav-file');
+    await expect(localFiles).toHaveCount(3);
+    await expect(localFiles).toHaveText(['empty.tsv', 'long.tsv', 'wide.tsv']);
+    await localFiles.nth(0).press('ArrowDown');
+    await expect(page.getByRole('tab').filter({ hasText: 'long.tsv' })).toBeVisible();
+    await localFiles.nth(1).press('ArrowUp');
+    await expect(text).toContainText('This file is empty.');
+    await expect(text).toContainText('empty.tsv');
+    if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'local-tree.png') });
   } finally {
     await browser?.close();
     await service.close({ stopSessions: true });

@@ -14,4 +14,4 @@ export const sourceNames = { data: 'Data', code: 'Code', results: 'Results & fig
 
 export const sourceLabels: Record<SourceRow, string> = { get data() { return uiText("Data"); }, get code() { return uiText("Code"); }, get results() { return uiText("Results & figures"); }, get notes() { return uiText("Notes"); }, get workflows() { return uiText("Workflows"); }, get reports() { return uiText("Reports"); }, get references() { return uiText("References"); }, get environment() { return uiText("Environment"); } };
 
-export const fileIcon = (item: SourceItem): IconName => item.category === 'figures' ? 'image' : item.category === 'code' ? 'code' : item.category === 'notes' ? 'document' : item.category ? 'table' : 'file';
+export const fileIcon = (item: Pick<SourceItem, 'category'>): IconName => item.category === 'figures' ? 'image' : item.category === 'code' ? 'code' : item.category === 'notes' ? 'document' : item.category ? 'table' : 'file';

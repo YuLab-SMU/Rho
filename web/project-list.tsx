@@ -1,12 +1,12 @@
 import { getLanguage, useLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrowserClient, ProjectSummary } from '../src/browser.js';
 import { projectName } from './home.js';
 import { Icon } from './icons.js';
 import { ProjectAvatar } from './project-avatar.js';
 import { revealInFileManagerLabel } from './platform.js';
-import { AnchoredPopover, RollingNumber, stepFocus } from './ui/index.js';
+import { AnchoredPopover, RollingNumber, menuKeyDown } from './ui/index.js';
 import './project-list.css';
 
 // The sidebar names at most this many unpinned projects (plus any pinned ones),
@@ -174,10 +174,6 @@ export function ProjectActionMenu({
 }) {
   const { t } = useLanguage();
   const name = projectName(project);
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'ArrowDown') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, 1); }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, -1); }
-  }
   const run = (fn: () => void) => () => { onClose(false); fn(); };
   return (
     <AnchoredPopover
@@ -189,7 +185,7 @@ export function ProjectActionMenu({
       className="project-action-pop"
       autoFocusFirst
       onClose={onClose}
-      onKeyDown={onKeyDown}
+      onKeyDown={menuKeyDown}
     >
       <button type="button" role="menuitem" data-item className="project-action-item" onClick={run(onTogglePin)}>
         <Icon name="pin" size={15} />

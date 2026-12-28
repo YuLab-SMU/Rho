@@ -151,3 +151,19 @@ On replay, two clicks made one request and reload made none. Retry sent
 the same payload and change ID. The service recorded one new turn. Stash,
 search, a second conversation's draft and a running conversation's queue
 survived their respective round trips. The test used a local CLI stand-in.
+
+## Project navigation
+
+The sidebar used separate rename inputs for sessions and manual workspaces.
+It also repeated the file button in grouped and flat lists. The workspace
+list now shares one rename input with separate length limits. The local file
+tree uses one button for both layouts. Remote browsing has its own module.
+All three project menus use the same arrow-key handler.
+
+Before and after extraction, F2 opened the selected row in Chrome. Enter
+during composition kept the session editor open, Escape cancelled and Enter
+saved the workspace title. With the keyboard, a long table opened in Studio
+and an empty file opened a read-only preview. The local Hoploom stand-in
+received no directory request until expansion. After a simulated outage,
+retry listed a nested Unicode filename without copying it. The existing
+server save and local copy checks still detected concurrent changes.

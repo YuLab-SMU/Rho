@@ -273,6 +273,11 @@ export function useOutside(open: boolean, root: RefObject<HTMLElement | null>, c
   }, [open]);
 }
 
+export function menuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key === 'ArrowDown') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, 1); }
+  else if (event.key === 'ArrowUp') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, -1); }
+}
+
 export function stepFocus(menu: HTMLElement, from: Element | null, by: number) {
   const items = [...menu.querySelectorAll<HTMLElement>('[data-item]:not(:disabled)')];
   if (!items.length) return;

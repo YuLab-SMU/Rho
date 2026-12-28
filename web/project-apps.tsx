@@ -1,8 +1,8 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import type { LocalAppSummary } from '../src/browser.js';
 import { uiText } from './i18n/messages.js';
 import { Icon } from './icons.js';
-import { AnchoredPopover } from './ui/index.js';
+import { AnchoredPopover, menuKeyDown } from './ui/index.js';
 
 export interface AppNavigation {
   localApps?: readonly LocalAppSummary[];
@@ -17,7 +17,7 @@ export interface AppNavigation {
 }
 
 export function ProjectApps({
-  current, menuKeyDown,
+  current,
   localApps,
   extensionApps,
   onOpenApp,
@@ -27,7 +27,7 @@ export function ProjectApps({
   onEditApp,
   onRemoveApp,
   onOpenExtensionApp,
-}: AppNavigation & { current: string; menuKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void }) {
+}: AppNavigation & { current: string }) {
   const [appMenuId, setAppMenuId] = useState<string | null>(null);
   const appMenuAnchors = useRef(new Map<string, HTMLElement | null>());
   if (!onOpenApp && !onAddApp) return null;
