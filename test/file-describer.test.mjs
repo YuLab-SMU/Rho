@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { RhoClient } from '../dist/client.js';
-import { describeFile } from '../dist/conversation-describe.js';
+import { describeFile } from '../dist/conversation/describe.js';
 import { describeLimits, fileFacts, describedFiles, holdsOf, figureContext } from '../dist/file-describer.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';

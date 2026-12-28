@@ -360,6 +360,10 @@ test('Studio auto-opens the default workbench for fresh projects and supports sw
 
     await dialog.getByRole('tab', { name: /Save current/ }).click();
     await dialog.locator('input[placeholder*="RNA-seq"]').fill('My Team Bench');
+    await dialog.getByRole('tab', { name: /Community/ }).click();
+    await dialog.getByRole('tab', { name: /Save current/ }).click();
+    await expect(dialog.locator('input[placeholder*="RNA-seq"]')).toHaveValue('My Team Bench');
+    if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'layout-save.png') });
     await dialog.getByRole('button', { name: 'Save to library', exact: true }).click();
     await expect(dialog.locator('.gallery-card', { hasText: 'My Team Bench' })).toBeVisible();
 

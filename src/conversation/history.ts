@@ -1,11 +1,11 @@
-import type { ConversationsPorts } from './conversations.js';
-import type { Project } from './state.js';
+import type { ConversationsPorts } from '../conversations.js';
+import type { Project } from '../state.js';
 import { requireThat, now } from '@rho-workspace/plugin-contracts';
-import type { Conversation, Summary, Turn } from './conversation-types.js';
-import { identity, agentTitleOf } from './conversation-context.js';
-import { agentTurnLimit } from './conversation-presentation.js';
-import { isSameProcessAlive } from './conversation-files.js';
-import { buildWorkGraph } from './work-graph.js';
+import type { Conversation, Summary, Turn } from '../conversation-types.js';
+import { identity, agentTitleOf } from '../conversation-context.js';
+import { agentTurnLimit } from '../conversation-presentation.js';
+import { isSameProcessAlive } from '../conversation-files.js';
+import { buildWorkGraph } from '../work-graph.js';
 import type { SessionObservation } from '@rho-workspace/plugin-agent/conversation';
 
 function savedRecords(owner: Pick<ConversationsPorts, 'ports'>, project: Project) {

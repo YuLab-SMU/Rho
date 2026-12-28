@@ -1,13 +1,13 @@
 import path from 'node:path';
-import type { ConversationsPorts } from './conversations.js';
-import type { Project } from './state.js';
+import type { ConversationsPorts } from '../conversations.js';
+import type { Project } from '../state.js';
 import { requireThat, Fault, readJson, now, atomicJson } from '@rho-workspace/plugin-contracts';
-import { generic, type Command, locateProducerAcpCommand, sameCommand, harnessCommand, opencodeCommand, antigravityCommand, backendName, builtIn } from './agent-commands.js';
-import { acpDriver, type Choices, type AgentSettings, blankSettings, type Backend, type Offered, type AddedAgent } from './conversation-types.js';
+import { generic, type Command, locateProducerAcpCommand, sameCommand, harnessCommand, opencodeCommand, antigravityCommand, backendName, builtIn } from '../agent-commands.js';
+import { acpDriver, type Choices, type AgentSettings, blankSettings, type Backend, type Offered, type AddedAgent } from '../conversation-types.js';
 import type { ConfigOption } from '@rho-workspace/plugin-agent/conversation';
 import { installedAcpAgents, missingClient, acpEnvironment, knownAcpAgent, locate } from '@rho-workspace/plugin-agent/acp-command';
-import { resolveClaudePreferred } from './agent-preferences.js';
-import { detectLocalAgents } from './local-agents.js';
+import { resolveClaudePreferred } from '../agent-preferences.js';
+import { detectLocalAgents } from '../local-agents.js';
 
 // A setting for the messages that follow. An open session changes now; otherwise the choice is
 // recorded and applied when the session next opens. Never while a message is being answered.

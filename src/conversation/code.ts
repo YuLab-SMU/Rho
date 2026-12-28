@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
-import type { ConversationsPorts } from './conversations.js';
-import type { Project } from './state.js';
-import { blankSettings, type AgentSettings, type Backend } from './conversation-types.js';
-import { generic } from './agent-commands.js';
-import { resolveClaudePreferred } from './agent-preferences.js';
+import type { ConversationsPorts } from '../conversations.js';
+import type { Project } from '../state.js';
+import { blankSettings, type AgentSettings, type Backend } from '../conversation-types.js';
+import { generic } from '../agent-commands.js';
+import { resolveClaudePreferred } from '../agent-preferences.js';
 
 export const codeAssistLimits = {
   timeoutMs: 45_000,

@@ -1,21 +1,21 @@
 import path from 'node:path';
 import * as fs from 'node:fs/promises';
-import type { ConversationsPorts } from './conversations.js';
-import type { Project } from './state.js';
-import type { Conversation, Turn, Live, Backend, Step, Permission } from './conversation-types.js';
+import type { ConversationsPorts } from '../conversations.js';
+import type { Project } from '../state.js';
+import type { Conversation, Turn, Live, Backend, Step, Permission } from '../conversation-types.js';
 import { now, requireThat, Fault } from '@rho-workspace/plugin-contracts';
-import { disk, compare, hasNativeSessionChanged } from './conversation-files.js';
+import { disk, compare, hasNativeSessionChanged } from '../conversation-files.js';
 import { fileURLToPath } from 'node:url';
 import type { SessionObservation, ConversationEvent, AgentConversation } from '@rho-workspace/plugin-agent/conversation';
-import { generic } from './agent-commands.js';
-import { staticNotesInstructions, notesInstructions, projectPathsInstructions } from './project-notes.js';
-import { resolveClaudePreferred } from './agent-preferences.js';
-import { projectPath, commandFiles } from './work-graph.js';
-import { isIgnoredProjectPath } from './project-ignore.js';
-import { type TurnEvidence, privateEvidencePath } from './evidence-capture.js';
-import { cut, lostSession, earlierQuestions } from './conversation-context.js';
-import { toolActivity, displayCommand } from './conversation-presentation.js';
-import { uiContextPrompt } from './ui-context.js';
+import { generic } from '../agent-commands.js';
+import { staticNotesInstructions, notesInstructions, projectPathsInstructions } from '../project-notes.js';
+import { resolveClaudePreferred } from '../agent-preferences.js';
+import { projectPath, commandFiles } from '../work-graph.js';
+import { isIgnoredProjectPath } from '../project-ignore.js';
+import { type TurnEvidence, privateEvidencePath } from '../evidence-capture.js';
+import { cut, lostSession, earlierQuestions } from '../conversation-context.js';
+import { toolActivity, displayCommand } from '../conversation-presentation.js';
+import { uiContextPrompt } from '../ui-context.js';
 
 export function launch(this: Pick<ConversationsPorts,
     'cancelPermissions' | 'capture' | 'describe' | 'drivers' | 'flushes'

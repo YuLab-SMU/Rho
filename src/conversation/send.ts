@@ -1,14 +1,14 @@
-import type { ConversationsPorts } from './conversations.js';
-import type { Project } from './state.js';
-import type { UiLocation } from './ui-context.js';
-import type { Backend, Choices, ContinueSession, Conversation } from './conversation-types.js';
+import type { ConversationsPorts } from '../conversations.js';
+import type { Project } from '../state.js';
+import type { UiLocation } from '../ui-context.js';
+import type { Backend, Choices, ContinueSession, Conversation } from '../conversation-types.js';
 import { requireThat, digest, canonical, now } from '@rho-workspace/plugin-contracts';
-import { backendName, generic } from './agent-commands.js';
-import { sessionProducer } from './session-identity.js';
+import { backendName, generic } from '../agent-commands.js';
+import { sessionProducer } from '../session-identity.js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { titleOf } from './conversation-context.js';
-import { windowsAncestors, isSameProcessAlive } from './conversation-files.js';
-import { agentTurnLimit } from './conversation-presentation.js';
+import { titleOf } from '../conversation-context.js';
+import { windowsAncestors, isSameProcessAlive } from '../conversation-files.js';
+import { agentTurnLimit } from '../conversation-presentation.js';
 
 // The caller holds the request identity: a repeat with the same words returns the original
 // conversation or message and starts nothing; changed words under that identity are refused.

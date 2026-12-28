@@ -257,7 +257,7 @@ export async function conversationCode(this: ServicePorts, { principal, b, p }: 
     'Inline AI code generation belongs to the person at this machine. Open Rho in a browser on this machine.',
   );
   this.plugins.need('agent');
-  let context: import('../../conversation-code.js').CodeAssistContext | undefined;
+  let context: import('../../conversation/code.js').CodeAssistContext | undefined;
   if (this.plugins.availableIds().includes('kernel')) {
     const read = await this.hosts.readKernel(p, 24).catch(() => null);
     if (read) {

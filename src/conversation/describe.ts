@@ -1,14 +1,14 @@
 import path from 'node:path';
-import type { ConversationsPorts } from './conversations.js';
-import { type Live, blankSettings, type FileChange, type DescribeRequest } from './conversation-types.js';
-import { describeLimits, describable, fileFacts, raster, addSpend, figureContext, type MadeStep } from './file-describer.js';
-import { resolveDescribePolicy, type DescribePolicy } from './agent-preferences.js';
-import { compare, disk, readHead } from './conversation-files.js';
-import { projectNotesPath } from './project-notes.js';
-import { privateEvidencePath } from './evidence-capture.js';
+import type { ConversationsPorts } from '../conversations.js';
+import { type Live, blankSettings, type FileChange, type DescribeRequest } from '../conversation-types.js';
+import { describeLimits, describable, fileFacts, raster, addSpend, figureContext, type MadeStep } from '../file-describer.js';
+import { resolveDescribePolicy, type DescribePolicy } from '../agent-preferences.js';
+import { compare, disk, readHead } from '../conversation-files.js';
+import { projectNotesPath } from '../project-notes.js';
+import { privateEvidencePath } from '../evidence-capture.js';
 import { now } from '@rho-workspace/plugin-contracts';
-import { generic } from './agent-commands.js';
-import { commandFiles } from './work-graph.js';
+import { generic } from '../agent-commands.js';
+import { commandFiles } from '../work-graph.js';
 
 // While a message runs, what each file it writes holds: facts as soon as the file rests, then
 // the model's sentence. Checked again when the message ends; a sentence still being written

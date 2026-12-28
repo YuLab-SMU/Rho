@@ -1,9 +1,9 @@
-import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation-history.js';
-import { start, owns, notHeld, send } from './conversation-send.js';
-import { configure, choices, offers, readSettings, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation-settings.js';
-import { launch, changedElsewhere, driver, capture, observe, run } from './conversation-driver.js';
-import { describe, describeFile, madeContext } from './conversation-describe.js';
-import { generateCode } from './conversation-code.js';
+import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
+import { start, owns, notHeld, send } from './conversation/send.js';
+import { configure, choices, offers, readSettings, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation/settings.js';
+import { launch, changedElsewhere, driver, capture, observe, run } from './conversation/driver.js';
+import { describe, describeFile, madeContext } from './conversation/describe.js';
+import { generateCode } from './conversation/code.js';
 import { conversationLimits, type Live, type Conversation, type Permission, type Backend, type ConversationPorts, type ConversationConfig, type Turn, type Decision, type DecisionBasis } from './conversation-types.js';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import type { AgentConversation } from '@rho-workspace/plugin-agent/conversation';

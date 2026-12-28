@@ -455,7 +455,7 @@ export async function saveLocalMcpServer(input: SaveLocalMcpInput, options: Loca
   if (input.transport === 'stdio') {
     command = (input.command ?? '').trim();
     requireThat(command.length > 0, 'invalid', 'Command is required for a stdio MCP server.');
-    args = (input.args ?? []).map(a => String(a)).filter(a => a.length > 0);
+    args = (input.args ?? []).map(String);
     requireThat(args.length <= limits.maxArgsCount, 'limit', `At most ${limits.maxArgsCount} command arguments are allowed.`);
     cwd = input.cwd?.trim() || undefined;
   } else {

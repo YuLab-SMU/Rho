@@ -26,19 +26,7 @@ export const isBackend = (value: unknown): value is Backend => typeof value === 
 export const otherAcp = (which: string) => which === 'acp' || which.startsWith('acp:');
 // The Agent a conversation runs with: the one its record names, else its client's.
 export const backendOf = (client?: string | null, backend?: string | null): Backend => isBackend(backend) ? backend : client === 'codex' ? 'codex-acp' : client === 'acp' ? 'acp' : 'claude-acp';
-// A command line as typed, split into its program and arguments; quotes keep spaces. Null while a quote is open.
-export function commandWords(line: string): string[] | null {
-  const words: string[] = []; let word = '', quote = '', started = false;
-  for (const char of line.trim()) {
-    if (quote) { if (char === quote) quote = ''; else word += char; }
-    else if (char === '"' || char === "'") { quote = char; started = true; }
-    else if (/\s/.test(char)) { if (started || word) { words.push(word); word = ''; started = false; } }
-    else word += char;
-  }
-  if (quote) return null;
-  if (started || word) words.push(word);
-  return words;
-}
+export { commandWords } from './command-words.js';
 // A command to read: the program's own name and its arguments.
 export const commandText = (command: string[]) => [command[0].split(/[\\/]/).at(-1)!, ...command.slice(1)].map(word => /^[A-Za-z0-9_./:@=+,-]+$/.test(word) ? word : JSON.stringify(word)).join(' ');
 

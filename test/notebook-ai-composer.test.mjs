@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { launchCaptureBrowser } from '../dist/capture/browser.js';
-import { buildCodeAssistPrompts, parseCodeAssistOutput } from '../dist/conversation-code.js';
+import { buildCodeAssistPrompts, parseCodeAssistOutput } from '../dist/conversation/code.js';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient } from './checked-client.mjs';
 

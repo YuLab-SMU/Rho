@@ -7,6 +7,8 @@ import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { atomicJson, Fault, readJson, requireThat } from '@rho-workspace/plugin-contracts';
+import { localAppIcons, type LocalAppIcon, type LocalAppSummary, type SaveLocalAppInput } from './browser-management-types.js';
+export type { LocalAppIcon, LocalAppSummary, SaveLocalAppInput } from './browser-management-types.js';
 
 export const localAppLimits = {
   maxCustomApps: 32,
@@ -20,28 +22,7 @@ export const localAppLimits = {
   maxCommandChars: 1024,
 };
 
-export type LocalAppIcon =
-  | 'grid'
-  | 'server'
-  | 'chart'
-  | 'prompt'
-  | 'globe'
-  | 'layers'
-  | 'spark'
-  | 'monitor'
-  | 'workflow';
-
-const VALID_ICONS = new Set<LocalAppIcon>([
-  'grid',
-  'server',
-  'chart',
-  'prompt',
-  'globe',
-  'layers',
-  'spark',
-  'monitor',
-  'workflow',
-]);
+const VALID_ICONS = new Set<LocalAppIcon>(localAppIcons);
 
 export interface CustomLocalAppRecord {
   id: string;
@@ -58,36 +39,6 @@ export interface CustomLocalAppRecord {
 interface PersistedAppsState {
   version: 1;
   apps: CustomLocalAppRecord[];
-}
-
-export interface LocalAppSummary {
-  id: string;
-  kind: 'builtin-hoploom' | 'custom';
-  name: string;
-  description: string;
-  icon: LocalAppIcon;
-  available: boolean;
-  unavailableReason?: string;
-  url?: string;
-  command?: string;
-  cwd?: string;
-  status: 'stopped' | 'starting' | 'running' | 'error';
-  managed: boolean;
-  pid?: number;
-  startedAt?: string;
-  lastError?: string;
-  logsTail?: string;
-  embedUrl?: string;
-}
-
-export interface SaveLocalAppInput {
-  id?: string;
-  name: string;
-  url: string;
-  command?: string;
-  cwd?: string;
-  icon?: string;
-  description?: string;
 }
 
 interface RunningAppRuntime {

@@ -61,78 +61,21 @@ export type ProjectRuns = RhoOutput<'project.runs'>;
 export type ProjectEntries = RhoOutput<'project.entries'>;
 export type DoctorReport = RhoOutput<'project.doctor'>;
 
-export type BrowserProcessRole = 'rho-service' | 'kernel-supervisor' | 'kernel-runner' | 'core-host';
-export type BrowserProcessHealth = 'healthy' | 'stale-build' | 'detached' | 'orphaned';
-export interface BrowserProcessEntry {
-  pid: number;
-  ppid?: number | null;
-  childPid?: number | null;
-  role: BrowserProcessRole;
-  health: BrowserProcessHealth;
-  reason: string;
-  source: Array<'registry' | 'running' | 'lease' | 'os'>;
-  registered: boolean;
-  osVerified: boolean;
-  startedAt?: string;
-  detachedAt?: string | null;
-  uptimeMs?: number;
-  profile?: string;
-  stateDir?: string;
-  url?: string;
-  projectRoot?: string;
-  sessionId?: string;
-  language?: 'r' | 'python';
-  notebook?: string;
-  buildId?: string;
-  currentBuildId?: string;
-  staleBuild?: boolean;
-  leaseFile?: string;
-  socketPath?: string;
-  ephemeral?: boolean;
-  command?: string;
-}
-export interface BrowserProcessStaleRecord {
-  kind: 'process' | 'running' | 'lease';
-  path: string;
-  pid: number | null;
-  reason: 'exited' | 'pid-reused' | 'invalid';
-}
-export interface BrowserProcessReport {
-  generatedAt: string;
-  osScanAvailable: boolean;
+import type {
+  LocalAppIcon, LocalAppSummary, SaveLocalAppInput as AppInput, RhoProcessReport, PruneReport,
+} from './browser-management-types.js';
+export type {
+  LocalAppIcon, LocalAppSummary,
+  RhoProcessRole as BrowserProcessRole, RhoProcessHealth as BrowserProcessHealth, RhoProcessEntry as BrowserProcessEntry,
+  StaleRecordEntry as BrowserProcessStaleRecord, PruneAction as BrowserProcessAction,
+} from './browser-management-types.js';
+
+export interface BrowserProcessReport extends RhoProcessReport {
   currentPid: number;
   currentStateDir: string;
   currentUrl: string;
-  processes: BrowserProcessEntry[];
-  staleRecords: BrowserProcessStaleRecord[];
-  orphanSockets: string[];
-  summary: {
-    total: number;
-    healthy: number;
-    staleBuild: number;
-    detached: number;
-    orphaned: number;
-    staleRecords: number;
-    orphanSockets: number;
-  };
 }
-export interface BrowserProcessAction {
-  kind: 'process' | 'stale-record' | 'orphan-socket';
-  target: string;
-  pid?: number;
-  childPid?: number | null;
-  role?: BrowserProcessRole;
-  health?: BrowserProcessHealth;
-  reason: string;
-  result?: 'stopped' | 'removed' | 'failed' | 'skipped';
-  method?: string;
-  detail?: string;
-}
-export interface BrowserProcessPruneReport {
-  dryRun: boolean;
-  generatedAt: string;
-  candidates: BrowserProcessAction[];
-  applied: BrowserProcessAction[];
+export interface BrowserProcessPruneReport extends PruneReport {
   stopped?: boolean;
   report: BrowserProcessReport;
 }
@@ -144,43 +87,8 @@ export interface BrowserProcessRestartReply {
   url: string;
   buildId?: string;
 }
-export type LocalAppIcon =
-  | 'grid'
-  | 'server'
-  | 'chart'
-  | 'prompt'
-  | 'globe'
-  | 'layers'
-  | 'spark'
-  | 'monitor'
-  | 'workflow';
-export interface LocalAppSummary {
-  id: string;
-  kind: 'builtin-hoploom' | 'custom';
-  name: string;
-  description: string;
-  icon: LocalAppIcon;
-  available: boolean;
-  unavailableReason?: string;
-  url?: string;
-  command?: string;
-  cwd?: string;
-  status: 'stopped' | 'starting' | 'running' | 'error';
-  managed: boolean;
-  pid?: number;
-  startedAt?: string;
-  lastError?: string;
-  logsTail?: string;
-  embedUrl?: string;
-}
-export interface SaveLocalAppInput {
-  id?: string;
-  name: string;
-  url: string;
-  command?: string;
-  cwd?: string;
+export interface SaveLocalAppInput extends AppInput {
   icon?: LocalAppIcon;
-  description?: string;
 }
 import type { LocalMcpSourceId, LocalMcpInventory as ServerInventory, SaveLocalMcpInput as ServerInput,
   TestLocalMcpResult } from './local-mcp/types.js';
