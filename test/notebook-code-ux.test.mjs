@@ -54,7 +54,7 @@ test('Notebook code cells have rich R syntax highlighting, dedicated narrow-pane
   if (runRes.cell.state === 'failed' && /Rscript|not found/i.test(runRes.cell.problem ?? '')) {
     return t.skip('Rscript unavailable');
   }
-  assert.equal(runRes.cell.state, 'done');
+  assert.equal(runRes.cell.state, 'done', runRes.cell.problem ?? 'The R fixture must run before testing the UI.');
 
   const { catalog } = await client.call('observation.snapshot', { projectId });
   const nbComp = catalog.components.find(c => c.id === 'rho.notebook' && c.version === '1');

@@ -58,7 +58,7 @@ test('variable ObjectTableView matches file TableView interactions side by side 
   if (runRes.cell.state === 'failed' && /Rscript|not found/i.test(runRes.cell.problem ?? '')) {
     return t.skip('Rscript unavailable');
   }
-  assert.equal(runRes.cell.state, 'done');
+  assert.equal(runRes.cell.state, 'done', runRes.cell.problem ?? 'The R fixture must run before testing the UI.');
 
   const reg = await client.call('resource.register', {
     projectId,
@@ -159,7 +159,12 @@ test('variable ObjectTableView matches file TableView interactions side by side 
   const filterDialog = page.getByRole('dialog', { name: '筛选行' });
   await expect(filterDialog).toBeVisible();
   await filterDialog.getByLabel('列').selectOption('__rho_row__');
-  await filterDialog.getByLabel('值').fill('KO');
+  const query = filterDialog.getByLabel('值');
+  await query.dispatchEvent('compositionstart', { data: 'k' });
+  await query.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await expect(filterDialog).toBeVisible();
+  await query.dispatchEvent('compositionend', { data: '' });
+  await query.fill('KO');
   await filterDialog.getByRole('button', { name: '应用' }).click();
   await expect(leftPane.locator('.rho-table-chip')).toContainText('KO');
   await expect.poll(async () => objTable.locator('.ag-row').count()).toBe(4);

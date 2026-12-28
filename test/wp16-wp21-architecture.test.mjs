@@ -425,3 +425,16 @@ test('WP19: first-class rho_kernel_run executes persistent Python cells with aut
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('XLSX profiling decodes XML entities exactly once in sheet names and shared strings', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-literal-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'literal.xlsx');
+  await fs.writeFile(file, buildMinimalXlsx([{
+    name: 'A &amp;lt; B', dimension: 'A1:F2',
+    headers: ['A &amp;lt; B', 'P &amp;amp; Q', 'Rate &amp; unit', 'X &lt; 2', '&amp;#38;', '&#x4E2D;&#25991;'],
+  }]));
+  const sheet = (await profileXlsxFile(file, 'literal.xlsx')).sheets[0];
+  assert.deepEqual(sheet.headers, ['A &lt; B', 'P &amp; Q', 'Rate & unit', 'X < 2', '&#38;', '中文']);
+  assert.equal(sheet.name, 'A &lt; B');
+});

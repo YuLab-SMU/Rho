@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { parseTOML, getStaticTOMLValue as value, type AST } from 'toml-eslint-parser';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
-import type { RawServerRecord } from '../local-mcp.js';
+import type { RawServerRecord } from './types.js';
 
 const unsupported = 'Cannot safely edit this MCP table layout. Edit the configuration file directly.';
 const key = (name: string) => /^[\w-]+$/.test(name) ? name : JSON.stringify(name);

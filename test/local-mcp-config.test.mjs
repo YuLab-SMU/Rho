@@ -135,3 +135,29 @@ test('partial lists, linked project folders and malformed JSON aliases cannot be
   await assert.rejects(mcp.saveLocalMcpServer({ sourceId: 'project-mcp', name: 'demo', transport: 'stdio', command: 'x' }, options), { kind: 'invalid' });
   assert.equal(await read('project-mcp'), malformed);
 });
+
+test('stdio list errors and truncated lists never appear as a confirmed empty inventory', async t => {
+  const { options, write } = await setup(t);
+  const script = String.raw`const lines = require('node:readline').createInterface({ input: process.stdin });
+  lines.on('line', line => {
+    const { method, id } = JSON.parse(line);
+    if (method === 'initialize') console.log(JSON.stringify({ jsonrpc: '2.0', id, result: {
+      protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'local', version: '1' }
+    } }));
+    if (method === 'tools/list') console.log(JSON.stringify({ jsonrpc: '2.0', id, ...JSON.parse(process.env.REPLY) }));
+  });`;
+  for (const [reply, note] of [
+    [{ error: { code: -32600, message: 'private' } }, /Could not list/],
+    [{ result: { tools: [{ name: 'first' }], nextCursor: 'page2' } }, /part of/],
+    [{ result: { tools: [] } }, null],
+  ]) {
+    await write(JSON.stringify({ mcpServers: { probe: { command: process.execPath, args: ['-e', script],
+      env: { REPLY: JSON.stringify(reply) } } } }), 'project-mcp');
+    const result = await mcp.testLocalMcpServer({ sourceId: 'project-mcp', name: 'probe' }, options);
+    assert.equal(result.ok, true);
+    assert.equal(result.toolCount, note ? undefined : 0);
+    if (note) assert.match(result.note, note);
+    if (reply.result?.nextCursor) assert.equal(result.tools[0].name, 'first');
+    assert.equal(JSON.stringify(result).includes('private'), false);
+  }
+});

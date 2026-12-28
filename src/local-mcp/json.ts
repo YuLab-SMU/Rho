@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { applyEdits, modify, findNodeAtLocation, parseTree, type Node } from 'jsonc-parser';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
-import type { RawServerRecord, SourceSpec } from '../local-mcp.js';
+import type { RawServerRecord, SourceSpec } from './types.js';
 
 type Obj = Record<string, unknown>;
 function object(input: unknown): Obj {

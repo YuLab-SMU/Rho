@@ -129,7 +129,7 @@ test('Notebook dual-mode AI + Code composer: natural-language detection, AI next
   if (seed.cell.state === 'failed' && /Rscript|not found/i.test(seed.cell.problem ?? '')) {
     return t.skip('Rscript unavailable');
   }
-  assert.equal(seed.cell.state, 'done');
+  assert.equal(seed.cell.state, 'done', seed.cell.problem ?? 'The R fixture must run before testing the UI.');
 
   const { catalog } = await client.call('observation.snapshot', { projectId });
   const nbComp = catalog.components.find(c => c.id === 'rho.notebook' && c.version === '1');

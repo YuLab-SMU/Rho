@@ -130,8 +130,10 @@
     "@rho-workspace/plugin-skills": "file:../Rho-plugins/plugins/skills",
     "@rho-workspace/plugin-tables": "file:../Rho-plugins/plugins/tables",
     "ajv": "8.20.0",
+    "entities": "7.0.1",
     "graphology": "^0.26.0",
     "graphology-types": "^0.24.8",
+    "ignore": "7.0.18",
     "jsonc-parser": "3.3.1",
     "minisearch": "^7.2.0",
     "playwright-core": "1.64.1",
@@ -203,7 +205,9 @@
     "web-tree-sitter",
     "toml-eslint-parser",
     "jsonc-parser",
-    "yaml"
+    "yaml",
+    "ignore",
+    "entities"
   ],
   "private": true
 }

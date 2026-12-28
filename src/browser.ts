@@ -182,86 +182,12 @@ export interface SaveLocalAppInput {
   icon?: LocalAppIcon;
   description?: string;
 }
-export type LocalMcpSourceId =
-  | 'project-mcp'
-  | 'claude-project'
-  | 'claude-code'
-  | 'codex'
-  | 'antigravity'
-  | 'cursor'
-  | 'cursor-project'
-  | 'opencode'
-  | 'opencode-project'
-  | 'gemini-cli'
-  | 'workbuddy'
-  | 'codebuddy'
-  | 'claude-desktop'
-  | 'deepseek-harness';
-export type LocalMcpTransport = 'stdio' | 'http' | 'sse' | 'unknown';
-export interface LocalMcpSourceSummary {
-  id: LocalMcpSourceId;
-  label: string;
-  agent: string;
-  scope: 'project' | 'user';
-  path: string;
-  exists: boolean;
-  writable: boolean;
-  format: 'mcpServers-json' | 'claude-project-json' | 'opencode-json' | 'codex-toml' | 'dsh-yaml';
-  serverCount: number;
-  version?: string;
-  problem?: string;
-}
-export interface LocalMcpServerSummary {
-  id: string;
-  sourceId: LocalMcpSourceId;
-  sourceLabel: string;
-  agent: string;
-  scope: 'project' | 'user';
-  configPath: string;
-  writable: boolean;
-  name: string;
-  transport: LocalMcpTransport;
-  enabled: boolean;
-  command?: string;
-  args?: string[];
-  url?: string;
-  cwd?: string;
-  envKeys: string[];
-  headerKeys: string[];
-  isRhoServer: boolean;
-}
-export interface LocalMcpInventory {
-  sources: LocalMcpSourceSummary[];
-  servers: LocalMcpServerSummary[];
-  scannedAt: string;
-}
-export interface SaveLocalMcpInput {
-  expectedVersion?: string;
-  projectId?: string;
-  sourceId: LocalMcpSourceId;
-  name: string;
-  previousName?: string;
-  transport: 'stdio' | 'http' | 'sse';
-  command?: string;
-  args?: string[];
-  url?: string;
-  cwd?: string;
-  enabled?: boolean;
-  env?: Record<string, string | null>;
-  headers?: Record<string, string | null>;
-}
-export interface TestLocalMcpResult {
-  ok: boolean;
-  transport: LocalMcpTransport;
-  latencyMs: number;
-  status?: number;
-  protocolVersion?: string;
-  serverInfo?: { name: string; version?: string };
-  toolCount?: number;
-  tools?: Array<{ name: string; description?: string }>;
-  note?: string;
-  error?: string;
-}
+import type { LocalMcpSourceId, LocalMcpInventory as ServerInventory, SaveLocalMcpInput as ServerInput,
+  TestLocalMcpResult } from './local-mcp/types.js';
+export type { LocalMcpSourceId, LocalMcpTransport, LocalMcpSource as LocalMcpSourceSummary,
+  LocalMcpServer as LocalMcpServerSummary, TestLocalMcpResult } from './local-mcp/types.js';
+export type LocalMcpInventory = Omit<ServerInventory, 'limits'>;
+export type SaveLocalMcpInput = ServerInput & { projectId?: string };
 // The error half of the envelope comes from the contract's published error object.
 
 // Owner paths carry the host separator, so a Windows root arrives as C:\work\atlas.

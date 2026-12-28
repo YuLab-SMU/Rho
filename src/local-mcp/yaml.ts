@@ -1,6 +1,6 @@
 import { parseDocument } from 'yaml';
 import { Fault } from '@rho-workspace/plugin-contracts';
-import type { RawServerRecord } from '../local-mcp.js';
+import type { RawServerRecord } from './types.js';
 
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const strings = (v: unknown) => Object.fromEntries(Object.entries(object(v) ? v : {})

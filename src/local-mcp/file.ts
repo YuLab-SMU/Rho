@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
-import type { SourceSpec } from '../local-mcp.js';
+import type { SourceSpec } from './types.js';
 
 const key = crypto.randomBytes(32);
 const changed = 'MCP configuration changed. Refresh the server list and retry.';

@@ -1,3 +1,4 @@
+import { decodeXML } from 'entities/decode';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as zlib from 'node:zlib';
@@ -243,17 +244,6 @@ async function readZipEntryPrefix(handle: fs.FileHandle, entry: ZipEntry, maxOut
   });
 }
 
-function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)));
-}
-
 function parseSharedStrings(xml: string): string[] {
   const strings: string[] = [];
   const siRe = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
@@ -264,7 +254,7 @@ function parseSharedStrings(xml: string): string[] {
     tRe.lastIndex = 0;
     let tm: RegExpExecArray | null;
     while ((tm = tRe.exec(m[1]!)) !== null) {
-      text += decodeXmlEntities(tm[1]!);
+      text += decodeXML(tm[1]!);
     }
     strings.push(text.trim());
   }
@@ -290,10 +280,10 @@ function parseSheetHeaderSummary(xml: string, sharedStrings: string[]): { dimens
         if (vm) val = sharedStrings[Number(vm[1])] ?? '';
       } else if (cellType === 'inlineStr') {
         const tm = /<t[^>]*>([\s\S]*?)<\/t>/.exec(body);
-        if (tm) val = decodeXmlEntities(tm[1]!).trim();
+        if (tm) val = decodeXML(tm[1]!).trim();
       } else {
         const vm = /<v[^>]*>([\s\S]*?)<\/v>/.exec(body);
-        if (vm) val = decodeXmlEntities(vm[1]!).trim();
+        if (vm) val = decodeXML(vm[1]!).trim();
       }
       if (val) headers.push(val.slice(0, 48));
     }
@@ -342,7 +332,7 @@ export async function profileXlsxFile(absPath: string, relPath: string): Promise
       const attrs = sm[1] ?? '';
       const name = /\bname="([^"]+)"/.exec(attrs)?.[1];
       const rid = /\b(?:r:id|id)="([^"]+)"/.exec(attrs)?.[1];
-      if (name) sheetSpecs.push({ name: decodeXmlEntities(name).slice(0, 64), target: rid ? relsMap.get(rid) : undefined });
+      if (name) sheetSpecs.push({ name: decodeXML(name).slice(0, 64), target: rid ? relsMap.get(rid) : undefined });
     }
     if (!sheetSpecs.length) return null;
 
