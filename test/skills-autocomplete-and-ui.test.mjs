@@ -375,6 +375,27 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await page.waitForTimeout(250);
     await snap(page, '03-skills-workbench.png');
 
+    const detail = page.locator('.skills-detail');
+    await page.locator('[aria-label="Built-in Rho skills"] .skills-row').first().click();
+    await detail.getByRole('button', { name: 'Source', exact: true }).click();
+    await detail.locator('.sw-editor-filepath').waitFor();
+    await detail.locator('.sw-back-btn').click();
+
+    await page.locator('.sw-new-btn').click();
+    await page.locator('#sw-edit-name').fill('verify-daily');
+    await page.locator('#sw-edit-desc').fill('Build "daily" charts');
+    await page.locator('.sw-body-textarea').fill('Check the daily table.');
+    await detail.getByRole('button', { name: 'Create skill', exact: true }).click();
+    const edit = detail.getByRole('button', { name: 'Edit SKILL.md', exact: true });
+    await edit.click();
+    assert.equal(await page.locator('#sw-edit-desc').inputValue(), 'Build "daily" charts');
+    assert.equal((await page.locator('.sw-body-textarea').inputValue()).trim(), 'Check the daily table.');
+    await page.locator('.sw-body-textarea').fill('Verify the daily chart.');
+    await detail.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await detail.locator('.skills-md').getByText('Verify the daily chart.', { exact: true }).waitFor();
+    await snap(page, '03a-project-skill.png');
+    await detail.locator('.sw-back-btn').click();
+
     await page.locator('.skills-search input').fill('绘图');
     await page.waitForTimeout(150);
     const filteredSkill = await page.locator('.skills-list .skills-row strong').first().textContent();

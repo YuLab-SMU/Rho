@@ -4,7 +4,7 @@ Updated 2026-12-28.
 
 ## Current focus
 
-- **[Engineering repairs](records/ENGINEERING-REPAIRS.md)** (2026-12-28). MCP edits preserve unrelated fields and reject stale browser writes. DeepSeek flags follow their YAML item. Chrome confirmed conflict recovery. Tables now shares filtering and Escape behavior. HTTP tests use the Agent SDK. Work Graph honors Git character classes and keeps escaped workbook headings.
+- **[Engineering repairs](records/ENGINEERING-REPAIRS.md)** (2026-12-28). The three batches cover local MCP edits, probes, filters, project reads, Skills and Notebook. Chrome verified project skill editing and recovery from stale configuration and Notebook reads. The shell now owns app actions separately from navigation. The [previous run](https://github.com/YuLab-SMU/Rho/actions/runs/52318314398) reached the R browser checks. Linux checked for an AI response too early and Windows could not verify a local volume. The Windows cause remains open.
 
 - **[Windows launch and recovery, issue #122](records/DESKTOP-PLATFORMS.md#windows-launch-from-the-updated-service)** (2026-12-28). One Windows launcher now checks and starts the service. Status skips the kernel import and the server reuses request validators on demand. In four fresh-profile runs on one data drive, mean time to the connected example list fell from 12.48 to 10.50 seconds. Installed Desktop 0.5.55 with Rho 0.5.51 took 14.29 seconds with a system-drive profile and 16.52 with a data-drive profile. Full verification still occupied about 6.6 seconds. The project reopened in 3.31 seconds. Opening a Chinese path, manual reconnect and recovery after stopping the idle service passed. Version bumps for the unsigned test build stayed in a disposable checkout.
 

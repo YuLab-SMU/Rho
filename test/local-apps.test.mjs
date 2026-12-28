@@ -192,6 +192,28 @@ test('sidebar Apps embeds custom local web apps and real Hoploom UI in dedicated
   await frame.getByText('Mock Local Dashboard').waitFor();
   await frame.locator('#status').getByText(/^LIVE:true:/).waitFor();
 
+  // The sidebar keeps the open app mounted while its menu or editor is visible.
+  const row = page.locator('.nav-app-row', { hasText: 'Metrics Board' });
+  const more = row.locator('.nav-app-more');
+  await row.hover();
+  await more.click();
+  const menu = page.locator('.nav-ws-pop', { has: page.getByRole('menuitem', { name: /编辑/ }) });
+  await menu.waitFor();
+  if (process.env.RHO_SCREENSHOT_DIR) {
+    await mkdir(process.env.RHO_SCREENSHOT_DIR, { recursive: true });
+    await page.screenshot({ path: join(process.env.RHO_SCREENSHOT_DIR, 'app-actions.png'), animations: 'disabled' });
+  }
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.matches('.nav-app-more'));
+  await more.click();
+  await menu.getByRole('menuitem', { name: /编辑/ }).click();
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('#local-app-name').inputValue(), 'Metrics Board');
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await frame.locator('#status').getByText(/^LIVE:true:/).waitFor();
+
   // Opening the right Agent panel beside the embedded App keeps the iframe live
   await page.getByRole('button', { name: 'Agent 面板', exact: true }).click();
   await page.locator('#conversation-input').waitFor();

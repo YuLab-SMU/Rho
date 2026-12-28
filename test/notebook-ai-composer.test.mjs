@@ -176,14 +176,16 @@ test('Notebook dual-mode AI + Code composer: natural-language detection, AI next
   }
   await detectBtn.click();
 
+  // A click dispatches the request. The review banner confirms receipt of the reply.
+  const banner = composer.locator('.nb-ai-banner');
+  await expect(banner).toBeVisible();
+
   // Backend received real live session variables (`dge`) + recent cells automatically!
   assert.equal(calls.length, 1);
   assert.ok(calls[0].context.variables.some(v => v.name === 'dge'), 'conversation.code must attach live dge variable');
   assert.equal(calls[0].context.recentCells.length, 1);
 
   // 3. Generated code is staged in Code mode with AI review banner (never auto-run blindly!).
-  const banner = composer.locator('.nb-ai-banner');
-  await expect(banner).toBeVisible();
   await expect(banner).toContainText('AI 已生成');
   await expect(banner).toContainText('DeepSeek Harness · DeepSeek-V4.1-Flash');
   await expect(composer.locator('.cm-content')).toContainText('AI_GEN_COUNT=');

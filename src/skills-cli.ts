@@ -1,3 +1,4 @@
+import { readSkillMetadata } from '@rho-workspace/plugin-contracts/skill-file';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -51,15 +52,6 @@ function sha256(content: string | Uint8Array): string {
   return createHash('sha256').update(content).digest('hex');
 }
 
-function parseFrontmatter(text: string): { name?: string; description?: string } {
-  const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!match) return {};
-  const block = match[1]!;
-  const name = block.match(/^name:\s*(.+?)\s*$/m)?.[1]?.replace(/^["']|["']$/g, '');
-  const description = block.match(/^description:\s*(.+?)\s*$/m)?.[1]?.replace(/^["']|["']$/g, '');
-  return { name, description };
-}
-
 export function packageRootFromSkillsCli(): string {
   return path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 }
@@ -82,7 +74,7 @@ export async function discoverShippedSkills(): Promise<ShippedSkillCatalog> {
   const root = shippedSkillsRoot();
   const version = await packageVersionFromSkillsCli();
   const rootText = await fs.readFile(path.join(root, 'SKILL.md'), 'utf8');
-  const rootMeta = parseFrontmatter(rootText);
+  const rootMeta = readSkillMetadata(rootText);
 
   const refsDir = path.join(root, 'references');
   const refEntries = (await fs.readdir(refsDir, { withFileTypes: true }).catch(() => []))
@@ -107,7 +99,7 @@ export async function discoverShippedSkills(): Promise<ShippedSkillCatalog> {
     const skillPath = path.join(opsDir, entry.name, 'SKILL.md');
     const text = await fs.readFile(skillPath, 'utf8').catch(() => null);
     if (text === null) continue;
-    const meta = parseFrontmatter(text);
+    const meta = readSkillMetadata(text);
     const id = entry.name.includes('-') ? entry.name.replace('-', '.') : entry.name;
     operations.push({
       id,
