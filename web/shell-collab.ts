@@ -110,7 +110,7 @@ export function useStudioCollab({
       previews: activePreviews,
       agentInfo: (principal: string) => {
         if (!principal.startsWith('agent:')) {
-          const isMe = !connection.principalId || principal === connection.principalId || principal === 'browser:local';
+          const isMe = !connection.principalId || principal === connection.principalId || principal === 'browser:local' || principal === 'operator';
           return { name: isMe ? uiText("You") : principal, markName: isMe ? uiText("You") : principal, isAgent: false };
         }
         const hit = byPrincipal.get(principal);

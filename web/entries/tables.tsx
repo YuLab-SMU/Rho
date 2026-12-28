@@ -35,6 +35,7 @@ import {
   type StickyAnchorSpot,
   type StickyProvenance,
 } from '../sticky-notes.js';
+import { subscribeStickyFocus } from '../sticky-meta.js';
 
 function resolveColumnName(name: string | undefined, columns: readonly string[]): string | undefined {
   if (!name) return undefined;
@@ -399,6 +400,21 @@ function Table(props: UiViewProps) {
       setFocusTarget({ column: col, rowIndex: rowIndices[0], rowIndices, seq: ++focusSeq.current });
     }
   }, [tableThreads, tableData.entityKey, tableData.columns]);
+
+  useEffect(() => {
+    if (!props.active) return;
+    return subscribeStickyFocus(req => {
+      const match = tableThreads.find(t => t.thread.annotationId === req.annotationId);
+      if (!match) return false;
+      setComposer(null);
+      focusNoteAnchor(req.annotationId);
+      requestAnimationFrame(() => {
+        const pin = document.querySelector<HTMLElement>('.rho-th-sticky-pin, .rho-row-sticky-pin');
+        sticky.openNoteAt(req.annotationId, pin ? spotFromRect(pin.getBoundingClientRect(), 'below') : null);
+      });
+      return true;
+    });
+  }, [props.active, tableThreads, focusNoteAnchor, sticky.openNoteAt]);
 
   const { toggleNote } = sticky;
   const onOpenColumnNote = useCallback((column: string, rect?: DOMRect) => {

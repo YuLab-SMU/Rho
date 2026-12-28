@@ -21,6 +21,7 @@ import {
   type StickyAnchorSpot,
   type StickyProvenance,
 } from '../sticky-notes.js';
+import { subscribeStickyFocus } from '../sticky-meta.js';
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -354,7 +355,7 @@ function Media(props: UiViewProps) {
               className={'rho-media-pin-box' + (isAgent ? ' agent' : '') + (isOpen ? ' active' : '')}
               style={{ left: `${region!.x * 100}%`, top: `${region!.y * 100}%`, width: `${region!.width * 100}%`, height: `${region!.height * 100}%` }}
             >
-              <button type="button" data-sticky-pin="true" className="rho-media-pin-tag"
+              <button type="button" data-sticky-pin="true" data-annotation-id={thread.annotationId} className="rho-media-pin-tag"
                 style={{ ...(region!.y < .04 ? { top: 0 } : {}), ...(region!.x > .9 ? { left: 'auto', right: 0 } : {}) }}
                 title={body ? `${who}: ${body.slice(0, 88)}` : label}
                 onClick={e => {
@@ -393,6 +394,18 @@ function Media(props: UiViewProps) {
     setPage(1); setPdfCount(1); setOriginal(false); setBinding(null); setResolvedMeta(null);
     setAnnotating(false); setComposer(null);
   }, [sha256, mediaPath]);
+  useEffect(() => {
+    if (!props.active) return;
+    return subscribeStickyFocus(req => {
+      const match = viewThreads.find(t => t.thread.annotationId === req.annotationId);
+      if (!match) return false;
+      setComposer(null);
+      if (match.page) setPage(match.page);
+      if (match.marks?.length) setFocusNote({ marks: match.marks, seq: ++focusSeq.current });
+      sticky.openNoteAt(match.thread.annotationId, spotForRegion(match.region));
+      return true;
+    });
+  }, [props.active, viewThreads, spotForRegion, sticky.openNoteAt]);
   useEffect(() => {
     if (annotating) {
       const cancel = (event: KeyboardEvent) => {

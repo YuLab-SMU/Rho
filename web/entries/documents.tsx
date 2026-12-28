@@ -23,6 +23,7 @@ import {
   useFloatingStickyNotes,
   type StickyAnchorSpot,
 } from '../sticky-notes.js';
+import { subscribeStickyFocus } from '../sticky-meta.js';
 
 // A session without edit grants still reads the document.
 const editable = (props: UiViewProps) => ['document.edit', 'document.undoOwn', 'document.revert', 'document.change.read'].every(m => props.snapshot.catalog.operations.some(o => o.method === m && o.state === 'available' && o.authorized));
@@ -60,6 +61,7 @@ class InlineStickyPinWidget extends WidgetType {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.stickyPin = 'true';
+    btn.dataset.annotationId = this.annotationId;
     btn.className = 'rho-cm-sticky-pin' + (this.isAgent ? ' agent' : ' human');
     btn.title = this.preview || uiText("Open sticky note ({0})", this.label);
     btn.setAttribute('aria-label', uiText("Open sticky note on {0}", this.label));
@@ -241,7 +243,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
 
   const pins = useMemo(() => docThreads.flatMap(d =>
     d.projection && d.projection.state !== 'outdated' && d.thread.status !== 'resolved'
-      ? [{ id: d.thread.annotationId, line: d.projection.lines[0], label: d.label }] : []), [docThreads]);
+      ? [{ id: d.thread.annotationId, line: d.projection.lines[0], label: d.label, isAgent: typeof d.thread.messages?.[0]?.author === 'string' && d.thread.messages[0].author.startsWith('agent:') }] : []), [docThreads]);
   const jumpToLine = useCallback((lineNum: number) => {
     if (surface) blockAt(surface, lineNum)?.scrollIntoView({ block: 'center' });
     if (!editor) return;
@@ -249,6 +251,24 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
     const pos = editor.state.doc.line(clamped).from;
     editor.dispatch({ selection: { anchor: pos }, effects: CodeView.scrollIntoView(pos, { y: 'center' }) });
   }, [editor, surface]);
+
+  useEffect(() => {
+    if (!props.active) return;
+    return subscribeStickyFocus(req => {
+      const hit = docThreads.find(d => d.thread.annotationId === req.annotationId);
+      if (!hit) return false;
+      setComposingNote(null);
+      if (hit.projection) {
+        jumpToLine(hit.projection.lines[0]);
+        requestAnimationFrame(() => {
+          sticky.openNoteAt(hit.thread.annotationId, spotAtLine(editor, hit.projection!.lines[0]));
+        });
+      } else {
+        sticky.openNoteAt(hit.thread.annotationId, null);
+      }
+      return true;
+    });
+  }, [props.active, docThreads, jumpToLine, editor, sticky.openNoteAt]);
 
   useEffect(() => {
     if (!editor) return;

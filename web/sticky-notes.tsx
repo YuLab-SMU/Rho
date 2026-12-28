@@ -9,17 +9,8 @@ import { Icon } from './icons.js';
 import { isImeComposing, useImeGuard } from './platform.js';
 import { ShellContext } from './shell-services.js';
 import { useStudioCollab, type NoteDelivery } from './studio-collab.js';
+import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, shortClock, stanceCopy, stanceLabel } from './sticky-meta.js';
 import './sticky-notes.css';
-
-function shortClock(iso: string | undefined): string {
-  if (!iso) return '';
-  const ms = Date.now() - Date.parse(iso);
-  if (!Number.isFinite(ms)) return '';
-  if (ms < 45_000) return uiText("just now");
-  if (ms < 3_600_000) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
-  return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
 
 export interface StickyProvenance {
   state: 'exact' | 'relocated' | 'projected' | 'outdated' | 'filtered-out' | 'missing';
@@ -103,8 +94,18 @@ function computePopoverCoords(
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const pad = 12;
   if (!spot) {
+    let rightClearance = 28;
+    if (typeof document !== 'undefined') {
+      const panel = document.querySelector<HTMLElement>('.side-panel, .review-drawer');
+      if (panel) {
+        const rect = panel.getBoundingClientRect();
+        if (rect.width > 0 && rect.left > cardWidth + pad * 2) {
+          rightClearance = Math.max(rightClearance, vw - rect.left + 16);
+        }
+      }
+    }
     return {
-      left: Math.max(pad, vw - cardWidth - 28 - stackIndex * 18),
+      left: Math.max(pad, vw - cardWidth - rightClearance - stackIndex * 18),
       top: Math.min(vh - cardHeight - pad, 118 + stackIndex * 24),
     };
   }
@@ -134,70 +135,6 @@ function computePopoverCoords(
 }
 
 type InitialHandoff = NoteDelivery | { mode: 'failed'; message: string };
-
-const handoffReceipts = {
-  dispatched: { get shortText() { return uiText("Sent to Agent"); }, get title() { return uiText("Message sent to the conversation"); } },
-  copied: { get shortText() { return uiText("Prompt copied"); }, get title() { return uiText("Paste the prompt into your Agent conversation."); } },
-  requested: { get shortText() { return uiText("Requested"); }, get title() { return uiText("Handoff requested. Check the conversation to confirm delivery."); } },
-};
-
-function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean }, delivery: NoteDelivery | null) {
-  const messages: any[] = Array.isArray(thread.messages) ? thread.messages : [];
-  const first = messages[0];
-  const isAgentAuthored = typeof first?.author === 'string' && first.author.startsWith('agent:');
-  if (isAgentAuthored) {
-    return {
-      tone: 'agent' as const,
-      shortText: uiText("Note · not computed"),
-      title: uiText("Agent explanation note — not a computed scientific result"),
-      who: agentInfo(first.author),
-    };
-  }
-  const agentReply = [...messages].reverse().find(m => typeof m.author === 'string' && m.author.startsWith('agent:'));
-  if (agentReply) {
-    const who = agentInfo(agentReply.author);
-    return {
-      tone: 'replied' as const,
-      shortText: uiText("Replied · {0}", shortClock(agentReply.at)),
-      title: uiText("Replied by {0}", who.name),
-      who,
-    };
-  }
-  const activeClaim = thread.claim && typeof thread.claim.expiresAt === 'string' && Date.parse(thread.claim.expiresAt) > Date.now()
-    ? thread.claim
-    : null;
-  if (activeClaim) {
-    const who = agentInfo(activeClaim.label || activeClaim.principal);
-    return {
-      tone: 'read' as const,
-      shortText: uiText("Claimed by {0}", activeClaim.label || who.name),
-      title: uiText("Claimed by {0} ({1}) · non-blocking advisory lease", activeClaim.label || who.name, shortClock(activeClaim.claimedAt)),
-      who,
-    };
-  }
-  const reads: Array<{ principal: string; at: string; versionRead: number }> = Array.isArray(thread.reads) ? thread.reads : [];
-  const latestRead = [...reads].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
-  if (latestRead) {
-    const who = agentInfo(latestRead.principal);
-    return {
-      tone: 'read' as const,
-      shortText: uiText("Read by {0}", who.name),
-      title: uiText("Read by {0} ({1})", who.name, shortClock(latestRead.at)),
-      who,
-    };
-  }
-  if (thread.handoff?.requestedAt) {
-    // A saved request alone cannot establish whether a conversation accepted it.
-    const mode = delivery && delivery.version === thread.version ? delivery.mode : 'requested';
-    return { tone: 'handed' as const, ...handoffReceipts[mode], who: null };
-  }
-  return {
-    tone: 'open' as const,
-    shortText: uiText("Shared"),
-    title: uiText("Visible to connected Agents in this workspace"),
-    who: null,
-  };
-}
 
 function fmtDiffVal(v: unknown): string {
   if (v === null || v === undefined) return 'NA';
@@ -309,10 +246,11 @@ export function StickyNoteCard({
   const [delivery, setDelivery] = useState<NoteDelivery | null>(initialHandoff?.mode === 'failed' ? null : initialHandoff ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [stancePickerOpen, setStancePickerOpen] = useState(false);
   const [dragOffset, setDragOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [dragging, setDragging] = useState(false);
   const [basePos, setBasePos] = useState<{ left: number; top: number } | null>(() =>
-    spot !== undefined ? computePopoverCoords(spot, 276, 210, stackIndex) : null,
+    spot !== undefined ? computePopoverCoords(spot, 292, 210, stackIndex) : null,
   );
 
   const isFloating = spot !== undefined;
@@ -320,9 +258,9 @@ export function StickyNoteCard({
   useLayoutEffect(() => {
     if (!isFloating) return;
     const h = cardRef.current?.offsetHeight || 210;
-    const w = cardRef.current?.offsetWidth || 276;
+    const w = cardRef.current?.offsetWidth || 292;
     setBasePos(computePopoverCoords(spot, w, h, stackIndex));
-  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, error]);
+  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, stancePickerOpen, error]);
 
   useEffect(() => {
     if (replyOpen) replyInputRef.current?.focus();
@@ -333,7 +271,7 @@ export function StickyNoteCard({
   const isAgentNote = typeof first?.author === 'string' && first.author.startsWith('agent:');
   const isResolved = thread.status === 'resolved';
   const receipt = deliveryReceipt(thread, collab.agentInfo, delivery);
-  const label = anchorLabel ?? describeAnchor(thread);
+  const label = localizeAnchorLabel(anchorLabel ?? describeAnchor(thread));
   const firstAuthor = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
 
   function startDrag(e: React.PointerEvent<HTMLElement>) {
@@ -457,6 +395,25 @@ export function StickyNoteCard({
     }
   }
 
+  async function changeStance(next: EpistemicStance | null) {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      await client.call('annotation.update', {
+        projectId,
+        annotationId: thread.annotationId,
+        expectedVersion: thread.version,
+        changeId: 'stance-' + crypto.randomUUID().slice(0, 12),
+        stance: next,
+      } as never);
+      setStancePickerOpen(false);
+    } catch (e: any) {
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update stance."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handoff() {
     if (busy) return;
     setBusy(true); setError(''); setDelivery(null);
@@ -494,6 +451,7 @@ export function StickyNoteCard({
     <article
       ref={cardRef}
       data-sticky-popover="true"
+      data-annotation-id={thread.annotationId}
       className={
         'rho-postit' +
         (isAgentNote ? ' agent' : ' human') +
@@ -520,9 +478,15 @@ export function StickyNoteCard({
           )}
         </span>
         {thread.stance && (
-          <span className={`rho-postit-stance stance-${thread.stance}`} title={uiText("Human intent stance: {0}", thread.stance)}>
-            {thread.stance}
-          </span>
+          <button
+            type="button"
+            className={`rho-postit-stance stance-${thread.stance}`}
+            disabled={isResolved || busy}
+            title={isResolved ? uiText("Human intent stance: {0}", stanceLabel(thread.stance)) : uiText("Click to change stance")}
+            onClick={() => { if (!isResolved) setStancePickerOpen(v => !v); }}
+          >
+            {stanceLabel(thread.stance)}
+          </button>
         )}
         <button
           type="button"
@@ -579,6 +543,27 @@ export function StickyNoteCard({
         </div>
       </header>
 
+      {stancePickerOpen && !isResolved && (
+        <div className="rho-postit-stances card-inline" role="group" aria-label={uiText("Note intent stance")}>
+          {EPISTEMIC_STANCES.map(st => {
+            const active = thread.stance === st;
+            return (
+              <button
+                key={st}
+                type="button"
+                disabled={busy}
+                className={`rho-postit-stance-chip stance-${st}` + (active ? ' active' : '')}
+                aria-pressed={active}
+                title={stanceCopy[st].hint()}
+                onClick={() => void changeStance(active ? null : st)}
+              >
+                {stanceCopy[st].label()}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {provenance && provenance.state !== 'exact' && (
         <div className={'rho-postit-prov state-' + provenance.state}>
           <span>
@@ -602,7 +587,7 @@ export function StickyNoteCard({
       <div className="rho-postit-body">
         {messages.map((m, idx) => {
           const who = collab.agentInfo(m.author);
-          const isMine = !who.isAgent && (!principalId || m.author === principalId || m.author === 'browser:local' || (principalId === 'browser:local' && m.author === 'operator'));
+          const isMine = !who.isAgent && isLocalAuthor(m.author, principalId);
           const isEditing = editingId === m.id;
           const rawText = String(m.draft?.text ?? '');
           return (
@@ -805,13 +790,13 @@ export function StickyNoteComposer({
 
   const isFloating = spot !== undefined;
   const [pos, setPos] = useState<{ left: number; top: number } | null>(() =>
-    isFloating ? computePopoverCoords(spot, 268, 168) : null,
+    isFloating ? computePopoverCoords(spot, 286, 176) : null,
   );
 
   useLayoutEffect(() => {
     if (!isFloating) return;
-    const h = boxRef.current?.offsetHeight || 168;
-    setPos(computePopoverCoords(spot, 268, h));
+    const h = boxRef.current?.offsetHeight || 176;
+    setPos(computePopoverCoords(spot, 286, h));
   }, [isFloating, spot]);
 
   useEffect(() => {
@@ -1081,6 +1066,7 @@ export function ViewNotesHeaderPill({
   const [alignLeft, setAlignLeft] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const collab = useStudioCollab();
+  const shell = useContext(ShellContext);
 
   useEffect(() => {
     if (!open) return;
@@ -1123,12 +1109,22 @@ export function ViewNotesHeaderPill({
       {open && (
         <div className={'rho-view-notes-pop' + (alignLeft ? ' align-left' : '')} data-sticky-popover="true" role="menu" aria-label={uiText("Sticky notes on this view")}>
           <div className="rho-view-notes-pop-head">
-            <span>{openCount} {uiText("sticky")} {openCount === 1 ? uiText("note") : uiText("notes")}{threads.length > openCount ? (" " + uiText("· {0} resolved", threads.length - openCount)) : ''}</span>
-            {hasOpenCards && onFoldAll && (
-              <button type="button" className="text-button" onClick={() => { onFoldAll(); setOpen(false); }}>
-                {uiText("Fold all")}
-              </button>
-            )}
+            <span>
+              {openCount > 0 ? uiText("{0} open", openCount) : uiText("All resolved")}
+              {openCount > 0 && threads.length > openCount ? (" " + uiText("· {0} resolved", threads.length - openCount)) : ''}
+            </span>
+            <span className="rho-view-notes-pop-actions">
+              {hasOpenCards && onFoldAll && (
+                <button type="button" className="text-button" onClick={() => { onFoldAll(); setOpen(false); }}>
+                  {uiText("Fold all")}
+                </button>
+              )}
+              {shell?.openReview && (
+                <button type="button" className="text-button" onClick={() => { setOpen(false); shell.openReview!(); }}>
+                  {uiText("Manage all")}
+                </button>
+              )}
+            </span>
           </div>
           <ul className="rho-view-notes-list">
             {threads.map(({ thread, label, state }) => {
@@ -1136,11 +1132,12 @@ export function ViewNotesHeaderPill({
               const who = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
               const text = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
               const resolved = thread.status === 'resolved';
+              const replies = Math.max(0, (thread.messages?.length ?? 1) - 1);
               return (
                 <li key={thread.annotationId}>
                   <button
                     type="button"
-                    className={'rho-view-notes-item' + (resolved ? ' resolved' : '')}
+                    className={'rho-view-notes-item' + (who.isAgent ? ' agent' : ' human') + (resolved ? ' resolved' : '')}
                     onClick={() => {
                       const spot = wrapRef.current ? spotFromElement(wrapRef.current, 'below') : null;
                       setOpen(false);
@@ -1150,8 +1147,10 @@ export function ViewNotesHeaderPill({
                     <span className="rho-view-notes-item-top">
                       {who.isAgent ? <ProviderMark name={who.markName} size={13} /> : <span className="rho-postit-dot" aria-hidden="true" />}
                       <strong>{label}</strong>
+                      {thread.stance && <span className={`rho-postit-stance stance-${thread.stance}`}>{stanceLabel(thread.stance)}</span>}
                       {state && state !== 'exact' && <span className="rho-view-notes-tag">{state}</span>}
-                      {resolved && <span className="rho-view-notes-tag">{uiText("resolved")}</span>}
+                      {replies > 0 && <span className="rho-view-notes-tag">{replies === 1 ? uiText("1 reply") : uiText("{0} replies", replies)}</span>}
+                      {resolved && <span className="rho-view-notes-tag">{uiText("Resolved")}</span>}
                     </span>
                     <span className="rho-view-notes-item-text">{text}</span>
                   </button>
