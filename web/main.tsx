@@ -1,3 +1,4 @@
+import { useShellConnection, useProjectPanels, useStudioPlayback, useShellChrome } from './shell-state.js';
 import { useLocalApps } from './shell-local-apps.js';
 import { uiText } from './i18n/messages.js';
 import './theme.css';
@@ -5,17 +6,16 @@ import './ui/ui.css';
 import './themes.css';
 import './plugins.css';
 import './access.css';
-import { lazy, useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
+import { lazy, useState, useMemo, useEffect, useRef, Suspense } from 'react';
 import { getLanguage, initLanguage, useLanguage } from './i18n/index.js';
 import { initTheme, useTheme } from './theme.js';
 import { initDesktop } from './desktop.js';
 import { AnchoredPopover, easings, ActionButton } from './ui/index.js';
 import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
-import { localConnection, readFailureText, type ReadFailure, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
-import type { TextRequest } from './table-text.js';
-import { type PanelDraft, PanelContext } from './studio-panel.js';
+import { readFailureText, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
+import { PanelContext } from './studio-panel.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
-import { type AgentTab, storedAgentTab, storeAgentTab } from './agent-tab.js';
+import { type AgentTab, storeAgentTab } from './agent-tab.js';
 import { type FilePlacement, defaultWorkspace, draftAgentWorkspace, processComposition, processConversation, subscribeCustomNames, compositionName, customConversationTitle } from './canvas.js';
 import type { Section, SourceRow, PlaceRow } from './project.js';
 import { sourceLabels, fileIcon } from './project-files.js';
@@ -106,51 +106,25 @@ const linked = new URLSearchParams(location.hash.slice(1)), linkCode = linked.ge
 if (linkCode !== null) { linked.delete('pair'); history.replaceState(null, '', location.pathname + location.search + (linked.size ? '#' + linked.toString() : '')); }
 function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | null; linkNotice?: string }) {
   const { t } = useLanguage();
-  // The narrowed link this tab uses, if any. Without one the tab is simply the local person.
-  const [link, setLink] = useState(initialLink);
-  const connection = link ?? localConnection;
-  const client = useMemo(() => new BrowserClient(connection), [link]);
-  // A link that could not be used is said once, without taking this machine's access away.
-  // Project-scoped notices bind to the project that triggered them so switching projects never leaks errors.
-  const [noticeEntry, setNoticeEntry] = useState<{ projectId: string | null; text: string; action?: { label: string; run: () => void } } | null>(() =>
-    linkNotice ? { projectId: null, text: linkNotice } : null,
-  );
-  const setNotice = (next: string | ((prev: string) => string), scope: 'project' | 'global' | string = 'project', action?: { label: string; run: () => void }) => {
-    setNoticeEntry(prev => {
-      const value = typeof next === 'function' ? next(prev?.text ?? '') : next;
-      if (!value) return null;
-      const projectId = scope === 'global' ? null : scope === 'project' ? (current.current?.id ?? null) : scope;
-      return { projectId, text: value, action };
-    });
-  };
   const [screen, setScreen] = useState<'home' | 'project' | 'plugins' | 'processes'>('home');
   const [processSummary, setProcessSummary] = useState<BrowserProcessReport['summary'] | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [project, setProject] = useState<ProjectSummary | null>(null);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
-  // The panel beside the work holds one thing at a time: Agent conversation, project notes,
-  // or contextual review notes. Opening one puts the other away; closing never loses work.
-  const [side, setSide] = useState<'agent' | 'notes' | 'review' | null>(null);
-  const agentOpen = side === 'agent', notesOpen = side === 'notes', reviewOpen = side === 'review';
-  const setAgentOpen = (next: boolean | ((open: boolean) => boolean)) => setSide(now => (typeof next === 'function' ? next(now === 'agent') : next) ? 'agent' : now === 'agent' ? null : now);
-  const showNotes = (open: boolean) => setSide(now => open ? 'notes' : now === 'notes' ? null : now);
-  const showReview = (open: boolean) => setSide(now => open ? 'review' : now === 'review' ? null : now);
-  const [tableText, setTableText] = useState<(TextRequest & { projectId: string }) | null>(null);
-  const [panelDraft, setPanelDraft] = useState<PanelDraft | null>(null);
-  // Marks the person selected in a figure go with the next message.
-  const [figureAsk, setFigureAsk] = useState<FigureAsk | null>(null);
-  const [agentQuestion, setAgentQuestion] = useState<{ projectId: string; message: string } | null>(null);
-  useEffect(() => { setFigureAsk(null); setPanelDraft(null); setTableText(null); setAgentQuestion(null); }, [project?.id]);
-  const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
-  // The conversation the Agent panel shows, which the sidebar marks among the tasks; and which of
-  // the Agent page's two lists shows, each of which has a row of its own in the sidebar.
-  const [panelConversation, setPanelConversation] = useState<string | null>(null);
-  const [agentTab, setAgentTab] = useState<AgentTab>(storedAgentTab);
-  // An open workspace can contribute recorded activity to the optional inspector.
-  const [agentSlot, setAgentSlot] = useState<HTMLElement | null>(null);
-  const [phase, setPhase] = useState<Phase>('connecting');
-  const [readAt, setReadAt] = useState<Date | null>(null), [offlineAt, setOfflineAt] = useState<Date | null>(null);
-  const [error, setError] = useState<ReadFailure>(null), [projectLoadError, setProjectLoadError] = useState<ReadFailure>(null);
+  const current = useRef(project); current.current = project;
+  const {
+    link, connection, client, noticeEntry, setNotice, clearProjectNotice, reconnect, confirming,
+    setConfirming, confirmReturn, phase, setPhase, readAt, offlineAt, setOfflineAt, error, setError,
+    projectLoadError, setProjectLoadError, live, lost, reread, useLocalAccess,
+  } = useShellConnection(initialLink, linkNotice, current);
+  const {
+    side, setSide, agentOpen, notesOpen, reviewOpen, setAgentOpen, showNotes, showReview, tableText,
+    setTableText, panelDraft, setPanelDraft, figureAsk, setFigureAsk, agentQuestion, setAgentQuestion,
+    selectedConversation, setSelectedConversation, panelConversation, setPanelConversation, agentTab,
+    setAgentTab, agentSlot, setAgentSlot, context, setContext, navigation, setNavigation,
+    feedbackContext, setFeedbackContext, contextSlot, setContextSlot, agentTrigger, notesTrigger,
+    reviewTrigger, agentReturn,
+  } = useProjectPanels(project?.id);
   const [homeFocus, setHomeFocus] = useState(false), [createProjectOpen, setCreateProjectOpen] = useState(false), [pickingProjectFolder, setPickingProjectFolder] = useState(false), [mainFocus, setMainFocus] = useState(false);
   const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const createProjectReturn = useRef<HTMLElement | null>(null);
@@ -158,87 +132,51 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const [projectsCollapsed, toggleProjectsCollapsed] = useProjectsCollapsed();
   const [railExpanded, toggleRailExpanded] = useProjectRailExpanded();
   const [installedExtensions, setInstalledExtensions] = useState<Array<{ id: string; title: string; enabled: boolean }>>([]);
-  const [compositionId, setCompositionId] = useState(''), [openView, setOpenView] = useState<string | FilePlacement>(''), [openFollowed, setOpenFollowed] = useState(false), [overview, setOverview] = useState(false), [section, setSection] = useState<Section>('overview');
+  const {
+    compositionId, setCompositionId, openView, setOpenView, openFollowed, setOpenFollowed, overview,
+    setOverview, section, setSection, following, setFollowing, consoleTurn, setConsoleTurn, followTarget,
+    replay, setReplay, seekStudio, stopFollowing, replayTimeline, setReplayTimeline, pendingReplayAt,
+    composition, studioOpen, isNewAgentWorkspace, shownId, shownProcess, toggleReplay,
+  } = useStudioPlayback(snapshot, screen);
   // About from a view opens that plugin and offers the way back to the project.
   const [pluginId, setPluginId] = useState(''), [pluginReturn, setPluginReturn] = useState(false);
   const [graphResource,setGraphResource]=useState<{id:string;version:string}|null>(null);
   const [graphPath, setGraphPath] = useState<{ path: string; seq: number } | null>(null);
   const [reviewId, setReviewId] = useState(''), [reviewAnchor,setReviewAnchor] = useState<any>(null);
-  const [context, setContext] = useState(false), [navigation, setNavigation] = useState(true);
-  const [feedbackContext, setFeedbackContext] = useState(false);
   const [category, setCategory] = useState<SourceRow>('data'), [filesFilter, setLocalFilter] = useState<'all' | SourceRow>('all'), [addingSource, setAddingSource] = useState(false);
   // The file shown in place from Sources, by its kind and its key in that kind's list.
   const [shownFile, setShownFile] = useState<{ row: SourceRow; key: string } | null>(null);
   const places = useRef(new Map<string, Place>());
-  // Following: what the Agent reads and changes opens in the workspace the person shares with
-  // it and is brought forward there. It starts when the person sends a message here or asks to
-  // follow, and stops when they go somewhere else themselves. The Graph follows the same turn.
-  const [following, setFollowing] = useState(false);
-  const [consoleTurn, setConsoleTurn] = useState<string | null>(null);
-  const followTarget = useRef(defaultWorkspace);
-  // A conversation's Studio replays its work from one moment, which its conversation in the Agent
-  // panel shows too; null is now. A moment is shown to the second, so it holds all of that second:
-  // a write and the version kept from it land together. The steps of the work sit in the Studio bar.
-  const [replay, setReplay] = useState<{ at: number | null; playing: boolean; speed: number }>({ at: null, playing: false, speed: 1 });
-  const seekStudio = useCallback((at: number | null) => setReplay(r => ({ ...r, at: at === null ? null : Math.floor(at / 1000) * 1000 + 999 })), []);
-  const stopFollowing = useCallback(() => setFollowing(false), []);
-  const [replayTimeline, setReplayTimeline] = useState(false);
-  const pendingReplayAt = useRef<{ process: string; at: number } | null>(null);
   const {
     chrome, companionChrome, stageChrome, companionWindowId, companionViews, windowCoordinatorRef,
     companionOpenBtnRef, companionMenuOpen, setCompanionMenuOpen, windowLayoutKey, setWindowLayoutKey,
     deepLinkFocus, setDeepLinkFocus, applyWindow, exitCompanionWindow,
   } = useShellWindows();
-  const appContentRef = useRef<HTMLDivElement>(null);
-  const [appContentWidth, setAppContentWidth] = useState(0);
-  useEffect(() => {
-    const el = appContentRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    let published = 0;
-    const measure = () => {
-      const next = Math.round(el.clientWidth);
-      if (next === published) return;
-      published = next;
-      setAppContentWidth(next);
-    };
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    measure();
-    return () => ro.disconnect();
-  }, []);
+  const {
+    appContentRef, appContentWidth, narrow, setNarrow, topbarOpenBtnRef, toolsBtnRef, topbarMenuOpen,
+    setTopbarMenuOpen, toolsMenuOpen, setToolsMenuOpen, layoutGallery, setLayoutGallery,
+  } = useShellChrome(project?.id);
   // The layout commands the workspace offers for its focused view.
   const [layoutCommands, setLayoutCommands] = useState<CommandGroup | null>(null);
   // Code waiting for a Notebook's line, kept while the person moves to the page it opens on.
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [notebookForm, setNotebookForm] = useState(savedForm);
   // A view may place its own section (for example Changes) at the top of the context panel.
-  const [contextSlot, setContextSlot] = useState<HTMLDivElement | null>(null);
-  const [reconnect, setReconnect] = useState(0), [commands, setCommands] = useState(false), [confirming, setConfirming] = useState(false);
+  const [commands, setCommands] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null), commandTrigger = useRef<HTMLButtonElement>(null);
-  const confirmDialog = useRef<HTMLDialogElement>(null), disconnectTrigger = useRef<HTMLButtonElement>(null), confirmReturn = useRef<HTMLElement | null>(null);
+  const confirmDialog = useRef<HTMLDialogElement>(null), disconnectTrigger = useRef<HTMLButtonElement>(null);
   const navigationTrigger = useRef<HTMLButtonElement>(null), contextTrigger = useRef<HTMLButtonElement>(null);
-  const agentTrigger = useRef<HTMLButtonElement>(null), notesTrigger = useRef<HTMLButtonElement>(null), reviewTrigger = useRef<HTMLButtonElement>(null);
-  // Closing the Agent panel returns focus to the button that shows it, at the end of the tabs' bar.
-  const agentReturn = () => agentTrigger.current?.focus();
 
   // Elements behind the open palette are inert, so a command that moves focus waits for it to close.
   const afterCommands = useRef<(() => void) | null>(null);
   // A file or session view can finish opening after a later navigation. Keep its placement in
   // Studio without pulling the person back from the destination they chose.
   const fileNavigation = useRef(0);
-  const current = useRef(project); current.current = project;
-  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 767px)').matches);
-  function live() { setPhase('live'); setReadAt(new Date()); setOfflineAt(null); }
-  function lost(e: unknown) {
-    // A subscription can outlive the language chosen when it started.
-    if (accessEnded(e)) { useLocalAccess(getLanguage().t.linkInvalid); return; }
-    setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError({ cause: e });
-  }
   function chooseProject(next: ProjectSummary, restoreLayout = false, updateAddress = true) {
     fileNavigation.current++;
     if (next.id !== project?.id) {
       setSnapshot(null); setProjectLoadError(null); setFilesFilter('all'); setCompositionId(''); setPluginId(''); setFollowing(false);
-      setNoticeEntry(n => (n && n.projectId === null ? n : null));
+      clearProjectNotice();
     }
     // The project opens on its own question, not on whichever layout was last open:
     // a person arriving should see what the work is and where it stands.
@@ -314,14 +252,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   function runCommand(next: Command) { command(next.run); }
   // The Commands button is in the sidebar; with the sidebar away, the palette and its confirmations return to the navigation button.
   const commandReturn = () => (narrow || !navigation ? navigationTrigger : commandTrigger).current;
-  function reread() { setError(null); setReconnect(v => v + 1); }
-  // A browser can remain offline longer than the bounded stream retries.
-  // The online event reopens observation only, using the current tab's grant.
-  useEffect(() => {
-    if (phase !== 'offline') return;
-    window.addEventListener('online', reread, { once: true });
-    return () => window.removeEventListener('online', reread);
-  }, [phase]);
   // Disconnecting forgets this tab's credential only; server authorization, projects and work are unchanged.
   function askDisconnect(trigger: HTMLElement | null) { confirmReturn.current = trigger; setCommands(false); setConfirming(true); }
   function opened(next: ProjectSummary) {
@@ -567,25 +497,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const pick = (run: () => void) => () => { run(); if (narrow) setNavigation(false); };
   // Leaving a link keeps the page: the same person at the same machine keeps reading the same
   // folders. Only the tab's credential is forgotten, and nothing is resubmitted.
-  function useLocalAccess(message = '') {
-    sessionStorage.removeItem(sessionKey); confirmReturn.current = null;
-    setLink(null); setNotice(message, 'global'); setConfirming(false); setError(null); setReconnect(v => v + 1);
-  }
-  // The workspace followed into may be asked for before its first view exists; Studio then shows it empty.
-  const composition = overview || compositionId === draftAgentWorkspace ? undefined : snapshot?.compositions.find(c => c.compositionId === compositionId) ?? (compositionId === followTarget.current || compositionId === defaultWorkspace || processConversation(compositionId) ? undefined : snapshot?.compositions.find(c => !processConversation(c.compositionId)));
-  const studioOpen = screen === 'project' && !overview;
-  const isNewAgentWorkspace = studioOpen && compositionId === draftAgentWorkspace;
-  const shownId = composition?.compositionId ?? compositionId, shownProcess = studioOpen ? processConversation(shownId) : null;
-  // Another Studio starts at now unless an explicit replayAt hash parameter targeted it.
-  useEffect(() => {
-    const pending = pendingReplayAt.current;
-    if (pending && shownProcess === pending.process) {
-      pendingReplayAt.current = null;
-      setReplay(r => ({ ...r, at: pending.at, playing: false }));
-      return;
-    }
-    setReplay(r => ({ ...r, at: null, playing: false }));
-  }, [shownProcess]);
   const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, refreshKey(snapshot, 'project.files.changed', 'project.sources.changed', 'external'),
     !!shownProcess && !!snapshot?.conversations?.some(c => c.conversationId === shownProcess && c.state === 'running'), snapshot?.activity.cursor);
   useProjectObservation({
@@ -662,16 +573,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const canReview = !!snapshot && ['annotation.create', 'document.open', 'document.edit'].every(method =>
     snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available')
   );
-  const topbarOpenBtnRef = useRef<HTMLButtonElement>(null);
-  const toolsBtnRef = useRef<HTMLButtonElement>(null);
-  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
-  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
-  const [layoutGallery, setLayoutGallery] = useState<{ open: boolean; tab: LayoutGalleryTab }>({ open: false, tab: 'library' });
   const autoSeededProjects = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    setToolsMenuOpen(false);
-    setTopbarMenuOpen(false);
-  }, [project?.id]);
   const { canExportCapture, captureExport, clearCaptureExport, runCaptureExport } = useCaptureExport({
     client,
     project,
@@ -1070,11 +972,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   });
   const railThreshold = !navigation ? 1040 : 900;
   const railDocked = inProject && !stageChrome && !narrow && appContentWidth > 0 && appContentWidth < railThreshold;
-  const toggleReplay = useCallback(() => {
-    const hide = replayTimeline || replay.at !== null || replay.playing;
-    if (hide) setReplay(r => ({ ...r, at: null, playing: false }));
-    setReplayTimeline(!hide);
-  }, [replayTimeline, replay.at, replay.playing]);
 
   const defaultsPorts = {
     link: !!link,

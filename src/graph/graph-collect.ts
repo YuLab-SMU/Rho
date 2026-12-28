@@ -3,7 +3,9 @@ import type { SearchDoc } from './graph-search.js';
 import { type Level, flows } from '../work-layers.js';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 
-export function populate(this: HotWorkGraphPorts): void {
+export function populate(this: Pick<HotWorkGraphPorts,
+    'graph' | 'layers' | 'lineOfNode' | 'openNotes' | 'scriptAst'
+    | 'searchDocs' | 'searchIndex'>): void {
   const docs: SearchDoc[] = [];
 
   for (const node of this.layers.nodes.values()) {

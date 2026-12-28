@@ -298,7 +298,9 @@ async function runClaudeOneShot(
 }
 
 export async function generateCode(
-  this: ConversationsPorts,
+  this: Pick<ConversationsPorts,
+    'agents' | 'binary' | 'closing' | 'commandOf' | 'config'
+    | 'limits' | 'ports' | 'readSettings'>,
   project: Project,
   request: CodeAssistRequest,
 ): Promise<CodeAssistResult> {

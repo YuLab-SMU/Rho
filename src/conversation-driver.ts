@@ -17,7 +17,10 @@ import { cut, lostSession, earlierQuestions } from './conversation-context.js';
 import { toolActivity, displayCommand } from './conversation-presentation.js';
 import { uiContextPrompt } from './ui-context.js';
 
-export function launch(this: ConversationsPorts, project: Project, c: Conversation, turn: Turn) {
+export function launch(this: Pick<ConversationsPorts,
+    'cancelPermissions' | 'capture' | 'describe' | 'drivers' | 'flushes'
+    | 'limits' | 'live' | 'ports' | 'retire' | 'run'
+    | 'serial' | 'settling' | 'textOnly' | 'write'>, project: Project, c: Conversation, turn: Turn) {
   const key = project.id + '/' + c.id + '/' + turn.id, controller = new AbortController();
   const live: Live = { project, conversation: c, turn, controller, done: Promise.resolve(), stop: (reason, by) => {
     if (turn.stop) return;
@@ -65,12 +68,15 @@ export function launch(this: ConversationsPorts, project: Project, c: Conversati
       }).catch(() => {}), this.limits.idleMs); entry.timer.unref(); }
     });
 }
-export async function changedElsewhere(this: ConversationsPorts, project: Project, c: Conversation) {
+export async function changedElsewhere(this: Pick<ConversationsPorts, 'ports'>, project: Project, c: Conversation) {
   if (!c.acpSessionId || (c.client !== 'claude-code' && c.client !== 'codex')) return false;
   const previous = c.turns.at(-2), found = await this.ports.nativeSession?.(project, c.client, c.acpSessionId).catch(() => null);
   return hasNativeSessionChanged(c.nativeWatermark, found, previous?.endedAt);
 }
-export async function driver(this: ConversationsPorts, project: Project, c: Conversation) {
+export async function driver(this: Pick<ConversationsPorts,
+    'binary' | 'capture' | 'changedElsewhere' | 'config' | 'drivers'
+    | 'limits' | 'live' | 'offer' | 'ports' | 'retire'
+    | 'schedule' | 'serial'>, project: Project, c: Conversation) {
   return this.serial('driver-pool', async () => {
     const key = project.id + '/' + c.id, old = this.drivers.get(key);
     if (old?.timer) clearTimeout(old.timer);
@@ -153,7 +159,7 @@ export async function driver(this: ConversationsPorts, project: Project, c: Conv
 // A quarter of the record, snapshot and byte budget waits for the files the message changed,
 // captured when it ends, so a script rewritten many times cannot crowd out its results.
 // Looking is bounded too: at most four times the record budget of attempts per message.
-export function capture(this: ConversationsPorts, live: Live, reported: string, phase: string) {
+export function capture(this: Pick<ConversationsPorts, 'limits' | 'ports' | 'schedule' | 'serial' | 'write'>, live: Live, reported: string, phase: string) {
   const file = projectPath(reported, live.project), evidence = live.turn.evidence;
   if (!file || isIgnoredProjectPath(file) || !evidence || !this.ports.capture || !/\.(?:R|r|Rmd|qmd|py|md|txt|json|csv|tsv|png|jpe?g|svg|pdf|sql|sh|js|mjs|cjs|ts|tsx|jsx|css|html|yaml|yml|toml)$/.test(file)) return;
   const key = phase + ':' + file, tried = live.tried ??= new Set<string>();
@@ -195,7 +201,7 @@ export function capture(this: ConversationsPorts, live: Live, reported: string, 
     this.schedule(live.project, live.conversation);
   }).catch(() => { record.state = 'interrupted'; record.reason = 'The capture could not be confirmed.'; });
 }
-export function observe(this: ConversationsPorts, live: Live, event: ConversationEvent) {
+export function observe(this: Pick<ConversationsPorts, 'capture' | 'limits' | 'ports' | 'schedule'>, live: Live, event: ConversationEvent) {
   const { project, conversation: c, turn } = live;
   if (event.type === 'started') { turn.pid = event.pid; turn.startedAt ??= now(); }
   if (event.type === 'model') turn.model = event.model;
@@ -238,7 +244,10 @@ export function observe(this: ConversationsPorts, live: Live, event: Conversatio
   }
   this.schedule(project, c);
 }
-export async function run(this: ConversationsPorts, live: Live) {
+export async function run(this: Pick<ConversationsPorts,
+    'describe' | 'describing' | 'driver' | 'limits' | 'observe'
+    | 'permissions' | 'ports' | 'retire' | 'schedule' | 'serial'
+    | 'write'>, live: Live) {
   const { project, conversation: c, turn, controller } = live;
   if (turn.stop) { turn.state = 'stopped'; return; }
   live.before = await disk(project.root, this.limits.maxComparedFiles).catch(() => null);

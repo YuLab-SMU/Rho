@@ -14,7 +14,11 @@ import { agentTurnLimit } from './conversation-presentation.js';
 // conversation or message and starts nothing; changed words under that identity are refused.
 // Without an Agent or settings named in the request, the person's saved ones are used and
 // recorded with the conversation.
-export async function start(this: ConversationsPorts, project: Project, by: string, input: { changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; backend?: Backend; config?: Choices; continue?: ContinueSession }) {
+export async function start(this: Pick<ConversationsPorts,
+    'capacity' | 'choices' | 'commandOf' | 'config' | 'index'
+    | 'launch' | 'limits' | 'load' | 'message' | 'notHeld'
+    | 'ports' | 'readSettings' | 'reply' | 'serial' | 'turn'
+    | 'write'>, project: Project, by: string, input: { changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; backend?: Backend; config?: Choices; continue?: ContinueSession }) {
   requireThat(!input.backend || backendName(input.backend), 'invalid', 'Choose an Agent Rho starts.');
   if (input.config) this.choices(input.config);
   const from = input.continue;
@@ -70,7 +74,7 @@ export async function start(this: ConversationsPorts, project: Project, by: stri
  * On Windows the holder's parents are read with their start times from Win32_Process in one
  * call of at most 5 s (Windows soon gives a process id to another process: a parent that started
  * after its child is not its parent, and ends the walk). */
-export async function owns(this: ConversationsPorts, project: Project, conversationId: string, pid: number | undefined, producer?: string) {
+export async function owns(this: Pick<ConversationsPorts, 'drivers' | 'holderLookups'>, project: Project, conversationId: string, pid: number | undefined, producer?: string) {
   const driver = this.drivers.get(project.id + '/' + conversationId)?.driver as { pid?: number | null; connected?: boolean } | undefined, adapter = driver?.pid;
   if (!adapter) return false;
   if (!pid && producer === 'codex') return !!driver.connected;
@@ -94,13 +98,16 @@ export async function owns(this: ConversationsPorts, project: Project, conversat
   }
   return false;
 }
-export async function notHeld(this: ConversationsPorts, project: Project, producer: string, sessionId: string, existing: boolean, conversationId?: string) {
+export async function notHeld(this: Pick<ConversationsPorts, 'owns' | 'ports'>, project: Project, producer: string, sessionId: string, existing: boolean, conversationId?: string) {
   if (producer !== 'claude-code' && producer !== 'codex') return;
   const found = await this.ports.nativeSession?.(project, producer, sessionId) ?? null;
   const holder = found?.open && !(conversationId && await this.owns(project, conversationId, found.open.pid, producer)) ? found.open : null;
   requireThat(!holder, 'condition', `This session is open in ${holder?.where ?? 'another window'}. Close it there to continue here${existing ? '' : ', or continue a copy'}. Nothing was sent.`, { heldBy: holder?.where ?? null });
 }
-export async function send(this: ConversationsPorts, project: Project, by: string, input: { conversationId: string; changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; continuationOf?: string }) {
+export async function send(this: Pick<ConversationsPorts,
+    'capacity' | 'launch' | 'limits' | 'liveTurn' | 'load'
+    | 'message' | 'notHeld' | 'ports' | 'reply' | 'serial'
+    | 'turn' | 'view' | 'write'>, project: Project, by: string, input: { conversationId: string; changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; continuationOf?: string }) {
   const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(input.continuationOf ? { continuationOf: input.continuationOf } : {}) }));
   return this.serial(project.id, async () => {
     const c = await this.load(project, input.conversationId), existing = c.turns.find(t => t.changeId === input.changeId);

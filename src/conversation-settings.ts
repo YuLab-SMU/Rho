@@ -11,7 +11,10 @@ import { detectLocalAgents } from './local-agents.js';
 
 // A setting for the messages that follow. An open session changes now; otherwise the choice is
 // recorded and applied when the session next opens. Never while a message is being answered.
-export async function configure(this: ConversationsPorts, project: Project, by: string, input: { conversationId: string; configId: string; value: string | boolean }) {
+export async function configure(this: Pick<ConversationsPorts,
+    'choices' | 'drivers' | 'listed' | 'liveTurn' | 'load'
+    | 'offers' | 'readSettings' | 'serial' | 'sessionObservation' | 'summary'
+    | 'write'>, project: Project, by: string, input: { conversationId: string; configId: string; value: string | boolean }) {
   this.choices({ [input.configId]: input.value });
   return this.serial(project.id, async () => {
     const c = await this.load(project, input.conversationId), last = c.turns.at(-1);
@@ -32,23 +35,23 @@ export async function configure(this: ConversationsPorts, project: Project, by: 
     return { conversation: this.listed(project, this.summary(c)), observation: this.sessionObservation(project, c), config: c.config };
   });
 }
-export function choices(this: ConversationsPorts, values: Choices) {
+export function choices(this: Pick<ConversationsPorts, 'limits'>, values: Choices) {
   requireThat(values && typeof values === 'object' && Object.keys(values).length <= this.limits.maxChoices, 'limit', `Choose at most ${this.limits.maxChoices} settings.`, { limit: 'maxChoices', maximum: this.limits.maxChoices });
   for (const [id, value] of Object.entries(values)) requireThat(id.length > 0 && id.length <= this.limits.maxChoiceChars && (typeof value === 'boolean' || (typeof value === 'string' && value.length > 0 && value.length <= this.limits.maxChoiceChars)), 'invalid', 'A setting is one offered value.', { limit: 'maxChoiceChars' });
   return values;
 }
-export function offers(this: ConversationsPorts, options: ConfigOption[], id: string, value: string | boolean) {
+export function offers(options: ConfigOption[], id: string, value: string | boolean) {
   const option = options.find(o => o.id === id);
   requireThat(option, 'invalid', `The Agent does not offer the setting ${id}.`);
   requireThat(option.type === 'boolean' ? typeof value === 'boolean' : (option.values ?? []).some(v => v.value === value), 'invalid', `The Agent does not offer ${String(value)} for ${option.name}.`);
 }
-export async function readSettings(this: ConversationsPorts): Promise<AgentSettings> {
+export async function readSettings(this: Pick<ConversationsPorts, 'config'>): Promise<AgentSettings> {
   if (!this.config.settingsFile) return blankSettings();
   const value = await readJson<AgentSettings>(this.config.settingsFile, blankSettings());
   requireThat(value?.format === 1 && value.choices && value.offered, 'storage', 'The Agent settings file is unreadable; it is kept as it is.');
   return value;
 }
-export function settingsView(this: ConversationsPorts, s: AgentSettings) {
+export function settingsView(this: Pick<ConversationsPorts, 'agents' | 'binary' | 'checks' | 'config'>, s: AgentSettings) {
   const service = this.config.backend ?? 'claude-acp', added = s.added ?? [];
   const installedBase = installedAcpAgents(process.env);
   const extraInstalled: Array<{ id: string; name: string; command: Command }> = [];
@@ -75,14 +78,14 @@ export function settingsView(this: ConversationsPorts, s: AgentSettings) {
 }
 // The command that starts an ACP Agent other than Claude Code or Codex: one the person added, or
 // the one named when this service started.
-export function commandOf(this: ConversationsPorts, backend: Backend, s: AgentSettings): Command | undefined {
+export function commandOf(this: Pick<ConversationsPorts, 'config'>, backend: Backend, s: AgentSettings): Command | undefined {
   return backend === 'acp' ? this.config.acpCommand : s.added?.find(a => a.backend === backend)?.command;
 }
 // Which Agents this service can start: the person's installed clients, found as the adapters
 // find them, the ACP command named when it started and the ACP Agents the person added. Looking
 // starts nothing. The named command's Agent is named as Rho knows it, else as it named itself the
 // last time it answered, else by its program.
-export function agents(this: ConversationsPorts, s: AgentSettings) {
+export function agents(this: Pick<ConversationsPorts, 'binary' | 'config'>, s: AgentSettings) {
   const found = (problem: string | null) => problem ? { found: false, problem } : { found: true };
   const command = this.config.acpCommand, reported = s.offered.acp?.adapter?.name;
   return {
@@ -97,7 +100,7 @@ export function agents(this: ConversationsPorts, s: AgentSettings) {
 // Resolves the ACP backend & executable command for continuing external sessions of a known producer:
 // checks `--acp-command`, then user-added ACP agents, and for OpenCode/Antigravity auto-detects
 // locally installed CLIs (`opencode acp`, `agy acp`) so continuation works without manual setup.
-export async function acpBackendForProducer(this: ConversationsPorts, producer: 'dsh' | 'opencode' | 'antigravity'): Promise<{ backend: Backend; command?: Command; autoDetected?: boolean; supportsFork: boolean } | null> {
+export async function acpBackendForProducer(this: Pick<ConversationsPorts, 'config' | 'readSettings'>, producer: 'dsh' | 'opencode' | 'antigravity'): Promise<{ backend: Backend; command?: Command; autoDetected?: boolean; supportsFork: boolean } | null> {
   const matcher = producer === 'dsh' ? harnessCommand : producer === 'opencode' ? opencodeCommand : antigravityCommand;
   const supportsFork = producer !== 'dsh';
   if (matcher(this.config.acpCommand)) {
@@ -117,13 +120,15 @@ export async function acpBackendForProducer(this: ConversationsPorts, producer: 
 }
 // The Agent that continues DeepSeek Harness's sessions: Harness's own ACP command, named when
 // Rho started or added by the person.
-export async function harness(this: ConversationsPorts): Promise<Backend | null> {
+export async function harness(this: Pick<ConversationsPorts, 'acpBackendForProducer'>): Promise<Backend | null> {
   return (await this.acpBackendForProducer('dsh'))?.backend ?? null;
 }
-export async function settings(this: ConversationsPorts) { return this.settingsView(await this.readSettings()); }
+export async function settings(this: Pick<ConversationsPorts, 'readSettings' | 'settingsView'>) { return this.settingsView(await this.readSettings()); }
 // The person's Agent and settings for new conversations. Each Agent's choices are replaced as a
 // whole and must be among the values it last offered; a stale version is refused.
-export async function updateSettings(this: ConversationsPorts, input: { expectedVersion: number; backend?: string | null; choices?: Partial<Record<string, Choices>>; describe?: { enabled: boolean } }) {
+export async function updateSettings(this: Pick<ConversationsPorts,
+    'choices' | 'commandOf' | 'config' | 'offers' | 'readSettings'
+    | 'serial' | 'settingsView'>, input: { expectedVersion: number; backend?: string | null; choices?: Partial<Record<string, Choices>>; describe?: { enabled: boolean } }) {
   requireThat(this.config.settingsFile, 'unavailable', 'This service keeps no Agent settings.');
   return this.serial('settings', async () => {
     const s = await this.readSettings();
@@ -148,7 +153,7 @@ export async function updateSettings(this: ConversationsPorts, input: { expected
 // Starts the Agent in this project to read the settings it offers, then removes that session and
 // ends the process; no message is sent. The protected resource is local Agent processes: one
 // check per Agent at a time (a second request waits for the same one), each bounded by connectTimeoutMs.
-export async function check(this: ConversationsPorts, project: Project, input: { backend: Backend }) {
+export async function check(this: Pick<ConversationsPorts, 'checks' | 'closing' | 'config' | 'inspect' | 'settings'>, project: Project, input: { backend: Backend }) {
   requireThat(backendName(input.backend), 'invalid', 'Choose an Agent Rho starts.');
   requireThat(this.config.settingsFile, 'unavailable', 'This service keeps no Agent settings.');
   requireThat(!this.closing, 'unavailable', 'Rho is closing. Nothing was started.');
@@ -160,7 +165,9 @@ export async function check(this: ConversationsPorts, project: Project, input: {
   await pending;
   return this.settings();
 }
-export async function inspect(this: ConversationsPorts, project: Project, backend: Backend) {
+export async function inspect(this: Pick<ConversationsPorts,
+    'binary' | 'commandOf' | 'config' | 'limits' | 'offer'
+    | 'readSettings'>, project: Project, backend: Backend) {
   const { ClaudeAcpConversation, CodexAcpConversation, GenericAcpConversation } = await import('@rho-workspace/plugin-agent/conversation');
   const common = { cwd: project.root, mcpServers: [], limits: this.limits };
   const command = generic(backend) ? this.commandOf(backend, await this.readSettings()) : undefined;
@@ -172,7 +179,7 @@ export async function inspect(this: ConversationsPorts, project: Project, backen
   catch (error) { throw new Fault('unavailable', error instanceof Error ? error.message : 'The Agent could not be started.'); }
   await this.offer(backend, { at: now(), source: 'check', adapter: found.adapter, options: found.options, omitted: found.omitted });
 }
-export function offer(this: ConversationsPorts, backend: Backend, offered: Offered) {
+export function offer(this: Pick<ConversationsPorts, 'config' | 'readSettings' | 'serial'>, backend: Backend, offered: Offered) {
   if (!this.config.settingsFile) return Promise.resolve();
   return this.serial('settings', async () => {
     const s = await this.readSettings();
@@ -187,7 +194,7 @@ export function offer(this: ConversationsPorts, backend: Backend, offered: Offer
 // the session; no message is sent), and keeps it only when the Agent answered. The command is
 // the person's own: a program on PATH or a path to one, and its arguments. Adding the same
 // command again checks it again; one start per command runs at a time.
-export async function addAgent(this: ConversationsPorts, project: Project, input: { command: string[] }) {
+export async function addAgent(this: Pick<ConversationsPorts, 'addOnce' | 'adding' | 'closing' | 'config'>, project: Project, input: { command: string[] }) {
   requireThat(this.config.settingsFile, 'unavailable', 'This service keeps no Agent settings.');
   requireThat(!this.closing, 'unavailable', 'Rho is closing. Nothing was started.');
   const [program, ...args] = input.command;
@@ -198,7 +205,9 @@ export async function addAgent(this: ConversationsPorts, project: Project, input
   if (!pending) { pending = this.addOnce(project, command).finally(() => this.adding.delete(key)); this.adding.set(key, pending); }
   return pending;
 }
-export async function addOnce(this: ConversationsPorts, project: Project, command: Command) {
+export async function addOnce(this: Pick<ConversationsPorts,
+    'config' | 'limits' | 'newName' | 'readSettings' | 'serial'
+    | 'settingsView'>, project: Project, command: Command) {
   const known = knownAcpAgent(command), label = known?.name ?? path.basename(command.file);
   const room = (s: AgentSettings) => requireThat(s.added?.some(a => sameCommand(a.command, command)) || (s.added?.length ?? 0) < this.limits.maxAddedAgents, 'limit',
     `Rho keeps at most ${this.limits.maxAddedAgents} added Agents. Remove one first. Nothing was started.`, { limit: 'maxAddedAgents', maximum: this.limits.maxAddedAgents });
@@ -219,13 +228,13 @@ export async function addOnce(this: ConversationsPorts, project: Project, comman
     return this.settingsView(s);
   });
 }
-export function newName(this: ConversationsPorts, seed: string, added: AddedAgent[]): `acp:${string}` {
+export function newName(seed: string, added: AddedAgent[]): `acp:${string}` {
   const base = seed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'agent';
   for (let n = 1; ; n++) { const name = `acp:${base}${n > 1 ? '-' + n : ''}` as const; if (!added.some(a => a.backend === name)) return name; }
 }
 // Removing an added Agent takes it out of every Agent menu. Its conversations stay, each with
 // the command it started with, so they can still be read and continued.
-export async function removeAgent(this: ConversationsPorts, input: { backend: string }) {
+export async function removeAgent(this: Pick<ConversationsPorts, 'config' | 'readSettings' | 'serial' | 'settingsView'>, input: { backend: string }) {
   requireThat(this.config.settingsFile, 'unavailable', 'This service keeps no Agent settings.');
   return this.serial('settings', async () => {
     const s = await this.readSettings(), backend = input.backend as Backend;

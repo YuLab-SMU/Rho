@@ -318,6 +318,17 @@ test('/api/browser/processes endpoints serve local browser, allow stopping orpha
     const admin = new RhoClient({ url: ready.url, token: conn.token });
     const localBrowser = new BrowserClient({ url: ready.url, principalId: 'browser:local' });
 
+    const request = async (group, body, token = conn.token) => (await fetch(ready.url + '/api/browser/' + group + '/unknown', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body,
+    })).json();
+    const limits = { apps: 16384, mcp: 65536, processes: 4096 };
+    for (const [group, limit] of Object.entries(limits)) {
+      const exact = '{}'.padEnd(limit);
+      assert.equal((await request(group, exact)).error.kind, 'not_found', group);
+      assert.equal((await request(group, exact + ' ')).error.kind, 'limit', group);
+      assert.equal((await request(group, '[]')).error.kind, 'invalid', group);
+    }
+
     // Local browser can inspect processes cold.
     const listed = await localBrowser.processes({ scanOs: false });
     assert.equal(listed.currentPid, conn.pid);
@@ -365,6 +376,9 @@ test('/api/browser/processes endpoints serve local browser, allow stopping orpha
       headers: { 'content-type': 'application/json', origin: ready.url },
       body: JSON.stringify({ code }),
     })).json()).value;
+    for (const group of Object.keys(limits)) {
+      assert.equal((await request(group, '{}', pairedGrant.token)).error.kind, 'scope', group);
+    }
     const pairedBrowser = new BrowserClient({ url: ready.url, ...pairedGrant });
     await assert.rejects(pairedBrowser.processes({ scanOs: false }), err => err.error?.kind === 'scope');
     await assert.rejects(pairedBrowser.pruneProcesses({ apply: false, scanOs: false }), err => err.error?.kind === 'scope');

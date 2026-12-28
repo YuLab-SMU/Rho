@@ -14,7 +14,7 @@ import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
 import { LocalApps, localAppLimits } from './local-apps.js';
-import type { LocalMcpSourceId } from './local-mcp/types.js';
+import { managementRoute, manageApps, manageMcp, manageProcesses } from './browser-management.js';
 import { LayoutTemplates, layoutTemplateLimits } from './layout-templates.js';
 import { evidenceExportLimits } from './evidence-export.js';
 import { VisualLensService } from './visual/index.js';
@@ -25,7 +25,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Ajv } from 'ajv';
-import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from '@rho-workspace/plugin-contracts';
+import { atomicJson, canonical, digest, Fault, now, requireThat } from '@rho-workspace/plugin-contracts';
 import { Plugins, selectedPluginVersions, type PluginConfig } from './plugins.js';
 import { operations } from './protocol.js';
 import { CoreBridge } from './bridge.js';
@@ -71,10 +71,9 @@ import { createProjectGraphPorts } from './graph/ports.js';
 import { GraphSynthesizer, type GraphSynthesisConfig } from './graph/synthesizer.js';
 import { mapNotesPath } from './graph/map-notes.js';
 import { RuntimeHosts } from './runtime-hosts.js';
-import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
-import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
-import { inspectRhoProcesses, isEphemeralStatePath, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
-import { spawn } from 'node:child_process';
+import { processBuildStamp } from './build-stamp.js';
+import { type FoundationProcessRecord } from './foundation.js';
+import { isEphemeralStatePath } from './processes.js';
 
 export interface ServiceProcessRegistry {
   register(record: Omit<FoundationProcessRecord, 'owner' | 'startedAt'> & Partial<Pick<FoundationProcessRecord, 'owner' | 'startedAt'>>): Promise<unknown>;
@@ -788,225 +787,25 @@ export class RhoService {
         requireThat(body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1 && 'code' in body, 'invalid', 'Pairing accepts only the one-time code.');
         this.json(res, 200, { apiVersion: '2.0', ok: true, value: await this.serial('browser:sessions', () => this.browser.pair(body.code)) }); return;
       }
-      if (url.pathname.startsWith('/api/browser/apps/')) {
+      const route = managementRoute(url.pathname);
+      if (route) {
         const principal = this.authenticate(req, 'project.list');
-        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Embedded local apps belong to the person at this machine.');
-        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Local app requests use a same-origin JSON POST without URL credentials.');
-        const body = await this.readBody(req, 16384);
+        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', route.scope);
+        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', route.invalid);
+        const body = await this.readBody(req, route.limit);
         requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Request body must be a JSON object.');
-        const action = url.pathname.slice('/api/browser/apps/'.length);
-        if (action === 'list') {
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value: { apps: await this.localApps.list() } });
-          return;
+        const reply = (value: unknown) => this.json(res, 200, { apiVersion: '2.0', ok: true, value });
+        if (route.group === 'processes') {
+          return await manageProcesses(route.action, body, this.config, this.url, reply);
         }
-        if (action === 'open') {
-          requireThat(typeof body.id === 'string' && body.id.trim().length > 0, 'invalid', 'App id is required.');
-          req.setTimeout(30000);
-          res.setTimeout(30000);
-          let projectRoot: string | undefined;
-          if (typeof body.projectId === 'string' && body.projectId) {
-            const p = await this.state.project(body.projectId, principal).catch(() => null);
-            if (p) projectRoot = p.root;
-          }
-          const result = await this.localApps.open(body.id, { projectRoot, restart: Boolean(body.restart) });
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
-          return;
-        }
-        if (action === 'stop') {
-          requireThat(typeof body.id === 'string' && body.id.trim().length > 0, 'invalid', 'App id is required.');
-          const result = await this.localApps.stop(body.id);
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
-          return;
-        }
-        if (action === 'save') {
-          const result = await this.localApps.saveCustom({
-            ...(typeof body.id === 'string' && body.id ? { id: body.id } : {}),
-            name: String(body.name ?? ''),
-            url: String(body.url ?? ''),
-            ...(typeof body.command === 'string' ? { command: body.command } : {}),
-            ...(typeof body.cwd === 'string' ? { cwd: body.cwd } : {}),
-            ...(typeof body.icon === 'string' ? { icon: body.icon } : {}),
-            ...(typeof body.description === 'string' ? { description: body.description } : {}),
-          });
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
-          return;
-        }
-        if (action === 'remove') {
-          requireThat(typeof body.id === 'string' && body.id.trim().length > 0, 'invalid', 'App id is required.');
-          const result = await this.localApps.removeCustom(body.id);
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value: result });
-          return;
-        }
-        requireThat(false, 'not_found', 'Unknown local app action.');
-      }
-      if (url.pathname.startsWith('/api/browser/mcp/')) {
-        const principal = this.authenticate(req, 'project.list');
-        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Local MCP server management belongs to the person at this machine.');
-        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'MCP management requests use a same-origin JSON POST without URL credentials.');
-        const body = await this.readBody(req, 65536);
-        requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Request body must be a JSON object.');
-        const action = url.pathname.slice('/api/browser/mcp/'.length);
-        let projectRoot: string | undefined;
-        if (typeof body.projectId === 'string' && body.projectId) {
-          const p = await this.state.project(body.projectId, principal).catch(() => null);
-          if (p) projectRoot = p.root;
-        }
-        const { localMcpLimits, listLocalMcpServers, saveLocalMcpServer, toggleLocalMcpServer,
-          removeLocalMcpServer, syncLocalMcpServer, testLocalMcpServer } = await import('./local-mcp.js');
-        const opts = { ...(projectRoot ? { projectRoot } : {}), limits: localMcpLimits };
-        if (action === 'list') {
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value: await listLocalMcpServers(opts) });
-          return;
-        }
-        if (action === 'save') {
-          const envMap = body.env && typeof body.env === 'object' && !Array.isArray(body.env) ? body.env as Record<string, string | null> : undefined;
-          const headersMap = body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers) ? body.headers as Record<string, string | null> : undefined;
-          const value = await this.serial('local-mcp', () => saveLocalMcpServer({
-            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
-            sourceId: String(body.sourceId ?? '') as LocalMcpSourceId,
-            name: String(body.name ?? ''),
-            ...(typeof body.previousName === 'string' && body.previousName ? { previousName: body.previousName } : {}),
-            transport: (body.transport === 'http' || body.transport === 'sse' ? body.transport : 'stdio'),
-            ...(typeof body.command === 'string' ? { command: body.command } : {}),
-            ...(Array.isArray(body.args) ? { args: body.args.map((a: unknown) => String(a)) } : {}),
-            ...(typeof body.url === 'string' ? { url: body.url } : {}),
-            ...(typeof body.cwd === 'string' ? { cwd: body.cwd } : {}),
-            ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
-            ...(envMap ? { env: envMap } : {}),
-            ...(headersMap ? { headers: headersMap } : {}),
-          }, opts));
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
-          return;
-        }
-        if (action === 'toggle') {
-          requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string' && typeof body.enabled === 'boolean', 'invalid', 'sourceId, name and enabled are required.');
-          const value = await this.serial('local-mcp', () => toggleLocalMcpServer({
-            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
-            sourceId: body.sourceId as LocalMcpSourceId,
-            name: body.name,
-            enabled: body.enabled,
-          }, opts));
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
-          return;
-        }
-        if (action === 'remove') {
-          requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string', 'invalid', 'sourceId and name are required.');
-          const value = await this.serial('local-mcp', () => removeLocalMcpServer({
-            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
-            sourceId: body.sourceId as LocalMcpSourceId,
-            name: body.name,
-          }, opts));
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
-          return;
-        }
-        if (action === 'sync') {
-          requireThat(typeof body.fromSourceId === 'string' && typeof body.toSourceId === 'string' && typeof body.name === 'string', 'invalid', 'fromSourceId, toSourceId and name are required.');
-          const value = await this.serial('local-mcp', () => syncLocalMcpServer({
-            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
-            ...(typeof body.fromVersion === 'string' ? { fromVersion: body.fromVersion } : {}),
-            fromSourceId: body.fromSourceId as LocalMcpSourceId,
-            toSourceId: body.toSourceId as LocalMcpSourceId,
-            name: body.name,
-            ...(typeof body.targetName === 'string' && body.targetName ? { targetName: body.targetName } : {}),
-          }, opts));
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
-          return;
-        }
-        if (action === 'test') {
-          requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string', 'invalid', 'sourceId and name are required.');
-          req.setTimeout(20000);
-          res.setTimeout(20000);
-          const value = await testLocalMcpServer({
-            sourceId: body.sourceId as LocalMcpSourceId,
-            name: body.name,
-          }, opts);
-          this.json(res, 200, { apiVersion: '2.0', ok: true, value });
-          return;
-        }
-        requireThat(false, 'not_found', 'Unknown local MCP action.');
-      }
-      if (url.pathname.startsWith('/api/browser/processes/')) {
-        const principal = this.authenticate(req, 'project.list');
-        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Process inspection and management belong to the person at this machine.');
-        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Process requests use a same-origin JSON POST without URL credentials.');
-        const body = await this.readBody(req, 4096);
-        requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Request body must be a JSON object.');
-        const action = url.pathname.slice('/api/browser/processes/'.length);
-        const paths = foundationPathsForState(this.config.stateDir, this.config.root);
-        const scanOs = typeof body.scanOs === 'boolean' ? body.scanOs : undefined;
-        if (action === 'list') {
-          const report = await inspectRhoProcesses(paths, { ...(scanOs !== undefined ? { scanOs } : {}) });
-          this.json(res, 200, {
-            apiVersion: '2.0',
-            ok: true,
-            value: { ...report, currentPid: process.pid, currentStateDir: path.resolve(this.config.stateDir), currentUrl: this.url },
-          });
-          return;
-        }
-        if (action === 'prune') {
-          if (body.pid !== undefined) {
-            requireThat(typeof body.pid === 'number' && Number.isInteger(body.pid) && body.pid > 1, 'invalid', 'pid must be a positive integer.');
-            const result = await stopRhoProcessByPid(paths, body.pid, { ...(scanOs !== undefined ? { scanOs } : {}) });
-            this.json(res, 200, {
-              apiVersion: '2.0',
-              ok: true,
-              value: {
-                dryRun: false,
-                generatedAt: new Date().toISOString(),
-                candidates: [result.action],
-                applied: [result.action],
-                stopped: result.stopped,
-                report: { ...result.report, currentPid: process.pid, currentStateDir: path.resolve(this.config.stateDir), currentUrl: this.url },
-              },
-            });
-            return;
-          }
-          const result = await pruneRhoProcesses(paths, {
-            apply: Boolean(body.apply),
-            includeDetached: Boolean(body.includeDetached),
-            ...(scanOs !== undefined ? { scanOs } : {}),
-          });
-          this.json(res, 200, {
-            apiVersion: '2.0',
-            ok: true,
-            value: {
-              ...result,
-              report: { ...result.report, currentPid: process.pid, currentStateDir: path.resolve(this.config.stateDir), currentUrl: this.url },
-            },
-          });
-          return;
-        }
-        if (action === 'restart') {
-          const ifStale = Boolean(body.ifStale);
-          const stopSessions = Boolean(body.stopSessions);
-          const stateDir = path.resolve(this.config.stateDir);
-          const conn = await readJson<{ pid?: unknown; version?: unknown; buildId?: unknown; startedAt?: unknown } | null>(path.join(stateDir, 'connection.json'), null);
-          const lock = await readJson<{ pid?: number; startedAt?: string } | null>(path.join(stateDir, 'service.lock'), null);
-          const freshness = await checkServiceBuildFreshness(stateDir, conn, lock);
-          if (ifStale && !freshness.staleBuild) {
-            this.json(res, 200, {
-              apiVersion: '2.0',
-              ok: true,
-              value: { restarting: false, reason: 'current', previousPid: process.pid, stateDir, url: this.url, buildId: freshness.currentBuildId },
-            });
-            return;
-          }
-          const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
-          const hasCli = await fs.stat(cliScript).then(s => s.isFile(), () => false);
-          requireThat(hasCli && !!conn, 'condition', 'This Rho service was not started with a managed state file and cannot self-restart here. Restart it from your terminal.');
-          this.json(res, 200, {
-            apiVersion: '2.0',
-            ok: true,
-            value: { restarting: true, previousPid: process.pid, stateDir, url: this.url, buildId: freshness.currentBuildId },
-          });
-          const restartArgs = [cliScript, 'restart', ...(ifStale ? ['--if-stale'] : []), ...(stopSessions ? ['--stop-sessions'] : []), '--state-dir', stateDir, '--root', path.resolve(this.config.root)];
-          setTimeout(() => {
-            const child = spawn(process.execPath, restartArgs, { stdio: 'ignore', detached: true, windowsHide: true });
-            child.unref();
-          }, 80).unref();
-          return;
-        }
-        requireThat(false, 'not_found', 'Unknown process management action.');
+        const timeout = (ms: number) => { req.setTimeout(ms); res.setTimeout(ms); };
+        const projectRoot = async () => typeof body.projectId === 'string' && body.projectId
+          ? this.state.project(body.projectId, principal).then(p => p.root, () => undefined)
+          : undefined;
+        reply(route.group === 'apps'
+          ? await manageApps(route.action, body, this.localApps, projectRoot, timeout)
+          : await manageMcp(route.action, body, await projectRoot(), fn => this.serial('local-mcp', fn), timeout));
+        return;
       }
       if (url.pathname.startsWith('/api/adapter/feedback.')) {
         const principal = this.authenticate(req, 'binding.activity.append');

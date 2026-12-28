@@ -55,7 +55,9 @@ export interface SearchDoc {
   at: number;
 }
 
-export function readSearch(this: HotWorkGraphPorts,
+export function readSearch(this: Pick<HotWorkGraphPorts,
+    'decodeCursor' | 'encodeCursor' | 'layers' | 'revision' | 'searchDocs'
+    | 'searchIndex'>,
   query: string,
   limit: number,
   cursor: string | undefined,

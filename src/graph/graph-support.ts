@@ -38,7 +38,10 @@ function producerStepForCell(layers: HotWorkGraphPorts['layers'], lineOfNode: (i
   return null;
 }
 
-export function readSupport(this: HotWorkGraphPorts,
+export function readSupport(this: Pick<HotWorkGraphPorts,
+    'claimSummary' | 'decodeCursor' | 'encodeCursor' | 'figureRevisions' | 'latestArtifactNode'
+    | 'layers' | 'lineOfNode' | 'openNotes' | 'rawInputDataFiles' | 'revision'
+    | 'scriptAst' | 'subsetWarningFor' | 'tableProfiles' | 'workbookProfiles'>,
   claimId: string | undefined,
   targetPath: string | undefined,
   limit: number,

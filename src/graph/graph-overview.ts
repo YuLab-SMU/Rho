@@ -5,7 +5,10 @@ import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 import { formatCompactPathsLine } from '../project-paths.js';
 import { formatPerspectiveDigestLines } from '../perspective.js';
 
-export function readOverview(this: HotWorkGraphPorts, limit: number, cursor: string | undefined, cutoff: number, explicitLimit = false): Record<string, unknown> {
+export function readOverview(this: Pick<HotWorkGraphPorts,
+    'claimSummary' | 'compactPaths' | 'decodeCursor' | 'encodeCursor' | 'filesTruncated'
+    | 'layers' | 'notesTotalLines' | 'openNotes' | 'pendingOperations' | 'perspective'
+    | 'projectName' | 'revision' | 'summarizeWorkbookManifest' | 'truncatedDirs'>, limit: number, cursor: string | undefined, cutoff: number, explicitLimit = false): Record<string, unknown> {
   const OVERVIEW_MAX_BYTES = 4096;
   const root = this.layers.nodes.get(this.layers.root)!;
   const allLines = root.children

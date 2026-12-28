@@ -5,7 +5,9 @@ import { type WorkNode, ancestors, type Verb } from '../work-layers.js';
 import { clipText, isoOrNull, resourceUri } from './graph-format.js';
 import type { Basis } from '../work-graph.js';
 
-export function readNode(this: HotWorkGraphPorts,
+export function readNode(this: Pick<HotWorkGraphPorts,
+    'claimSummary' | 'decodeCursor' | 'encodeCursor' | 'latestArtifactNode' | 'layers'
+    | 'lineOfNode' | 'openNotes' | 'revision'>,
   requestedId: string,
   limit: number,
   cursor: string | undefined,

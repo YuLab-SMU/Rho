@@ -7,7 +7,11 @@ import { formatPerspectiveDigestLines } from '../perspective.js';
 import type { DerivedSubsetWarning } from './graph-read-types.js';
 import { type WorkNode, lineFiles, talksOf } from '../work-layers.js';
 
-export function formatDigest(this: HotWorkGraphPorts,
+export function formatDigest(this: Pick<HotWorkGraphPorts,
+    'claimSummary' | 'compactPaths' | 'filesTruncated' | 'hasExternalPipelineFiles' | 'lastAccessedAt'
+    | 'layers' | 'notesTotalLines' | 'openNotes' | 'pendingOperations' | 'perspective'
+    | 'projectName' | 'revision' | 'subsetWarningFor' | 'summarizeWorkbookManifest' | 'tableProfiles'
+    | 'truncatedDirs' | 'unconsumedInputDataFiles'>,
   maxTokens = DEFAULT_DIGEST_TOKENS,
   openNotes: ReadonlyArray<OpenAnnotationSummary> = this.openNotes,
   preseededRefs?: Readonly<Record<string, string>>,
