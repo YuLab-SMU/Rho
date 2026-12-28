@@ -1,15 +1,89 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { launcher, layout, target } from '../platform.cjs';
 import { desktopUpdates, validOffer, canReplace } from '../updates.cjs';
 import { windowsServiceFilter } from '../windows-service.mjs';
+import { prepareWithNode } from '../windows-node.cjs';
+import { fingerprint } from '../runtime.cjs';
 
 const win = 'win32-x64', base = 'C:\\Program Files\\Rho\\resources', home = 'D:\\用户\\研究 01';
 const env = { Path: 'C:\\Windows;D:\\R Tools', LOCALAPPDATA: home + '\\Local', APPDATA: home + '\\Roaming' };
+
+function nodeFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'rho node 测试-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service'), stage = join(root, 'stage'), copy = join(stage, 'service');
+  mkdirSync(join(source, 'bin'), { recursive: true });
+  mkdirSync(stage);
+  writeFileSync(join(source, 'bin/node.exe'), 'test executable');
+  writeFileSync(join(source, 'bin/other.dll'), 'not part of the version check');
+  writeFileSync(join(source, 'cli.js'), 'service');
+  return { source, stage, copy };
+}
+
+test('the Windows Node check overlaps both tree digests and never links to the installation', async t => {
+  const { source, stage, copy } = nodeFixture(t);
+  const expected = fingerprint(source, true), checked = Promise.withResolvers();
+  let checking = false;
+  const result = await prepareWithNode([source, copy], (n, total) => {
+    if (total && n === total) {
+      assert.ok(checking);
+      checked.resolve();
+    }
+  }, async directory => {
+    checking = true;
+    assert.deepEqual(fs.readdirSync(directory), ['node.exe']);
+    const node = join(directory, 'node.exe');
+    assert.equal(fs.statSync(node).ino, fs.statSync(join(copy, 'bin/node.exe')).ino);
+    assert.equal(fs.statSync(join(source, 'bin/node.exe')).nlink, 1);
+    await checked.promise;
+    checking = false;
+  });
+  assert.equal(checking, false);
+  assert.deepEqual(result, [expected, expected]);
+  assert.deepEqual(fs.readdirSync(stage), ['service']);
+  assert.equal(fs.statSync(join(copy, 'bin/node.exe')).nlink, 1);
+});
+
+test('Windows rejects an unpinned executable before the version probe and removes its alias', async t => {
+  const { source, stage, copy } = nodeFixture(t);
+  await assert.rejects(prepareWithNode([source, copy]), /Unexpected Windows Node runtime/);
+  assert.deepEqual(fs.readdirSync(stage), ['service']);
+  assert.equal(fs.statSync(join(copy, 'bin/node.exe')).nlink, 1);
+});
+
+test('cancelling a Windows copy waits for the independent executable check', async t => {
+  const { source, stage, copy } = nodeFixture(t);
+  const closing = Promise.withResolvers();
+  let released = false;
+  await assert.rejects(prepareWithNode([source, copy], () => {
+    closing.resolve();
+    throw new Error('Window closed');
+  }, async directory => {
+    await closing.promise;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(existsSync(join(directory, 'node.exe')));
+    released = true;
+  }), /Window closed/);
+  assert.ok(released);
+  assert.deepEqual(fs.readdirSync(stage), ['service']);
+});
+
+test('volumes without hard links still verify the complete service copy', async t => {
+  const { source, stage, copy } = nodeFixture(t);
+  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' }); });
+  const digests = await prepareWithNode([source, copy], (_n, total) => {
+    if (!total) writeFileSync(join(copy, 'bin/node.exe'), 'changed');
+  }, () => assert.fail('Unexpected version check'));
+  assert.equal(digests[0], fingerprint(source, true));
+  assert.equal(digests[1], fingerprint(copy, true));
+  assert.notEqual(digests[0], digests[1]);
+  assert.deepEqual(fs.readdirSync(stage), ['service']);
+});
 
 test('Windows stages the original modules for both Node loaders and keeps unreviewed packages intact', async t => {
   const root = mkdtempSync(join(tmpdir(), 'rho service 测试-'));

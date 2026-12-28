@@ -74,7 +74,7 @@ async function windowsFingerprint(root, onBatch, maxPending = 96) {
   }
 }
 
-async function prepareWindows(roots, progress, verify = windowsFingerprints) {
+async function prepareWindows(roots, progress, verify = windowsFingerprints, copyNode) {
   const [root, copyTo] = roots;
   // A new file's first read-only open can take longer than the copy.
   // Copy larger files separately so small files need not wait for them.
@@ -105,6 +105,13 @@ async function prepareWindows(roots, progress, verify = windowsFingerprints) {
   }
   for (const entry of entries(root, true)) {
     if (entry.path) {
+      // bin precedes node_modules. Start the independent Node check
+      // while the rest of the tree is still being enumerated.
+      if (copyNode && entry.header[1] === 'bin/node.exe') {
+        copyNode(entry.path, join(copyTo, entry.header[1]));
+        processed++;
+        continue;
+      }
       const queue = entry.header[2] >= 16 * 1024 ? large : small;
       queue.push(entry);
       // Bound queued path metadata even for an unexpectedly large tree.

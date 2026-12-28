@@ -4,14 +4,13 @@ import { closeSync, copyFileSync, mkdirSync, openSync, readSync, statSync } from
 import { join } from 'node:path';
 import { read, root } from '../scripts/release/versions.mjs';
 import { hash } from '../scripts/release/store.mjs';
+import { nodeExeSha256, version } from './windows-node.cjs';
 
 // Inputs for native Windows builds and cross builds are identical. Never
 // accidentally ship the build host's executable or its Electron distribution.
-const version = 'v22.22.3';
 const nodeZip = 'node-' + version + '-win-x64';
 // https://nodejs.org/dist/v22.22.3/SHASUMS256.txt
 const nodeArchiveSha256 = '6c8d54f635feff4df76c2ca80f45332eb2ff57d25226edce36592e51a177ee33';
-const nodeExeSha256 = '780f44f2c53c108bae261ada21a525b4bfe733c020ac85e41bfe94479090ac9b';
 
 export function checkExe(file) {
   const fd = openSync(file, 'r');
