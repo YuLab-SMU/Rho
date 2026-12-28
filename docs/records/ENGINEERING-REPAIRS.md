@@ -167,3 +167,33 @@ and an empty file opened a read-only preview. The local Hoploom stand-in
 received no directory request until expansion. After a simulated outage,
 retry listed a nested Unicode filename without copying it. The existing
 server save and local copy checks still detected concurrent changes.
+
+## Native session history
+
+With 201 short prompts, both a Codex JSONL log and an OpenCode SQLite
+database kept the last 200 turns but reported a complete history. The
+readers now carry the loss of earlier turns through listing, paging and
+incremental reads. Each of the five sources has its own reader. The JSONL
+cursor and message parser use the same decoded record.
+
+Temporary OpenCode databases and legacy JSON files exercised ordering,
+project visibility, tool result redaction and session identity. All 11
+runtime exports were preserved. The old and new TypeScript interfaces
+were assignable in both directions. On macOS 56 plugin and 57 application
+checks passed, with one Linux and two Windows checks skipped.
+
+## Kernel operations and retained figures
+
+The output reader used four of the 81 host members available to it.
+Across five modules the 45 operations used every member, with zero to 35
+per operation. A test now compares each TypeScript receiver with the
+members used in its body. The five modules emitted byte-identical JavaScript.
+The host still owns the live state.
+
+The separate figure reader shares plot lookup and saved record checks.
+A Python cell wrote identical images to two paths. A second host required
+the path to resolve a match and emitted no process events. Lowering the
+record budget by one byte blocked both deferred reads. Restoring it
+returned the same bytes. The public host types remained compatible in
+both directions. On macOS 157 focused checks passed with seven Windows
+checks skipped.
