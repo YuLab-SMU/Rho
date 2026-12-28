@@ -376,6 +376,24 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await snap(page, '03-skills-workbench.png');
 
     const detail = page.locator('.skills-detail');
+    async function checkActions(label, skill, body) {
+      const trigger = detail.getByRole('button', { name: 'More skill actions', exact: true });
+      const menu = page.getByRole('menu', { name: label, exact: true });
+      await trigger.click();
+      await menu.waitFor();
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+      assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      await trigger.click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        menu.getByRole('menuitem', { name: 'Download SKILL.md', exact: true }).click(),
+      ]);
+      await menu.waitFor({ state: 'hidden' });
+      assert.equal(download.suggestedFilename(), skill + '-SKILL.md');
+      assert.ok((await fs.readFile(await download.path(), 'utf8')).includes(body));
+    }
     await page.locator('[aria-label="Built-in Rho skills"] .skills-row').first().click();
     await detail.getByRole('button', { name: 'Source', exact: true }).click();
     await detail.locator('.sw-editor-filepath').waitFor();
@@ -393,6 +411,7 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await page.locator('.sw-body-textarea').fill('Verify the daily chart.');
     await detail.getByRole('button', { name: 'Save changes', exact: true }).click();
     await detail.locator('.skills-md').getByText('Verify the daily chart.', { exact: true }).waitFor();
+    await checkActions('Project skill actions', 'verify-daily', 'Verify the daily chart.');
     await snap(page, '03a-project-skill.png');
     await detail.locator('.sw-back-btn').click();
 
@@ -402,6 +421,7 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     assert.equal(filteredSkill, 'xinye-plot');
     await page.locator('.skills-list .skills-row').first().click();
     await page.waitForSelector('.skills-detail .skills-md', { timeout: 5000 });
+    await checkActions('Skill actions', 'xinye-plot', 'Generate UMAP and volcano plots.');
     await page.locator('.skills-detail button', { hasText: 'Use in chat' }).click();
     await page.waitForTimeout(180);
     assert.match(await input.inputValue(), /\$xinye-plot /);

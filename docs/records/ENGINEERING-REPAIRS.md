@@ -97,3 +97,38 @@ reproduced the failure. The update fixture now owns its prefix. One diagnostic
 run also saw an unexpected kernel refresh during an activity change.
 The same comparison passed on two focused reruns. With the selected Core,
 30 focused application checks passed and one Windows-only check was skipped.
+
+## Skill controls and package verification
+
+Splitting the skill views exposed six matching code blocks across the new
+files. The overview and editor now share the toolbar and back action.
+The installed and project views also share the menu trigger and dismissal.
+Their actions remain local to each view. In Chrome, Escape closed each menu.
+Choosing Download closed it too. Both filenames and the downloaded text
+matched the corresponding skill. The editor now has a heading for its
+accessible name.
+
+The plugin installation check stopped at Documents because it expected
+the npm version 0.4.11 to equal the public descriptor version 0.4.7.
+The plugin owner now compares each installed package with its manifest
+and each descriptor with its built entry. Markdown runs with the Documents
+editor and its browser peers. All 14 isolated imports passed. Separate
+checks rejected a changed package version, descriptor version or digest.
+The selected plugin change affects verification only.
+
+The [third run](https://github.com/YuLab-SMU/Rho/actions/runs/52321423422)
+passed Linux, Windows and documentation checks. Both macOS jobs were still
+queued at review time. On macOS the clean checkouts passed 837 application
+and 432 plugin tests with 4 and 12 platform skips. Two clients also edited
+the same temporary Codex configuration simultaneously in 12 trials. Each
+trial produced one conflict and a successful retry after refresh. All other
+bytes stayed unchanged.
+
+Replaying the first revision under load also produced the extra kernel
+refresh during a document read. Five traced replays of that interval
+showed the expected activity-only response. The cause is unresolved.
+The assertion and refresh behavior remain unchanged.
+Running the verification script directly in clean checkouts with their
+original plugin pins passed 834 application tests on the first revision's
+rerun and 837 on the second. Each skipped four platform checks and passed
+79 tests in the CI plugin subset with five skips.

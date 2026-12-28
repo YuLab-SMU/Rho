@@ -1,14 +1,12 @@
 import { getLanguage } from '../i18n/index.js';
 import { uiText } from '../i18n/messages.js';
 import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
 import type { BrowserClient } from '../../src/browser.js';
 import { Icon } from '../icons.js';
 import { AgentMarkdown } from '../markdown.js';
 import { failure } from '../skills-work.js';
-import { easings } from '../ui/index.js';
 import { buildSkillTree, downloadSkillMarkdown, SkillIconBadge, type SkillFileEntry } from '../skill-visuals.js';
-import { type OperationSummary, SkillFileTree, withoutFrontmatter } from './shared.js';
+import { type OperationSummary, SkillDetail, SkillFileTree, withoutFrontmatter } from './shared.js';
 
 export function BuiltinSkillWorkbench({
   client,
@@ -47,25 +45,16 @@ export function BuiltinSkillWorkbench({
   const files: SkillFileEntry[] = [{ path: 'SKILL.md', bytes: new TextEncoder().encode(content).length, kind: 'markdown' }];
 
   return (
-    <motion.article
-      className="skills-detail sw-detail-shell"
-      aria-labelledby="skill-title"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: easings.outExpo }}
-    >
-      <div className="sw-detail-bar">
-        <button type="button" className="sw-back-btn" onClick={onBack}>
-          <Icon name="back" size={15} />
-          <span>{uiText("Back")}</span>
-        </button>
-
+    <SkillDetail
+      onBack={onBack}
+      modes={
         <div className="sw-mode-seg" role="group" aria-label={uiText("Skill view mode")}>
           <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>{getLanguage().t.overview}</button>
           <button type="button" aria-pressed={mode === 'files'} onClick={() => setMode('files')}>{uiText("Source")}</button>
         </div>
-
-        <div className="sw-detail-actions">
+      }
+      actions={
+        <>
           {content && (
             <button type="button" className="small-button" onClick={() => downloadSkillMarkdown(skill.id, content)}>
               <Icon name="download" size={13} />
@@ -78,9 +67,9 @@ export function BuiltinSkillWorkbench({
               <span>{uiText("Use in chat")}</span>
             </button>
           )}
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {problem && <div className="inline-error" role="alert"><p>{problem}</p></div>}
 
       {mode === 'overview' ? (
@@ -156,6 +145,6 @@ export function BuiltinSkillWorkbench({
           </div>
         </div>
       )}
-    </motion.article>
+    </SkillDetail>
   );
 }

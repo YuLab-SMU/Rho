@@ -1,8 +1,7 @@
 import { getLanguage } from '../i18n/index.js';
 import { uiText } from '../i18n/messages.js';
 import { refreshKey } from '../../src/observation.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../../src/browser.js';
 import type { RhoOutput } from '../../src/contracts/contract.generated.js';
 import { when } from '../home.js';
@@ -10,9 +9,9 @@ import { Icon } from '../icons.js';
 import { AgentMarkdown } from '../markdown.js';
 import { askCell } from '@rho-workspace/plugin-kernel/ui-light';
 import { didWhat, failure, headline, skillPath, skillTitle, type Author } from '../skills-work.js';
-import { ActionButton, AnchoredPopover, easings } from '../ui/index.js';
+import { ActionButton } from '../ui/index.js';
 import { buildSkillTree, buildStarterPrompts, downloadSkillMarkdown, SkillIconBadge, type SkillFileEntry } from '../skill-visuals.js';
-import { type Summary, SkillFileTree, skillStatus, Twisty, withoutTitle } from './shared.js';
+import { type Summary, SkillDetail, SkillActionsMenu, SkillFileTree, skillStatus, Twisty, withoutTitle } from './shared.js';
 
 type Read = RhoOutput<'skills.read'>;
 type Change = Read['changes'][number];
@@ -58,8 +57,6 @@ export function ProjectSkillWorkbench({
   const [undoProblem, setUndoProblem] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [reviewProblem, setReviewProblem] = useState('');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const moreRef = useRef<HTMLButtonElement>(null);
 
   const again = () => client.call('skills.read', { projectId, name, limit: skillsPageLimits.changes }).then(
     value => { setRead(value); setProblem(''); },
@@ -135,79 +132,50 @@ export function ProjectSkillWorkbench({
   const status = read?.skill ? skillStatus(!!read.outside, newest ?? null) : null;
   const agentActiveUnreviewed = status?.tone === 'agent' && !!newest;
   return (
-    <motion.article
-      className="skills-detail sw-detail-shell"
-      aria-labelledby="skill-title"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: easings.outExpo }}
-    >
-      <div className="sw-detail-bar">
-        <button type="button" className="sw-back-btn" onClick={onBack}>
-          <Icon name="back" size={15} />
-          <span>{uiText("Back")}</span>
-        </button>
-
-        {read?.skill && canEdit && (
+    <SkillDetail
+      onBack={onBack}
+      modes={
+        read?.skill && canEdit && (
           <div className="sw-mode-seg" role="group" aria-label={uiText("Project skill mode")}>
             <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>{getLanguage().t.overview}</button>
             <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>{uiText("Edit")}</button>
           </div>
-        )}
-
-        <div className="sw-detail-actions">
-          <button
-            ref={moreRef}
-            type="button"
-            className="icon-button"
-            aria-label={uiText("More skill actions")}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(v => !v)}
-          >
-            <Icon name="more-horizontal" size={15} />
-          </button>
-          <AnchoredPopover
-            open={menuOpen}
-            anchor={moreRef.current}
-            placement="bottom-end"
-            sideOffset={6}
-            onClose={() => setMenuOpen(false)}
-            className="sw-filter-pop"
-            role="menu"
-            label={uiText("Project skill actions")}
-          >
-            <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); void navigator.clipboard?.writeText(`/${name}`); }}>
+        )
+      }
+      actions={
+        <>
+          <SkillActionsMenu label={uiText("Project skill actions")}>
+            <button type="button" role="menuitem" className="sw-pop-item" onClick={() => void navigator.clipboard?.writeText(`/${name}`)}>
               <span><Icon name="copy" size={13} />{uiText("Copy")} <code>/{name}</code></span>
             </button>
             {read?.skill && (
-              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onPath(skillPath(name)); }}>
+              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => onPath(skillPath(name))}>
                 <span><Icon name="document" size={13} />{uiText("Open in Studio editor")}</span>
               </button>
             )}
             {read?.skill && (
-              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); downloadSkillMarkdown(name, `---\nname: ${name}\ndescription: ${JSON.stringify(read.skill!.description)}\n---\n\n${read.skill!.body}`); }}>
+              <button type="button" role="menuitem" className="sw-pop-item" onClick={() => downloadSkillMarkdown(name, `---\nname: ${name}\ndescription: ${JSON.stringify(read.skill!.description)}\n---\n\n${read.skill!.body}`)}>
                 <span><Icon name="download" size={13} />{uiText("Download SKILL.md")}</span>
               </button>
             )}
             {read?.skill && canEdit && (
               <>
                 <div className="sw-pop-divider" />
-                <button type="button" role="menuitem" className="sw-pop-item danger" onClick={() => { setMenuOpen(false); void removeSkill(); }}>
+                <button type="button" role="menuitem" className="sw-pop-item danger" onClick={() => void removeSkill()}>
                   <span><Icon name="trash" size={13} />{uiText("Remove skill")}</span>
                 </button>
               </>
             )}
-          </AnchoredPopover>
+          </SkillActionsMenu>
           {read?.skill && onUseSkill && (
             <button type="button" className="primary sw-cta-pill" title={uiText("Insert into Agent composer without sending")} onClick={() => onUseSkill(name)}>
               <Icon name="chat" size={14} />
               <span>{uiText("Use in chat")}</span>
             </button>
           )}
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="sw-overview">
         <header className="sw-hero">
           <div className="sw-hero-id">
@@ -315,7 +283,7 @@ export function ProjectSkillWorkbench({
           </dl>
         </section>
       </div>
-    </motion.article>
+    </SkillDetail>
   );
 }
 
@@ -372,25 +340,16 @@ export function ProjectSkillEditor({
   const fileList: SkillFileEntry[] = [{ path: 'SKILL.md', bytes: new TextEncoder().encode(body).length, kind: 'markdown' }];
 
   return (
-    <motion.article
-      className="skills-detail sw-detail-shell"
-      aria-labelledby="skills-title"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: easings.outExpo }}
-    >
-      <div className="sw-detail-bar">
-        <button type="button" className="sw-back-btn" onClick={onBack}>
-          <Icon name="back" size={15} />
-          <span>{uiText("Back")}</span>
-        </button>
-
+    <SkillDetail
+      onBack={onBack}
+      modes={
         <div className="sw-mode-seg" role="group" aria-label={uiText("Editor view")}>
           <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>{uiText("Edit")}</button>
           <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>{uiText("Preview")}</button>
         </div>
-
-        <div className="sw-detail-actions">
+      }
+      actions={
+        <>
           <button
             type="button"
             className="small-button"
@@ -402,8 +361,10 @@ export function ProjectSkillEditor({
           <ActionButton className="primary sw-cta-pill" loading={saving} loadingLabel={uiText("Saving…")} disabled={!canSave} onClick={() => void save()}>
             {isNew ? uiText("Create skill") : uiText("Save changes")}
           </ActionButton>
-        </div>
-      </div>
+        </>
+      }
+    >
+      <h2 id="skill-title" className="visually-hidden">{isNew ? uiText("New skill") : uiText("Edit SKILL.md")}</h2>
 
       {problem && <div className="inline-error" role="alert"><p>{problem}</p></div>}
 
@@ -483,7 +444,7 @@ export function ProjectSkillEditor({
           </div>
         </div>
       </div>
-    </motion.article>
+    </SkillDetail>
   );
 }
 
