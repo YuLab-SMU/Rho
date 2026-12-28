@@ -657,3 +657,112 @@ SHA-256 of the unsigned local files
   `ba8bb76de1ba93d8ab36dd200a504200a4c2374622e71eb0535d02dbe78102d3`
 - `Rho-0.5.55-win32-x64.zip`\
   `d26d0762a13f6cd9146b57515f6b57336f1a364b27906101fb929eca8d9b324e`
+
+### Overlapping slow file opens on Windows
+
+On December 28 we retested the installed Desktop 0.5.55 on the same
+Windows 11 x64 workstation (build 26200.9550, 150% scaling). With a
+fresh system-drive profile the verification message lasted 6.44 seconds.
+On the data drive it lasted only 1.56 seconds, although the earlier run
+there took 6.73. We did not reset OS caches or change security settings.
+
+A separate trace of all 4,291 files on the system drive finished reading
+the installed tree in 0.67 seconds. The staged copy took 5.83 seconds.
+Individual opens of the new Node executable and two JavaScript files each
+took over 0.6 seconds including queue time. This measurement does not
+identify the cause of the Windows delays. Increasing the pool from 32
+to 64 threads saved only about 0.2 seconds in one trial.
+
+The first Windows launch now runs copying and verification in the same
+packaged utility process. Up to 16 workers copy files of 16 KiB or more,
+largest first, and open them for reading while eight workers copy smaller
+files. After 8,192 queued paths the producer waits for both groups to
+drain. The early handles are closed. Both trees are then walked again
+and hashed in full in packaging order. The verifier waits for the oldest
+entry at 192 pending entries in the fresh copy and 96 in the original.
+The desktop publishes the directory only after a clean verifier exit and
+two matching digests. Subsequent launches keep the previous limits.
+
+We isolated preparation using the identical 0.5.51 service on both sides
+and a 32-thread pool in a Node harness. Each run used a new destination
+and processed 10,068 entries across both trees. The order was old, new,
+new, old on each drive. Times below include copying and full verification.
+
+| Profile drive | Old (s) | New (s) |
+| --- | ---: | ---: |
+| System | 6.65, 6.88 | 4.78, 4.63 |
+| Data | 2.55, 2.37 | 2.24, 2.39 |
+
+On the system drive, verification alone took 4.02 and 4.16 seconds
+before the change and 2.41 and 2.21 seconds afterwards. On the data
+drive all four verification times were within 0.02 seconds of 1.08.
+
+We merged upstream `06c3f640` with the desktop change `00a21d92`.
+The test checkout `de4b8887` differs from `02fd8586` only in version
+selection. It uses Plugins `bd0984c` and Core `19b7ed7`. The first build
+flagged generated files after a Windows line-ending change. Refreshing
+the temporary index yielded no content differences.
+The local npm cache lacked metadata for `ignore@7.0.18`. We refreshed
+it, verified integrity against the lock and packed without an override.
+
+The previous [startup CI run](https://github.com/YuLab-SMU/Rho/actions/runs/52315493849)
+was cancelled. On [the merged upstream revision](https://github.com/YuLab-SMU/Rho/actions/runs/52321423422)
+the Windows, Linux and documentation jobs passed. In the local test
+checkout all 55 desktop, launcher, storage, locale and example checks
+passed with the selected Core. The first run omitted the Core path and
+had one failure and one skip. The 23 desktop checks include changed
+content after a cold open and a mid-copy error with other copies in
+flight. The local sandbox prevented loopback and junction checks. Both
+ran successfully under normal Windows user permissions.
+
+Closing the unpacked client while copying or verifying left no service
+state or staging directory. We also changed one byte of a staged
+documentation file without changing its size. Desktop showed the
+preparation error and exited without publishing a directory or starting
+a service. The original file stayed intact. We inspected the English
+copy and Chinese verification screens.
+
+The unsigned 0.5.56 EXE upgraded the previous test install as an
+ordinary user. Its application archive matched the build. The Versions
+menu showed Desktop 0.5.56 and Rho 0.5.52 for both bundled and connected.
+The service contained 4,522 files. The same four Electron tests passed
+on both the extracted and installed app.
+
+We launched the Start menu shortcut with separate empty profiles on the
+same account. The test PATH excluded the global CLI and PowerShell.
+Windows UI Automation timed the verification message until connecting,
+and launch until the first selectable example project. We checked
+Connected in Settings & tools and confirmed HTTP 200 independently.
+The table gives seconds in run order, with C for the system drive and
+D for the data drive. The program was installed on C throughout.
+
+| Desktop | Profile | Verifying | To list |
+| --- | --- | ---: | ---: |
+| 0.5.55 | D | 1.56 | 11.25 |
+| 0.5.55 | C | 6.44 | 13.99 |
+| 0.5.56 | D | 5.75 | 14.43 |
+| 0.5.56 | C | 3.46 | 11.14 |
+| 0.5.56 | C | 3.34 | 11.19 |
+| 0.5.56 | D | 1.61 | 10.77 |
+
+The third row was the first launch after the upgrade. The corresponding
+[earlier installation](#windows-launch-from-the-updated-service) took
+16.52 seconds, with 6.73 seconds showing verification. The old D run
+in this table used an installation that had already launched. Fresh
+profiles do not reset Windows caches. A standalone copy experiment
+could not reproduce the long first D wait consistently. Opening both
+sources and destinations early increased preparation time on D from
+2.24 to 2.69 seconds, so we kept early opens limited to staged files.
+
+Reopening the first C profile took 3.31 seconds with the same service
+PID. We stopped the dedicated services after checking the executable,
+lock, state, sole example project and empty activity lists. We merged
+the later Skills change `4d2a59d4` after the build. The desktop sources
+were identical. The installer uses the earlier plugin selection.
+
+SHA-256 of the unsigned local files
+
+- `Rho-0.5.56-win32-x64.exe`\
+  `62ac3b2e151ce35ebfa9aa3ec9e3caac3e3f38f89d4a64fef31c09d798285992`
+- `Rho-0.5.56-win32-x64.zip`\
+  `8aa4a47aa2a7dc7448726e538c041173d8ef2c03fb0090d142381a0aed47cc26`
