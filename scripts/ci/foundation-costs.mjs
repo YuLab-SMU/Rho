@@ -77,7 +77,8 @@ async function overview(service, person, browser) {
   const measure = await browserMeter(page);
   await page.goto(service.url + '/#project=' + project.id + '&page=overview&panel=none');
   await page.locator('.overview-identity').waitFor();
-  await page.getByRole('button', { name: 'Connection & access', exact: true }).click();
+  await page.locator('.rail-settings-btn').click();
+  await page.locator('.nav-tools-pop .nav-tools-conn-main').click();
   const fileCount = page.locator('.nav-source .nav-row-count').first();
   const traffic = await measure(async () => {
     results.reads = await measureWrites(project.root, async () => {
