@@ -665,6 +665,7 @@ export class RhoService {
     return this;
     } catch (e) {
       if (this.server.listening) await new Promise<void>(resolve => this.server.close(() => resolve()));
+      await this.state.settleAcquisitions();
       for (const layout of this.plugins.records.values()) await layout.store.close().catch(() => {});
       this.plugins.records.clear();
       await this.state.close(); throw e;
@@ -1328,6 +1329,9 @@ export class RhoService {
     const idle = setInterval(() => this.server.closeIdleConnections(), 25);
     await closed; clearInterval(idle);
     await workersClosed;
+    // A first Windows start can still be importing the bundled example.
+    // Let it finish registering its store before closing project resources.
+    await this.state.settleAcquisitions();
     // A message being answered is stopped and recorded as stopped; the conversation continues
     // after the next start, and nothing is sent again on its behalf.
     const cleanup = new Shutdown();

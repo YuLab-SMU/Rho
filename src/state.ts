@@ -378,7 +378,17 @@ export class State {
     const registered: Project = { ...project, id, root };
     const earlier = this.projects.find(p => p.id === id);
     if (earlier) return earlier;
-    await this.acquire(registered);
+    if (process.platform === 'win32' && !this.acquired.has(id)) {
+      // Only the newly copied example can overlap its first database import
+      // with desktop startup. Validate the volume and take the project lease
+      // before listing it. Project access still awaits the full acquisition.
+      const claim = await this.claimProject(registered);
+      const opening = this.initializeProject(registered, claim);
+      this.acquired.set(id, opening);
+      // Keep the original failure for project access, even if nobody has
+      // selected the example yet. Do not silently restart a failed import.
+      void opening.catch(() => {});
+    } else await this.acquire(registered);
     this.projects.push(registered);
     await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
     return registered;
@@ -467,17 +477,20 @@ export class State {
   acquire(project: Project) {
     const existing = this.acquired.get(project.id);
     if (existing) return existing;
-    const pending = this.acquireProject(project).catch(error => {
+    const pending = this.claimProject(project).then(claim => this.initializeProject(project, claim)).catch(error => {
       this.acquired.delete(project.id);
       throw error;
     });
     this.acquired.set(project.id, pending);
     return pending;
   }
-  private async acquireProject(project: Project) {
+  private async claimProject(project: Project) {
     await this.checkFormat(project.root);
     const directory = await stateDirectory(project.root, '.rho');
     const release = await lease(directory);
+    return { directory, release };
+  }
+  private async initializeProject(project: Project, { directory, release }: Awaited<ReturnType<State['claimProject']>>) {
     this.projectLeases.set(project.id, release.owns);
     this.leaseIdentities.set(project.id, release.nonce);
     try {
@@ -522,8 +535,11 @@ export class State {
     else await confined(this.root, path.relative(this.root, project.root) || '.');
     await this.acquire(project); return project;
   }
-  async close() {
+  async settleAcquisitions() {
     await Promise.allSettled(this.acquired.values());
+  }
+  async close() {
+    await this.settleAcquisitions();
     for (const release of this.releases.splice(0).reverse()) await release();
     this.projectLeases.clear();
     this.leaseIdentities.clear();

@@ -24,23 +24,32 @@ async function checkVersion(directory) {
   if (result.status !== 0 || result.stdout.trim() !== version) throw new Error('Windows Node version check failed.');
 }
 
-// Creating the first process for a new executable blocks the spawning
-// thread on Windows. Keep the verifier's file queue moving in parallel.
-function checkInWorker(directory) {
+// Process creation and synchronous hash updates can each block the
+// verifier's file queue. Wait for worker exit as well as its result.
+function runWorker(data, onBatch) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(__filename, { workerData: { directory } });
-    let failure, checked;
-    worker.once('message', value => { checked = value === version; });
-    worker.once('error', error => { failure = error; });
+    const worker = new Worker(__filename, { workerData: data });
+    let failure, result;
+    worker.on('message', value => {
+      if (failure) return;
+      if (Number.isSafeInteger(value)) {
+        try { onBatch?.(value); }
+        catch (error) { failure = error; }
+      } else result = value;
+    });
+    worker.once('error', error => { failure ??= error; });
     worker.once('exit', code => {
-      if (failure || code || !checked) reject(failure ?? new Error('Windows Node check exited unexpectedly.'));
-      else resolve();
+      const valid = data.directory ? result === version : typeof result === 'string' && /^[a-f0-9]{64}$/.test(result);
+      if (failure || code || !valid) reject(failure ?? new Error('Windows verification worker exited unexpectedly.'));
+      else resolve(result);
     });
   });
 }
 
-async function prepareWithNode(roots, progress, check = checkInWorker) {
-  const { prepareWindows } = require('./runtime.cjs');
+async function prepareWithNode(roots, progress, check = directory => runWorker({ directory })) {
+  const { prepareWindows, windowsFingerprints } = require('./runtime.cjs');
+  const verify = (paths, report, limit) => windowsFingerprints(paths, report, limit,
+    (source, onBatch) => runWorker({ source }, onBatch));
   let pending, directory, failure;
   function copyNode(source, target) {
     // Both names are private to this first copy. Never link to the
@@ -57,7 +66,7 @@ async function prepareWithNode(roots, progress, check = checkInWorker) {
     pending = check(directory).catch(error => { failure = error; });
   }
   let digests;
-  try { digests = await prepareWindows(roots, progress, undefined, copyNode); }
+  try { digests = await prepareWindows(roots, progress, verify, copyNode); }
   finally {
     await pending;
     // Windows may briefly keep the image open after process exit.
@@ -67,5 +76,9 @@ async function prepareWithNode(roots, progress, check = checkInWorker) {
   return digests;
 }
 
-if (require.main === module && workerData) checkVersion(workerData.directory).then(() => parentPort.postMessage(version));
+if (require.main === module && workerData) {
+  const send = value => parentPort.postMessage(value);
+  if (workerData.directory) checkVersion(workerData.directory).then(() => send(version));
+  else require('./runtime.cjs').windowsFingerprint(workerData.source, send).then(send);
+}
 module.exports = { nodeExeSha256, version, prepareWithNode };

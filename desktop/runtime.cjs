@@ -76,58 +76,82 @@ async function windowsFingerprint(root, onBatch, maxPending = 96) {
 
 async function prepareWindows(roots, progress, verify = windowsFingerprints, copyNode) {
   const [root, copyTo] = roots;
-  // A new file's first read-only open can take longer than the copy.
-  // Copy larger files separately so small files need not wait for them.
   const large = [], small = [];
+  const pending = new Set();
+  let openingNode, failure;
   let processed = 0;
   let stopped = false;
+  function stop(error) {
+    if (!stopped) failure = error;
+    stopped = true;
+  }
+  // A first read-only open can be slow on either side of an upgrade.
+  // Close these handles before verification reopens both final trees.
+  async function warm(path) {
+    const handle = await fs.promises.open(path, 'r');
+    await handle.close();
+  }
+  async function warmSource(queue) {
+    while (!stopped && queue.length) await warm(queue.pop().path);
+  }
   async function copy(queue) {
     while (!stopped && queue.length) {
       const { path, header } = queue.pop();
       const target = join(copyTo, header[1]);
       await fs.promises.copyFile(path, target, fs.constants.COPYFILE_EXCL);
-      if (queue === large) {
-        // Overlap the cold open with other copies. Never use this handle
-        // as evidence of integrity. Verification reopens the final tree.
-        const handle = await fs.promises.open(target, 'r');
-        await handle.close();
+      if (stopped) return;
+      if (queue === large) await warm(target);
+      else if (pending.size < 8) {
+        // Never queue small copies behind a slow read. Skip the hint
+        // when all eight slots are busy. Verification still reads every file.
+        const read = warm(target).catch(stop).finally(() => pending.delete(read));
+        pending.add(read);
       }
       if (++processed % 32 === 0) progress?.();
     }
   }
   async function flush() {
     large.sort((a, b) => a.header[2] - b.header[2]);
-    const workers = (queue, limit) => Array.from({ length: Math.min(limit, queue.length) }, () =>
-      copy(queue).catch(error => { stopped = true; throw error; }));
-    // Drain both groups before the caller may discard the staging tree.
-    const results = await Promise.allSettled([...workers(large, 16), ...workers(small, 8)]);
-    for (const result of results) if (result.status === 'rejected') throw result.reason;
+    // On the first launch after installation, medium source files can
+    // still delay the digest. Give larger ones priority in this queue.
+    const originals = small.filter(entry => entry.header[2] >= 8 * 1024).concat(large);
+    const workers = (run, queue, limit) => Array.from({ length: Math.min(limit, queue.length) }, () =>
+      run(queue).catch(stop));
+    // Drain readers and writers before discarding or verifying staging.
+    await Promise.all([
+      ...workers(warmSource, originals, 16), ...workers(copy, large, 16), ...workers(copy, small, 8),
+    ]);
+    await Promise.all(pending);
+    if (stopped) throw failure;
   }
-  for (const entry of entries(root, true)) {
-    if (entry.path) {
-      // bin precedes node_modules. Start the independent Node check
-      // while the rest of the tree is still being enumerated.
-      if (copyNode && entry.header[1] === 'bin/node.exe') {
-        copyNode(entry.path, join(copyTo, entry.header[1]));
+  try {
+    for (const entry of entries(root, true)) {
+      if (stopped) break;
+      if (!entry.path) {
+        fs.mkdirSync(join(copyTo, entry.header[1]));
         processed++;
-        continue;
+      } else if (copyNode && entry.header[1] === 'bin/node.exe') {
+        // Open the installed executable while enumerating node_modules.
+        // The independent version check reads only the private copy.
+        copyNode(entry.path, join(copyTo, entry.header[1]));
+        openingNode = warm(entry.path).catch(stop);
+        processed++;
+      } else {
+        const queue = entry.header[2] >= 16 * 1024 ? large : small;
+        queue.push(entry);
+        // Bound queued path metadata even for an unexpectedly large tree.
+        if (large.length + small.length === 8192) await flush();
       }
-      const queue = entry.header[2] >= 16 * 1024 ? large : small;
-      queue.push(entry);
-      // Bound queued path metadata even for an unexpectedly large tree.
-      if (large.length + small.length === 8192) await flush();
-    } else {
-      fs.mkdirSync(join(copyTo, entry.header[1]));
-      processed++;
     }
-  }
-  await flush();
+    await flush();
+  } finally { await openingNode; }
+  if (stopped) throw failure;
   progress?.();
   // Only the first copy uses a wider read-ahead window on the new tree.
   return verify(roots, progress && (n => progress(n, processed * 2)), 192);
 }
 
-async function windowsFingerprints([source, copy], progress, copyWindow) {
+async function windowsFingerprints([source, copy], progress, copyWindow, readSource = windowsFingerprint) {
   // The two digests are independent. Wait for both readers to release
   // their files before either publishing or discarding the staging tree.
   const completed = [0, 0];
@@ -136,7 +160,7 @@ async function windowsFingerprints([source, copy], progress, copyWindow) {
     progress(completed[0] + completed[1]);
   });
   const [original, retained] = await Promise.allSettled([
-    windowsFingerprint(source, report(0)),
+    readSource(source, report(0)),
     windowsFingerprint(copy, report(1), copyWindow),
   ]);
   if (original.status === 'rejected') throw original.reason;
