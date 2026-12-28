@@ -204,3 +204,44 @@ record budget by one byte blocked both deferred reads. Restoring it
 returned the same bytes. The public host types remained compatible in
 both directions. On macOS 157 focused checks passed with seven Windows
 checks skipped.
+
+## Kernel lifecycle
+
+With one running Python cell and another queued, closing the host left both
+callers waiting for their 15-second timeouts. Detaching released only the
+queued caller. The old host settled the session without waking every caller
+observing its cells. Plugins `9e8f00a` releases those observers after the final
+snapshot. On close the active outcome stayed unknown. On detach the same
+cell remained running and accepted an interrupt after reattachment. Both
+runs retained the queued identity as not run, including on retry.
+
+The checkpoint owner selects the notebook and place, retains receipts and
+schedules automatic saves. Saving and restoring share a bounded runner
+request. A late response can release only its own operation. The host entry
+fell from 1,466 to 992 lines. Public types compiled in both directions.
+On macOS, 169 plugin and 38 application checks passed. Eight Windows checks
+skipped. In Chrome at 390 and 1,320 pixels the failed cell supplied its own
+error to the Agent composer and preserved the existing Chinese draft.
+
+## Engineering baseline
+
+Run `npm run check:engineering` with both source checkouts. It reports
+growth against `scripts/ci/engineering-baseline.json`. The first clean
+snapshot had 788 production files and 194,528 lines, up 141 lines despite
+the smaller Kernel entry. It contained 32 files of at least 1,000 lines,
+eight functions over 800 lines and 171 matching pairs. These are review
+signals. They do not block delivery or justify merging distinct owners.
+
+The report counts physical lines including styles and runner scripts.
+Tests and generated contract types are excluded. TypeScript syntax supplies
+function spans, state and effect calls, JSX attributes including spreads,
+host port names and direct receiver members per operation. Duplicate windows
+start at eight trimmed lines and 100 characters, then expand to at least
+250 characters. Shared contract text can match. The latest commit and
+working tree file counts show the scope of each change separately.
+
+After replaying the affected behavior, compare the candidate from
+`node scripts/ci/engineering.mjs --snapshot` in clean checkouts with the
+reviewed file. Retain improvements and explain any increases before
+updating it. Continue running `npm run check:costs` and `npm run check:pack`
+for runtime and distribution limits.
