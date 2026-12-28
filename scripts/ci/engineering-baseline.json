@@ -1,5 +1,5 @@
 {
-  "totals": {"files":792,"lines":194708,"largeFiles":31,"longFunctions":7,"duplicatePairs":171},
+  "totals": {"files":792,"lines":194708,"largeFiles":31,"longFunctions":7,"duplicatePairs":171,"implementationPairs":28},
   "entries": {
     "src/capture/engine.ts": {"lines":1099,"longest":273},
     "src/conversation-code.ts": {"lines":417,"longest":118,"used":8},

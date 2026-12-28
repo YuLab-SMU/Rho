@@ -29,6 +29,20 @@ test('overlapping duplicate windows yield a single pair with both locations', ()
     [['a', 2, 'b', 1, 12]]);
 });
 
+test('contract text stays in the audit without obscuring shared implementation', () => {
+  const block = Array.from({ length: 10 }, (_, i) => 'const a' + i + ' = sharedValue(' + i + ', otherValue);').join('\n');
+  const sources = new Map([
+    ['plugins/agent/src/contract.ts', block], ['src/presentation-contracts.ts', block],
+    ['packages/contracts/src/helper.ts', block], ['web/helper.ts', block],
+    ['web/i18n/en.ts', block], ['web/main.css', 'body {}'],
+  ]);
+  const { totals, implementation, linesByCategory } = snapshot(sources);
+  assert.equal(totals.duplicatePairs, 10);
+  assert.equal(totals.implementationPairs, 1);
+  assert.deepEqual(implementation, [['packages/contracts/src/helper.ts', 1, 'web/helper.ts', 1, 10]]);
+  assert.deepEqual(linesByCategory, { implementation: 20, contracts: 20, translations: 10, styles: 1 });
+});
+
 test('smaller entry points cannot hide an oversized new helper and an added hook', () => {
   const before = snapshot(new Map([['web/main.tsx', 'function App(){\n  return 1;\n}']]));
   const after = snapshot(new Map([['web/main.tsx', 'function App(){ useState(0); }'],

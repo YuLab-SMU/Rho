@@ -1,7 +1,7 @@
 // Advisory trends for production sources. Run from the same pair of checkouts
 // as verification. The baseline is reviewed separately and never auto-updated.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -90,11 +90,22 @@ const watch = [
   /^plugins\/(?:tables\/src\/ui-(?:grid|figure|object-table)\.|(?:agent|console)\/src\/process-group\.)/,
 ];
 
+// Classify by source path, not by guessing the purpose of individual lines.
+function category(file) {
+  if (/\.css$|\/(?:ui-)?styles\.ts$/.test(file)) return 'styles';
+  if (/\/i18n\/|\/[\w-]*zh-CN\.tsx?$/.test(file)) return 'translations';
+  if (/^src\/contracts\/|\/(?:[\w-]+-)?(?:contracts?|operations)\.ts$/.test(file)) return 'contracts';
+  return 'implementation';
+}
+
 export function snapshot(sources) {
   const entries = {};
   const totals = { files: sources.size, lines: 0, largeFiles: 0, longFunctions: 0, duplicatePairs: 0 };
+  const linesByCategory = {};
   for (const [file, text] of sources) {
     const stats = measure(file, text);
+    const kind = category(file);
+    linesByCategory[kind] = (linesByCategory[kind] ?? 0) + stats.lines;
     totals.lines += stats.lines;
     if (stats.lines >= 1000) totals.largeFiles++;
     totals.longFunctions += stats.longFunctions ?? 0;
@@ -102,7 +113,9 @@ export function snapshot(sources) {
   }
   const pairs = duplicates(sources);
   totals.duplicatePairs = pairs.length;
-  return { totals, entries, pairs };
+  const implementation = pairs.filter(([a, , b]) => category(a) === 'implementation' && category(b) === 'implementation');
+  totals.implementationPairs = implementation.length;
+  return { totals, entries, pairs, implementation, linesByCategory };
 }
 
 export function changes(before, after) {
@@ -117,7 +130,7 @@ export function changes(before, after) {
   return warnings;
 }
 
-function report() {
+export function report(snapshotOnly = false) {
   const sources = new Map(), touched = {};
   for (const [name, cwd] of Object.entries(owners)) {
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -129,19 +142,20 @@ function report() {
     };
     for (const file of [...tracked, ...added].filter(production).sort()) {
       const location = path.join(cwd, file);
-      if (existsSync(location)) sources.set(file, readFileSync(location, 'utf8'));
+      if (existsSync(location) && lstatSync(location).isFile()) sources.set(file, readFileSync(location, 'utf8'));
     }
   }
-  const { totals, entries, pairs } = snapshot(sources);
-  if (process.argv.includes('--snapshot')) {
+  const { totals, entries, pairs, implementation, linesByCategory } = snapshot(sources);
+  if (snapshotOnly) {
     const rows = Object.entries(entries).map(([file, stats]) => '    ' + JSON.stringify(file) + ': ' + JSON.stringify(stats));
     console.log('{\n  "totals": ' + JSON.stringify(totals) + ',\n  "entries": {\n' + rows.join(',\n') + '\n  }\n}');
     return;
   }
   const warnings = changes(JSON.parse(readFileSync(baseline, 'utf8')), { totals, entries });
-  console.log('Engineering trends (advisory)', totals, touched);
+  console.log('Engineering trends (advisory)', totals, linesByCategory, touched);
   for (const warning of warnings) console.log('Review', warning);
-  for (const [a, i, b, j, count] of pairs.slice(0, 5)) console.log('Matching lines', count, a, i, b, j);
+  for (const [a, i, b, j, count] of implementation.slice(0, 5)) console.log('Matching lines', count, a, i, b, j);
+  return { totals, linesByCategory, touched, entries, warnings, pairs };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) report();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) report(process.argv.includes('--snapshot'));

@@ -275,3 +275,29 @@ Build and package budgets passed. History reads used 57 requests in each
 case. All 14 plugin packages passed isolated installation. The default
 desktop test picked a previous Rho 0.5.38 package and failed to find its
 Chinese language control. That package does not contain this change.
+
+## Interpreting the growth report
+
+The first five duplicate matches were contract declarations. The report
+now separates paths for contracts, translations and styles from other
+implementation files. Of 171 matching pairs, 28 are between implementation
+files. The largest spans 59 lines in Agent and Console process handling.
+Classification is by path. A file with mixed content has one category.
+
+`npm run verify` writes `engineering.json` beside the per-commit test
+ledger under `work/verification`. It includes both source identities,
+paths, counts and all duplicate locations. Size warnings and unavailable
+measurements are reported separately from the test outcome.
+
+On application `0e7a6b7c` and Plugins `9e8f00a`, the first clean local run
+passed 441 plugin tests with 12 skips. Application tests had 842 passes,
+four skips and one timeout waiting for a wider table header. Three repeats
+of that resize test passed with the same five-second limit and layout
+checks. Its intermittent cause remains open.
+
+A local Desktop 0.5.54 package built from the same sources with Rho 0.5.50
+passed all four packaged Electron tests and local manifest verification.
+The archive also passed all 24 desktop tests after extraction. Passing
+the physical path of the extracted app resolved two exact-path assertions
+that distinguish the macOS temporary directory from its symlink. No
+installed app was replaced.

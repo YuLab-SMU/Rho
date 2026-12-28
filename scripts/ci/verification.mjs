@@ -56,6 +56,14 @@ async function verify() {
   };
   const file = path.join(root, 'work', 'verification', ledger.rho.commit, 'verification-ledger.json');
   await fs.mkdir(path.dirname(file), { recursive: true });
+  // Inform review without turning size changes into behavioral test results.
+  try {
+    const { report } = await import('./engineering.mjs');
+    const trends = { rho: ledger.rho, plugins: ledger.plugins, ...report() };
+    await fs.writeFile(path.join(path.dirname(file), 'engineering.json'), JSON.stringify(trends, null, 2) + '\n');
+  } catch (error) {
+    console.warn('Engineering trends unavailable', error.message);
+  }
   const subset = ['console', 'agent-describe', 'request-durability', 'verified-artifacts', 'kernel-frames', 'kernel-output-store', 'record-index', 'remote-reattach'];
   for (const [id, cwd, args] of [
     ['rho-tests', root, ['test/*.test.mjs']],
