@@ -26,7 +26,7 @@ function shortAge(iso?: string): string {
   if (!iso) return '';
   const ms = Date.now() - Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
-  if (ms < 60_000) return 'now';
+  if (ms < 60_000) return uiText("just now");
   if (ms < 3_600_000) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
   if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -656,7 +656,7 @@ export function ReviewDrawer({
                 const info = anchorLabelOf(t.anchor, t.source, snapshot.resources);
                 const path = anchorPathOf(t.anchor, t.source, snapshot.resources);
                 const first = t.messages?.[0];
-                const who = first ? collab.agentInfo(first.author) : { name: 'You', markName: 'You', isAgent: false };
+                const who = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: uiText("You"), isAgent: false };
                 const text = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
                 const replyCount = Math.max(0, (t.messages?.length ?? 1) - 1);
                 const resolved = t.status === 'resolved';

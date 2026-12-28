@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launchCaptureBrowser } from '../dist/capture/browser.js';
@@ -86,12 +86,16 @@ test('project rail uses clean neutral default icons, a single New project entry,
   assert.equal(await page.locator('.home-actions button').count(), 1);
   assert.equal(await page.getByRole('button', { name: '打开文件夹…' }).count(), 0);
 
-  // Clicking the single New project button opens the unified Create project modal with inline icon picker + folder options.
+  // Clicking the single New project button opens the unified Create project modal with inline icon picker + a single folder button.
   await page.locator('.rail-add-btn').click();
   const sheet = page.locator('dialog.project-sheet');
   await sheet.waitFor();
   await sheet.getByRole('button', { name: '选择文件夹…', exact: true }).waitFor();
-  await sheet.getByRole('button', { name: '打开文件夹…', exact: true }).waitFor();
+  assert.equal(await sheet.getByRole('button', { name: '打开文件夹…', exact: true }).count(), 0);
+  assert.equal(await sheet.locator('.project-folder-actions button').count(), 1);
+  // Hidden avatar file input must not cause a horizontal scrollbar inside the modal.
+  const sheetOverflow = await sheet.evaluate(el => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  assert.ok(sheetOverflow.scrollWidth <= sheetOverflow.clientWidth, `expected no horizontal overflow in project sheet, got ${JSON.stringify(sheetOverflow)}`);
 
   // Customize project icon & color inline during creation, then create project.
   await sheet.locator('.pa-inline-picker').click();
@@ -105,11 +109,16 @@ test('project rail uses clean neutral default icons, a single New project entry,
   assert.equal(await sheet.isVisible(), true);
 
   await sheet.locator('#sheet-input').fill('Custom-Genome');
-  const customParent = join(root, 'projects-parent');
-  await mkdir(customParent, { recursive: true });
-  service.folderPicker.choose = async () => customParent;
+  const customFolder = join(root, 'existing-materials');
+  await mkdir(customFolder, { recursive: true });
+  await writeFile(join(customFolder, 'counts.csv'), 'gene,v\nA,1\n');
+  service.folderPicker.choose = async () => customFolder;
   await sheet.getByRole('button', { name: '选择文件夹…', exact: true }).click();
-  await sheet.getByRole('radiogroup', { name: '项目存放方式' }).waitFor();
+  const placement = sheet.getByRole('radiogroup', { name: '项目存放方式' });
+  await placement.waitFor();
+  // Even with a custom name and a non-empty folder, direct use stays the default so existing files are not hidden in an empty subfolder.
+  assert.equal(await placement.getByRole('radio', { name: '直接使用这个文件夹' }).isChecked(), true);
+  assert.equal(await placement.getByRole('radio', { name: '在其中新建子文件夹' }).isChecked(), false);
   await sheet.getByRole('button', { name: '创建项目', exact: true }).click();
   await sheet.waitFor({ state: 'hidden' });
 
@@ -119,6 +128,33 @@ test('project rail uses clean neutral default icons, a single New project entry,
   const customClasses = await customAvatar.evaluate(el => [...el.classList]);
   assert.ok(customClasses.includes('tone-iris'), `expected chosen tone-iris, got ${customClasses.join(' ')}`);
   assert.ok(!customClasses.includes('is-plain'), 'customized avatar should render its chosen badge');
+
+  // 2b. Choosing a folder WITHOUT typing a project name works directly and defaults to the folder's name.
+  await page.locator('.rail-add-btn').click();
+  await sheet.waitFor();
+  const folderOnly = join(root, 'folder-only-study');
+  await mkdir(folderOnly, { recursive: true });
+  await writeFile(join(folderOnly, 'readme.txt'), 'hello\n');
+  service.folderPicker.choose = async () => folderOnly;
+  await sheet.getByRole('button', { name: '选择文件夹…', exact: true }).click();
+  await sheet.getByRole('radiogroup', { name: '项目存放方式' }).waitFor();
+  assert.equal(await sheet.locator('#sheet-input').inputValue(), '');
+  assert.equal(await sheet.locator('#sheet-input').getAttribute('placeholder'), 'folder-only-study');
+  assert.equal(await sheet.getByRole('button', { name: '创建项目', exact: true }).isEnabled(), true);
+  await sheet.getByRole('button', { name: '创建项目', exact: true }).click();
+  await sheet.waitFor({ state: 'hidden' });
+  await page.locator('.rail-project', { hasText: 'folder-only-study' }).waitFor();
+
+  // 2c. Filling only a project name WITHOUT choosing a folder falls back to the service default location.
+  await page.locator('.rail-add-btn').click();
+  await sheet.waitFor();
+  await sheet.locator('.project-folder-prompt', { hasText: '默认位置' }).waitFor();
+  await sheet.locator('#sheet-input').fill('Quick-Default-Study');
+  await sheet.locator('.project-path-preview code', { hasText: 'Quick-Default-Study' }).waitFor();
+  assert.equal(await sheet.getByRole('button', { name: '创建项目', exact: true }).isEnabled(), true);
+  await sheet.getByRole('button', { name: '创建项目', exact: true }).click();
+  await sheet.waitFor({ state: 'hidden' });
+  await page.locator('.rail-project', { hasText: 'Quick-Default-Study' }).waitFor();
 
   // 3. Connected and Settings & tools are merged into one control on the rail.
   assert.equal(await page.locator('.rail-connect-btn').count(), 0);

@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { atomicBytes, atomicJson, confined, digest, Fault, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { AddedTo } from './agent-connect.js';
+import { localBrowserId } from './browser-access.js';
+import { defaultProjectFolder } from './foundation.js';
 export interface SourceFolder { id: string; root: string; name: string }
 export interface FolderSelection extends SourceFolder { principalId: string; expiresAt: number }
 export interface Project { id: string; root: string; openedAt: string; nativeSelected?: true; name?: string; sources?: SourceFolder[]; workspace?: true; visibilityRoot?: string; creation?: { id: string; digest: string; author: string }; example?: { version: string } }
@@ -235,10 +237,23 @@ export class State {
         target = await fs.realpath(candidate);
       }
     } else {
-      const base = principal.projectRoot ?? this.root;
+      let base = principal.projectRoot ?? this.root;
+      if (principal.id === localBrowserId) {
+        const defaults = await defaultProjectFolder(this.root);
+        if (defaults.isDefaultHome) {
+          await fs.mkdir(defaults.root, { recursive: true });
+          base = await fs.realpath(defaults.root);
+          nativeSelected = true;
+        }
+      }
       requireThat(!folderName.split(/[\\/]/).some(part => ['.rho', '.git'].includes(part)), 'scope', 'Internal owner state is not a project.');
       const candidate = await confined(base, folderName, true);
       requireThat(!this.isInternalStatePath(candidate) && candidate !== this.directory && !candidate.startsWith(this.directory + path.sep) && !this.directory.startsWith(candidate + path.sep), 'scope', 'Select a project directory that does not contain service credentials or internal state.');
+      if (nativeSelected) {
+        const existingSelected = principal.selectedProjects ?? [];
+        const tentativeId = digest(candidate).slice(0, 32);
+        requireThat(existingSelected.includes(tentativeId) || existingSelected.length < maxProjects, 'limit', 'This tab has reached its selected-project limit. Existing projects remain available.', { limit: 'nativeFolders.maxProjects', maximum: maxProjects });
+      }
       await fs.mkdir(candidate).catch(e => {
         throw e.code === 'EEXIST'
           ? new Fault('conflict', 'A folder with that name already exists; open it instead.', { name: folderName })

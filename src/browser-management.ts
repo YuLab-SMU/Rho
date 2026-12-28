@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import { checkServiceBuildFreshness } from './build-stamp.js';
-import { foundationPathsForState } from './foundation.js';
+import { defaultProjectFolder, foundationPathsForState } from './foundation.js';
 import type { LocalApps } from './local-apps.js';
 import type { LocalMcpSourceId } from './local-mcp/types.js';
 import { inspectRhoProcesses, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
@@ -16,6 +16,8 @@ const routes = [
     invalid: 'MCP management requests use a same-origin JSON POST without URL credentials.' },
   { group: 'processes', limit: 4096, scope: 'Process inspection and management belong to the person at this machine.',
     invalid: 'Process requests use a same-origin JSON POST without URL credentials.' },
+  { group: 'projects', limit: 4096, scope: 'Default project folder settings belong to the person at this machine.',
+    invalid: 'Project default requests use a same-origin JSON POST without URL credentials.' },
 ] as const;
 
 export function managementRoute(pathname: string) {
@@ -27,6 +29,14 @@ export function managementRoute(pathname: string) {
 
 type Body = Record<string, unknown>;
 type Timeout = (ms: number) => void;
+
+export async function manageProjects(action: string, config: { root: string }) {
+  if (action === 'defaults') {
+    const info = await defaultProjectFolder(config.root);
+    return { root: info.root, label: info.label };
+  }
+  requireThat(false, 'not_found', 'Unknown project management action.');
+}
 
 export async function manageApps(action: string, body: Body, apps: LocalApps, projectRoot: () => Promise<string | undefined>, timeout: Timeout) {
   if (action === 'list') return { apps: await apps.list() };

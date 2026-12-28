@@ -9,6 +9,7 @@ import { useCallback, useContext, useEffect, useState, type PointerEvent as Reac
 import { ShellContext } from './shell-services.js';
 import { MapNotes, NotePanel } from './graph-notes.js';
 import { ClaimEvidence } from './graph-findings.js';
+import { claimCheckStatus, claimCheckLabel } from './graph-canvas.js';
 import { openInWorkspace } from './canvas.js';
 import { kindOf, tablePath } from './sources.js';
 import { type IconName, Icon } from './icons.js';
@@ -146,7 +147,21 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
   const kind = directMilestone
     ? (directMilestone.kind === 'decision' ? uiText("Decision") : uiText("Discovery"))
     : openInq ? uiText("Open inquiry") : node ? (node.terminal ? (node.level === 'ask' ? uiText("Terminal") : uiText("Line of work · in a terminal")) : node.level === 'line' && node.quiet ? uiText("Conversation") : levelLabel[node.level]) : talk ? (talk.terminal ? uiText("Terminal") : uiText("Conversation")) : claim ? (claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")) + (" " + uiText("· in the notes")) : fileLabel(category);
-  const icon = openInq ? 'spark' : node ? workIcon(node) : talk ? (talk.terminal ? 'monitor' : 'chat') : claim ? (claim.kind === 'finding' ? 'check' : 'updown') : fileIcon(category);
+  const claimStatus = claim?.kind === 'finding' ? claimCheckStatus(claim) : null;
+  const icon = openInq ? 'spark' : node ? workIcon(node) : talk ? (talk.terminal ? 'monitor' : 'chat') : claim ? (claim.kind === 'finding' ? (claimStatus === 'conflict' || claimStatus === 'unknown' ? 'info' : claimStatus === 'match' ? 'check' : 'document') : 'updown') : fileIcon(category);
+  const headIconTone = target.kind === 'file'
+    ? (category ?? 'other')
+    : node?.level === 'ask'
+      ? 'question'
+      : claimStatus === 'conflict'
+        ? 'bad'
+        : claimStatus === 'unknown'
+          ? 'warn'
+          : claimStatus === 'match'
+            ? 'good'
+            : claimStatus === 'note'
+              ? 'note'
+              : 'run';
 
   return <aside
     className={'graph-inspector' + (minimized ? ' minimized' : '') + (wide ? ' wide' : '') + (resizing ? ' resizing' : '') + (replayBanner?.isLiveReplay ? ' replay-reader' : '')}
@@ -173,7 +188,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     <header className="graph-inspector-head">
       {directMilestone
         ? <span className={'gi-head-dot kind-' + directMilestone.kind} aria-hidden="true"><i /></span>
-        : <span className={'graph-node-icon tone-' + (target.kind === 'file' ? category ?? 'other' : node?.level === 'ask' ? 'question' : 'run')}><Icon name={icon} size={16} stroke={1.8} /></span>}
+        : <span className={'graph-node-icon tone-' + headIconTone}><Icon name={icon} size={16} stroke={1.8} /></span>}
       <div>
         <small>{kind}{directMilestone && mapNotes?.web ? ` · ${mapNotes.web.agent}` : ''}</small>
         <h2 title={title}>{title}</h2>
@@ -310,8 +325,11 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
     {!node.section && !node.quiet && <p className="muted">{uiText("The notes have no section for this work, so nothing says what was concluded from it.")}</p>}
     {claims.length > 0 && <details className="gi-disclosure" open={claims.length <= 4}><summary>{uiText("Concluded in the notes")} ({claims.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-claims">{claims.map(c => {
       const updated = c.trace?.files.filter(f => f.later).length ?? 0;
-      const historyHint = updated > 0 ? uiText("{0} {1} with later updates", updated, updated === 1 ? uiText("file") : uiText("files")) : undefined;
-      return link(c.id, c.kind === 'finding' ? 'check' : 'updown', c.text, historyHint);
+      const historyHint = updated > 0 ? uiText("{0} {1} with later updates", updated, updated === 1 ? uiText("file") : uiText("files")) : '';
+      const status = c.kind === 'finding' ? claimCheckStatus(c) : null;
+      const statusLabel = status ? claimCheckLabel(status) : '';
+      const iconName: IconName = c.kind !== 'finding' ? 'updown' : status === 'conflict' || status === 'unknown' ? 'info' : status === 'match' ? 'check' : 'document';
+      return link(c.id, iconName, c.text, [statusLabel, historyHint].filter(Boolean).join(' · ') || undefined);
     })}</ul></div></details>}
     {files.made.length > 0 && <details className="gi-disclosure" open={files.made.length <= 5}><summary>{uiText("Made")} ({files.made.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations">{files.made.map(f => link(node.id + '|' + f.path, fileIcon(layers.artifacts.get(f.path)?.category ?? null), f.path, f.existing ? uiText("was here before") : undefined))}</ul></div></details>}
     {(into.length > 0 || out.length > 0) && <details className="gi-disclosure"><summary>{into.length > 0 ? uiText("Builds on") : uiText("Built on by")} ({into.length + out.length})</summary><div className="gi-disclosure-body">
@@ -640,7 +658,11 @@ function FileSaid({ path, line, layers, process, node, holds, client, snapshot, 
     </div>
     {related.slice(1).map((t: any) => <button key={t.annotationId} onClick={() => onReview(t.annotationId)}>{uiText("Review:")} {t.messages[0].draft.text.slice(0, 70)}</button>)}
     {node && !node.exists && <p className="muted">{uiText("This file was not in the project folders when they were last read. It may have been moved or removed.")}</p>}
-    {claims.length > 0 && <details className="gi-disclosure"><summary>{uiText("Concluded from it")} ({claims.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-claims">{claims.map(c => <li key={c.id}><button className="graph-link" onClick={() => onSelect(c.id)}><Icon name={c.kind === 'finding' ? 'check' : 'updown'} size={14} /><span>{c.text}</span></button></li>)}</ul></div></details>}
+    {claims.length > 0 && <details className="gi-disclosure"><summary>{uiText("Concluded from it")} ({claims.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-claims">{claims.map(c => {
+      const status = c.kind === 'finding' ? claimCheckStatus(c) : null;
+      const iconName: IconName = c.kind !== 'finding' ? 'updown' : status === 'conflict' || status === 'unknown' ? 'info' : status === 'match' ? 'check' : 'document';
+      return <li key={c.id}><button className="graph-link" onClick={() => onSelect(c.id)}><Icon name={iconName} size={14} /><span>{c.text}</span></button></li>;
+    })}</ul></div></details>}
     {touches.length > 0 && <details className="gi-disclosure"><summary>{uiText("What happened to it")} ({touches.length})</summary><div className="gi-disclosure-body"><ol className="graph-history">{touches.map((t, i) => { const w = layers.nodes.get(t.work), other = lineOf(t.work), basisNote = touchBasisNote(t); return <li key={i} className={t.verb === 'concurrent_changed' ? 'concurrent' : undefined}><time>{clock(t.at)}</time><span>{t.verb === 'concurrent_changed' ? uiText("concurrent change") : t.verb}{basisNote ? ' · ' + basisNote : ''}{other && line && other !== line.id ? (" " + uiText("· in") + " ") + layers.nodes.get(other)!.title : ''}</span>{w && <button className="graph-link" onClick={() => onSelect(w.id)}>{w.title}</button>}</li>; })}</ol></div></details>}
   </>;
 }

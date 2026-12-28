@@ -734,7 +734,7 @@ export function ShellNavigation({
               <span className="nav-review-card-top">
                 <span className="nav-review-dot" aria-hidden="true" />
                 <strong>{uiText("In review")}</strong>
-                <span>{openReviewCount} {openReviewCount === 1 ? 'note' : 'notes'}</span>
+                <span>{openReviewCount === 1 ? uiText("{0} note", openReviewCount) : uiText("{0} notes", openReviewCount)}</span>
               </span>
               {latestReviewLabel && <span className="nav-review-card-sub">{latestReviewLabel}</span>}
             </button>
@@ -979,7 +979,7 @@ export function ShellTopbar({
             studioAddMenu={studioAddMenu}
             layoutTemplatesSection={layoutTemplatesSection}
             onNewWorkspace={onNewWorkspace}
-            showNotes={!link}
+            showNotes={false}
             notesTrigger={notesTrigger}
             notesOpen={notesOpen}
             onToggleNotes={onToggleNotes}

@@ -6,6 +6,8 @@ import { ReviewPanel } from '@rho-workspace/plugin-annotations/ui';
 import { TableComparison } from '@rho-workspace/plugin-tables/ui';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { AgentMarkdown } from './markdown.js';
+import { Icon } from './icons.js';
+import { size } from './project.js';
 import { canCapture } from './canvas.js';
 import { ReviewDialog } from './review-dialog.js';
 import { ReviewMaterials } from './review-materials.js';
@@ -114,6 +116,21 @@ function Related({ client, snapshot, thread, ask }: ReaderProps & {
     {selected && <Reader selected={selected} snapshot={snapshot} client={client} ask={ask} onSelect={setSelected} close={() => setSelected(null)} />}
   </>;
 }
+function translateEvidenceGap(gap: string): string {
+  const excluded = gap.match(/^(.+): known connection or credential file excluded from the default selection\.$/);
+  if (excluded) return uiText("{0}: known connection or credential file excluded from the default selection.", excluded[1]!);
+  const older = gap.match(/^(\d+) older conversation records were outside the observation window\.$/);
+  if (older) return uiText("{0} older conversation records were outside the observation window.", older[1]!);
+  const unavailable = gap.match(/^Selected resource (.+) is unavailable\.$/);
+  if (unavailable) return uiText("Selected resource {0} is unavailable.", unavailable[1]!);
+  if (
+    gap === 'No code version was explicitly retained or linked for this selection.'
+    || gap === 'No captured Rho conversation turn explicitly references this review. Historical native activity is not reconstructed.'
+    || gap === 'Further explicitly referenced resources exceed the 128 file limit.'
+  ) return uiText(gap);
+  return gap;
+}
+
 export function EvidenceExport({
   client,
   projectId,
@@ -129,9 +146,11 @@ export function EvidenceExport({
     [preview, setPreview] = useState<any>(null),
     [result, setResult] = useState<any>(null),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [copied, setCopied] = useState(false);
   async function inspect() {
     setBusy(true);
+    setError('');
     try {
       setPreview(
         await client.call('evidence.preview', { projectId, annotationId })
@@ -142,8 +161,20 @@ export function EvidenceExport({
       setBusy(false);
     }
   }
-  async function save() {
+  useEffect(() => {
+    let active = true;
     setBusy(true);
+    setError('');
+    client.call('evidence.preview', { projectId, annotationId }).then(
+      (value) => { if (active) setPreview(value); },
+      (e: any) => { if (active) setError(e?.message ?? uiText("Could not load evidence preview.")); },
+    ).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [client, projectId, annotationId]);
+  async function save() {
+    if (!preview) return;
+    setBusy(true);
+    setError('');
     try {
       let intent;
       const key = 'rho.evidence.export:' + projectId + ':' + annotationId;
@@ -167,70 +198,148 @@ export function EvidenceExport({
       setBusy(false);
     }
   }
+  async function copyPath() {
+    if (!result?.destination) return;
+    try {
+      await navigator.clipboard.writeText(result.destination + '/index.html');
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {}
+  }
+  async function revealProject() {
+    try {
+      await client.call('project.reveal', { projectId });
+    } catch {}
+  }
+  const decisions = preview?.thread?.decisions ?? [];
   return (
     <ReviewDialog label={uiText("Export evidence")} onClose={onClose}>
-      <button onClick={onClose}>{uiText("Close export")}</button>
-      <h2>{uiText("Export read-only evidence")}</h2>
-      <p>
-        {uiText("Only this question, its replies, decisions and explicitly linked\n        captured files are included. Completeness of the analysis evidence is not established.")}
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <button disabled={busy} onClick={() => void inspect()}>
-        {uiText("Preview included evidence")}
-      </button>
-      {preview && (
-        <>
-          <h3>{uiText("Question and replies")}</h3>
-          {preview.thread.messages.map((m: any) => (
-            <div key={m.id}>
-              <AgentMarkdown text={m.draft.text} streaming={false} />
-            </div>
-          ))}
-          <h3>{uiText("Human decisions")}</h3>
-          {(preview.thread.decisions ?? []).map((d: any) => (
-            <p key={d.id}>
-              {d.status} · {d.reason}
+      <div className="ev-export">
+        <header className="ev-export-head">
+          <div>
+            <h2>{uiText("Export read-only evidence")}</h2>
+            <p className="ev-export-sub">
+              {uiText("Only this question, its replies, decisions and explicitly linked\n        captured files are included. Completeness of the analysis evidence is not established.")}
             </p>
-          ))}
-          <h3>{uiText("Selected files")}</h3>
-          <p>
-            {preview.files.length} {uiText("files ·")} {preview.bytes} {uiText("bytes")}
-          </p>
-          <ul>
-            {preview.files.map((f: any) => (
-              <li key={f.resource.id}>
-                <button onClick={() => setSelected(f.resource)}>
-                  {f.provenance?.transform?.fields
-                    ? uiText("Table differences")
-                    : f.path}
-                </button>{' '}
-                · {f.bytes} {uiText("bytes ·")} {f.resource.version.slice(0, 12)}
-              </li>
-            ))}
-          </ul>
-          {selected && (
-            <Snapshot
-              client={client}
-              projectId={projectId}
-              resource={selected}
-            />
-          )}
-          <h3>{uiText("Evidence gaps")}</h3>
-          <ul>
-            {preview.gaps.map((g: string, i: number) => (
-              <li key={i}>{g}</li>
-            ))}
-          </ul>
-          <button disabled={busy || !!result} onClick={() => void save()}>
-            {uiText("Export this selection")}
+          </div>
+          <button type="button" className="icon-button" aria-label={uiText("Close export")} title={uiText("Close export")} onClick={onClose}>
+            <Icon name="close" size={18} />
           </button>
-        </>
-      )}
-      {result && (
-        <p role="status">
-          {uiText("Saved to")} {result.destination}{uiText(". Open index.html to read it offline.")}
-        </p>
-      )}
+        </header>
+        <div className="ev-export-body">
+          {error && <p className="ev-export-alert" role="alert"><Icon name="info" size={15} /><span>{error}</span></p>}
+          {!preview && busy && <p className="ev-export-loading">{uiText("Reading included evidence…")}</p>}
+          {preview && (
+            <>
+              <section className="ev-export-section">
+                <div className="ev-export-section-head">
+                  <h3>{uiText("Question and replies")}</h3>
+                  <span>{preview.thread.messages.length}</span>
+                </div>
+                <div className="ev-export-messages">
+                  {preview.thread.messages.map((m: any) => (
+                    <div key={m.id} className="ev-export-message">
+                      <AgentMarkdown text={m.draft.text} streaming={false} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+              {decisions.length > 0 && (
+                <section className="ev-export-section">
+                  <div className="ev-export-section-head">
+                    <h3>{uiText("Human decisions")}</h3>
+                    <span>{decisions.length}</span>
+                  </div>
+                  <ul className="ev-export-decisions">
+                    {decisions.map((d: any) => (
+                      <li key={d.id}>
+                        <span className="ev-export-badge">{d.status}</span>
+                        <span>{d.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              <section className="ev-export-section">
+                <div className="ev-export-section-head">
+                  <h3>{uiText("Selected files")}</h3>
+                  <span>{preview.files.length} {preview.files.length === 1 ? uiText("file") : uiText("files")} · {size(preview.bytes)}</span>
+                </div>
+                {preview.files.length > 0 ? (
+                  <ul className="ev-export-files">
+                    {preview.files.map((f: any) => (
+                      <li key={f.resource.id}>
+                        <button type="button" className={'ev-export-file' + (selected?.id === f.resource.id && selected?.version === f.resource.version ? ' active' : '')} onClick={() => setSelected(selected?.id === f.resource.id && selected?.version === f.resource.version ? null : f.resource)}>
+                          <Icon name="file" size={15} />
+                          <code className="ev-export-file-path">{f.provenance?.transform?.fields ? uiText("Table differences") : f.path}</code>
+                          <span className="ev-export-file-meta">{size(f.bytes)} · {f.resource.version.slice(0, 12)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="ev-export-empty">{uiText("No files are explicitly linked to this review.")}</p>
+                )}
+                {selected && (
+                  <div className="ev-export-snap">
+                    <Snapshot
+                      client={client}
+                      projectId={projectId}
+                      resource={selected}
+                    />
+                  </div>
+                )}
+              </section>
+              {preview.gaps.length > 0 && (
+                <section className="ev-export-section ev-export-gaps">
+                  <div className="ev-export-section-head">
+                    <h3><Icon name="info" size={14} />{uiText("Evidence gaps")}</h3>
+                  </div>
+                  <ul>
+                    {preview.gaps.map((g: string, i: number) => (
+                      <li key={i}>{translateEvidenceGap(g)}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+          {result && (
+            <div className="ev-export-done" role="status">
+              <div className="ev-export-done-copy">
+                <Icon name="check" size={15} />
+                <div>
+                  <strong>{uiText("Evidence package saved")}</strong>
+                  <p>{uiText("Saved to")} <code>{result.destination}</code>{uiText(". Open index.html to read it offline.")}</p>
+                </div>
+              </div>
+              <div className="ev-export-done-actions">
+                <button type="button" className="small-button" onClick={() => void copyPath()}>
+                  <Icon name={copied ? 'check' : 'copy'} size={13} />
+                  <span>{copied ? uiText("Copied") : uiText("Copy path")}</span>
+                </button>
+                <button type="button" className="small-button" onClick={() => void revealProject()}>
+                  <Icon name="folder" size={13} />
+                  <span>{uiText("Show folder")}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        <footer className="ev-export-foot">
+          <button type="button" className="ev-export-refresh" disabled={busy} onClick={() => void inspect()}>
+            <Icon name="refresh" size={13} />
+            <span>{preview ? uiText("Refresh preview") : uiText("Preview included evidence")}</span>
+          </button>
+          <div className="ev-export-foot-right">
+            <button type="button" onClick={onClose}>{uiText("Close")}</button>
+            <button type="button" className="primary" disabled={busy || !preview || !!result} onClick={() => void save()}>
+              <Icon name={result ? 'check' : 'download'} size={14} />
+              <span>{result ? uiText("Exported") : uiText("Export this selection")}</span>
+            </button>
+          </div>
+        </footer>
+      </div>
     </ReviewDialog>
   );
 }

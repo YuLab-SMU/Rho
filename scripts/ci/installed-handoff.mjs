@@ -95,7 +95,8 @@ try {
   await shot('recover');
   await diff.getByText('Back to table').click();
   await button('Graph').click();
-  await button('Project notes').click();
+  await page.locator('.command-trigger').first().click();
+  await page.locator('#command-project-notes').click();
   const panel = page.locator('.notes-body'),
     todo = '请独立核对五月，保留两版。';
   await button('Edit').click();
@@ -174,7 +175,8 @@ try {
   checked(cli.claim);
   await button('Hide notes').click();
   await page.reload();
-  await button('Project notes').click();
+  await page.locator('.command-trigger').first().click();
+  await page.locator('#command-project-notes').click();
   for (const item of [todo, response]) {
     await panel.getByText(item).click({ trial: true });
     assert.equal((await fs.readFile(path.join(project, notes), 'utf8')).split(item).length, 2);

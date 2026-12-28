@@ -243,14 +243,14 @@ export function Home({
         onRemove={onRemove ? () => onRemove(menuTarget) : undefined}
       />
     )}
-    {!onCreateProject && sheet && <ProjectSheet client={client} folder={folder} onOpened={onOpened} onAccessEnded={onAccessEnded} onClose={() => { setSheet(false); trigger.current?.focus(); }} />}
+    {!onCreateProject && sheet && <ProjectSheet client={client} folder={folder} projects={projects} onOpened={onOpened} onAccessEnded={onAccessEnded} onClose={() => { setSheet(false); trigger.current?.focus(); }} />}
   </section>;
 }
-const normalizeTitle = (value: string) => value.toLocaleLowerCase().replace(/[\s_-]+/g, '');
-const sameFolderTitle = (a: string, b: string) => !!a && !!b && normalizeTitle(a) === normalizeTitle(b);
+const trimTrailingSlash = (value: string) => value.replace(/[\\/]+$/, '');
+const cachedLocalDefaultFolder = new WeakMap<BrowserClient, Folder>();
 
-export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
-  client: BrowserClient; folder: Folder; onClose: () => void; onOpened: (project: ProjectSummary) => void; onAccessEnded: () => void;
+export function ProjectSheet({ client, folder, projects, onClose, onOpened, onAccessEnded }: {
+  client: BrowserClient; folder: Folder; projects?: ProjectSummary[]; onClose: () => void; onOpened: (project: ProjectSummary) => void; onAccessEnded: () => void;
 }) {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null);
@@ -258,17 +258,36 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
   const [draftAvatar, setDraftAvatar] = useState<ProjectAvatarConfig | null>(null);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [location, setLocation] = useState<FolderSelection | null>(null);
+  const [localDefault, setLocalDefault] = useState<Folder | null>(() =>
+    folder.root ? null : (cachedLocalDefaultFolder.get(client) ?? null),
+  );
   const [folderMode, setFolderMode] = useState<'direct' | 'subfolder'>('direct');
   const [extraSources, setExtraSources] = useState<FolderSelection[]>([]);
   const creation = useRef<{ key: string; changeId: string } | null>(null);
   // A problem names the next step: an alternative action, or what to change before trying again.
   const [failure, setFailure] = useState<Problem | null>(null);
-  const [picking, setPicking] = useState<'location' | 'open' | 'source' | null>(null);
+  const [picking, setPicking] = useState<'location' | 'source' | null>(null);
   const [creating, setCreating] = useState(false);
   const busy = creating || picking !== null;
   const refocus = useRefocus<HTMLButtonElement>(busy);
   useEffect(() => { dialog.current?.showModal(); input.current?.focus(); }, []);
-  const name = value.trim();
+  useEffect(() => {
+    if (folder.root || localDefault) return;
+    const abort = new AbortController();
+    void client.projectDefaults(abort.signal)
+      .then(value => {
+        if (!value?.root) return;
+        const next = { root: value.root, label: value.label || value.root };
+        cachedLocalDefaultFolder.set(client, next);
+        setLocalDefault(next);
+      })
+      .catch(() => {});
+    return () => { abort.abort(); };
+  }, [client, folder.root, localDefault]);
+  const effectiveFolder = folder.root ? folder : (localDefault ?? folder);
+  const typedName = value.trim();
+  const nameOptional = !!location && folderMode === 'direct';
+  const name = typedName || (nameOptional ? location.name : '');
   const invalidName = !!name && (/[\\/]/.test(name) || ['.', '..', '.rho', '.git'].includes(name));
   const check: Problem | null = name.length > 80
     ? { text: t.nameLength, blocks: true }
@@ -276,20 +295,23 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
       ? { text: t.invalidName, blocks: true }
       : null;
   const problem = check ?? failure;
-  const hasLocation = !!location || !!folder.root;
+  const hasLocation = !!location || !!effectiveFolder.root;
   const blocked = picking
     ? t.pickerHint
     : problem?.blocks || failure
       ? ''
       : !name
-        ? t.enterName
+        ? (!location ? t.enterNameOrFolder : t.enterName)
         : !hasLocation
           ? t.chooseLocation
           : '';
   const sep = location?.root.includes('\\') && !location.root.includes('/') ? '\\' : '/';
+  const existingProject = location && folderMode === 'direct'
+    ? (projects?.find(p => trimTrailingSlash(p.root) === trimTrailingSlash(location.root)) ?? null)
+    : null;
   const resolvedPath = location
-    ? (folderMode === 'direct' ? location.root : location.root.replace(/[\\/]+$/, '') + sep + (name || 'new-project'))
-    : (folder.label && name ? folder.label.replace(/[\\/]+$/, '') + '/' + name : folder.label || '');
+    ? (folderMode === 'direct' ? location.root : (name ? location.root.replace(/[\\/]+$/, '') + sep + name : ''))
+    : (effectiveFolder.label && name ? effectiveFolder.label.replace(/[\\/]+$/, '') + '/' + name : '');
   function finishProject(project: ProjectSummary) {
     if (draftAvatar) setProjectAvatar(project.id, draftAvatar);
     onOpened(project);
@@ -304,20 +326,6 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
       setFailure(explain(error?.kind ?? '', error?.message ?? (e instanceof Error ? e.message : t.requestFailed)));
     } finally { setCreating(false); }
   }
-  async function openExistingFolder(from: HTMLButtonElement) {
-    if (busy) return;
-    setPicking('open'); setFailure(null);
-    try {
-      // The OS dialog has its own bounded lifetime. Do not abort after the SDK's
-      // ordinary 30-second read timeout or retry a still-open native window.
-      const result = await client.call('project.pick', {}, new AbortController().signal);
-      if (result.project) finishProject(result.project);
-    } catch (e) {
-      const error = (e as { error?: { kind?: string; message?: string } }).error;
-      if (error?.kind === 'unauthorized') onAccessEnded();
-      else setFailure({ text: t.chooseFailed + (error?.message ? ' ' + error.message : '') });
-    } finally { refocus.current = from; setPicking(null); }
-  }
   async function chooseLocation(from: HTMLButtonElement) {
     setPicking('location'); setFailure(null);
     try {
@@ -325,19 +333,12 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
       if (selection) {
         setLocation(selection);
         setExtraSources(previous => previous.filter(f => f.root !== selection.root));
-        const currentName = value.trim();
-        if (!currentName) {
-          setValue(selection.name);
-          setFolderMode('direct');
-        } else if (selection.empty || sameFolderTitle(selection.name, currentName)) {
-          setFolderMode('direct');
-        } else {
-          setFolderMode('subfolder');
-        }
+        setFolderMode('direct');
       }
     } catch (e) {
       const error = (e as { error?: { kind?: string; message?: string } }).error;
-      if (error?.kind === 'unauthorized') onAccessEnded(); else setFailure({ text: error?.message ?? t.selectFailed });
+      if (error?.kind === 'unauthorized') onAccessEnded();
+      else setFailure({ text: t.chooseFailed + (error?.message ? ' ' + error.message : '') });
     } finally { refocus.current = from; setPicking(null); }
   }
   async function addExtraSource(from: HTMLButtonElement) {
@@ -359,6 +360,10 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || !name || !hasLocation || problem?.blocks) return;
+    if (existingProject) {
+      finishProject(existingProject);
+      return;
+    }
     const sourceSelectionIds = extraSources.filter(f => f.root !== resolvedPath).map(f => f.selectionId);
     const payload = {
       name,
@@ -379,10 +384,10 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
       </div>
       <div className="sheet-body">
         <div className={'field' + (problem ? ' invalid' : '')}>
-          <label htmlFor="sheet-input">{t.projectName}</label>
+          <label htmlFor="sheet-input">{t.projectName}{nameOptional ? t.optional : ''}</label>
           <div className={'project-name-group' + (check ? ' invalid' : '')}>
             <ProjectAvatarPickerButton value={draftAvatar} name={name} disabled={busy} onChange={setDraftAvatar} onOpenChange={setAvatarPickerOpen} />
-            <input id="sheet-input" ref={input} placeholder={t.nameExample} value={value} onChange={e => change(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={!!check} />
+            <input id="sheet-input" ref={input} placeholder={location ? location.name : t.nameExample} value={value} onChange={e => change(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={!!check} />
           </div>
         </div>
         <div className="field">
@@ -409,10 +414,16 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
               </div>
             ) : (
               <div className="project-folder-drop">
-                <p className="project-folder-prompt">{folder.root ? t.defaultFolder(folder.label) : t.whereToSave}</p>
+                {effectiveFolder.root ? (
+                  <p className="project-folder-prompt is-default">
+                    <span className="project-folder-prompt-label">{t.defaultLocation}</span>
+                    <code title={effectiveFolder.root}>{effectiveFolder.label}</code>
+                  </p>
+                ) : (
+                  <p className="project-folder-prompt">{t.whereToSave}</p>
+                )}
                 <div className="project-folder-actions">
                   <ActionButton className="source-add" loading={picking === 'location'} disabled={busy} loadingLabel={t.choosingFolder} onClick={e => void chooseLocation(e.currentTarget)}><Icon name="folder-plus" size={15} stroke={1.7} />{t.chooseFolder}</ActionButton>
-                  <ActionButton className="source-open-existing" loading={picking === 'open'} disabled={busy} loadingLabel={t.choosingFolder} onClick={e => void openExistingFolder(e.currentTarget)}><Icon name="folder" size={15} stroke={1.6} />{t.openFolder}</ActionButton>
                 </div>
               </div>
             )}
@@ -432,7 +443,7 @@ export function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded 
       <div className="sheet-footer">
         <p className="sheet-hint" role="status">{blocked}</p>
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>{t.cancel}</button>
-        <ActionButton type="submit" className="primary" loading={creating} loadingLabel={t.creatingProject} disabled={busy || !name || !hasLocation || !!problem?.blocks}>{t.createProject}</ActionButton>
+        <ActionButton type="submit" className="primary" loading={creating} loadingLabel={t.creatingProject} disabled={busy || !name || !hasLocation || !!problem?.blocks}>{existingProject ? t.openProjectTitle : t.createProject}</ActionButton>
       </div>
     </form>
   </dialog>;

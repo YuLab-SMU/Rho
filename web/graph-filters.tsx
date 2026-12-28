@@ -57,7 +57,11 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
   if (!graph.events.length && !marks.length) return null;
   const files_ = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'edit' || e.action === 'write' || e.action === 'changed')).length;
   const last = Math.max(graph.events.at(-1)?.at ?? 0, marks.at(-1)?.at ?? 0), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 864e5);
-  const lastWords = (days === 0 ? uiText("today") : days === 1 ? uiText("yesterday") : new Date(last).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);
+  const lastWords = days === 0
+    ? uiText("today at {0}", clock(last))
+    : days === 1
+      ? uiText("yesterday at {0}", clock(last))
+      : uiText("{0} at {1}", new Date(last).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }), clock(last));
   const conversations = new Set(turns.filter(t => !t.terminal && !t.person).map(t => t.conversationId)).size, yours = marks.some(m => m.who === 'person') || turns.some(t => t.person || (t.terminal && t.turn.by === personPrincipal));
   const title = !graph.events.length ? uiText("What you did") : yours ? uiText("What you and the Agent did") : uiText("What the Agent did");
   return <section className="project-section work-strip" aria-labelledby="work-strip-title">

@@ -17,7 +17,7 @@ import { type Wire } from '../src/layers-layout.js';
 import { type TimelineChosen, type TimelinePick, Timeline } from './timeline.js';
 import { useImeGuard, isImeComposing } from './platform.js';
 import { ObservationWarning, Inspector } from './graph-inspector.js';
-import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, WorkRow, MiniMap } from './graph-canvas.js';
+import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, WorkRow, MiniMap, claimCheckStatus, claimCheckLabel } from './graph-canvas.js';
 import { Icon } from './icons.js';
 import { claimHistoryNote } from './graph-findings.js';
 import { ReplayUpdateInspector } from './graph-updates.js';
@@ -244,31 +244,48 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
           <span>{smartFold ? uiText("Smart fold") : uiText("Unfolded")}</span>
         </button>}
         {cursor === null && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
-        {cursor === null && layers.claims.length > 0 && <div className="graph-pop-wrap">
-          <button type="button" className={'graph-alert-pill findings' + (drawer === 'findings' ? ' open' : '')} aria-expanded={drawer === 'findings'} onClick={() => setDrawer(drawer === 'findings' ? null : 'findings')}>
-            <Icon name="check" size={13} /><span>{uiText("Findings · {0}", layers.claims.length)}</span>
+        {cursor === null && layers.claims.length > 0 && (() => {
+          const conflictCount = layers.claims.filter(c => c.consistency?.status === 'conflict').length;
+          const unknownCount = layers.claims.filter(c => c.consistency?.status === 'unknown').length;
+          const matchCount = layers.claims.filter(c => c.consistency?.status === 'match').length;
+          const summaryBits = [
+            conflictCount > 0 ? uiText("{0} conflicts", conflictCount) : '',
+            unknownCount > 0 ? uiText("{0} incomplete", unknownCount) : '',
+            matchCount > 0 ? uiText("{0} aligned", matchCount) : '',
+          ].filter(Boolean);
+          return <div className="graph-pop-wrap">
+          <button type="button" className={'graph-alert-pill findings' + (conflictCount > 0 ? ' has-conflict' : unknownCount > 0 ? ' has-unknown' : '') + (drawer === 'findings' ? ' open' : '')} aria-expanded={drawer === 'findings'} onClick={() => setDrawer(drawer === 'findings' ? null : 'findings')}>
+            <Icon name={conflictCount > 0 || unknownCount > 0 ? 'info' : 'check'} size={13} />
+            <span>{uiText("Findings · {0}", layers.claims.length)}</span>
+            {conflictCount > 0 && <b className="findings-pill-badge conflict">{uiText("{0} conflicts", conflictCount)}</b>}
           </button>
           {drawer === 'findings' && <div className="graph-popover findings-popover" role="dialog" aria-label={uiText("Findings & choices")}>
             <div className="graph-popover-head">
               <strong>{uiText("Findings & choices")}</strong>
-              <span>{layers.claims.length}</span>
+              <span>{summaryBits.length ? summaryBits.join(' · ') : layers.claims.length}</span>
               {activeReview && onReview && <button type="button" className="text-button" onClick={() => { setDrawer(null); onReview(activeReview.annotationId); }}>{uiText("Project review")}</button>}
             </div>
             <ul className="graph-popover-list">{layers.claims.map(c => {
               const ownerLine = layers.nodes.get(c.line);
               const hint = claimHistoryNote(c);
+              const status = c.kind === 'finding' ? claimCheckStatus(c) : null;
+              const statusText = status ? claimCheckLabel(status) : '';
               return <li key={c.id}>
-                <button type="button" className={'graph-pop-row' + (selected === c.id ? ' active' : '')} onClick={() => { setDrawer(null); reveal(c.id); }}>
+                <button type="button" className={'graph-pop-row' + (selected === c.id ? ' active' : '')} data-check={status ?? undefined} onClick={() => { setDrawer(null); reveal(c.id); }}>
                   <span className="findings-pop-row-head">
-                    <i className={'tl-chapter-dot kind-' + (c.kind === 'finding' ? 'finding' : 'decision')} aria-hidden="true" />
+                    <i className={'tl-chapter-dot ' + (status ? 'check-' + status : 'kind-decision')} aria-hidden="true" />
                     <span>{c.text}</span>
                   </span>
-                  <small>{[ownerLine ? lineName(ownerLine) : '', hint].filter(Boolean).join(' · ')}</small>
+                  <small className="findings-pop-row-meta">
+                    {statusText && <span className={'findings-pop-status check-' + status}>{statusText}</span>}
+                    {[ownerLine ? lineName(ownerLine) : '', hint].filter(Boolean).join(' · ')}
+                  </small>
                 </button>
               </li>;
             })}</ul>
           </div>}
-        </div>}
+        </div>;
+        })()}
         {historyFiles.length > 0 && <div className="graph-pop-wrap">
           <button type="button" className={'graph-alert-pill history' + (drawer === 'history' ? ' open' : '')} aria-expanded={drawer === 'history'} onClick={() => setDrawer(drawer === 'history' ? null : 'history')}>
             <Icon name="restore" size={13} /><span>{uiText("File history")} · {historyFiles.length}</span>
@@ -422,6 +439,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
               const common = { item, selected: selected === item.id, dimmed: dim(item.id), later: later(item), onSelect: () => setSelected(selected === item.id ? null : item.id), onHover: (on: boolean) => setHovered(on ? item.id : prev => prev === item.id ? null : prev) };
               if (item.kind === 'label') {
                 const labelText = item.ref === 'Used' || item.ref === 'Work' || item.ref === 'Made' || item.ref === 'Concluded'
+                  || item.ref === 'Asked' || item.ref === 'Asked without changing a file' || item.ref === 'Asked or typed' || item.ref === 'Asked or typed without changing a file'
                   ? uiText(item.ref)
                   : item.ref;
                 return <span key={item.id} className="lg-label" style={{ left: item.x, top: item.y, width: item.width }}>{labelText}</span>;
@@ -429,7 +447,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
               if (item.kind === 'file') {
                 const replayHit = !!replayInfo?.touchedPath && replayInfo.lineId === item.line && replayInfo.touchedPath === item.ref;
                 const fileArtifact = newest(item.ref) ?? (item.figure ? ({ id: 'f:' + item.ref, kind: 'file' as const, title: item.ref, at: 0, path: item.ref, events: [] } as GraphNode) : undefined);
-                return <FileCard key={item.id} {...common} replayHit={replayHit} artifact={fileArtifact} category={layers.artifacts.get(item.ref)?.category ?? kindOf(item.ref)} holds={holds(item.ref)} from={item.from ? lineName(layers.nodes.get(item.from)!) : undefined} client={client} snapshot={snapshot} near={near} />;
+                return <FileCard key={item.id} {...common} replayHit={replayHit} artifact={fileArtifact} category={layers.artifacts.get(item.ref)?.category ?? kindOf(item.ref)} holds={holds(item.ref)} from={item.from ? lineName(layers.nodes.get(item.from)!) : undefined} lineSteps={layers.nodes.get(item.line)?.steps} client={client} snapshot={snapshot} near={near} />;
               }
               if (item.kind === 'bundle' && item.column === 'work') {
                 const actIds = item.paths!;

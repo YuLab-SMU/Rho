@@ -237,7 +237,10 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     screen, project, projects, projectVisible: !!projectVisible, snapshot, link, phase, narrow, navigation, sidebarName,
     context, feedbackContext, arrangeable, sessions, canReview, studioOpen, shownProcess, composition,
     installedExtensions, conversations: conversationsList, files: files.files, layoutCommands, theme,
-    sessionTitle, sharedWorkspace, setScreen, showOverview, showSection, showAgentPage, openReviewDrawer: () => reviewNavigation.current(undefined, undefined), plugins,
+    sessionTitle, sharedWorkspace, setScreen, showOverview, showSection, showAgentPage,
+    openReviewDrawer: () => reviewNavigation.current(undefined, undefined),
+    openNotes: !link ? () => { showNotes(true); setContext(false); } : undefined,
+    plugins,
     openSkills: () => showSection(!snapshot || snapshot.catalog.plugins.some(p => p.id === 'skills') ? 'skills' : 'rho-skills'),
     openMcp: !link ? () => showSection('mcp') : undefined,
     openThemeStudio: () => { afterCommands.current = () => setThemeStudioOpen(true); },
@@ -504,7 +507,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     {tableText && tableText.projectId === snapshot?.project.id &&
       <Suspense fallback={null}><TableText client={client} projectId={tableText.projectId} request={tableText} close={() => setTableText(null)} /></Suspense>}
     {createProjectOpen && (
-      <ProjectSheet client={client} folder={folder} onOpened={opened}
+      <ProjectSheet client={client} folder={folder} projects={projects} onOpened={opened}
         onAccessEnded={() => { setCreateProjectOpen(false); useLocalAccess(getLanguage().t.accessEnded); }}
         onClose={() => { setCreateProjectOpen(false); createProjectReturn.current?.focus(); }} />
     )}
@@ -600,7 +603,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
               studioOpen={studioOpen} showViews={!!(studioOpen && snapshot && arrangeable)}
               topbarOpenBtnRef={topbarOpenBtnRef} topbarMenuOpen={topbarMenuOpen} setTopbarMenuOpen={setTopbarMenuOpen}
               studioAddMenu={addMenu(undefined, sharedWorkspace())} layoutTemplatesSection={layoutTemplatesSection}
-              onNewWorkspace={newWorkspace} showNotes={!link} notesTrigger={notesTrigger} notesOpen={notesOpen}
+              onNewWorkspace={newWorkspace} showNotes={false} notesTrigger={notesTrigger} notesOpen={notesOpen}
               onToggleNotes={() => { showNotes(!notesOpen); setContext(false); }}
               showReview={showReviewToggle} reviewTrigger={reviewTrigger} reviewOpen={reviewOpen} reviewCount={reviews}
               onToggleReview={() => { showReview(!reviewOpen); setContext(false); }}

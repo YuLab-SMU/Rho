@@ -5,6 +5,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir, userInfo } from 'node:os';
 import {
+  defaultProjectFolder,
   doctorFoundation,
   ensureFoundationPaths,
   foundationPaths,
@@ -271,5 +272,32 @@ test('secret file input requires private mode and never returns a command-line v
       assert.equal(grant.status, 0, grant.stderr || grant.stdout);
       await assert.rejects(readSecretInput('RHO_API_KEY', { RHO_API_KEY_FILE: secret }), /private file/);
     }
+  } finally { await f.cleanup(); }
+});
+
+test('defaultProjectFolder maps the default hidden ~/.rho root to visible ~/Documents/Rho without mutating disk', async () => {
+  const f = await fixture();
+  try {
+    await fs.mkdir(f.paths.home, { recursive: true });
+    const home = await fs.realpath(f.paths.home);
+    const defaultHidden = path.join(home, '.rho');
+    await fs.mkdir(defaultHidden, { recursive: true });
+    const visible = await defaultProjectFolder(defaultHidden, { RHO_HOME: home });
+    assert.equal(visible.isDefaultHome, true);
+    assert.equal(visible.root, path.join(home, 'Documents', 'Rho'));
+    assert.equal(visible.label, '~/Documents/Rho');
+    // Read-only: must not create ~/Documents/Rho on disk before the user actually creates a project.
+    assert.equal(await fs.access(visible.root).then(() => true, () => false), false);
+
+    // Explicit --root or RHO_PROJECTS_DIR stays pinned to the configured directory.
+    const custom = path.join(home, 'custom-projects');
+    await fs.mkdir(custom, { recursive: true });
+    const explicit = await defaultProjectFolder(custom, { RHO_HOME: home });
+    assert.equal(explicit.isDefaultHome, false);
+    assert.equal(explicit.root, await fs.realpath(custom));
+    assert.equal(explicit.label, '~/custom-projects');
+    const envPinned = await defaultProjectFolder(defaultHidden, { RHO_HOME: home, RHO_PROJECTS_DIR: defaultHidden });
+    assert.equal(envPinned.isDefaultHome, false);
+    assert.equal(envPinned.root, await fs.realpath(defaultHidden));
   } finally { await f.cleanup(); }
 });

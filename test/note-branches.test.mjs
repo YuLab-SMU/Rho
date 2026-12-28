@@ -264,8 +264,12 @@ test('the notes panel preserves a resolution on refresh and requires a new check
   page.on('pageerror', e => errors.push(e.message));
   const button = name => page.getByRole('button', { name, exact: true });
   const open = async () => button('Review 2 branches · 1 conflict').click();
+  const openNotesDrawer = async () => {
+    await page.locator('.command-trigger').first().click();
+    await page.locator('#command-project-notes').click();
+  };
   await page.goto(r.url + '/#project=' + r.projectId + '&page=graph&panel=none');
-  await button('Project notes').click();
+  await openNotesDrawer();
   await open();
   await button('Close').click();
   assert.equal(await r.disk(), base);

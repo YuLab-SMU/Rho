@@ -2660,8 +2660,21 @@
     display: none;
   }
 
+  .conversation .composer-bar {
+    flex-wrap: wrap;
+    gap: 4px 2px;
+  }
+
+  .conversation .composer-bar .setting-chip {
+    padding: 3px 5px;
+    gap: 4px;
+  }
+
   .composer-env-btn {
-    max-width: 124px;
+    flex: 0 0 auto;
+    max-width: 112px;
+    padding: 0 5px;
+    gap: 4px;
   }
 
   .composer-env-btn > svg {
@@ -2669,7 +2682,11 @@
   }
 
   .conversation .composer-bar .summary-model {
-    max-width: clamp(56px, calc(100cqw - 245px), 120px);
+    max-width: clamp(64px, calc(100cqw - 190px), 124px);
+  }
+
+  .composer-bar-right {
+    gap: 2px;
   }
 }
 

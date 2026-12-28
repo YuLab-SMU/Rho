@@ -135,7 +135,7 @@ export function FlowMessage({ message, working }: { message: StudioMessage; work
   return <article className="flow-message" data-answer={message.answer} data-activity={working ? 'running' : undefined} data-prompt={message.prompt || undefined}>
     <time dateTime={new Date(message.at).toISOString()}>{clock(message.at, true)}</time>
     {message.answer ? <StudioAnswer message={message}/> : <div className="flow-words">
-      <strong>{message.author}</strong>
+      <strong>{message.author === 'You' ? uiText("You") : message.author}</strong>
       <div className={long && !open ? 'flow-excerpt' : undefined}><MarkdownBlocks blocks={blocks}/></div>
       {long && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? uiText("Less") : uiText("More")}</button>}
     </div>}

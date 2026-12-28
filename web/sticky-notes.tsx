@@ -15,7 +15,7 @@ function shortClock(iso: string | undefined): string {
   if (!iso) return '';
   const ms = Date.now() - Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
-  if (ms < 45_000) return 'now';
+  if (ms < 45_000) return uiText("just now");
   if (ms < 3_600_000) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
   if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
   return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });

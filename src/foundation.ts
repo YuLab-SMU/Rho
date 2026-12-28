@@ -206,6 +206,25 @@ export function foundationPaths(env: NodeJS.ProcessEnv = process.env): Foundatio
   };
 }
 
+export async function defaultProjectFolder(
+  serviceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ root: string; label: string; isDefaultHome: boolean }> {
+  const fp = foundationPaths(env);
+  const home = await fs.realpath(fp.home).catch(() => path.resolve(fp.home));
+  const resolvedRoot = await fs.realpath(serviceRoot).catch(() => path.resolve(serviceRoot));
+  const resolvedDefaultProjects = await fs.realpath(fp.projects).catch(() => path.resolve(fp.projects));
+  const useVisibleDocuments = !env.RHO_PROJECTS_DIR && resolvedRoot === resolvedDefaultProjects;
+  const rawTarget = useVisibleDocuments ? path.join(home, 'Documents', 'Rho') : resolvedRoot;
+  const target = await fs.realpath(rawTarget).catch(() => rawTarget);
+  const label = target === home
+    ? '~'
+    : target.startsWith(home + path.sep)
+      ? '~/' + path.relative(home, target).split(path.sep).join('/')
+      : target;
+  return { root: target, label, isDefaultHome: useVisibleDocuments };
+}
+
 export function foundationPathsForState(stateDirectory: string, projectsDirectory: string, env: NodeJS.ProcessEnv = process.env) {
   const defaults = foundationPaths(env);
   if (path.resolve(stateDirectory) === path.resolve(defaults.state) && path.resolve(projectsDirectory) === path.resolve(defaults.projects)) return defaults;

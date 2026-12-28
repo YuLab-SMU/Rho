@@ -14,7 +14,7 @@ import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
 import { LocalApps, localAppLimits } from './local-apps.js';
-import { managementRoute, manageApps, manageMcp, manageProcesses } from './browser-management.js';
+import { managementRoute, manageApps, manageMcp, manageProcesses, manageProjects } from './browser-management.js';
 import { LayoutTemplates, layoutTemplateLimits } from './layout-templates.js';
 import { evidenceExportLimits } from './evidence-export.js';
 import { VisualLensService } from './visual/index.js';
@@ -797,6 +797,9 @@ export class RhoService {
         const reply = (value: unknown) => this.json(res, 200, { apiVersion: '2.0', ok: true, value });
         if (route.group === 'processes') {
           return await manageProcesses(route.action, body, this.config, this.url, reply);
+        }
+        if (route.group === 'projects') {
+          return reply(await manageProjects(route.action, this.config));
         }
         const timeout = (ms: number) => { req.setTimeout(ms); res.setTimeout(ms); };
         const projectRoot = async () => typeof body.projectId === 'string' && body.projectId

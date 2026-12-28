@@ -557,3 +557,48 @@ test('project.create works under a ~/.rho default root and creates real folders 
     await fs.rm(outside, { recursive: true, force: true });
   }
 });
+
+test('local default project creation under ~/.rho falls back to visible ~/Documents/Rho and persists across restart', async () => {
+  const base = await fs.realpath(await fs.mkdtemp(temporary('rho-visible-default-')));
+  const dotRhoRoot = path.join(base, '.rho');
+  const stateDir = path.join(base, 'state');
+  await fs.mkdir(dotRhoRoot, { recursive: true });
+  const prevRhoHome = process.env.RHO_HOME;
+  const prevProjectsDir = process.env.RHO_PROJECTS_DIR;
+  process.env.RHO_HOME = base;
+  delete process.env.RHO_PROJECTS_DIR;
+  let service;
+  let restarted;
+  try {
+    service = await new RhoService({ root: dotRhoRoot, stateDir, coreBinary: '/missing', rscript: '/missing' }).start();
+    const defaultsRes = await fetch(new URL('/api/browser/projects/defaults', service.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(defaultsRes.status, 200);
+    const defaultsBody = await defaultsRes.json();
+    assert.equal(defaultsBody.ok, true);
+    assert.equal(defaultsBody.value.root, path.join(base, 'Documents', 'Rho'));
+    assert.equal(defaultsBody.value.label, '~/Documents/Rho');
+    // Reading defaults must stay strictly read-only.
+    assert.equal(await fs.access(defaultsBody.value.root).then(() => true, () => false), false);
+
+    const local = new BrowserClient({ url: service.url });
+    const created = await local.call('project.create', { name: 'AirQuality' });
+    assert.equal(created.root, await fs.realpath(path.join(base, 'Documents', 'Rho', 'AirQuality')));
+    assert.equal(created.nativeSelected, true);
+
+    const port = Number(new URL(service.url).port);
+    await service.close();
+    restarted = await new RhoService({ root: dotRhoRoot, stateDir, port, coreBinary: '/missing', rscript: '/missing' }).start();
+    const listed = await new BrowserClient({ url: restarted.url }).call('project.list', {});
+    assert.ok(listed.some(p => p.id === created.id && p.root === created.root));
+  } finally {
+    await restarted?.close();
+    if (service?.server.listening) await service.close();
+    if (prevRhoHome === undefined) delete process.env.RHO_HOME; else process.env.RHO_HOME = prevRhoHome;
+    if (prevProjectsDir === undefined) delete process.env.RHO_PROJECTS_DIR; else process.env.RHO_PROJECTS_DIR = prevProjectsDir;
+    await fs.rm(base, { recursive: true, force: true });
+  }
+});

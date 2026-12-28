@@ -250,6 +250,23 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
   </div>;
 }
 
+function translateCheckProblem(message: string): string {
+  const missing = message.match(/^Missing or unsupported value for (.+)\.$/);
+  if (missing) return uiText("Missing or unsupported value for {0}.", missing[1]!);
+  const noFilter = message.match(/^No single literal filter declaration in (.+)\.$/);
+  if (noFilter) return uiText("No single literal filter declaration in {0}.", noFilter[1]!);
+  if (
+    message === 'Table unavailable, invalid or over the check limit.'
+    || message === 'Key column unavailable.'
+    || message === 'Multiple rows have this key.'
+    || message === 'Row key not found.'
+    || message === 'Link one method Markdown file and one R script to check filter.'
+    || message === 'The saved script does not declare this output at the checked version.'
+    || message === 'Some declared input versions are unavailable.'
+  ) return uiText(message);
+  return message;
+}
+
 function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
   client: BrowserClient; projectId: string; cursor: number;
   claim: Claim; groups: Map<string, Entry[]>; open: Open;
@@ -265,25 +282,32 @@ function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
   }
   return <section className="finding-check" aria-label={uiText("Finding check")}>
     <h3 data-status={check.status}>{checkLabels[check.status]}</h3>
-    {!!check.fields.length && <table>
+    {!!check.fields.length && <div className="finding-check-table-wrap"><table>
+      <colgroup><col className="fc-col-field" /><col className="fc-col-notes" /><col className="fc-col-table" /><col className="fc-col-status" /></colgroup>
       <thead><tr><th>{uiText("Field")}</th><th>{version('project-notes.md', uiText("Notes"), check.notesSha256)}</th>
         <th>{version(check.table!, uiText("Table"))}</th><th>{uiText("Comparison")}</th></tr></thead>
       <tbody>{check.fields.map(f => <tr key={f.field} data-status={f.status}>
-        <th scope="row">{f.field}</th><td>{f.reported}</td><td>{f.actual ?? '—'}</td>
+        <th scope="row" title={f.field}>{f.field}</th><td title={f.reported}>{f.reported}</td><td title={f.actual ?? undefined}>{f.actual ?? '—'}</td>
         <td>{{ match: uiText("Same"), conflict: uiText("Differs"), unknown: uiText("Unknown") }[f.status]}</td>
       </tr>)}</tbody>
-    </table>}
+    </table></div>}
     {check.table && tableSha && <Execution key={projectId + '/' + check.table + '/' + tableSha}
       client={client} projectId={projectId} cursor={cursor} path={check.table} sha={tableSha} groups={groups} open={open} />}
     {!!check.declarations.length && <div className="finding-declarations">
       <strong>{uiText("Declared filter")}</strong>
       {check.declarations.map(d => {
-        const differs = [d.report === 'conflict' && 'notes', d.table === 'conflict' && 'table'].filter(Boolean);
+        const differsText = d.report === 'conflict' && d.table === 'conflict'
+          ? uiText("· Differs from notes and table")
+          : d.report === 'conflict'
+            ? uiText("· Differs from notes")
+            : d.table === 'conflict'
+              ? uiText("· Differs from table")
+              : '';
         return <span key={d.path}>{version(d.path, basename(d.path)!)} <b>{d.actual ?? uiText("Unknown")}</b>
-          {!!differs.length && <span data-status="conflict"> {uiText("· Differs from")} {differs.join(' and ')}</span>}</span>;
+          {differsText && <span data-status="conflict"> {differsText}</span>}</span>;
       })}
     </div>}
-    {check.problems.map(message => <p data-status="unknown" key={message}>{message}</p>)}
+    {check.problems.map(message => <p data-status="unknown" key={message}>{translateCheckProblem(message)}</p>)}
     <p>{uiText("Compared with saved files.")}{!!check.declarations.length && (" " + uiText("Script declarations do not confirm a run."))}</p>
   </section>;
 }

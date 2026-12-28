@@ -128,3 +128,244 @@ dialog.review-overlay:has(.reader-head) { max-width: 920px; padding: 0 28px 26px
 @container review (max-width: 829px) {
   .review-compose:has(.review-writing) .review-results ul { max-height: 32vh; overflow: auto; }
 }
+
+/* Export read-only evidence dialog */
+dialog.review-overlay:has(.ev-export) {
+  max-width: 680px;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid var(--color-hairline);
+  background: var(--color-surface);
+  box-shadow: var(--color-shadow-lg);
+  overflow: hidden;
+}
+dialog.review-overlay:has(.ev-export)::backdrop {
+  background: var(--color-backdrop);
+  backdrop-filter: blur(2px);
+}
+.ev-export {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 40px);
+  color: var(--color-ink);
+}
+.ev-export-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--color-divider);
+}
+.ev-export-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+.ev-export-sub {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+.ev-export-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 22px 18px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.ev-export-loading, .ev-export-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.ev-export-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-failed) 35%, transparent);
+  background: var(--color-failed-soft);
+  color: var(--color-failed);
+  font-size: 13px;
+}
+.ev-export-alert > svg { flex: none; margin-top: 2px; }
+.ev-export-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ev-export-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ev-export-section-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--color-ink);
+}
+.ev-export-section-head > span {
+  font-size: 12px;
+  color: var(--color-meta);
+  font-variant-numeric: tabular-nums;
+}
+.ev-export-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ev-export-message {
+  padding: 10px 13px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  background: var(--color-well);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.ev-export-message .turn-text { margin: 0; font-size: 13.5px; line-height: 1.55; }
+.ev-export-decisions, .ev-export-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ev-export-decisions li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 9px;
+  font-size: 13px;
+}
+.ev-export-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.ev-export-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 9px;
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.ev-export-file:hover { border-color: var(--color-control-border); background: var(--color-hover); }
+.ev-export-file.active { border-color: var(--color-accent); background: var(--color-selected); }
+.ev-export-file > svg { flex: none; color: var(--color-accent-strong); }
+.ev-export-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--color-ink);
+}
+.ev-export-file-meta {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--color-meta);
+  font-variant-numeric: tabular-nums;
+}
+.ev-export-snap {
+  padding: 12px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 10px;
+  background: var(--color-canvas);
+  max-height: 260px;
+  overflow: auto;
+}
+.ev-export-gaps {
+  padding: 11px 14px;
+  border: 1px solid var(--color-amber-line);
+  border-radius: 10px;
+  background: var(--color-amber-soft);
+}
+.ev-export-gaps h3 { color: var(--color-amber-text); }
+.ev-export-gaps ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+.ev-export-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-verified-text) 32%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-hue-moss) 14%, var(--color-surface));
+}
+.ev-export-done-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.ev-export-done-copy > svg { flex: none; margin-top: 2px; color: var(--color-verified-text); }
+.ev-export-done-copy strong { display: block; font-size: 13px; color: var(--color-ink); }
+.ev-export-done-copy p { margin: 2px 0 0; font-size: 12px; color: var(--color-muted); overflow-wrap: anywhere; }
+.ev-export-done-copy code { font-family: var(--font-mono); font-size: 11.5px; color: var(--color-ink); }
+.ev-export-done-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.ev-export-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 22px;
+  border-top: 1px solid var(--color-hairline);
+  background: var(--color-canvas);
+}
+.ev-export-foot button { display: inline-flex; align-items: center; gap: 6px; }
+.ev-export-foot .ev-export-refresh { border-color: transparent; background: transparent; color: var(--color-muted); padding-inline: 8px; }
+.ev-export-foot .ev-export-refresh:hover:not(:disabled) { background: var(--color-hover); color: var(--color-ink); }
+.ev-export-foot-right { display: inline-flex; align-items: center; gap: 8px; }
+.review-overlay .ev-export-foot button.primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 560;
+}
+.review-overlay .ev-export-foot button.primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+.review-overlay .ev-export-foot button.primary:disabled {
+  background: var(--color-well);
+  border-color: var(--color-hairline);
+  color: var(--color-meta);
+  opacity: 0.72;
+}

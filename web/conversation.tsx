@@ -383,7 +383,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
       <div className="intro-lead">
         {mark && <span className="intro-emblem"><ProviderMark name={mark} size={22} /></span>}
         <p>{uiText("Ask")} {agentName} {uiText("about")} {projectName(snapshot.project)}</p>
-        <small>{uiText("Type")} <code>@</code> {uiText("to reference files, variables, or servers, and")} <code>/</code> {uiText("or")} <code>$</code> {uiText("for skills.")}</small>
+        <small>{uiText("Use")} <code>@</code> {uiText("to reference files, variables, or servers, and")} <code>/</code> {uiText("or")} <code>$</code> {uiText("for skills.")}</small>
       </div>
       <div className="intro-starters" role="group" aria-label={uiText("Suggested prompts")}>
         {introStarters.map(starter => <button key={starter.label} type="button" className="intro-starter" onClick={() => { edit(starter.prompt); setTimeout(() => input.current?.focus()); }}>

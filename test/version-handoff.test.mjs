@@ -152,7 +152,12 @@ test('a fresh Graph tab can read, edit and reopen the handoff without visiting S
   page.setDefaultTimeout(10000);
   await page.goto(url.replace('page=overview', 'page=graph'));
   const button = name => page.getByRole('button', { name, exact: true });
-  await button('Project notes').click();
+  const openNotesDrawer = async () => {
+    await page.locator('.command-trigger').first().click();
+    await page.locator('#command-project-notes').click();
+  };
+  await assert.equal(await page.locator('header.topbar').getByRole('button', { name: 'Project notes' }).count(), 0, 'topbar must not show duplicate Project notes button');
+  await openNotesDrawer();
   const panel = page.locator('.notes-body'), todo = panel.getByText('复核五月和八月。');
   await todo.waitFor();
   // Visible text nodes can still be clipped inside a zero-height scrolling container.
@@ -172,7 +177,7 @@ test('a fresh Graph tab can read, edit and reopen the handoff without visiting S
   assert.equal(saved.dirty, false);
   await button('Hide notes').click();
   await page.reload();
-  await button('Project notes').click();
+  await openNotesDrawer();
   await panel.getByText('保留两版，复核六月。').click({ trial: true });
   const [claim] = (await call('project.graph.read')).claims;
   assert.equal(claim.stale, false);

@@ -148,6 +148,9 @@ export class BrowserClient {
     if (!result.ok) throw new BrowserApiError(result.error);
     return result.value as RhoOutput<M>;
   }
+  async projectDefaults(signal?: AbortSignal): Promise<{ root: string; label: string }> {
+    return this.browserPost('/api/browser/projects/defaults', {}, signal);
+  }
   async processes(input: { scanOs?: boolean } = {}, signal?: AbortSignal): Promise<BrowserProcessReport> {
     return this.browserPost('/api/browser/processes/list', input, signal);
   }

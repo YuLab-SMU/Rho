@@ -158,7 +158,7 @@ test('language is a client preference across project opening, drafts and network
     await button(page, '新建项目').first().click();
     const sheet = page.locator('dialog.project-sheet');
     await sheet.waitFor();
-    const open = button(sheet, '打开文件夹…');
+    const choose = button(sheet, '选择文件夹…');
     let resume;
     const gate = new Promise(resolve => { resume = resolve; });
     // Replace just the host dialog. No native window should steal focus in CI.
@@ -168,17 +168,18 @@ test('language is a client preference across project opening, drafts and network
       if (calls === 2) throw new Fault('unavailable', 'Picker diagnostic');
       return folder;
     };
-    await open.click();
+    await choose.click();
     await sheet.getByText(zhCN.pickerHint).waitFor();
     await capture(page, 'choosing');
     resume();
-    await open.waitFor();
-    await page.waitForFunction(() => document.activeElement?.textContent.includes('打开文件夹'));
-    await open.click();
+    await choose.waitFor();
+    await page.waitForFunction(() => document.activeElement?.textContent.includes('选择文件夹'));
+    await choose.click();
     await sheet.getByRole('alert').filter({ hasText: zhCN.chooseFailed }).waitFor();
     await sheet.getByText(/Picker diagnostic/).waitFor();
     await capture(page, 'picker-failure');
-    await open.click();
+    await choose.click();
+    await button(sheet, '打开项目').click();
     await page.getByText('数据.csv', { exact: true }).first().waitFor();
     assert.equal(calls, 3);
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('project'), project.id);

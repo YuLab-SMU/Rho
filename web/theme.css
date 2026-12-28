@@ -100,7 +100,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 button svg { flex: none; }
 :where(button, summary, a, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 input, select, textarea { min-width: 0; padding: 9px 11px; border: 1px solid var(--color-control-border); border-radius: 7px; background: var(--color-surface); }
-input:not([type=checkbox]):not([type=radio]), textarea { width: 100%; }
+input:not([type=checkbox]):not([type=radio]):not(.visually-hidden), textarea { width: 100%; }
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--color-meta); }
 label { display: flex; flex-direction: column; gap: 7px; font-weight: 500; }
@@ -128,7 +128,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .icon-button { flex: none; width: 34px; height: 34px; min-height: 34px; padding: 0; border: 0; background: transparent; color: var(--color-muted); }
 .icon-button[aria-expanded=true] { background: var(--color-selected); color: var(--color-accent-strong); }
 .small-button { min-height: 29px; padding: 4px 9px; font-size: 12px; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.visually-hidden { position: absolute; inset-inline-start: 0; inset-block-start: 0; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip-link { position: fixed; top: -100px; left: 16px; z-index: 100; background: var(--color-surface); color: var(--color-ink); padding: 10px; }
 .skip-link:focus { top: 12px; }
 /* The frame: a sidebar that says where the person is (the projects, the open project's tasks and
@@ -732,11 +732,12 @@ button.activity-row { justify-content: flex-start; width: 100%; gap: 12px; paddi
 .project-folder-card { width: 100%; border: 1px solid var(--color-hairline); border-radius: 12px; background: color-mix(in srgb, var(--color-well) 70%, var(--color-surface)); padding: 18px 16px; }
 .project-folder-card.has-folder { padding: 12px 14px; background: var(--color-surface); }
 .project-folder-drop { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
-.project-folder-prompt { margin: 0; font-size: 13px; color: var(--color-muted); }
+.project-folder-prompt { margin: 0; max-width: 100%; font-size: 13px; line-height: 1.5; color: var(--color-muted); overflow-wrap: anywhere; }
+.project-folder-prompt.is-default { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 6px; }
+.project-folder-prompt-label { white-space: nowrap; }
+.project-folder-prompt code { font-family: var(--font-mono); font-size: 12px; color: var(--color-ink); overflow-wrap: anywhere; }
 .project-folder-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .project-folder-actions .source-add { border-radius: 999px; padding-inline: 14px; font-weight: 500; }
-.project-folder-actions .source-open-existing { border-radius: 999px; padding-inline: 14px; background: transparent; border-color: var(--color-hairline-strong); color: var(--color-muted); }
-.project-folder-actions .source-open-existing:hover:not(:disabled) { background: var(--color-hover); color: var(--color-ink); }
 .project-folder-picked { display: flex; flex-direction: column; gap: 10px; }
 .project-folder-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .project-folder-row > svg { flex: none; color: var(--color-meta); }

@@ -57,8 +57,26 @@ export function lineFacts(layers: WorkLayers, node: WorkNode) {
   const lineAsks = talksOf(layers, node.id).flatMap(t => t.asks);
   const made = lineFiles(layers, node.id).made.length;
   const asks = lineAsks.filter(ask => !ask.terminal && !ask.person).length;
-  return [asks ? plural(asks, 'message') : '', plural(node.steps, 'step'), made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean);
+  const showSteps = node.steps > 0 || (asks === 0 && made === 0 && findings === 0 && choices === 0);
+  return [asks ? plural(asks, 'message') : '', showSteps ? plural(node.steps, 'step') : '', made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean);
 }
+
+export type ClaimVisualStatus = 'conflict' | 'unknown' | 'match' | 'note';
+export function claimCheckStatus(claim: Claim): ClaimVisualStatus {
+  const status = claim.consistency?.status;
+  if (status === 'conflict' || status === 'unknown' || status === 'match') return status;
+  return 'note';
+}
+export function claimCheckLabel(status: ClaimVisualStatus): string {
+  if (status === 'conflict') return uiText("Conflicting evidence");
+  if (status === 'unknown') return uiText("Check incomplete");
+  if (status === 'match') return uiText("Data aligned");
+  return '';
+}
+const knownWorkTitle = (title: string) =>
+  title === 'Answered' || title === 'Asked' || title === 'Failed' || title === 'Stopped' || title === 'Ended'
+    ? uiText(title)
+    : title;
 
 interface LineReplayBeat { caption: string; isFailed: boolean; action: string; touchedPath: string | null; lineDone: number; lineTotal: number; at: number }
 
@@ -186,7 +204,7 @@ export function WorkRow({ item, node, milestone, selected, dimmed, later, curren
         </span>}
         <strong className="lg-title" title={fullTip}>{cleanTitle}</strong>
         {milestone && milestoneWhisper && <span className="lg-milestone-whisper">{milestoneWhisper}</span>}
-        {!milestone && node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
+        {!milestone && node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {knownWorkTitle(node.title)}</span>}
         {node.level === 'ask' && !item.open && node.answer && <span className="lg-answer">{gist(node.answer)}</span>}
       </span>
       {!milestone && <span className="lg-meta">{meta}</span>}
@@ -194,9 +212,11 @@ export function WorkRow({ item, node, milestone, selected, dimmed, later, curren
   </div>;
 }
 
-export function FileCard({ item, artifact, category, holds, from, client, snapshot, near, selected, dimmed, later, replayHit, onSelect, onHover }: CardProps & { artifact?: GraphNode; category: FileKind; holds?: Holds; from?: string; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; replayHit?: boolean }) {
+export function FileCard({ item, artifact, category, holds, from, lineSteps, client, snapshot, near, selected, dimmed, later, replayHit, onSelect, onHover }: CardProps & { artifact?: GraphNode; category: FileKind; holds?: Holds; from?: string; lineSteps?: number; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; replayHit?: boolean }) {
   const name = item.ref.split('/').at(-1)!, folder = item.ref.includes('/') ? item.ref.split('/').slice(0, -1).join('/') : '';
-  const note = item.unrecorded ? uiText("No recorded step of this line touched it") : from ? (uiText("From") + " ") + from : item.existing ? uiText("Was here before; changed") : holds?.text ?? folder;
+  const note = item.unrecorded
+    ? (lineSteps === 0 ? uiText("Cited in notes · no run recorded") : uiText("No recorded step of this line touched it"))
+    : from ? (uiText("From") + " ") + from : item.existing ? uiText("Was here before; changed") : holds?.text ?? folder;
   const verCount = artifact?.versions?.length ?? 0;
   return <button className={'graph-node lg-file tone-' + (category ?? 'other') + (item.figure ? ' figure' : '') + (replayHit ? ' replay-hit' : '')} data-node={item.id} data-kind="file" style={place(item)} aria-pressed={selected} aria-label={`${fileLabel(category)}: ${item.ref}. ${note}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-missing={item.unrecorded || (artifact && !artifact.exists) || undefined} onClick={onSelect}
@@ -226,20 +246,20 @@ export function ClaimCard({ item, claim, claimInquiry, historyHint, openInquiry,
     </button>;
   }
   if (!claim) return null;
+  const checkStatus = claim.kind === 'finding' ? claimCheckStatus(claim) : null;
   const whisper = historyHint
     || (claimInquiry?.metrics?.length ? claimInquiry.metrics.slice(0, 2).join(' · ') : '')
     || (claim.paths.length ? claim.paths.slice(0, 2).map(p => p.split('/').at(-1)).join(' · ') : '');
-  const rightMeta = claim.consistency?.status === 'match'
-    ? uiText("Data aligned")
-    : claim.paths.length > 0
-      ? plural(claim.paths.length, 'file')
-      : '';
-  return <button className={'graph-node lg-claim kind-' + claim.kind} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}: ${claim.text}`}
+  const statusLabel = checkStatus ? claimCheckLabel(checkStatus) : '';
+  const rightMeta = statusLabel || (claim.paths.length > 0 ? plural(claim.paths.length, 'file') : '');
+  const dotClass = checkStatus ? 'check-' + checkStatus : 'kind-decision';
+  const tagClass = checkStatus ? 'check-' + checkStatus : 'kind-decision';
+  return <button className={'graph-node lg-claim kind-' + claim.kind} data-node={item.id} data-kind={claim.kind} data-check={checkStatus ?? undefined} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}${statusLabel ? ` (${statusLabel})` : ''}: ${claim.text}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
-    <span className={'lg-milestone-dot kind-' + (claim.kind === 'finding' ? 'finding' : 'decision')} aria-hidden="true" />
+    <span className={'lg-milestone-dot ' + dotClass} aria-hidden="true" />
     <span className="lg-text">
-      <span className={'lg-milestone-tag kind-' + (claim.kind === 'finding' ? 'finding' : 'decision')}>
+      <span className={'lg-milestone-tag ' + tagClass}>
         <span>{claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}</span>
         {rightMeta && <small>{rightMeta}</small>}
       </span>
@@ -326,7 +346,7 @@ export function Wires({ layer, muted, scene, items, on, flowing, focusing, label
               <rect x={-pillW / 2} y={-10} width={pillW} height={20} rx={10} />
               <text x={0} y={3.5} textAnchor="middle">{pillText}</text>
             </g>
-          : <text x={mx} y={my - 5} textAnchor="middle">{w.label}</text>)}
+          : <text x={mx} y={my - 5} textAnchor="middle">{w.label === 'cited in notes' || w.label === 'open check' ? uiText(w.label) : w.label}</text>)}
       </g>;
     })}
   </svg>;

@@ -11,7 +11,7 @@ function relativeTime(iso: string | null, now: number): string {
   if (!iso) return '';
   const ms = Math.max(0, now - Date.parse(iso));
   if (!Number.isFinite(ms)) return '';
-  if (ms < 5_000) return 'now';
+  if (ms < 5_000) return uiText("just now");
   if (ms < 60_000) return Math.floor(ms / 1000) + uiText("s ago");
   if (ms < 3_600_000) return Math.floor(ms / 60_000) + uiText("m ago");
   if (ms < 86_400_000) return Math.floor(ms / 3_600_000) + uiText("h ago");
