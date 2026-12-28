@@ -206,7 +206,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   const inFlight = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const {
-    draft, edit, queue, setQueue, waiting, remember, historyIdxRef, historyStashRef,
+    draft, edit, queue, setQueue, restoreQueued, waiting, remember, historyIdxRef, historyStashRef,
     stash, stashOpen, setStashOpen, stashCurrentOrToggle, restoreStash, deleteStash,
   } = useConversationDraft(projectId, openId, input, setProblem);
   const settings = useAgentSettings(client, projectId), [configuring, setConfiguring] = useState(false);
@@ -360,7 +360,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
         ? await client.call('conversation.start', { projectId, changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}), ...(next.backend ? { backend: next.backend } : {}), ...(next.continue ? { continue: next.continue } : {}) })
         : await client.call('conversation.send', { projectId, conversationId: next.conversationId!, changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}), ...(next.continuationOf ? { continuationOf: next.continuationOf } : {}) });
       remember(null);
-      if (!next.continuationOf) edit('');
+      if (!next.continuationOf && !next.queued) edit('');
       if (panel && next.uiContext?.panelSelection === panel.selection) removePanel?.(panel);
       if (next.kind === 'start' && validManualPlace) {
         saveConversationEnv(projectId, reply.conversation.conversationId, validManualPlace);
@@ -371,9 +371,10 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
       else setRead(current => current && current.conversation.conversationId === reply.conversation.conversationId ? { ...current, conversation: reply.conversation, turns: [...current.turns.filter(t => t.id !== reply.turn.id), reply.turn] } : current);
     } catch (error) {
       if (error instanceof BrowserApiError) {
-        // Refused: nothing was started. The words go back into the box.
+        // A refusal returns the message to its original queue or draft.
         remember(null);
-        if (!next.continuationOf) edit(next.text);
+        if (next.queued) restoreQueued({ ...next.queued, text: next.text });
+        else if (!next.continuationOf) edit(next.text);
         setProblem(error.message);
       }
       // A transport error leaves the original request available for explicit Retry.
@@ -384,9 +385,10 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   }
   const useContextFork = Boolean(sessionOpen && session && (!session.continueWith || handoff));
   const blocked = sessionOpen && (!session || (!useContextFork && !!session.open && !copy));
-  function dispatchText(payload: string) {
+  function dispatchText(payload: string, queued?: Pending['queued']) {
     const clean = payload.trim() ? payload : '';
-    if (!clean || panel?.problem) return;
+    if (!clean || panel?.problem || inFlight.current) return;
+    if (queued) setQueue(prev => prev.filter(item => item.id !== queued.id));
     const includeEnv = Boolean(kernelPlaces?.enabled && (isManualEnv || selectedPlaceId !== 'local'));
     const envCtx: UiLocation | undefined = uiContext
       ? { ...uiContext, ...(includeEnv ? { executionPlace: selectedPlaceId } : {}) }
@@ -404,7 +406,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
             ? { session: openId!, copy: true, mode: 'context-fork' }
             : { session: openId!, copy, mode: 'native' },
         }
-      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: location } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: envCtx });
+      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: location, queued } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text: clean, uiContext: envCtx });
     if (attachment) onDetach?.();
   }
   // Consume each rendered draft once, even when two clicks precede the next render.
@@ -430,32 +432,23 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     dispatchText(payload);
   }
   function sendNextQueued() {
-    if (!queue.length || !openId || busy || waiting || blocked) return;
+    if (!queue.length || !openId || sessionOpen || busy || waiting || blocked || panel?.problem) return;
     if (answering) {
       sendNextAfterStopRef.current = true;
       void stop();
       return;
     }
-    const [head, ...rest] = queue;
-    setQueue(rest);
-    dispatchText(head!.text);
+    const { text, ...queued } = queue[0]!;
+    dispatchText(text, queued);
   }
   // Auto-dispatch the next queued follow-up once the active turn finishes (or after explicit Stop & send).
   useEffect(() => {
     const wasAnswering = prevAnsweringRef.current;
     prevAnsweringRef.current = answering;
     if (!wasAnswering || answering) return;
-    if (!openId || sessionOpen || busy || waiting || blocked || !queue.length) {
-      sendNextAfterStopRef.current = false;
-      return;
-    }
     const forced = sendNextAfterStopRef.current;
     sendNextAfterStopRef.current = false;
-    if (forced || last?.state === 'completed') {
-      const [head, ...rest] = queue;
-      setQueue(rest);
-      dispatchText(head!.text);
-    }
+    if (forced || last?.state === 'completed') sendNextQueued();
   }, [answering, last?.state, openId, sessionOpen, busy, waiting, blocked, queue.length]);
   function startQuote(author: string, excerpt: string, turnId?: string) {
     const clean = excerpt.trim().replace(/\n{3,}/g, '\n\n').slice(0, 500);

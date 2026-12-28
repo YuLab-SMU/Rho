@@ -255,6 +255,8 @@ test('Conversation keeps drafts and search local and retries a lost acknowledgem
   const read = conversationId => client.call('conversation.read', { projectId, conversationId });
   for (const id of [first, second]) await expect.poll(async () => (await read(id)).turns.at(-1).state).toBe('completed');
 
+  const slow = await start('slow-queue');
+  await expect.poll(async () => (await read(slow)).turns.at(-1).steps.length).toBeGreaterThan(0);
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
@@ -283,9 +285,15 @@ test('Conversation keeps drafts and search local and retries a lost acknowledgem
 
   // The service accepts the turn, but its first acknowledgement never reaches the panel.
   const requests = [];
+  let nextReply = 'drop';
   await page.route('**/api/v2/conversation.send', async route => {
     requests.push(route.request().postDataJSON());
-    if (requests.length > 1) return route.continue();
+    const reply = nextReply;
+    nextReply = 'pass';
+    if (reply === 'pass') return route.continue();
+    if (reply === 'refuse') {
+      return route.fulfill({ status: 409, json: { ok: false, error: { kind: 'conflict', message: 'Queue refusal' } } });
+    }
     await route.fetch();
     await route.abort();
   });
@@ -306,5 +314,35 @@ test('Conversation keeps drafts and search local and retries a lost acknowledgem
   assert.deepEqual((await read(first)).turns.map(turn => turn.text), ['Alpha', '草稿 α']);
   await select('Beta');
   await expect(input).toHaveValue('Keep beta');
+
+  // A queued send must not consume a new draft written while the previous turn runs.
+  await select('slow-queue');
+  await input.fill('Queued follow-up');
+  await page.locator('.composer-send:not(.stop)').click();
+  await expect(page.locator('.composer-queue-row')).toHaveCount(1);
+  await input.fill('Still drafting');
+  nextReply = 'refuse';
+  await page.getByRole('button', { name: 'Stop & send', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await expect(page.locator('.composer-queue-text')).toHaveText('Queued follow-up');
+  await expect(input).toHaveValue('Still drafting');
+  assert.equal((await read(slow)).turns.length, 1);
+
+  // A lost reply belongs to the queued send. Retrying it must preserve the newer draft.
+  nextReply = 'drop';
+  await page.getByRole('button', { name: 'Send now', exact: true }).click();
+  await expect(retry).toBeVisible();
+  await page.reload();
+  await expect(retry).toBeVisible();
+  await expect(input).toHaveValue('Queued follow-up');
+  assert.equal(requests.length, 4);
+  await retry.click();
+  await expect(input).toHaveValue('Still drafting');
+  await expect(page.locator('.composer-queue-row')).toHaveCount(0);
+  assert.equal(requests.length, 5);
+  assert.equal(Object.hasOwn(requests[3], 'queued'), false);
+  assert.deepEqual(requests[4], requests[3]);
+  assert.deepEqual((await read(slow)).turns.map(t => t.text), ['slow-queue', 'Queued follow-up']);
+  if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'conversation-queue-retry.png') });
   assert.deepEqual(errors, []);
 });

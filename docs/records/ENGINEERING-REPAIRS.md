@@ -152,6 +152,13 @@ the same payload and change ID. The service recorded one new turn. Stash,
 search, a second conversation's draft and a running conversation's queue
 survived their respective round trips. The test used a local CLI stand-in.
 
+A later Chrome replay caught a separate loss. With a follow-up queued,
+writing another draft and choosing **Stop & send** cleared the new text.
+Both paths had treated the response as a draft acknowledgement. A queued
+send now keeps its origin in browser storage, outside the service request.
+A refusal restored the queue entry. Losing the next reply, reloading and
+retrying recorded one follow-up and left the new draft intact.
+
 ## Project navigation
 
 The sidebar used separate rename inputs for sessions and manual workspaces.

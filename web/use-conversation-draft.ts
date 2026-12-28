@@ -5,7 +5,7 @@ import type { Backend } from './agent-settings.js';
 import { loadStash, saveStash, type StashEntry } from './composer-refs.js';
 import type { QueuedMessage } from './conversation-tools.js';
 
-export type Pending = { kind: 'start' | 'send'; changeId: string; text: string; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
+export type Pending = { kind: 'start' | 'send'; changeId: string; text: string; queued?: Omit<QueuedMessage, 'text'>; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
 export const stored = (key: string) => { try { return sessionStorage.getItem(key); } catch { return null; } };
 export const store = (key: string, value: string | null) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); return true; } catch { return false; } };
 const loadQueue = (key: string): QueuedMessage[] => {
@@ -56,6 +56,12 @@ export function useConversationDraft(projectId: string, openId: string | null,
     setState(prev => prev.scope !== scope ? prev : {
       ...prev, queue: typeof update === 'function' ? update(prev.queue) : update,
     });
+  }
+  function restoreQueued(message: QueuedMessage) {
+    const prepend = (items: QueuedMessage[]) => [message, ...items.filter(item => item.id !== message.id)];
+    // The user may already have switched away from this conversation.
+    saveQueue(queueKey, prepend(loadQueue(queueKey)));
+    setQueue(prepend);
   }
   function remember(next: Pending | null) {
     store(pendingKey, next && JSON.stringify(next));
@@ -116,7 +122,7 @@ export function useConversationDraft(projectId: string, openId: string | null,
   }
 
   return {
-    draft, edit, queue, setQueue, waiting, remember, historyIdxRef, historyStashRef,
+    draft, edit, queue, setQueue, restoreQueued, waiting, remember, historyIdxRef, historyStashRef,
     stash, stashOpen, setStashOpen, stashCurrentOrToggle, restoreStash, deleteStash,
   };
 }
