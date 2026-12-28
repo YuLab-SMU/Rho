@@ -766,3 +766,108 @@ SHA-256 of the unsigned local files
   `62ac3b2e151ce35ebfa9aa3ec9e3caac3e3f38f89d4a64fef31c09d798285992`
 - `Rho-0.5.56-win32-x64.zip`\
   `8aa4a47aa2a7dc7448726e538c041173d8ef2c03fb0090d142381a0aed47cc26`
+
+### Preparing the Windows runtime and connecting to the service
+
+On December 28–29 we traced Desktop 0.5.56 on the same Windows 11 x64
+workstation. With a fresh profile on C, the runtime was published at
+6.01 seconds. Electron showed Connecting at 6.84, the service wrote
+its connection file at 9.68 and the example was selectable at 10.77.
+The on-screen verification interval includes some launcher time.
+We therefore recorded both screen transitions and publication.
+
+In a separate instrumented copy the server import took 1.33 seconds.
+We retained the local volume check, example migration and service
+lock. The launcher saw the ready line about 0.13 seconds after the
+service announcement. Opening every small file early or adding more
+copy workers did not improve total preparation.
+
+- Desktop on Windows starts preparing the runtime while the progress page
+  loads. Both must succeed before publication. A late page receives
+  the most recent progress. A window failure cancels preparation.
+- The Windows packager excludes TypeScript declarations from the
+  private runtime before computing its digest. The npm archive and
+  offline installation still contain the declarations.
+  All 3,605 retained Rho files matched the offline installation byte
+  for byte. All 914 omitted files were declarations. With Node, Core
+  and their licenses the service contains 3,610 files, down from
+  4,522 in 0.5.56.
+- Browser capture loads Playwright on demand. The local MCP route
+  loads configuration parsers after authentication. Link extraction
+  no longer imports the Markdown parser. Graph reads and synthesis
+  load note parsing when needed. The server import trace went from
+  676 resolved modules to 385. A quiet Windows launch with a fresh
+  log checks for readiness every 50 ms for the first five seconds,
+  then every 250 ms. The startup timeout and service checks are unchanged.
+
+The [previous CI run](https://github.com/YuLab-SMU/Rho/actions/runs/52327295454)
+passed Windows, Linux and documentation. Local build `66b7eae3` differs
+from `2eb10cee` only in versions. It selects Desktop 0.5.57 with Rho
+0.5.53, Plugins `146dd6f` and Core `19b7ed7`.
+
+The first test run lacked the WebUI. Two launcher checks saw HTTP 503
+and a Chrome test timed out. One failed fixture had removed its own lock.
+We identified and stopped that empty test process and changed the test
+to retain the matching PID before asserting readiness. After building
+the WebUI, 75 checks passed. All 102 checks on the final selection
+passed, including storage recovery, the launcher, capture, MCP, notes
+and graph synthesis. We inspected the Chrome conflict and recovery
+screens. Closing the extracted client while copying or verifying left
+no staging directory or service. Changing one byte of a staged file
+produced a preparation error and prevented publication and startup.
+
+Both archives passed verification. The unsigned EXE upgraded the per-user
+installation on C. Its application archive and service digest matched
+the build. We used the
+Start menu shortcut and empty profiles. The test PATH excluded both the
+global CLI and PowerShell. Windows UI Automation timed three intervals
+in seconds, from launch until Verifying, then until Connecting, then
+until the example project was selectable. The first includes opening
+the window and the last includes loading the page. The rows show
+Desktop versions 0.5.56 and 0.5.57 in run order, with profiles on the
+system drive C or the data drive D.
+
+| Run | Prep | Verify | Connect | Total |
+| --- | ---: | ---: | ---: | ---: |
+| 56 D | 3.20 | 1.63 | 5.48 | 10.31 |
+| 56 C | 3.76 | 3.40 | 4.02 | 11.18 |
+| 57 D | 2.91 | 4.89 | 4.34 | 12.13 |
+| 57 C | 3.10 | 3.09 | 3.27 | 9.46 |
+| 57 C | 3.17 | 3.27 | 3.26 | 9.70 |
+| 57 D | 3.21 | 1.37 | 4.56 | 9.14 |
+
+On C, preparation and connection together fell from 7.78 seconds to
+6.40 on average, a drop of about 18%. Total time fell from 11.18 to 9.58 seconds.
+The verified runtime appeared at 6.19 seconds on 0.5.56 and at 5.20
+and 5.05 on 0.5.57. The connection file appeared at 9.88 seconds and
+then at 8.27 and 8.49. The project list still took about 1.2 seconds
+after that file appeared. Two earlier 0.5.56 launches overlapped the
+build and took 13.05 seconds on D and 11.80 on C. We excluded both
+from the comparison.
+
+The first D run on 0.5.57 was the first launch after the upgrade.
+The [previous upgrade](#overlapping-slow-file-opens-on-windows)
+took 14.43 seconds on its first launch. Verification still varied by
+several seconds between D runs. Fresh profiles do not reset Windows
+caches. These measurements cover one machine.
+
+Settings & tools showed Connected and the service returned HTTP 200.
+Reopening the first C profile on 0.5.57 took 2.97 seconds and kept
+the same service PID. We checked the lock, executable, project and
+idle state before stopping each dedicated service.
+
+All four Electron tests passed on the extracted app. On the first
+installed run, three passed. The independent 0.5.38 CLI in the reuse
+test could not find PowerShell by name and rejected the local volume
+before launching Desktop. We added the Windows PowerShell directory
+to the test process PATH for the rerun. The installed service uses
+the absolute path and needed no such change in the timed runs.
+All four tests then passed. Desktop reused 0.5.38 with the same PID
+and found its project again after explicitly switching to 0.5.53.
+
+SHA-256 of the unsigned local files
+
+- `Rho-0.5.57-win32-x64.exe`\
+  `9ac59be873cfe57a9f099f7f44d2ec1a6c37f797f0539fd7b7ef48ffcd543111`
+- `Rho-0.5.57-win32-x64.zip`\
+  `469b109e851a6c1020078192accfed657a71a11f9ff55e6fcdf810ebdcfdfbc0`
