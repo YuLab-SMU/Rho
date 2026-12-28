@@ -275,6 +275,30 @@ test('Chrome E2E: Skills moved into Settings menu, MCP management page works end
     await page.locator('.mcp-tool-chip', { hasText: 'query_gene' }).waitFor();
     await snap(page, '02-mcp-management.png');
 
+    const file = path.join(fakeHome, '.claude.json');
+    const external = JSON.stringify({ ...JSON.parse(await fs.readFile(file, 'utf8')), external: 'keep' });
+    await fs.writeFile(file, external);
+    const toggle = page.locator('.mcp-card', { hasText: 'bio-probe' }).getByRole('switch');
+    await toggle.click();
+    await page.locator('.mcp-error', { hasText: '请刷新服务器列表后重试' }).waitFor({ timeout: 5000 });
+    assert.equal(await fs.readFile(file, 'utf8'), external);
+    assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+    await snap(page, '02a-config-conflict.png');
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/api/browser/mcp/list') && r.ok()),
+      page.locator('.mcp-refresh-btn').click(),
+    ]);
+    await page.locator('.mcp-error').waitFor({ state: 'hidden' });
+    await toggle.click();
+    await page.locator('.mcp-switch[aria-checked="false"]').waitFor({ timeout: 5000 });
+    const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    assert.equal(saved.external, 'keep');
+    assert.equal(saved.mcpServers['bio-probe'].disabled, true);
+    assert.equal(saved.mcpServers['bio-probe'].env.API_TOKEN, 'secret-999');
+    await toggle.click();
+    await page.locator('.mcp-switch[aria-checked="false"]').waitFor({ state: 'hidden', timeout: 5000 });
+    await snap(page, '02b-config-recovered.png');
+
     // 4. Open Theme Studio from Settings menu -> apply Nordic Lab seed, customize accent, high contrast, lab grid, save custom theme!
     await page.locator('.nav-tools-trigger').click();
     await page.locator('.theme-studio-launch').click();

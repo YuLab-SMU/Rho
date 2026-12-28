@@ -17,6 +17,14 @@ import { uiText } from './i18n/messages.js';
 import { ActionButton, AnchoredPopover, RollingNumber } from './ui/index.js';
 import './mcp-manage.css';
 
+function editError(error: unknown, fallback: string): string {
+  if (!(error instanceof Error)) return fallback;
+  if (error.message === "MCP configuration changed. Refresh the server list and retry.") {
+    return uiText("MCP configuration changed. Refresh the server list and retry.");
+  }
+  return error.message;
+}
+
 type ScopeFilter = 'all' | 'project' | LocalMcpSourceId;
 type TransportFilter = 'all' | 'stdio' | 'http';
 
@@ -32,6 +40,7 @@ interface EditorState {
   mode: 'create' | 'edit';
   sourceId: LocalMcpSourceId;
   previousName?: string;
+  expectedVersion?: string;
   name: string;
   transport: 'stdio' | 'http' | 'sse';
   command: string;
@@ -292,6 +301,8 @@ export function McpPage({
       .map(src => ({ source: src, items: bySource.get(src.id)! }));
   }, [sources, visibleServers]);
 
+  const sourceVersion = (id: LocalMcpSourceId) => inventory?.sources.find(source => source.id === id)?.version;
+
   function openCreate(defaultSourceId?: LocalMcpSourceId) {
     const pickSource: LocalMcpSourceId = defaultSourceId
       ?? (scopeFilter !== 'all' && scopeFilter !== 'project' && writableSources.some(s => s.id === scopeFilter)
@@ -319,6 +330,7 @@ export function McpPage({
     setEditorError('');
     setEditor({
       mode: 'edit',
+      expectedVersion: sourceVersion(server.sourceId),
       sourceId: server.sourceId,
       previousName: server.name,
       name: server.name,
@@ -358,6 +370,7 @@ export function McpPage({
     const payload: SaveLocalMcpInput = {
       projectId: project.id,
       sourceId: editor.sourceId,
+      expectedVersion: editor.mode === 'edit' ? editor.expectedVersion : sourceVersion(editor.sourceId),
       name: editor.name.trim(),
       ...(editor.mode === 'edit' && editor.previousName ? { previousName: editor.previousName } : {}),
       transport: editor.transport,
@@ -383,7 +396,7 @@ export function McpPage({
         ? uiText("Saved MCP server “{0}”.", payload.name)
         : uiText("Added MCP server “{0}”.", payload.name));
     } catch (error) {
-      setEditorError(error instanceof Error ? error.message : uiText("Could not save MCP server."));
+      setEditorError(editError(error, uiText("Could not save MCP server.")));
     } finally {
       setSaving(false);
     }
@@ -395,6 +408,7 @@ export function McpPage({
     setProblem('');
     try {
       const next = await client.localMcpToggle({
+        expectedVersion: sourceVersion(server.sourceId),
         projectId: project.id,
         sourceId: server.sourceId,
         name: server.name,
@@ -405,7 +419,7 @@ export function McpPage({
         ? uiText("Enabled “{0}” in {1}.", server.name, server.sourceLabel)
         : uiText("Disabled “{0}” in {1}.", server.name, server.sourceLabel));
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : uiText("Could not update MCP server."));
+      setProblem(editError(error, uiText("Could not update MCP server.")));
     } finally {
       setToggling(prev => { const n = new Set(prev); n.delete(server.id); return n; });
     }
@@ -417,6 +431,7 @@ export function McpPage({
     setProblem('');
     try {
       const next = await client.localMcpRemove({
+        expectedVersion: sourceVersion(server.sourceId),
         projectId: project.id,
         sourceId: server.sourceId,
         name: server.name,
@@ -425,7 +440,7 @@ export function McpPage({
       setConfirmRemoveId(null);
       showNotice(uiText("Removed “{0}” from {1}.", server.name, server.sourceLabel));
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : uiText("Could not remove MCP server."));
+      setProblem(editError(error, uiText("Could not remove MCP server.")));
     } finally {
       setRemoving(null);
     }
@@ -462,6 +477,8 @@ export function McpPage({
     setProblem('');
     try {
       const next = await client.localMcpSync({
+        expectedVersion: target.version,
+        fromVersion: sourceVersion(server.sourceId),
         projectId: project.id,
         fromSourceId: server.sourceId,
         toSourceId: target.id,
@@ -471,7 +488,7 @@ export function McpPage({
       setSyncMenuServer(null);
       showNotice(uiText("Synced “{0}” to {1}.", server.name, target.label));
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : uiText("Could not sync MCP server."));
+      setProblem(editError(error, uiText("Could not sync MCP server.")));
     } finally {
       setSyncBusy(false);
     }

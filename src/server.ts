@@ -870,6 +870,7 @@ export class RhoService {
           const envMap = body.env && typeof body.env === 'object' && !Array.isArray(body.env) ? body.env as Record<string, string | null> : undefined;
           const headersMap = body.headers && typeof body.headers === 'object' && !Array.isArray(body.headers) ? body.headers as Record<string, string | null> : undefined;
           const value = await this.serial('local-mcp', () => saveLocalMcpServer({
+            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
             sourceId: String(body.sourceId ?? '') as LocalMcpSourceId,
             name: String(body.name ?? ''),
             ...(typeof body.previousName === 'string' && body.previousName ? { previousName: body.previousName } : {}),
@@ -888,6 +889,7 @@ export class RhoService {
         if (action === 'toggle') {
           requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string' && typeof body.enabled === 'boolean', 'invalid', 'sourceId, name and enabled are required.');
           const value = await this.serial('local-mcp', () => toggleLocalMcpServer({
+            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
             sourceId: body.sourceId as LocalMcpSourceId,
             name: body.name,
             enabled: body.enabled,
@@ -898,6 +900,7 @@ export class RhoService {
         if (action === 'remove') {
           requireThat(typeof body.sourceId === 'string' && typeof body.name === 'string', 'invalid', 'sourceId and name are required.');
           const value = await this.serial('local-mcp', () => removeLocalMcpServer({
+            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
             sourceId: body.sourceId as LocalMcpSourceId,
             name: body.name,
           }, opts));
@@ -907,6 +910,8 @@ export class RhoService {
         if (action === 'sync') {
           requireThat(typeof body.fromSourceId === 'string' && typeof body.toSourceId === 'string' && typeof body.name === 'string', 'invalid', 'fromSourceId, toSourceId and name are required.');
           const value = await this.serial('local-mcp', () => syncLocalMcpServer({
+            ...(typeof body.expectedVersion === 'string' ? { expectedVersion: body.expectedVersion } : {}),
+            ...(typeof body.fromVersion === 'string' ? { fromVersion: body.fromVersion } : {}),
             fromSourceId: body.fromSourceId as LocalMcpSourceId,
             toSourceId: body.toSourceId as LocalMcpSourceId,
             name: body.name,

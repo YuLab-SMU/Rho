@@ -3660,6 +3660,7 @@ export const zhCN = {
   "Could not save MCP server.": "无法保存 MCP 服务器。",
   "Enabled “{0}” in {1}.": "已在 {1} 中启用“{0}”。",
   "Disabled “{0}” in {1}.": "已在 {1} 中停用“{0}”。",
+  "MCP configuration changed. Refresh the server list and retry.": "MCP 配置已更改。请刷新服务器列表后重试。",
   "Could not update MCP server.": "无法更新 MCP 服务器。",
   "Removed “{0}” from {1}.": "已从 {1} 移除“{0}”。",
   "Could not remove MCP server.": "无法移除 MCP 服务器。",

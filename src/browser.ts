@@ -208,6 +208,7 @@ export interface LocalMcpSourceSummary {
   writable: boolean;
   format: 'mcpServers-json' | 'claude-project-json' | 'opencode-json' | 'codex-toml' | 'dsh-yaml';
   serverCount: number;
+  version?: string;
   problem?: string;
 }
 export interface LocalMcpServerSummary {
@@ -235,6 +236,7 @@ export interface LocalMcpInventory {
   scannedAt: string;
 }
 export interface SaveLocalMcpInput {
+  expectedVersion?: string;
   projectId?: string;
   sourceId: LocalMcpSourceId;
   name: string;
@@ -342,13 +344,13 @@ export class BrowserClient {
   async localMcpSave(input: SaveLocalMcpInput, signal?: AbortSignal): Promise<LocalMcpInventory> {
     return this.browserPost('/api/browser/mcp/save', input as unknown as Record<string, unknown>, signal);
   }
-  async localMcpToggle(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string; enabled: boolean }, signal?: AbortSignal): Promise<LocalMcpInventory> {
+  async localMcpToggle(input: { expectedVersion?: string; projectId?: string; sourceId: LocalMcpSourceId; name: string; enabled: boolean }, signal?: AbortSignal): Promise<LocalMcpInventory> {
     return this.browserPost('/api/browser/mcp/toggle', input, signal);
   }
-  async localMcpRemove(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<LocalMcpInventory> {
+  async localMcpRemove(input: { expectedVersion?: string; projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<LocalMcpInventory> {
     return this.browserPost('/api/browser/mcp/remove', input, signal);
   }
-  async localMcpSync(input: { projectId?: string; fromSourceId: LocalMcpSourceId; toSourceId: LocalMcpSourceId; name: string; targetName?: string }, signal?: AbortSignal): Promise<LocalMcpInventory> {
+  async localMcpSync(input: { expectedVersion?: string; fromVersion?: string; projectId?: string; fromSourceId: LocalMcpSourceId; toSourceId: LocalMcpSourceId; name: string; targetName?: string }, signal?: AbortSignal): Promise<LocalMcpInventory> {
     return this.browserPost('/api/browser/mcp/sync', input, signal);
   }
   async localMcpTest(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<TestLocalMcpResult> {
