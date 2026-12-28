@@ -149,6 +149,27 @@ test('Agent composer menu surfaces installed local ACP & desktop Agents with 1-c
 
   await page.goto(`${service.url}/#project=${project.id}&page=studio&workspace=workspace&panel=agent`);
 
+  // Switching away from a running session must not dispatch its queue into another one.
+  const switchTo = async title => {
+    await page.locator('.conversation-title').click();
+    await page.locator('.history-row').filter({ hasText: title }).click();
+    await expect(page.locator('.conversation-turns')).toContainText(title);
+  };
+  await switchTo('slow:');
+  await page.locator('#conversation-input').fill('Follow up only in the slow session');
+  await page.locator('.composer-send:not(.stop)').evaluate(button => { button.click(); button.click(); });
+  const queued = page.locator('.composer-queue-row');
+  await expect(queued).toHaveCount(1);
+  await switchTo('Summarize');
+  await expect(queued).toHaveCount(0);
+  await switchTo('slow:');
+  await expect(queued.locator('.composer-queue-text')).toHaveText('Follow up only in the slow session');
+  await page.getByRole('button', { name: 'Clear queue' }).click();
+  await page.locator('.conversation-head button[aria-label="New conversation"]').click();
+  await expect(page.locator('.conversation-turns')).toHaveCount(0);
+  const other = await person.call('conversation.read', { projectId: project.id, conversationId: conv1.conversation.conversationId });
+  assert.equal(other.turns.length, 1);
+
   // --- PART 1: Composer `< Agent` menu shows installed local ACP CLIs & external desktop Agents ---
   await page.locator('.setting-chip').first().click();
   await page.locator('[data-row="agent"]').click();
@@ -205,5 +226,85 @@ test('Agent composer menu surfaces installed local ACP & desktop Agents with 1-c
   await runningCard.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(hub.locator('.aah-card.state-running').filter({ hasText: 'slow:' })).toHaveCount(0, { timeout: 10000 });
 
+  assert.deepEqual(errors, []);
+});
+
+test('Conversation keeps drafts and search local and retries a lost acknowledgement under the original identity', { ...stand, timeout: 60_000 }, async t => {
+  let launched;
+  try { launched = await launchCaptureBrowser(); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  const { browser } = launched;
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-conversation-')));
+  await fs.mkdir(path.join(root, 'study'));
+  const claude = await standIn(path.join(root, 'claude.mjs'), fakeClaude, { exe: true });
+  const service = await new RhoService({
+    root, stateDir: path.join(root, '.state'), coreBinary: '/missing', rscript: '/missing',
+    example: false, claude, agentBackend: 'claude-cli',
+  }).start();
+  t.after(async () => {
+    await browser.close();
+    await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const { id: projectId } = await admin.call('project.open', { path: 'study' });
+  const client = new BrowserClient({ url: service.url });
+  const start = async text => (await client.call('conversation.start', { projectId, text, changeId: text })).conversation.conversationId;
+  const first = await start('Alpha');
+  const second = await start('Beta');
+  const read = conversationId => client.call('conversation.read', { projectId, conversationId });
+  for (const id of [first, second]) await expect.poll(async () => (await read(id)).turns.at(-1).state).toBe('completed');
+
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  const input = page.locator('#conversation-input');
+  const select = async title => {
+    await page.locator('.conversation-title').click();
+    await page.locator('.history-row').filter({ hasText: title }).click();
+    await expect(page.locator('.conversation-turns')).toContainText(title);
+  };
+  await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=agent');
+  await select('Alpha');
+  await input.fill('草稿 α');
+  await page.getByRole('button', { name: 'Stash draft', exact: true }).click();
+  await expect(input).toHaveValue('');
+  await page.locator('.conversation button[aria-label^="Stashed drafts"]').click();
+  await expect(input).toHaveValue('草稿 α');
+  await input.press('Control+f');
+  await page.locator('.conv-find-bar input').fill('ALPHA');
+  await expect(page.locator('.turn.is-find-active')).toHaveCount(1);
+  await select('Beta');
+  await expect(page.locator('.conv-find-bar')).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  await input.fill('Keep beta');
+  await select('Alpha');
+  await expect(input).toHaveValue('草稿 α');
+
+  // The service accepts the turn, but its first acknowledgement never reaches the panel.
+  const requests = [];
+  await page.route('**/api/v2/conversation.send', async route => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.locator('.composer-send').evaluate(button => { button.click(); button.click(); });
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect.poll(() => requests.length).toBe(1);
+  await expect(retry).toBeVisible();
+  assert.equal(requests.length, 1);
+  await page.reload();
+  await expect(input).toHaveValue('草稿 α');
+  await expect(retry).toBeVisible();
+  if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, 'conversation-retry.png') });
+  assert.equal(requests.length, 1);
+  await retry.click();
+  await expect(input).toHaveValue('');
+  assert.deepEqual(requests, [requests[0], requests[0]]);
+  assert.equal(requests[0].conversationId, first);
+  assert.deepEqual((await read(first)).turns.map(turn => turn.text), ['Alpha', '草稿 α']);
+  await select('Beta');
+  await expect(input).toHaveValue('Keep beta');
   assert.deepEqual(errors, []);
 });

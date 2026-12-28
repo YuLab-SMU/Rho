@@ -132,3 +132,22 @@ Running the verification script directly in clean checkouts with their
 original plugin pins passed 834 application tests on the first revision's
 rerun and 837 on the second. Each skipped four platform checks and passed
 79 tests in the CI plugin subset with five skips.
+
+## Conversation delivery and history
+
+In Chrome two clicks during the same render issued two sends. While the Agent
+was running, the same clicks queued two messages. In a separate trial the
+service accepted the turn and the browser lost its reply. After reload the
+composer showed the original text read-only with no way to retry.
+
+The composer consumes a draft once. Its project and conversation now scope
+the draft, queue and pending request together. It also reads the previous
+project-wide pending record for the matching conversation. Only the panel
+sends. Reload offers an explicit retry using the saved request. History
+merging, search, scroll tracking and turn rendering no longer run in the
+composer body.
+
+On replay, two clicks made one request and reload made none. Retry sent
+the same payload and change ID. The service recorded one new turn. Stash,
+search, a second conversation's draft and a running conversation's queue
+survived their respective round trips. The test used a local CLI stand-in.
