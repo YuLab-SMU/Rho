@@ -289,7 +289,15 @@ test('desktop shell integrates titlebar, theme sync and window bounds with the c
   // Collapse rail and verify collapsed rail clears macOS traffic lights cleanly.
   await page.locator('.rail-expand-toggle').click();
   await page.locator('.project-rail:not(.expanded)').waitFor();
-  await page.waitForTimeout(240);
+  if (expectedPlatform === 'darwin') {
+    await page.waitForFunction(
+      () => Math.round(document.querySelector('.project-rail')?.getBoundingClientRect().width ?? 0) === 76,
+      null,
+      { timeout: 3000 },
+    );
+  } else {
+    await page.waitForTimeout(240);
+  }
   const collapsedMetrics = await page.evaluate(() => {
     const rail = document.querySelector('.project-rail')?.getBoundingClientRect();
     const railTop = document.querySelector('.rail-top')?.getBoundingClientRect();
