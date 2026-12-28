@@ -355,3 +355,33 @@ test('a replaced table filter ignores a late failure and keeps the current rows 
     await page.locator('.rho-table-chip-clear').click();
     await expect(row).toContainText('row-0');
   }));
+
+test('narrowing a desktop Studio window across 1023px folds navigation for the table while preserving manual reopen', t =>
+  withTable(t, async ({ page, url }) => {
+    await page.goto(url);
+    const id = page.locator('.ag-header-cell[col-id="id"]');
+    await expect(page.getByText('row-1', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.project-rail')).toBeVisible();
+    await page.waitForFunction(() => {
+      const cell = document.querySelector('.ag-header-cell[col-id="id"]');
+      return cell && cell.offsetWidth > 0 && cell.offsetWidth < 180;
+    }, { timeout: 5000 });
+    // Resizing directly from 1040px to 892px crosses 1023px without crossing 767px.
+    await page.setViewportSize({ width: 892, height: 720 });
+    await expect(page.locator('.project-rail')).toHaveCount(0);
+    await page.waitForFunction(() => {
+      const cell = document.querySelector('.ag-header-cell[col-id="id"]');
+      return cell && cell.offsetWidth > 180;
+    }, { timeout: 5000 });
+    // A manual reopen stays open across width tweaks inside 768–1023px.
+    await page.locator('.topbar button[aria-expanded]').first().click();
+    await expect(page.locator('.project-rail')).toBeVisible();
+    await page.setViewportSize({ width: 960, height: 720 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator('.project-rail')).toBeVisible();
+    // Returning to Overview inside 768–1023px keeps navigation visible.
+    await page.locator('.topbar button[aria-expanded]').first().click();
+    await expect(page.locator('.project-rail')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await expect(page.locator('.project-rail')).toBeVisible();
+  }));
