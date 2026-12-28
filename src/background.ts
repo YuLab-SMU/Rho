@@ -189,7 +189,10 @@ export async function startInBackground(args: string[], stateDirectory: string, 
   while (Date.now() - since < waitMs) {
     ready = (await lines(log)).slice(before).find(line => line.startsWith('{"ready"')) ?? '';
     if (ready || exited !== undefined) break;
-    await new Promise(resolve => setTimeout(resolve, 250));
+    // A Windows desktop waiting on a fresh service can otherwise spend
+    // another quarter second on the connecting page after readiness.
+    const interval = process.platform === 'win32' && quiet && !before && Date.now() - since < 5000 ? 50 : 250;
+    await new Promise(resolve => setTimeout(resolve, interval));
   }
   if (!ready) {
     const tail = (await lines(log)).slice(before).slice(-30).join('\n');

@@ -1,7 +1,7 @@
 // Package locally without publishing. Keep the service outside Electron's ASAR.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, Platform, Arch } from 'electron-builder';
@@ -67,7 +67,11 @@ export function desktopBuild(feed, output = 'dist', { install, selection } = pre
         cpSync(runtime.node, join(service, 'bin', spec.node));
         cpSync(runtime.license, join(service, 'NODE-LICENSE'));
         for (const name of ['rho', 'core-' + platform]) {
-          cpSync(join(install, scope, name), join(service, scope, name), { recursive: true, verbatimSymlinks: true });
+          // Omit TypeScript declarations only from the private Windows
+          // runtime, before recording its digest. Keep the npm install intact.
+          const filter = windows && name === 'rho'
+            ? file => !/\.d\.[cm]?ts$/.test(file) || !lstatSync(file).isFile() : undefined;
+          cpSync(join(install, scope, name), join(service, scope, name), { recursive: true, verbatimSymlinks: true, filter });
         }
         if (!windows) symlinkSync('../' + scope + '/rho/dist/cli.js', join(service, 'bin/rho'));
         record(resources, packager.appInfo.version, install, selection, platform, runtime);

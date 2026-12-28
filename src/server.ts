@@ -14,16 +14,7 @@ import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
 import { LocalApps, localAppLimits } from './local-apps.js';
-import {
-  listLocalMcpServers,
-  localMcpLimits,
-  removeLocalMcpServer,
-  saveLocalMcpServer,
-  syncLocalMcpServer,
-  testLocalMcpServer,
-  toggleLocalMcpServer,
-  type LocalMcpSourceId,
-} from './local-mcp.js';
+import type { LocalMcpSourceId } from './local-mcp/types.js';
 import { LayoutTemplates, layoutTemplateLimits } from './layout-templates.js';
 import { evidenceExportLimits } from './evidence-export.js';
 import { VisualLensService } from './visual/index.js';
@@ -860,6 +851,8 @@ export class RhoService {
           const p = await this.state.project(body.projectId, principal).catch(() => null);
           if (p) projectRoot = p.root;
         }
+        const { localMcpLimits, listLocalMcpServers, saveLocalMcpServer, toggleLocalMcpServer,
+          removeLocalMcpServer, syncLocalMcpServer, testLocalMcpServer } = await import('./local-mcp.js');
         const opts = { ...(projectRoot ? { projectRoot } : {}), limits: localMcpLimits };
         if (action === 'list') {
           this.json(res, 200, { apiVersion: '2.0', ok: true, value: await listLocalMcpServers(opts) });

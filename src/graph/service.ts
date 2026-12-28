@@ -28,7 +28,7 @@ import {
 } from '@rho-workspace/plugin-agent/native-sessions';
 import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
-import { linksOf } from '../notes-meaning.js';
+import { linksOf } from '../notes-links.js';
 import { notebookWork } from '../kernel-work.js';
 import { commandWork, type ConsoleCommandRecord, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
 import {
@@ -48,7 +48,7 @@ import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
 import { findingChecks, findingLimits } from './finding-check.js';
 import { ClaimsLedgerStore, type LedgerLimits } from './claims-ledger.js';
 import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
-import { deriveNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
+import type { MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
 import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
 import type { PersonPerspectiveInput, PerspectiveSummary, RecordedDigestBaseline } from '../perspective.js';
@@ -613,6 +613,7 @@ export class WorkLayersService {
     retries: number,
     canPublish: boolean,
   ): Promise<{ hot: HotWorkGraph; projection: ProjectGraphProjection; store: WorkGraphSqliteStore; l2Hit: boolean }> {
+    const { deriveNotesLedger } = await import('./notes-ledger.js');
     const nowMs = Date.now();
     const entry = this.getEntry(project.id, project.root, ports.metadata?.rho);
     const store = entry.store;

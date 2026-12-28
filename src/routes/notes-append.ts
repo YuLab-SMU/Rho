@@ -7,7 +7,7 @@ import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import type { Plugins } from '../plugins.js';
 import type { Principal, Project } from '../state.js';
 import { computeNotesSectionEdit, projectNotesPath, renderNotesAddition, renderNotesSection, singleSessionSection } from '../project-notes.js';
-import { linksOf } from '../notes-meaning.js';
+import { linksOf } from '../notes-links.js';
 import { readColdManagedOperations, type WorkLayersService } from '../graph/service.js';
 
 const chatFillerRe = /(?:^|\n)\s*(?:[-*]\s+)?(?:great question|good question|i['’]d be happy to help|i hope this helps|let me know if you['’]d like|certainly!|sure!|of course!)\b/i;
