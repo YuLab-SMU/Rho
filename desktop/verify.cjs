@@ -1,20 +1,21 @@
 // Only the first Windows copy needs a wider I/O pool. Run the packaged
-// verifier in Electron's own utility process. Never execute a staged file.
+// copy and verification code in Electron's own utility process. Never
+// execute a staged file.
 if (process.parentPort) {
-  const { windowsFingerprints } = require('./runtime.cjs');
+  const { prepareWindows } = require('./runtime.cjs');
   const port = process.parentPort;
   port.once('message', async ({ data: roots }) => {
     // Exit normally once the parent has received the final message.
     port.once('message', () => process.exit(0));
     try {
-      const digests = await windowsFingerprints(roots, processed => port.postMessage({ processed }));
+      const digests = await prepareWindows(roots, (processed = 0, total = 0) => port.postMessage({ processed, total }));
       port.postMessage({ digests });
     } catch (error) {
       port.postMessage({ error: error.message, code: error.code });
     }
   });
 } else {
-  module.exports = async function verifyNewRuntime(roots, report) {
+  module.exports = async function prepareNewRuntime(roots, report) {
     const { utilityProcess } = require('electron');
     return new Promise((resolve, reject) => {
       const child = utilityProcess.fork(__filename, [], {
@@ -26,8 +27,8 @@ if (process.parentPort) {
       child.once('error', () => { failure = new Error('Service verification failed.'); });
       child.on('message', message => {
         if (result || failure) return;
-        if (message.processed) {
-          try { report?.(message.processed); return; }
+        if (Number.isSafeInteger(message.processed)) {
+          try { report?.(message.processed, message.total); return; }
           catch (error) { failure = error; child.kill(); return; }
         } else if (message.error) {
           failure = Object.assign(new Error(message.error), { code: message.code });

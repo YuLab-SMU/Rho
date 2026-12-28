@@ -42,10 +42,9 @@ function fingerprint(root, windows = process.platform === 'win32') {
   return hash.digest('hex');
 }
 
-// Cold opens dominate the first Windows verification. Queue at most 96
-// descriptors per tree, including large files. Wait for the oldest at
-// capacity and stream it through one buffer in the packager's order.
-async function windowsFingerprint(root, onBatch) {
+// Bound outstanding opens and stream the oldest file through one buffer
+// in the packager's order, regardless of the order opens complete in.
+async function windowsFingerprint(root, onBatch, maxPending = 96) {
   const hash = createHash('sha256');
   const chunk = Buffer.allocUnsafe(1024 * 1024);
   const pending = [];
@@ -63,7 +62,7 @@ async function windowsFingerprint(root, onBatch) {
       pending.push(entry.path ? new Promise(done => {
         fs.open(entry.path, 'r', (error, fd) => done({ entry, fd, error }));
       }) : { entry });
-      if (pending.length === 96) await consume();
+      if (pending.length === maxPending) await consume();
     }
     while (pending.length) await consume();
     if (processed % 32) onBatch?.(processed);
@@ -75,27 +74,53 @@ async function windowsFingerprint(root, onBatch) {
   }
 }
 
-async function copyWindows(root, copyTo, onBatch) {
-  const batch = [];
+async function prepareWindows(roots, progress, verify = windowsFingerprints) {
+  const [root, copyTo] = roots;
+  // A new file's first read-only open can take longer than the copy.
+  // Copy larger files separately so small files need not wait for them.
+  const large = [], small = [];
   let processed = 0;
+  let stopped = false;
+  async function copy(queue) {
+    while (!stopped && queue.length) {
+      const { path, header } = queue.pop();
+      const target = join(copyTo, header[1]);
+      await fs.promises.copyFile(path, target, fs.constants.COPYFILE_EXCL);
+      if (queue === large) {
+        // Overlap the cold open with other copies. Never use this handle
+        // as evidence of integrity. Verification reopens the final tree.
+        const handle = await fs.promises.open(target, 'r');
+        await handle.close();
+      }
+      if (++processed % 32 === 0) progress?.();
+    }
+  }
   async function flush() {
-    const results = await Promise.allSettled(batch.map(({ path, header }) =>
-      path && fs.promises.copyFile(path, join(copyTo, header[1]), fs.constants.COPYFILE_EXCL)));
+    large.sort((a, b) => a.header[2] - b.header[2]);
+    const workers = (queue, limit) => Array.from({ length: Math.min(limit, queue.length) }, () =>
+      copy(queue).catch(error => { stopped = true; throw error; }));
+    // Drain both groups before the caller may discard the staging tree.
+    const results = await Promise.allSettled([...workers(large, 16), ...workers(small, 8)]);
     for (const result of results) if (result.status === 'rejected') throw result.reason;
-    processed += batch.length;
-    batch.length = 0;
-    onBatch?.();
   }
   for (const entry of entries(root, true)) {
-    if (!entry.path) fs.mkdirSync(join(copyTo, entry.header[1]));
-    batch.push(entry);
-    if (batch.length === 32) await flush();
+    if (entry.path) {
+      const queue = entry.header[2] >= 16 * 1024 ? large : small;
+      queue.push(entry);
+      // Bound queued path metadata even for an unexpectedly large tree.
+      if (large.length + small.length === 8192) await flush();
+    } else {
+      fs.mkdirSync(join(copyTo, entry.header[1]));
+      processed++;
+    }
   }
-  if (batch.length) await flush();
-  return processed;
+  await flush();
+  progress?.();
+  // Only the first copy uses a wider read-ahead window on the new tree.
+  return verify(roots, progress && (n => progress(n, processed * 2)), 192);
 }
 
-async function windowsFingerprints([source, copy], progress) {
+async function windowsFingerprints([source, copy], progress, copyWindow) {
   // The two digests are independent. Wait for both readers to release
   // their files before either publishing or discarding the staging tree.
   const completed = [0, 0];
@@ -105,7 +130,7 @@ async function windowsFingerprints([source, copy], progress) {
   });
   const [original, retained] = await Promise.allSettled([
     windowsFingerprint(source, report(0)),
-    windowsFingerprint(copy, report(1)),
+    windowsFingerprint(copy, report(1), copyWindow),
   ]);
   if (original.status === 'rejected') throw original.reason;
   if (retained.status === 'rejected') throw retained.reason;
@@ -124,7 +149,7 @@ async function publish(staging, destination, windows) {
   }
 }
 
-async function retainedRuntime(resources, profile, expected, onFirstCopy, verifyNewRuntime = windowsFingerprints) {
+async function retainedRuntime(resources, profile, expected, onFirstCopy, prepare = prepareWindows) {
   const source = join(resources, 'service');
   const windows = process.platform === 'win32';
   if (expected !== undefined && (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)))
@@ -141,20 +166,18 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy, verify
   const staging = exists ? null : fs.mkdtempSync(join(parent, '.staging-'));
   try {
     const copy = join(staging ?? destination, 'service');
-    let progress, count;
-    if (staging) {
-      if (windows) {
-        progress = await onFirstCopy?.();
-        count = await copyWindows(source, copy, progress);
-      } else fs.cpSync(source, copy, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
-    } else if (!fs.lstatSync(destination).isDirectory()) throw new Error('Unexpected runtime directory.');
+    if (!staging && !fs.lstatSync(destination).isDirectory()) throw new Error('Unexpected runtime directory.');
     let checked;
     if (windows) {
-      const verify = staging ? verifyNewRuntime : windowsFingerprints;
-      const [original, retained] = await verify([source, copy], progress && (n => progress(n, count * 2)));
+      const [original, retained] = staging
+        ? await prepare([source, copy], await onFirstCopy?.())
+        : await windowsFingerprints([source, copy]);
       if (original !== id) throw new Error('Bundled runtime differs from its composition.');
       checked = retained;
-    } else checked = fingerprint(copy);
+    } else {
+      if (staging) fs.cpSync(source, copy, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+      checked = fingerprint(copy);
+    }
     if (checked !== id)
       throw new Error(staging ? 'Incomplete service copy.' : 'The retained service files changed.');
     if (staging) await publish(staging, destination, windows);
@@ -164,4 +187,4 @@ async function retainedRuntime(resources, profile, expected, onFirstCopy, verify
   return destination;
 }
 
-module.exports = { retainedRuntime, fingerprint, windowsFingerprint, windowsFingerprints };
+module.exports = { retainedRuntime, prepareWindows, fingerprint, windowsFingerprint, windowsFingerprints };

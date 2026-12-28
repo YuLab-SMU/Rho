@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { fingerprint, retainedRuntime, windowsFingerprint, windowsFingerprints } from '../runtime.cjs';
+import { fingerprint, retainedRuntime, prepareWindows, windowsFingerprint, windowsFingerprints } from '../runtime.cjs';
 import { macZip, desktopUpdates, canReplace } from '../updates.cjs';
 
 const zip = { url: 'Rho-0.5.39-arm64.zip', size: 1224, sha512: Buffer.alloc(64).toString('base64') };
@@ -144,6 +144,46 @@ if (process.platform === 'win32') test('first-copy progress counts both trees an
   assert.equal(await prepare(() => assert.fail('Repeated first-copy screen')), saved);
 });
 
+test('Windows preparation reopens large files and verifies the final contents of both trees', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-prepare-check-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service'), copy = join(root, 'copy');
+  fs.mkdirSync(source);
+  const body = Buffer.alloc(32 * 1024, 1);
+  fs.writeFileSync(join(source, 'large'), body);
+  fs.writeFileSync(join(source, 'small'), 'ok');
+  const expected = fingerprint(source, true);
+  let copied = false;
+  const [original, retained] = await prepareWindows([source, copy], (_done, total) => {
+    if (total) return;
+    copied = true;
+    body[body.length - 1] ^= 1;
+    fs.writeFileSync(join(copy, 'large'), body);
+  });
+  assert.ok(copied);
+  assert.equal(original, expected);
+  assert.notEqual(retained, expected);
+  assert.equal(retained, fingerprint(copy, true));
+});
+
+test('a failed Windows preparation stops scheduling and drains outstanding copies before cleanup', async t => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'rho-prepare-fail-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, 'service'), copy = join(root, 'copy');
+  fs.mkdirSync(source);
+  for (let i = 0; i < 64; i++) fs.writeFileSync(join(source, String(i)), Buffer.alloc(i % 2 ? 16384 : 32));
+  let pending = 0, started = 0;
+  const copyFile = fs.promises.copyFile;
+  t.mock.method(fs.promises, 'copyFile', async (...args) => {
+    if (++started === 1) throw new Error('Copy refused');
+    pending++;
+    try { await copyFile(...args); } finally { pending--; }
+  });
+  await assert.rejects(prepareWindows([source, copy]), /Copy refused/);
+  assert.ok(started > 1 && started <= 24);
+  assert.equal(pending, 0);
+});
+
 if (process.platform === 'win32') test('first Windows publication requires both digests from the verifier', async t => {
   const root = fs.mkdtempSync(join(tmpdir(), 'rho-staging-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -151,7 +191,8 @@ if (process.platform === 'win32') test('first Windows publication requires both 
   fs.mkdirSync(source);
   fs.writeFileSync(join(source, 'cli'), 'selected');
   const expected = fingerprint(source);
-  const prepare = verify => retainedRuntime(root, root, expected, undefined, verify);
+  const prepare = verify => retainedRuntime(root, root, expected, undefined,
+    (roots, report) => prepareWindows(roots, report, verify));
   await assert.rejects(prepare(async roots => {
     fs.writeFileSync(join(roots[1], 'cli'), 'replaced');
     return windowsFingerprints(roots);
