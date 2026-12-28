@@ -5,7 +5,7 @@
 // value an accepted response carries. The service, the Node client and the browser
 // client are all written against these types; runtime validation stays with Ajv.
 //
-// Contract identity: apiVersion 2.0, schemaVersion 2, 189 operations.
+// Contract identity: apiVersion 2.0, schemaVersion 2, 190 operations.
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedKind".
@@ -3629,6 +3629,15 @@ export interface RhoSharedCheckpointItem {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedFilter".
+ */
+export interface RhoSharedFilter {
+  column: number;
+  op: 'eq' | 'contains' | 'lt' | 'gt' | 'isNull';
+  value?: string | number | boolean | null;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedSort".
  */
 export interface RhoSharedSort {
@@ -5403,6 +5412,38 @@ export interface ConversationAgentsRemoveInput {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "ConversationCodeInput".
+ */
+export interface ConversationCodeInput {
+  backend?: string;
+  currentCode?: string;
+  intent?: string;
+  language: 'r' | 'python';
+  locale?: string;
+  mode: 'generate' | 'suggest';
+  notebook?: string;
+  projectId: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "ConversationCodeOutput".
+ */
+export interface ConversationCodeOutput {
+  backend: string;
+  backendName: string;
+  code?: string;
+  durationMs: number;
+  explanation?: string;
+  mode: 'generate' | 'suggest';
+  model: string | null;
+  suggestions?: {
+    code: string;
+    intent: string;
+    label: string;
+  }[];
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "ConversationConfigureInput".
  */
 export interface ConversationConfigureInput {
@@ -6414,6 +6455,7 @@ export interface KernelCompleteOutput {
  * via the `definition` "KernelInspectInput".
  */
 export interface KernelInspectInput {
+  filter?: RhoSharedFilter;
   language: 'r' | 'python';
   limit?: number;
   name: string;
@@ -6479,6 +6521,9 @@ export interface KernelInspectOutput {
         values: string[];
       }[];
       columnsTotal: number;
+      filter?: RhoSharedFilter | null;
+      filterRefused?: string | null;
+      filtered?: number;
       offset: number;
       rowLabels: string[];
       rows: number;
@@ -8670,6 +8715,7 @@ export interface RhoOperations {
   "context.read": { input: ContextReadInput; output: ContextReadOutput };
   "conversation.agents.add": { input: ConversationAgentsAddInput; output: ConversationAgentsAddOutput };
   "conversation.agents.remove": { input: ConversationAgentsRemoveInput; output: ConversationAgentsRemoveOutput };
+  "conversation.code": { input: ConversationCodeInput; output: ConversationCodeOutput };
   "conversation.configure": { input: ConversationConfigureInput; output: ConversationConfigureOutput };
   "conversation.decide": { input: ConversationDecideInput; output: ConversationDecideOutput };
   "conversation.delete": { input: ConversationDeleteInput; output: ConversationDeleteOutput };
@@ -8810,5 +8856,5 @@ export type RhoInput<M extends RhoMethod> = RhoOperations[M]['input'];
 export type RhoOutput<M extends RhoMethod> = RhoOperations[M]['output'];
 
 /** The names a caller may pass to protocol.describe / protocol.validate. */
-export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","agent.skills.list","agent.skills.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.digest","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.connection","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.session.resources","kernel.start","kernel.stop","layout.template.list","layout.template.manage","layout.template.market","media.describe","notes.append","notes.branches","notes.merge","notes.propose","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.graph.synthesize","project.list","project.open","project.openFile","project.paths","project.pick","project.remove","project.restore","project.reveal","project.runs","project.source.add","project.source.pick","project.tableSnapshot","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.review","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","visual.read","visual.session.sync","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
+export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","agent.skills.list","agent.skills.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.code","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.digest","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.connection","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.session.resources","kernel.start","kernel.stop","layout.template.list","layout.template.manage","layout.template.market","media.describe","notes.append","notes.branches","notes.merge","notes.propose","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.graph.synthesize","project.list","project.open","project.openFile","project.paths","project.pick","project.remove","project.restore","project.reveal","project.runs","project.source.add","project.source.pick","project.tableSnapshot","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.review","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","visual.read","visual.session.sync","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
 export type RhoInputFor<M extends RhoMethod> = RhoOperations[M]['input'];

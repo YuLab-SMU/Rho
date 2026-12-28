@@ -25,7 +25,9 @@ const highlighter = once(async (): Promise<Highlighter> => {
     { tag: [t.string, t.special(t.string), t.regexp, t.character], class: 'rho-tok-string' },
     { tag: [t.number, t.bool, t.null, t.atom], class: 'rho-tok-number' },
     { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], class: 'rho-tok-comment' },
-    { tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.definition(t.className), t.standard(t.variableName), t.className], class: 'rho-tok-function' },
+    { tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.function(t.propertyName), t.definition(t.className), t.standard(t.variableName), t.className, t.namespace], class: 'rho-tok-function' },
+    { tag: [t.propertyName, t.attributeName], class: 'rho-tok-property' },
+    { tag: [t.operator, t.compareOperator, t.logicOperator, t.arithmeticOperator, t.definitionOperator, t.updateOperator, t.special(t.variableName)], class: 'rho-tok-operator' },
     { tag: [t.heading, t.strong], class: 'rho-tok-strong' },
     { tag: t.emphasis, class: 'rho-tok-emphasis' },
     { tag: t.strikethrough, class: 'rho-tok-strike' },
@@ -37,9 +39,136 @@ const highlighter = once(async (): Promise<Highlighter> => {
   ]);
 });
 const python = once(async () => (await import('@codemirror/lang-python')).python());
+
+// Dedicated R stream tokenizer: distinguishes keywords, atoms, function calls (`ggplot(`),
+// package namespaces (`dplyr::`), named arguments (`size =`), `$`/`@` member access (`dge$padj`),
+// pipes & assignment operators (`<-`, `|>`, `%>%`), strings, numbers and comments.
+const R_KEYWORDS = new Set([
+  'if', 'else', 'repeat', 'while', 'function', 'for', 'in', 'next', 'break',
+  'return', 'library', 'require', 'source',
+]);
+const R_ATOMS = new Set([
+  'TRUE', 'FALSE', 'T', 'F', 'NULL', 'NA', 'Inf', 'NaN',
+  'NA_integer_', 'NA_real_', 'NA_complex_', 'NA_character_',
+]);
+interface RState {
+  stringQuote: '"' | "'" | null;
+  afterMember: boolean;
+  parenDepth: number;
+}
 const r = once(async () => {
-  const [{ StreamLanguage }, { r }] = await Promise.all([import('@codemirror/language'), import('@codemirror/legacy-modes/mode/r')]);
-  return StreamLanguage.define(r) as Language;
+  const { StreamLanguage } = await import('@codemirror/language');
+  return StreamLanguage.define<RState>({
+    name: 'r',
+    startState: () => ({ stringQuote: null, afterMember: false, parenDepth: 0 }),
+    copyState: s => ({ ...s }),
+    token(stream, state) {
+      if (state.stringQuote) {
+        const q = state.stringQuote;
+        while (!stream.eol()) {
+          const ch = stream.next();
+          if (ch === '\\') { stream.next(); continue; }
+          if (ch === q) { state.stringQuote = null; break; }
+        }
+        return 'string';
+      }
+      if (stream.eatSpace()) return null;
+      const ch = stream.peek();
+      if (!ch) return null;
+      if (ch === '#') {
+        stream.skipToEnd();
+        state.afterMember = false;
+        return 'comment';
+      }
+      if (ch === '"' || ch === "'") {
+        stream.next();
+        state.afterMember = false;
+        state.stringQuote = ch;
+        while (!stream.eol()) {
+          const c = stream.next();
+          if (c === '\\') { stream.next(); continue; }
+          if (c === ch) { state.stringQuote = null; break; }
+        }
+        return 'string';
+      }
+      if (ch === '`') {
+        stream.next();
+        stream.eatWhile(c => c !== '`');
+        stream.eat('`');
+        const wasMember = state.afterMember;
+        state.afterMember = false;
+        return wasMember ? 'propertyName' : 'string.special';
+      }
+      if (ch === '0' && stream.match(/^0[xX][0-9a-fA-F]+L?/)) {
+        state.afterMember = false;
+        return 'number';
+      }
+      if ((ch >= '0' && ch <= '9') || (ch === '.' && /^\.\d/.test(stream.string.slice(stream.pos)))) {
+        if (stream.match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[iL]?/)) {
+          state.afterMember = false;
+          return 'number';
+        }
+      }
+      if (ch === '%') {
+        if (stream.match(/^%[^%\s]*%/)) {
+          state.afterMember = false;
+          return 'operator';
+        }
+      }
+      if (stream.match(/^(?:<<-|<-|->>|->|\|>|:::|::|==|!=|<=|>=|&&|\|\|)/)) {
+        state.afterMember = false;
+        return 'operator';
+      }
+      if (ch === '$' || ch === '@') {
+        stream.next();
+        state.afterMember = true;
+        return 'operator';
+      }
+      if (/[+\-*/^<>=!&|~$:]/.test(ch)) {
+        stream.next();
+        state.afterMember = false;
+        return 'operator';
+      }
+      if (ch === '(') {
+        stream.next();
+        state.parenDepth++;
+        state.afterMember = false;
+        return null;
+      }
+      if (ch === ')') {
+        stream.next();
+        if (state.parenDepth > 0) state.parenDepth--;
+        state.afterMember = false;
+        return null;
+      }
+      if (/[\[\]{},;]/.test(ch)) {
+        stream.next();
+        state.afterMember = false;
+        return null;
+      }
+      if (/[A-Za-z.]/.test(ch)) {
+        stream.eatWhile(/[A-Za-z0-9._]/);
+        const word = stream.current();
+        const wasMember = state.afterMember;
+        state.afterMember = false;
+        if (word === '...') return 'keyword';
+        if (wasMember) return 'propertyName';
+        if (R_ATOMS.has(word)) return 'atom';
+        if (R_KEYWORDS.has(word)) return 'keyword';
+        const rest = stream.string.slice(stream.pos);
+        if (/^:::?/.test(rest)) return 'namespace';
+        if (/^\s*\(/.test(rest)) return 'variableName.function';
+        if (state.parenDepth > 0 && /^\s*=(?!=)/.test(rest)) return 'propertyName';
+        return 'variableName';
+      }
+      stream.next();
+      state.afterMember = false;
+      return null;
+    },
+    languageData: {
+      commentTokens: { line: '#' },
+    },
+  }) as Language;
 });
 const languageOfKind = async (kind: 'python' | 'r'): Promise<Language> => kind === 'python' ? (await python()).language : r();
 

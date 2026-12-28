@@ -199,6 +199,17 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   // An ACP Agent the person adds or removes for new conversations: the program (on PATH or a path) and its arguments.
   'conversation.agents.add': obj({ ...project, command: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 4096 } } }),
   'conversation.agents.remove': obj({ ...project, backend: { type: 'string', pattern: '^acp:[a-z0-9][a-z0-9-]{0,39}$' } }),
+  // Ephemeral zero-tool inline Notebook AI code generation and next-step suggestions using the person's configured Agent.
+  'conversation.code': obj({
+    ...project,
+    mode: { enum: ['generate', 'suggest'] },
+    language: { enum: ['r', 'python'] },
+    intent: { type: 'string', maxLength: 2000 },
+    currentCode: { type: 'string', maxLength: 16000 },
+    notebook: { type: 'string', minLength: 1, maxLength: 128 },
+    backend: agentBackend,
+    locale: { type: 'string', maxLength: 32 },
+  }, ['projectId', 'mode', 'language']),
   // Claude Code or Codex running outside Rho, given this project and told how to start Rho's MCP server.
   'session.connect': obj({ ...project, agent: outsideAgent }),
   'session.instructions': obj(project)
@@ -606,6 +617,16 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'conversation.settings.check': agentSettings,
   'conversation.agents.add': agentSettings,
   'conversation.agents.remove': agentSettings,
+  'conversation.code': response({
+    mode: { enum: ['generate', 'suggest'] },
+    code: { type: 'string' },
+    explanation: { type: 'string' },
+    suggestions: array(response({ label: text, intent: text, code: text }, ['label', 'intent', 'code'])),
+    backend: text,
+    backendName: text,
+    model: { anyOf: [text, { type: 'null' }] },
+    durationMs: integer,
+  }, ['mode', 'backend', 'backendName', 'model', 'durationMs']),
   'session.connect': response({ principal: text, label: text, methods: integer, granted: { type: 'boolean' }, added: addedTo }),
   'session.instructions': response({ request: text, prompt: text, command: array(text) }),
   'graph.read': response({
@@ -888,6 +909,7 @@ export const descriptions = {
   'conversation.settings.check': 'Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.',
   'conversation.agents.add': 'Person at this machine only: add an ACP Agent for new conversations in every project, given its program (on PATH or a path) and arguments, such as ["hermes", "acp"]. Rho starts it once in this project to read what it offers, then removes that session and ends the process; no message is sent. It is kept only when it answered. Adding the same command again checks it again.',
   'conversation.agents.remove': 'Person at this machine only: remove an added ACP Agent from the Agents new conversations can use. Its conversations stay and continue with the command they started with.',
+  'conversation.code': 'Person at this machine only: generate runnable R or Python code from a natural-language intent, or propose concrete next-step analysis suggestions grounded in the notebook\'s live session variables and recent cells. Uses the person\'s configured Agent in a bounded, read-only, zero-tool one-shot turn; never runs code or modifies files.',
   'session.connect': 'Person at this machine only: give Claude Code or Codex running outside Rho access to this project, then add Rho\'s MCP server with that Agent\'s own `mcp add` (Claude Code: for this project folder; Codex: in its user configuration). A grant whose connection still reaches this service is kept, so a connected session keeps working; a new grant the Agent refuses is removed. No message is sent and no Agent session starts.',
   'session.instructions': 'Person at this machine or operator only: read a prompt for the person\'s own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.',
   'conversation.read': 'Read a conversation started in Rho: the person\'s messages, the Agent\'s visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.',

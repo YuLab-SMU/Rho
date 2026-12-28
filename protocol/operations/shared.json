@@ -5943,6 +5943,45 @@
       },
       "type": "array"
     },
+    "filter_d7edd784": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "minimum": -1,
+          "type": "integer"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "contains",
+            "lt",
+            "gt",
+            "isNull"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "column",
+        "op"
+      ],
+      "type": "object"
+    },
     "focus_22be092e": {
       "anyOf": [
         {
@@ -12153,11 +12192,11 @@
       ],
       "type": "object"
     },
-    "sort_2fa04ee9": {
+    "sort_40da0aac": {
       "additionalProperties": false,
       "properties": {
         "column": {
-          "minimum": 0,
+          "minimum": -1,
           "type": "integer"
         },
         "descending": {

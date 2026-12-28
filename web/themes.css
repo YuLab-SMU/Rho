@@ -837,17 +837,29 @@
 }
 
 /* Syntax palettes for R, Python & Markdown code blocks */
+:root[data-rho-scheme="dark"] {
+  --code-keyword: #c4b5fd;
+  --code-string: #5eead4;
+  --code-number: #fdba74;
+  --code-function: #7dd3fc;
+  --code-property: #67e8f9;
+  --code-operator: #a78bfa;
+}
 :root[data-rho-syntax="lab"][data-rho-scheme="light"] {
   --code-keyword: #6d28d9;
   --code-string: #0f766e;
   --code-number: #c2410c;
   --code-function: #1d4ed8;
+  --code-property: #0e7490;
+  --code-operator: #7c3aed;
 }
 :root[data-rho-syntax="lab"][data-rho-scheme="dark"] {
   --code-keyword: #c4b5fd;
   --code-string: #5eead4;
   --code-number: #fdba74;
   --code-function: #7dd3fc;
+  --code-property: #67e8f9;
+  --code-operator: #a78bfa;
 }
 
 :root[data-rho-syntax="editorial"][data-rho-scheme="light"] {
@@ -855,12 +867,16 @@
   --code-string: #3f6212;
   --code-number: #9a3412;
   --code-function: #1e3a8a;
+  --code-property: #155e75;
+  --code-operator: #881337;
 }
 :root[data-rho-syntax="editorial"][data-rho-scheme="dark"] {
   --code-keyword: #fda4af;
   --code-string: #bef264;
   --code-number: #fcd34d;
   --code-function: #93c5fd;
+  --code-property: #67e8f9;
+  --code-operator: #f9a8d4;
 }
 
 :root[data-rho-syntax="mono"][data-rho-scheme="light"] {
@@ -868,12 +884,16 @@
   --code-string: #52525b;
   --code-number: #3f3f46;
   --code-function: #27272a;
+  --code-property: #3f3f46;
+  --code-operator: #52525b;
 }
 :root[data-rho-syntax="mono"][data-rho-scheme="dark"] {
   --code-keyword: #fafafa;
   --code-string: #a1a1aa;
   --code-number: #d4d4d8;
   --code-function: #e4e4e7;
+  --code-property: #d4d4d8;
+  --code-operator: #a1a1aa;
 }
 
 /* Subtle corner radius geometry presets */

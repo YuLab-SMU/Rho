@@ -72,11 +72,13 @@
   --agent-wash: var(--color-accent-soft);
   --waiting: var(--color-amber);
   --danger: var(--color-failed);
-  /* Code and Markdown, in the editor and in rendered documents: the palette's muted inks, comments in the meta grey. */
-  --code-keyword: var(--color-hue-iris-ink);
-  --code-string: var(--color-hue-moss-ink);
-  --code-number: var(--color-hue-clay-ink);
-  --code-function: var(--color-hue-sky-ink);
+  /* Code and Markdown, in the editor and in rendered documents: balanced high-contrast syntax colors. */
+  --code-keyword: #6d28d9;
+  --code-string: #0f766e;
+  --code-number: #c2410c;
+  --code-function: #1d4ed8;
+  --code-property: #0e7490;
+  --code-operator: #7c3aed;
   --code-comment: var(--color-meta);
   --code-mark: var(--color-meta);
   --code-link: var(--color-accent);
@@ -202,11 +204,13 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .nav-status { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 0; }
 .nav-status .icon-button { width: 28px; height: 28px; min-height: 28px; color: var(--color-meta); }
 /* Highlighted code: the classes web/languages.ts gives each kind of token. */
-.rho-tok-keyword { color: var(--code-keyword); }
+.rho-tok-keyword { color: var(--code-keyword); font-weight: 550; }
 .rho-tok-string { color: var(--code-string); }
 .rho-tok-number { color: var(--code-number); }
 .rho-tok-comment { color: var(--code-comment); font-style: italic; }
 .rho-tok-function { color: var(--code-function); }
+.rho-tok-property { color: var(--code-property, var(--code-function)); }
+.rho-tok-operator { color: var(--code-operator, var(--code-keyword)); }
 .rho-tok-strong { font-weight: 650; }
 .rho-tok-emphasis { font-style: italic; }
 .rho-tok-strike { text-decoration: line-through; }
@@ -1213,7 +1217,7 @@ button.explore-in-one:hover:not(:disabled) { background: var(--color-accent-soft
 .project-sections .nav-none { text-align: left; margin: 0; padding-left: 9px; font-size: 12px; }
 .project-nav .nav-session { font-size: 13px; align-items: flex-start; }
 .project-nav .nav-session .nav-row-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.45; overflow-wrap: anywhere; }
-.project-nav .nav-session > :is(svg,.brand-mark,.nav-when) { margin-top: 2px; }
+.project-nav .nav-session > :is(svg,.brand-mark,.nav-session-mark,.nav-ws-check,.nav-when) { margin-top: 2px; }
 .project-nav .nav-group:has(> .nav-session:nth-child(5)) { max-height: min(40vh, 380px); overflow-y: auto; scrollbar-width: thin; }
 .project-nav .nav-tasks { min-height: 0; }
 .project-nav .nav-workspaces-section:has(.nav-group:empty) .nav-heading { border-block: 1px solid var(--color-hairline); padding-block: 6px; }

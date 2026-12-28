@@ -570,12 +570,6 @@ const _s_2e3db0a8e4: unknown = {
     }
   ]
 };
-const _s_2fa04ee9f6: unknown = {
-  "additionalProperties": false,
-  "properties": { "column": { "minimum": 0, "type": "integer" }, "descending": { "type": "boolean" } },
-  "required": ["column", "descending"],
-  "type": "object"
-};
 const _s_b694c7055f: unknown = {
   "anyOf": [
     {
@@ -761,6 +755,12 @@ const _s_3fefa0745a: unknown = {
     "y": { "maximum": 1, "minimum": 0, "type": "number" }
   },
   "required": ["x", "y", "width", "height"],
+  "type": "object"
+};
+const _s_40da0aacb0: unknown = {
+  "additionalProperties": false,
+  "properties": { "column": { "minimum": -1, "type": "integer" }, "descending": { "type": "boolean" } },
+  "required": ["column", "descending"],
   "type": "object"
 };
 const _s_454fd112fb: unknown = {
@@ -1998,6 +1998,18 @@ const _s_d3e1a15b47: unknown = [
   "plan"
 ];
 const _s_d575f6bc81: unknown = { "items": _s_fb90577f1d, "maxItems": 16, "type": "array" };
+const _s_d7edd784c5: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "column": { "minimum": -1, "type": "integer" },
+    "op": { "enum": ["eq", "contains", "lt", "gt", "isNull"] },
+    "value": {
+      "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }, { "type": "null" }]
+    }
+  },
+  "required": ["column", "op"],
+  "type": "object"
+};
 const _s_d896778a83: unknown = {
   "oneOf": [
     {
@@ -4481,6 +4493,7 @@ export const ownerContracts: OwnerContractSnapshot = {
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "filter": _s_d7edd784c5,
               "language": { "enum": ["r", "python"] },
               "limit": { "maximum": 200, "minimum": 1, "type": "integer" },
               "name": { "maxLength": 256, "minLength": 1, "type": "string" },
@@ -4489,7 +4502,7 @@ export const ownerContracts: OwnerContractSnapshot = {
               "path": { "items": { "minimum": 0, "type": "integer" }, "maxItems": 16, "type": "array" },
               "picture": { "type": "boolean" },
               "snapshot": { "type": "boolean" },
-              "sort": _s_2fa04ee9f6
+              "sort": _s_40da0aacb0
             },
             "required": ["language", "name"],
             "type": "object"
@@ -4585,10 +4598,13 @@ export const ownerContracts: OwnerContractSnapshot = {
                             "type": "array"
                           },
                           "columnsTotal": { "minimum": 0, "type": "integer" },
+                          "filter": { "anyOf": [_s_d7edd784c5, { "type": "null" }] },
+                          "filterRefused": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "filtered": { "minimum": 0, "type": "integer" },
                           "offset": { "minimum": 0, "type": "integer" },
                           "rowLabels": { "items": { "type": "string" }, "type": "array" },
                           "rows": { "minimum": 0, "type": "integer" },
-                          "sort": { "anyOf": [_s_2fa04ee9f6, { "type": "null" }] },
+                          "sort": { "anyOf": [_s_40da0aacb0, { "type": "null" }] },
                           "sortRefused": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                         },
                         "required": ["rows", "columnsTotal", "offset", "rowLabels", "columns"],
@@ -5450,9 +5466,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.34",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
-      "entrySha256": "5857f73a5789f06672eeab8e5264dac6f1656b8f2a4c4d5a4f73ccae51752c5c",
+      "entrySha256": "10580eb903b861d3146864cc149e786364f280c25b905e12e57b05576dc0b92a",
       "exports": {
-        "operationContracts": "851bfbd8d0a7b067ee67b420bed5be59103ca54fe3d24134e68c3065a1ce044c"
+        "operationContracts": "cd36d2de98a40b7f3e1e141cd3aba5acb3dd1e5d395b219c54b8136783e4a73d"
       }
     },
     "figures": {

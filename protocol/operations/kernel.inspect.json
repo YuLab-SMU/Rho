@@ -3,6 +3,9 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "filter": {
+        "$ref": "shared.json#/definitions/filter_d7edd784"
+      },
       "language": {
         "enum": [
           "r",
@@ -46,7 +49,7 @@
         "type": "boolean"
       },
       "sort": {
-        "$ref": "shared.json#/definitions/sort_2fa04ee9"
+        "$ref": "shared.json#/definitions/sort_40da0aac"
       }
     },
     "required": [
@@ -266,6 +269,30 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "filter": {
+                    "anyOf": [
+                      {
+                        "$ref": "shared.json#/definitions/filter_d7edd784"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "filterRefused": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "filtered": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "offset": {
                     "minimum": 0,
                     "type": "integer"
@@ -283,7 +310,7 @@
                   "sort": {
                     "anyOf": [
                       {
-                        "$ref": "shared.json#/definitions/sort_2fa04ee9"
+                        "$ref": "shared.json#/definitions/sort_40da0aac"
                       },
                       {
                         "type": "null"

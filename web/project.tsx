@@ -565,7 +565,7 @@ export function ProjectNavigation({
     const isSelected = selecting && selectedSet.has(menuKey);
     const hasMenu = !selecting;
     const actionCount = selecting ? 0 : (onRenameSession ? 1 : 0) + 1;
-    const rowClass = 'nav-ws-row conversation'
+    const rowClass = 'nav-ws-row is-session'
       + (menuOpen ? ' menu-open' : '')
       + (isSelected ? ' selected' : '')
       + (selecting && !canSelect ? ' unselectable' : '')

@@ -3,6 +3,8 @@ export const conversation = {
     queue: 'project', effect: 'metadata', activity: true, events: ['conversation.changed'] },
   'conversation.agents.remove': { handler: 'conversationAgentsRemove', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: ['conversation.changed'] },
+  'conversation.code': { handler: 'conversationCode', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'direct', effect: 'native', activity: false, events: [] },
   'conversation.configure': { handler: 'conversationConfigure', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: ['conversation.changed'] },
   'conversation.decide': { handler: 'conversationDecide', stage: 'project', agent: 'never', local: true, paired: false, operator: true,

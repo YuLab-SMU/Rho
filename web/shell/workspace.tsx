@@ -495,6 +495,18 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       showCell, openNotebook, sessionTarget,
       showSessions: () => showSessionView('sessions'),
     } : {}),
+    canMaximizeView: (viewId: string) => !narrow && groups.length > 1 && !!groupOf(root, viewId),
+    isViewMaximized: (viewId: string) => {
+      const g = groupOf(root, viewId);
+      return !!g && alone?.id === g.id;
+    },
+    toggleMaximizeView: (viewId: string) => {
+      if (narrow || groups.length <= 1) return;
+      const g = groupOf(root, viewId);
+      if (!g) return;
+      show(viewId);
+      setMaximized(m => m === g.id ? null : g.id);
+    },
   };
   // A divider is written back once the person stops moving it.
   const resizing = useRef<ReturnType<typeof setTimeout>>(undefined);

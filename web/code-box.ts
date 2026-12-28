@@ -20,11 +20,12 @@ const kinds: Record<string, Parameters<typeof uiText>[0]> = { variable: 'value',
 export const codeBoxLimits = { typedBeforeNames: 2, names: 200 };
 
 export const codeBox: Make = async (parent, options) => {
-  const [{ EditorState, Compartment, Prec }, { EditorView, keymap, placeholder, tooltips }, { bracketMatching, indentOnInput, indentUnit }, { autocompletion, closeBrackets, closeBracketsKeymap, acceptCompletion, closeCompletion, startCompletion, completionStatus }, { history, historyKeymap, defaultKeymap, indentMore, indentLess, temporarilySetTabFocusMode }] = await Promise.all([
+  const [{ EditorState, Compartment, Prec }, { EditorView, keymap, placeholder, tooltips, lineNumbers: cmLineNumbers, highlightActiveLine: cmActiveLine, highlightActiveLineGutter }, { bracketMatching, indentOnInput, indentUnit }, { autocompletion, closeBrackets, closeBracketsKeymap, acceptCompletion, closeCompletion, startCompletion, completionStatus }, { history, historyKeymap, defaultKeymap, indentMore, indentLess, temporarilySetTabFocusMode }] = await Promise.all([
     import('@codemirror/state'), import('@codemirror/view'), import('@codemirror/language'), import('@codemirror/autocomplete'), import('@codemirror/commands')]);
   let current = options.language;
+  let currentWrap = !!options.wrap;
   const ime = createImeGuard();
-  const language = new Compartment(), example = new Compartment(), named = new Compartment();
+  const language = new Compartment(), example = new Compartment(), named = new Compartment(), wrapping = new Compartment();
   // A language that fails to load leaves the code plain; it is still written and run.
   const of = async (name: string): Promise<Extension[]> => [...await languageExtensions(files[name] ?? '').catch(() => []), indentUnit.of(name === 'r' ? '  ' : '    ')];
   const label = (text: string) => EditorView.contentAttributes.of({ 'aria-label': text, 'aria-multiline': 'true', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' });
@@ -52,7 +53,12 @@ export const codeBox: Make = async (parent, options) => {
     '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflow: 'auto' },
     '.cm-content': { padding: '0', caretColor: 'var(--color-ink)' },
     '.cm-lineWrapping': { overflowWrap: 'break-word', wordBreak: 'normal' },
-    '.cm-line': { padding: '0' },
+    '.cm-line': { padding: '0 4px' },
+    '.cm-gutters': { background: 'transparent', borderRight: '1px solid var(--color-divider)', color: 'var(--color-meta)', marginRight: '8px', paddingRight: '4px', userSelect: 'none' },
+    '.cm-lineNumbers .cm-gutterElement': { minWidth: '2.3em', padding: '0 8px 0 4px', fontSize: '11.5px', opacity: '0.72' },
+    '.cm-activeLine': { background: 'color-mix(in srgb, var(--color-accent) 7%, transparent)' },
+    '.cm-activeLineGutter': { background: 'transparent', color: 'var(--color-ink)', fontWeight: '600', opacity: '1' },
+    '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { background: 'var(--color-selected) !important' },
     '.cm-placeholder': { color: 'var(--color-meta)' },
     '.cm-cursor': { borderLeftColor: 'var(--color-ink)' },
     '&.cm-focused .cm-matchingBracket': { background: 'var(--color-accent-soft)', outline: '1px solid var(--color-accent)', borderRadius: '2px' },
@@ -111,7 +117,10 @@ export const codeBox: Make = async (parent, options) => {
         if (options.onCancel && options.onCancel() !== false) return true;
         return temporarilySetTabFocusMode(target);
       } }])),
-    history(), bracketMatching(), closeBrackets(), indentOnInput(), EditorState.tabSize.of(4), options.wrap ? EditorView.lineWrapping : [],
+    history(), bracketMatching(), closeBrackets(), indentOnInput(), EditorState.tabSize.of(4),
+    wrapping.of(currentWrap ? EditorView.lineWrapping : []),
+    ...(options.lineNumbers ? [cmLineNumbers()] : []),
+    ...(options.highlightActiveLine ? [cmActiveLine(), ...(options.lineNumbers ? [highlightActiveLineGutter()] : [])] : []),
     language.of(await of(current)), example.of(options.placeholder ? placeholder(options.placeholder) : []), named.of(label(options.label)),
     // The list is drawn on the page itself, so the view that holds the box does not cut it off.
     autocompletion({ override: [names], icons: false, maxRenderedOptions: 100 }), tooltips({ parent: document.body }),
@@ -134,6 +143,7 @@ export const codeBox: Make = async (parent, options) => {
     update(now) {
       if (now.label !== undefined) view.dispatch({ effects: named.reconfigure(label(now.label)) });
       if (now.placeholder !== undefined) view.dispatch({ effects: example.reconfigure(now.placeholder ? placeholder(now.placeholder) : []) });
+      if (now.wrap !== undefined && now.wrap !== currentWrap) { currentWrap = now.wrap; view.dispatch({ effects: wrapping.reconfigure(currentWrap ? EditorView.lineWrapping : []) }); }
       if (now.language !== undefined && now.language !== current) { const next = current = now.language; void of(next).then(extensions => { if (current === next) view.dispatch({ effects: language.reconfigure(extensions) }); }); }
     },
     focus(at) { view.focus(); view.dispatch({ selection: { anchor: at ? view.posAtCoords(at, false) : view.state.doc.length }, scrollIntoView: !at }); },

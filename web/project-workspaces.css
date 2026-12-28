@@ -318,10 +318,11 @@
 .nav-ws-views-pill {
   font-size: 10.5px;
   font-weight: 550;
+  line-height: 1.5;
   color: var(--color-meta);
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--color-well);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
   font-variant-numeric: tabular-nums;
 }
 

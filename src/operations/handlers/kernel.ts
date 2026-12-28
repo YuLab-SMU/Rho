@@ -43,6 +43,7 @@ export async function kernelInspect(this: ServicePorts, { method, principal, b, 
     offset: b.offset,
     limit: b.limit,
     sort: b.sort,
+    filter: b.filter,
     picture: b.picture,
     snapshot: b.snapshot,
   });

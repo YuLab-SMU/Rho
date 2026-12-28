@@ -158,6 +158,7 @@
     "context.create",
     "conversation.agents.add",
     "conversation.agents.remove",
+    "conversation.code",
     "conversation.configure",
     "conversation.decide",
     "conversation.delete",

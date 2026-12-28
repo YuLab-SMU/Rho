@@ -1,7 +1,8 @@
-import { useContext, useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnchoredPopover } from '../ui/popover.js';
 import { PlacePopoverProvider, FlowPane, FormSwitch, ObjectView, PlotsPane, ServersPane, SessionPane, SessionsPane, VariablesPane, kernelEntries, type Linked, type NotebookForm } from '@rho-workspace/plugin-kernel/ui';
+import { ObjectTableView } from '@rho-workspace/plugin-tables/ui';
 import type { UiContribution, UiViewProps } from '../../src/ui-contract.js';
 import { StudioToolsContext } from '../studio-tools-context.js';
 import { WorkspaceViewsContext } from '../shell/workspace-views.js';
@@ -32,9 +33,15 @@ function Notebook({ viewId, view, client, snapshot, headerTarget, shell }: UiVie
   } : undefined;
   // The session the next cell runs in is said once, in the view's own bar beside the form.
   const toolbar = headerTarget && linked ? (controls: ReactNode) => createPortal(controls, headerTarget, 'kernel-' + viewId) : undefined;
+  const canMaximize = !!page?.canMaximizeView?.(viewId);
+  const paneMaximized = !!page?.isViewMaximized?.(viewId);
+  const notebookShell = useMemo(() => ({
+    ...shell,
+    ...(canMaximize ? { maximizePane: () => page?.toggleMaximizeView?.(viewId), paneMaximized } : {}),
+  }), [shell, canMaximize, paneMaximized, page, viewId]);
   return <PlacePopoverProvider value={AnchoredPopover}>
     {headerTarget && createPortal(<FormSwitch form={form} onForm={choose} />, headerTarget, 'form-' + viewId)}
-    <SessionPane client={client} snapshot={snapshot} form={form} shell={shell} scope={page?.scope} toolbar={toolbar}
+    <SessionPane client={client} snapshot={snapshot} form={form} shell={notebookShell} scope={page?.scope} toolbar={toolbar}
       notebook={notebookProp(view.props.notebook)} notebooks={page?.notebookNames}
       beside={{ variables: !!page?.has('rho.variables'), plots: !!page?.has('rho.plots') }} linked={linked}
       prepared={!page || page.notebookTarget == null || page.notebookTarget === viewId ? page?.prepared : null} onTaken={page?.taken} onConversation={page?.openConversation} onObject={page?.openValue} />
@@ -64,11 +71,15 @@ function Servers({ client, snapshot, shell }: UiViewProps) {
   return <ServersPane client={client} snapshot={snapshot} shell={shell} onPath={shell?.openPath} onBrowse={tools?.openRemote} onOpenTerminal={tools?.openTerminal} />;
 }
 // One value of a live session; what reaches into it waits in the Notebook's line.
-function Value({ viewId, view, client, snapshot, headerTarget, shell }: UiViewProps) {
+function Value({ viewId, view, active, client, snapshot, headerTarget, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
   const language = view.props.language === 'python' ? 'python' : 'r', name = String(view.props.name ?? view.props.title ?? '');
-  const toolbar = headerTarget ? (controls: ReactNode) => createPortal(controls, headerTarget, 'obj-' + viewId) : undefined;
-  return <ObjectView client={client} snapshot={snapshot} language={language} name={name} notebook={notebookProp(view.props.notebook)} shell={shell} toolbar={toolbar} onUse={expression => page?.toNotebook?.(language, expression, name)} />;
+  const toolbar = headerTarget ? (controls: ReactNode) => (active ? createPortal(controls, headerTarget, 'obj-' + viewId) : null) : undefined;
+  const objectShell = useMemo(() => ({
+    ...shell,
+    objectTable: (slot: Parameters<typeof ObjectTableView>[0]) => <ObjectTableView {...slot} />,
+  }), [shell]);
+  return <ObjectView viewId={viewId} active={active} client={client} snapshot={snapshot} language={language} name={name} notebook={notebookProp(view.props.notebook)} shell={objectShell} toolbar={toolbar} onUse={expression => page?.toNotebook?.(language, expression, name)} />;
 }
 
 const nullableNotebook = { anyOf: [{ type: 'string' }, { type: 'null' }] };

@@ -1,0 +1,126 @@
+{
+  "method": "conversation.code",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "backend": {
+        "pattern": "^(claude-acp|codex-acp|acp|acp:[a-z0-9][a-z0-9-]{0,39})$",
+        "type": "string"
+      },
+      "currentCode": {
+        "maxLength": 16000,
+        "type": "string"
+      },
+      "intent": {
+        "maxLength": 2000,
+        "type": "string"
+      },
+      "language": {
+        "enum": [
+          "r",
+          "python"
+        ]
+      },
+      "locale": {
+        "maxLength": 32,
+        "type": "string"
+      },
+      "mode": {
+        "enum": [
+          "generate",
+          "suggest"
+        ]
+      },
+      "notebook": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "mode",
+      "language"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "backend": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "backendName": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "code": {
+        "type": "string"
+      },
+      "durationMs": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "explanation": {
+        "type": "string"
+      },
+      "mode": {
+        "enum": [
+          "generate",
+          "suggest"
+        ]
+      },
+      "model": {
+        "anyOf": [
+          {
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "suggestions": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "code": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "intent": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "label": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "intent",
+            "code"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "mode",
+      "backend",
+      "backendName",
+      "model",
+      "durationMs"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: generate runnable R or Python code from a natural-language intent, or propose concrete next-step analysis suggestions grounded in the notebook's live session variables and recent cells. Uses the person's configured Agent in a bounded, read-only, zero-tool one-shot turn; never runs code or modifies files."
+}

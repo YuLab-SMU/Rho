@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 363312,
-    "sha256": "2e5e9a39ad8835bc1d2289cec5e5caa04be895b91fced5fc088be4dd4ad93438"
+    "bytes": 364038,
+    "sha256": "f84c17ce92b4b85a2cd806da09bb262dc85897df7505147d38d9d39582701409"
   },
   "operations": {
     "action.cancel": {
@@ -345,6 +345,12 @@
       "bytes": 692,
       "sha256": "618ffda0ebaf74f77892ffb6dc11c9a29268692dc0c6f4de37eeaf11e0446f8d"
     },
+    "conversation.code": {
+      "summary": "Person at this machine only: generate runnable R or Python code from a natural-language intent, or propose concrete next-step analysis suggestions grounded in the notebook's live session variables and recent cells. Uses the person's configured Agent in a bounded, read-only, zero-tool one-shot turn; never runs code or modifies files.",
+      "path": "operations/conversation.code.json",
+      "bytes": 2769,
+      "sha256": "a3a979b5243ffd8817aa6fe9cfbc7503ed492b101562a9b71b811a820df6386c"
+    },
     "conversation.configure": {
       "summary": "Person at this machine only: change one setting the Agent offers (model, effort, mode…) for the next messages of a conversation started in Rho. An open session changes now; otherwise the choice is applied when the session next opens. Refused while a message is being answered.",
       "path": "operations/conversation.configure.json",
@@ -642,8 +648,8 @@
     "kernel.inspect": {
       "summary": "One value of a live session (the project's own unless notebook names a notebook), as its session describes it: what kind of thing it is (a table, a model, a vector, a list, a function or a value), short facts, and one page of its rows, elements or parts, each part with the code that reaches it. Never starts a session or waits for a cell. Set snapshot to accept a cached preview, completed drawing or summary during a busy cell when a live fork is unavailable. Check afterCell and runningCell. A reading that takes too long is interrupted.",
       "path": "operations/kernel.inspect.json",
-      "bytes": 13343,
-      "sha256": "4b33957845636774fbffa7dd6c837d0ca517d03dacfd6344f698f01f0b7510f1"
+      "bytes": 14157,
+      "sha256": "076996a2fcc74d686125b1b3b95fd4d7d1e59270a08d936e22d74e358f37710e"
     },
     "kernel.interrupt": {
       "summary": "Interrupt one cell: a running cell stops and its session and values stay; a waiting cell is not run. A cell that has ended is returned unchanged.",

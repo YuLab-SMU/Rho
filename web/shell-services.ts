@@ -106,6 +106,17 @@ export function shellServices(
       return { name: c?.client === 'codex' ? 'Codex' : c?.client === 'claude-code' ? 'Claude Code' : 'Agent', mine: false };
     }, ...slot, onAsk: askFigure, onOpenTable: openFigureTable }),
     openPath, openReview, compareStaleClaim, openFileHistory, draftAgent,
+    ...(draftAgent ? {
+      codeAssist: async request => client.call('conversation.code', {
+        projectId: request.projectId,
+        mode: request.mode,
+        language: request.language,
+        ...(request.intent ? { intent: request.intent } : {}),
+        ...(request.currentCode ? { currentCode: request.currentCode } : {}),
+        ...(request.notebook ? { notebook: request.notebook } : {}),
+        ...(request.locale ? { locale: request.locale } : {}),
+      }),
+    } : {}),
     projectFiles: () => current().files,
     projectNotes: () => current().notes ?? '',
     imageUrl(path) {
