@@ -109,6 +109,9 @@
             },
             "type": "array"
           },
+          "filesTruncated": {
+            "type": "boolean"
+          },
           "notesModifiedAt": {
             "anyOf": [
               {
@@ -135,6 +138,43 @@
           },
           "scriptAst": {
             "type": "object"
+          },
+          "truncatedDirs": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "truncationDetails": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "limit": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "path": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "reason": {
+                  "enum": [
+                    "directory",
+                    "project",
+                    "depth",
+                    "unreadable"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "turnOrder": {
             "items": {

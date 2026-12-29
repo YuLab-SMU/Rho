@@ -93,7 +93,7 @@ const isBrowser = (node: Node) => node.kind === 'view' && (node.component === 'r
 const sideOf = (node: Node): Side | null => node.kind !== 'view' ? null : node.component === 'rho.editor' || node.component === markdownReader || node.component === htmlReader ? 'code' : node.component === 'rho.table' || node.component === 'rho.media' ? 'data' : null;
 
 // Files no Studio view reads; anything else that is text opens in the editor.
-const unviewable = /\.(png|jpe?g|svg|gif|pdf|tiff?|webp|xlsx?|rds|rda|rdata|parquet|feather|h5|h5ad|bam|zip|gz)$/i;
+const unviewable = /\.(png|jpe?g|svg|gif|pdf|tiff?|webp|docx?|pptx?|xlsx?|rds|rda|rdata|parquet|feather|h5|h5ad|bam|zip|gz)$/i;
 export const studioViewable = (path: string) => capturable(path) || !unviewable.test(path);
 const allowed = (snapshot: WorkspaceSnapshot, method: string) => snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available');
 const component = (snapshot: WorkspaceSnapshot, id: string) => snapshot.catalog.components.find(c => c.id === id);
@@ -109,6 +109,7 @@ export async function viewFor(client: BrowserClient, snapshot: WorkspaceSnapshot
   // A server path always opens as text in the shared editor. Even CSV and Markdown
   // must bypass the local capture and preview paths to keep their write target.
   if (typeof target !== 'string' && 'server' in target) {
+    if (/\.(docx?|pptx?)$/i.test(target.path)) return null;
     const editor = component(snapshot, 'rho.editor');
     if (!editor) throw new Error(uiText("Enable the Documents editor to open a server file."));
     const doc = await client.call('document.open', { projectId: snapshot.project.id, ...target });

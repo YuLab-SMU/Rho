@@ -142,7 +142,7 @@ export interface ShellServices {
   markdown?(text: string): ReactNode;
   // Runs code from a view (a script's line) as the person's cell in the live session of its
   // language, on a page that shows the Notebook; absent where the person cannot run code there.
-  runCode?(run: { viewId: string; language: 'r' | 'python'; code: string; purpose: string }): Promise<void>;
+  runCode?(run: { viewId: string; documentId?: string; place?: string; language: 'r' | 'python'; code: string; purpose: string }): Promise<void>;
   // Opens a comparison for a recorded file change surfaced inside Project notes.
   compareStaleClaim?(claim: {
     id: string;

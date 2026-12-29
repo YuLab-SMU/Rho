@@ -47,7 +47,9 @@ export function useWorkspaceActions({
   setPrepared,
   setTableText,
   showNotes,
+  revealProject,
 }: {
+  revealProject?: (project: ProjectSummary) => void;
   client: BrowserClient;
   project: ProjectSummary | null;
   snapshot: WorkspaceSnapshot | null;
@@ -118,47 +120,36 @@ export function useWorkspaceActions({
     if (!snapshot) return;
     const path = typeof target === 'string' ? target : target.path;
     const request = ++fileNavigationRef.current;
-    return openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
+    const current = () => request === fileNavigationRef.current && currentProjectRef.current?.id === snapshot.project.id;
+    try {
+      const placed = await openInWorkspace(client, snapshot, workspace, target, into);
+      if (!current()) return;
       if (!placed) {
-        const semFig = /\.rds$/i.test(path) ? installedExtensions.find(e => e.id === 'yulab.semantic-figures' && e.enabled) : undefined;
-        const workbook = /\.(xlsx|xls|ods)$/i.test(path);
-        if (semFig && arrangeable) {
-          setNotice(path + (" " + uiText("· Open saved R figure/tree objects in Semantic figures.")), snapshot.project.id, {
-            label: uiText("Open Semantic figures"),
-            run: () => { setNotice(''); void openPluginInStudio(semFig.id, undefined, path); },
-          });
-        } else if (workbook && arrangeable && sessions) {
-          const file = path.split('/').at(-1) ?? path;
-          setNotice(path + (" " + uiText("· Spreadsheet workbook — load it in the Notebook to inspect its sheets and rows.")), snapshot.project.id, {
-            label: uiText("Load in Python"),
-            run: () => {
-              setNotice('');
-              setPrepared({
-                key: crypto.randomUUID(),
-                language: 'python',
-                code: `import pandas as pd\ndf = pd.read_excel(${JSON.stringify(path)})\ndf.head()`,
-                note: uiText("Prepared to read {0} with pandas. Check the sheet name if needed, then press Run.", file),
-              });
-              notebookOnPage(workspace, into);
-            },
-          });
-        } else {
-          setNotice(path + (" " + uiText("· Rho has no built-in viewer for this file type yet.")), snapshot.project.id);
-        }
-      } else if (request === fileNavigationRef.current && currentProjectRef.current?.id === snapshot.project.id) {
-        setNotice('');
-        layout(placed.compositionId, placed);
-        return placed;
+        const { explainUnsupportedFile } = await import('./entries/selection.js');
+        if (!current()) return;
+        const local = typeof target === 'string' && !path.startsWith('@');
+        const reveal = local && revealProject && project && snapshot.catalog.operations.some(o =>
+          o.method === 'project.reveal' && o.authorized && o.state === 'available');
+        explainUnsupportedFile(path, snapshot.project.id, setNotice, {
+          reveal: reveal ? () => revealProject(project) : undefined,
+          figures: arrangeable && installedExtensions.some(e => e.id === 'yulab.semantic-figures' && e.enabled)
+            ? () => void openPluginInStudio('yulab.semantic-figures', undefined, path) : undefined,
+          prepare: arrangeable && sessions ? prepared => { setPrepared(prepared); notebookOnPage(workspace, into); } : undefined,
+        });
+        return;
       }
-    }, error => {
-      if (request !== fileNavigationRef.current || currentProjectRef.current?.id !== snapshot.project.id) return;
+      setNotice('');
+      layout(placed.compositionId, placed);
+      return placed;
+    } catch (error) {
+      if (!current()) return;
       if (typeof target !== 'string' && 'server' in target) throw error;
       if (typeof target === 'string' && tablePath(path) && error instanceof BrowserApiError && ['invalid', 'limit'].includes(error.error.kind)) {
         setTableText({ projectId: snapshot.project.id, path, problem: error.message });
       } else {
         setNotice(path + ' · ' + (error instanceof Error ? error.message : uiText("Rho couldn't open this file.")), snapshot.project.id);
       }
-    });
+    }
   }
 
   async function openPluginInStudio(pluginId: string, entryId?: string, initialSource?: string) {

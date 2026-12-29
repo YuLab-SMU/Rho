@@ -209,11 +209,21 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     [lines, layers],
   );
   const partialFolders = serverProj.supported && serverProj.partialFolders;
+  function folderCoverage(dir: string) {
+    const folder = dir === '.' ? uiText("Project folder") : dir;
+    const detail = serverProj.truncationDetails?.find(d => d.path === dir);
+    if (detail?.reason === 'directory') return uiText("{0} exceeds the graph limit of {1} files per folder.", folder, detail.limit);
+    if (detail?.reason === 'project') return uiText("The graph reached its project limit of {0} files before finishing {1}.", detail.limit, folder);
+    if (detail?.reason === 'depth') return uiText("{0} is beyond the graph depth limit of {1} folders.", folder, detail.limit);
+    if (detail?.reason === 'unreadable') return uiText("The graph could not read all entries in {0}.", folder);
+    return uiText("The graph may omit files in {0}.", folder);
+  }
   const coverage = <><ObservationWarning issues={issues} />{partialFolders && <div className="graph-coverage">
     {partialFolders.length > 1 ? <details>
       <summary>{uiText("Graph may omit files. See folders to check.")}</summary>
-      {partialFolders.map(dir => <div key={dir}>{dir === '.' ? uiText("Project folder") : dir}</div>)}
-    </details> : <>{uiText("Graph may omit files. Check")} <strong>{partialFolders[0] && partialFolders[0] !== '.' ? partialFolders[0] : uiText("the project folder")}</strong> {uiText("directly.")}</>}
+      {partialFolders.map(dir => <div key={dir}>{folderCoverage(dir)}</div>)}
+      {uiText("Check the folders in Files.")}
+    </details> : <>{folderCoverage(partialFolders[0] ?? '.')} {uiText("Check the folders in Files.")}</>}
   </div>}</>;
   if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? uiText("Rho couldn't load work history") : issues.length ? uiText("Some history is unreadable") : uiText("Nothing recorded yet")}</h2>
     <p>{graphProblem ? uiText("Earlier records stay on disk; Rho will retry.") : issues.length ? uiText("Check the original records before repeating any work.") : uiText("Recorded sessions and file changes appear here once work starts.")}</p>

@@ -13,6 +13,7 @@ import { Icon } from '../icons.js';
 import { ProviderMark } from '../brand-marks.js';
 import { languageExtensions, languageOf } from '../languages.js';
 import { editorAutocompleteExtensions } from '../editor-autocomplete.js';
+import { StudioToolsContext } from '../studio-tools-context.js';
 import { WorkspaceViewsContext } from '../shell/workspace-views.js';
 import { useStudioCollab } from '../studio-collab.js';
 import {
@@ -199,21 +200,30 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
     restore();
     return () => { resized.disconnect(); scroll.removeEventListener('scroll', record); };
   }, [editor, props.active, props.client, positionKey]);
+  const page = useContext(WorkspaceViewsContext);
+  const tools = useContext(StudioToolsContext);
+  const remote = tools?.remote;
+  const serverFile = path?.startsWith('server://');
+  const location = serverFile ? path?.split('/')[2] : language ? page?.runPlace?.(language) : undefined;
+  const checking = remote?.enabled && !location;
+  const destination = remote?.places.find(p => p.placeId === location);
+  const label = location === 'local' ? uiText("This machine") : destination?.label ?? location;
+  const showLocation = serverFile || !!remote?.places.length || (location && location !== 'local');
+  const route = { ...(serverFile ? { documentId: doc?.id } : {}), ...(showLocation ? { place: location } : {}) };
   const runAt = useRef((_: EditorView) => {});
   runAt.current = view => {
-    if (!language || !runCode || !path) return;
+    if (!language || !runCode || !path || checking) return;
     const state = view.state, main = state.selection.main;
     if (!main.empty) {
       const last = state.doc.lineAt(main.to).from === main.to ? main.to - 1 : main.to;
-      void runCode({ viewId: props.viewId, language, code: selectionCode(state.sliceDoc(main.from, main.to), language), purpose: runPurpose(path, state.doc.lineAt(main.from).number, state.doc.lineAt(last).number) });
+      void runCode({ ...route, viewId: props.viewId, language, code: selectionCode(state.sliceDoc(main.from, main.to), language), purpose: runPurpose(path, state.doc.lineAt(main.from).number, state.doc.lineAt(last).number) });
       return;
     }
     const { statement, next } = statementAt(state.doc.toString(), state.doc.lineAt(main.head).number, language);
-    if (statement) void runCode({ viewId: props.viewId, language, code: statement.code, purpose: runPurpose(path, statement.from, statement.to) });
+    if (statement) void runCode({ ...route, viewId: props.viewId, language, code: statement.code, purpose: runPurpose(path, statement.from, statement.to) });
     if (next) view.dispatch({ selection: { anchor: state.doc.line(next).from }, scrollIntoView: true });
   };
 
-  const page = useContext(WorkspaceViewsContext);
   const collab = useStudioCollab();
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
   const [liveContent, setLiveContent] = useState('');
@@ -548,9 +558,21 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
       }}
     />
     {language && props.active && props.headerTarget && createPortal(<label title={uiText("Show how this script's values are made, read from its code")}><input type="checkbox" checked={flowOpen} onChange={event => toggleFlow(event.target.checked)} />{uiText("Data flow")}</label>, props.headerTarget, 'flow-' + props.viewId)}
-    {runnable && props.active && props.headerTarget && createPortal(<button className="run-line" disabled={!editor}
-      title={uiText("Run the selected lines, or the statement at the cursor, in the {0} session you share with the Agent ({1}+Enter)", languageNames[language!], mac ? '⌘' : 'Ctrl')}
-      onMouseDown={event => event.preventDefault()} onClick={() => { if (editor) { runAt.current(editor); editor.focus(); } }}><Icon name="run" size={12} />{uiText("Run")}</button>, props.headerTarget, 'run-' + props.viewId)}
+    {runnable && props.active && props.headerTarget && createPortal(<>
+      {checking ? <button disabled={!remote?.problem} title={remote?.problem} onClick={remote?.refresh}>{remote?.problem ? uiText("Retry") : uiText("Checking…")}</button>
+      : <button className="run-line" disabled={!editor}
+        title={showLocation && label
+          ? uiText("Run the selection or current statement on {0} ({1}+Enter)", label, mac ? '⌘' : 'Ctrl')
+          : uiText("Run the selected lines, or the statement at the cursor, in the {0} session you share with the Agent ({1}+Enter)", languageNames[language!], mac ? '⌘' : 'Ctrl')}
+        onMouseDown={event => event.preventDefault()} onClick={() => { if (editor) { runAt.current(editor); editor.focus(); } }}><Icon name="run" size={12} />
+        <span>{showLocation && label ? uiText("Run on {0}", label) : uiText("Run")}</span>
+      </button>}
+      {location && location !== 'local' && <button disabled={!editor} title={uiText("Select all lines for review before running on the server")} onClick={() => {
+        if (!editor) return;
+        editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } });
+        editor.focus();
+      }}>{uiText("Select script")}</button>}
+    </>, props.headerTarget, 'run-' + props.viewId)}
     {language ? <div className="script-flow"><div className={'script-flow-split' + (flowOpen ? ' open' : '')}>
       <div className="script-flow-editor">{body}</div>
       {flowOpen && graph && <aside className="script-flow-side" aria-label={uiText("Data flow of this script")}>

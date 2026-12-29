@@ -59,7 +59,9 @@ function primaryButtonText(
   if (selected.channel === 'copy-prompt') {
     return verb === 'stick-and-ask' ? uiText("Stick & copy") : uiText("Copy prompt");
   }
-  if (verb === 'stick-and-ask') return uiText("Ask {0}", selected.shortLabel);
+  if (selected.channel === 'external-agent') {
+    return verb === 'nudge' ? uiText("Copy again for {0}", selected.shortLabel) : uiText("Copy for {0}", selected.shortLabel);
+  }
   if (verb === 'nudge') return uiText("Nudge {0}", selected.shortLabel);
   return uiText("Ask {0}", selected.shortLabel);
 }
@@ -159,9 +161,10 @@ export function StickyHandoffSplitButton({
 
   const tooltip = staleSaved
     ? uiText("Previous target \"{0}\" is no longer available. Choose a new Agent.", staleSaved.label)
-    : selected
-      ? uiText("Send sticky note to {0} (click arrow to switch Agent)", selected.label)
-      : uiText("Choose which Agent or session should receive this sticky note");
+    : !selected ? uiText("Choose which Agent or session should receive this sticky note")
+    : selected.channel === 'copy-prompt' ? uiText("Paste the prompt into your Agent conversation.")
+    : selected.channel === 'external-agent' ? uiText("Share this note and copy the prompt. Paste it into {0} to send.", selected.label)
+    : uiText("Send sticky note to {0} (click arrow to switch Agent)", selected.label);
 
   return (
     <div
@@ -215,7 +218,7 @@ export function StickyHandoffSplitButton({
           style={pos ? { position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight, zIndex: 92 } : { position: 'fixed', visibility: 'hidden' }}
         >
           <div className="rho-target-menu-head">
-            <span>{uiText("Send sticky note to")}</span>
+            <span>{uiText("Choose Agent destination")}</span>
             <small>{uiText("Remembered for this project")}</small>
           </div>
 

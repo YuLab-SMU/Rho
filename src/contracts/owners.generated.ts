@@ -4877,6 +4877,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "properties": {
               "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
               "code": { "maxLength": 65536, "minLength": 1, "type": "string" },
+              "expectedPlaceAt": { "maxLength": 64, "minLength": 1, "type": "string" },
               "interpreter": { "maxLength": 1024, "minLength": 1, "type": "string" },
               "language": { "enum": ["r", "python"] },
               "notebook": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$", "type": "string" },
@@ -5476,9 +5477,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.34",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
-      "entrySha256": "10580eb903b861d3146864cc149e786364f280c25b905e12e57b05576dc0b92a",
+      "entrySha256": "1183f8aa234d6a5059288aa16e520f04d4190fe072a069dcb8dc571268314045",
       "exports": {
-        "operationContracts": "cd36d2de98a40b7f3e1e141cd3aba5acb3dd1e5d395b219c54b8136783e4a73d"
+        "operationContracts": "54ac4c2ecb15c5175e9602a353be239c03989378914b852fa39080f0e5eb0ab2"
       }
     },
     "figures": {

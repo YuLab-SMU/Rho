@@ -49,6 +49,7 @@ export function renderWorkspaceViewBody(opts: {
   requestFeedback?: (viewId: string) => void;
   openBeside: (viewId: string, beside: { component: string; version: string; props: Record<string, unknown>; bindings: Record<string, unknown> }) => Promise<void>;
   exploreOn: boolean;
+  runPlace?: (language: Language) => string | undefined;
   exploring: boolean;
   explore: (viewId: string, path: string, language: Language, script: { dirty: boolean } | null) => Promise<void>;
   saveProps: (viewId: string, props: Record<string, unknown>) => void;
@@ -81,7 +82,11 @@ export function renderWorkspaceViewBody(opts: {
   const document = (view.bindings as Record<string, { kind?: string; documentId?: string }> | undefined)?.document;
   const script = document?.kind === 'live-document' ? snapshot.documents.find(d => d.id === document.documentId) : undefined, scriptIn = scriptLanguage(script?.path);
   const table = resource?.kind === 'table' && explorableTable(projectPath(resource)) ? projectPath(resource) : null;
-  const explorer = exploreOn && isVisible && (table || (script && scriptIn)) ? createPortal(table
+  // A path-based source() or open() command would resolve a local name against
+  // the wrong filesystem in a server session. The editor can send its buffer.
+  const runPlace = scriptIn && opts.runPlace?.(scriptIn);
+  const sameDisk = !script?.path.startsWith('server://') && (!runPlace || runPlace === 'local');
+  const explorer = exploreOn && isVisible && (table || (script && scriptIn && sameDisk)) ? createPortal(table
     ? <ExploreIn languages={['r', 'python']} busy={exploring} title={l => uiText("{0}{1} as it is on disk now into the {2} session as a new value{3}", process ? (uiText("Open it on your workspace with the Notebook beside it, and load") + " ") : (uiText("Load") + " "), table.split('/').at(-1), languageNames[l], process ? '' : uiText(", with the Notebook beside it"))} onExplore={l => void explore(id, table, l, null)} />
     : <ExploreIn languages={[scriptIn!]} busy={exploring} title={l => uiText("{0}a line that runs {1} into the {2} Notebook's line, for you to check and run", process ? (uiText("Open it on your workspace with the Notebook beside it, and put") + " ") : (uiText("Put") + " "), script!.path.split('/').at(-1), languageNames[l])} onExplore={l => void explore(id, script!.path, l, { dirty: script!.dirty })} />, ownHeader(id), 'explore-' + id) : null;
   const annotations = snapshot.catalog.plugins.find(p => p.id === 'annotations');

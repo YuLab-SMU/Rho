@@ -223,10 +223,10 @@ export function buildStickyHandoffCatalog(
       markName: a.markName,
       live: true,
       subtitle: a.where
-        ? uiText("Online in {0} · copy prompt to nudge", a.where)
+        ? uiText("Online in {0} · paste to send", a.where)
         : a.operating
-          ? uiText("Active via MCP · auto-reads & copies prompt")
-          : uiText("Online via MCP · copy prompt to nudge"),
+          ? uiText("Active via MCP · paste to send")
+          : uiText("Online via MCP · paste to send"),
     });
   }
 
@@ -249,8 +249,8 @@ export function buildStickyHandoffCatalog(
       markName: name,
       live: true,
       subtitle: s.open.where
-        ? uiText("Online in {0} · copy prompt to nudge", s.open.where)
-        : uiText("Online external window · copy prompt to nudge"),
+        ? uiText("Online in {0} · paste to send", s.open.where)
+        : uiText("Online external window · paste to send"),
     });
   }
 
@@ -259,7 +259,7 @@ export function buildStickyHandoffCatalog(
     channel: 'copy-prompt',
     label: uiText("Copy prompt only"),
     shortLabel: uiText("Copy prompt"),
-    subtitle: uiText("Mark handed off & copy wakeup prompt for any window"),
+    subtitle: uiText("Copy the prompt, then paste it into your Agent and send"),
   };
 
   return {

@@ -3,7 +3,7 @@ import { uiText } from '../i18n/messages.js';
 import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { addBeside, groupOf, placeView, setViewProps, type Region } from '../../src/shell-layout.js';
 import type { WindowRole } from '../window-coordinator.js';
-import { askCell, askPlot, type Prepared, type SessionScope } from '@rho-workspace/plugin-kernel/ui-light';
+import { askCell, askPlot, showNotebook, type Prepared, type SessionScope } from '@rho-workspace/plugin-kernel/ui-light';
 import { addNewNotebook, addNotebook, addObject, addProjectNotebook, addSessionView, canExplore, freshNotebook, loadTable, nextNotebookTitle, notebookComponent, notebookNames, notebookOf, scriptPrepared, sessionComponents, type Language, type SessionView } from '../explore.js';
 import { StudioToolsContext } from '../studio-tools.js';
 import { ShellContext } from '../shell-services.js';
@@ -12,6 +12,30 @@ import type { ShellServices } from '../../src/ui-contract.js';
 import type { useProcess } from '../process-context.js';
 import type { useWorkspaceWindows } from './workspace-windows.js';
 import type { useLayoutEdits } from './layout-edits.js';
+
+// File browsing never changes execution defaults. Verify the saved server binding
+// against the owner, then pin this cell to that revision through queue admission.
+async function scriptLocation(client: BrowserClient, projectId: string, place: string | undefined, documentId: string | undefined,
+  language: Language, notebook: string | null, selectedAt?: string) {
+  if (!place && !documentId) return {};
+  if (place === 'local' && !documentId) return { place };
+  const [places, doc, read] = await Promise.all([
+    client.call('kernel.places', { projectId }),
+    documentId ? client.call('document.read', { projectId, documentId }) : undefined,
+    client.call('kernel.read', { projectId, limit: 1 }),
+  ]);
+  const current = places.places.find(p => p.placeId === place);
+  const source = doc?.server;
+  if (!current || (selectedAt && selectedAt !== current.at) || (documentId && (!source || source.placeId !== place || source.via !== current.via ||
+      source.destination !== current.destination || source.folder !== current.folder))) {
+    throw new Error(uiText("The server location changed. Reopen the script from Files before running."));
+  }
+  const active = read.sessions.find(s => s.language === language && (s.notebook ?? null) === notebook && s.state !== 'ended');
+  if (active && active.place?.placeId !== place) {
+    throw new Error(uiText("This notebook is running on {0}. Open a new notebook to run on {1}. No code ran.", active.place?.label ?? uiText("This machine"), current.label));
+  }
+  return { place: current.placeId, expectedPlaceAt: current.at };
+}
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
 
@@ -162,19 +186,29 @@ export function useWorkspaceViewBridge(opts: {
 
   const runs = useRef<Promise<unknown>>(Promise.resolve());
   const runFromScript = useRef<NonNullable<ShellServices['runCode']>>(async () => {});
-  runFromScript.current = async ({ viewId, language, code, purpose }) => {
+  runFromScript.current = async ({ viewId, language, code, purpose, place, documentId }) => {
     setLayoutProblem('');
     const notebook = target?.id;
     let own = notebookOf(target);
     if (!notebook) {
       const view = byId.get(viewId), now = treeNow(), ready = view && now && placeView(now, view, newId), fresh = freshNotebook('console', nextNotebookTitle(now?.nodes));
       const next = ready && addBeside(ready, fresh as never, viewId, 'bottom', newId);
-      if (allowed('composition.apply') && next && await writeLayout(next)) own = fresh.props.notebook ?? null;
+      if (!allowed('composition.apply') || !next) { setLayoutProblem(uiText("Rho couldn't place the Notebook beside this view.")); return; }
+      if (!await writeLayout(next)) return;
+      own = fresh.props.notebook ?? null;
     } else {
       const group = groupOf(root, notebook);
       if (group && group.id !== groupOf(root, viewId)?.id) setSelected(s => ({ ...s, [group.id]: notebook }));
     }
-    const sent = runs.current.then(() => client.call('kernel.run', { projectId: snapshot.project.id, language, code, purpose, changeId: 'script-' + crypto.randomUUID(), ...(own ? { notebook: own } : {}) }));
+    const projectId = snapshot.project.id;
+    const sent = runs.current.then(async () => {
+      const selected = tools?.remote.places.find(p => p.placeId === place);
+      const location = await scriptLocation(client, projectId, place, documentId, language, own, selected?.at);
+      const result = await client.call('kernel.run', { projectId, language, code, purpose, changeId: 'script-' + crypto.randomUUID(), ...(own ? { notebook: own } : {}), ...location });
+      showNotebook(own);
+      if (notebook && byId.has(notebook)) selectSession(notebook, own, language);
+      return result;
+    });
     runs.current = sent.catch(() => {});
     await sent.catch(refusal);
   };
@@ -200,6 +234,12 @@ export function useWorkspaceViewBridge(opts: {
     openValue: openObject, openRemote, toNotebook: (language, code, from) => useInNotebook(language, code, from),
     prepared, taken: () => setPrepared(null), setProps: saveProps, has: component => layout.views.some(v => v.component === component),
     notebookTarget: target?.id ?? null, notebookNames: names,
+    runPlace(language) {
+      const live = target && tools?.liveSessions?.find(s =>
+        s.language === language && (s.notebook ?? null) === notebookOf(target) && s.state !== 'ended');
+      if (live) return live.place?.placeId ?? 'local';
+      return tools?.remote.loaded ? tools.remote.use[language] : undefined;
+    },
     scope, openConversation: id => {
       if (windowMode === 'companion' && coordinatorRef.current?.routeActionToPrimary({ type: 'open-conversation', conversationId: id })) return;
       onConversation?.(id);

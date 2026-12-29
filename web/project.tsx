@@ -258,7 +258,7 @@ function ValuesRow({ values, names, open, onFold, onValue, onOpen, onNotebook }:
       : !values.sessions.length ? <div id="nav-values" className="nav-files-note">{t.noValuesHint}<button className="nav-more" onClick={onNotebook}>{t.openNotebook}</button></div>
       : <ul id="nav-values" className="nav-files nav-values" aria-label={t.variables}>
         {values.sessions.map(s => <Fragment key={(s.notebook ?? '') + '|' + s.language}>
-          <li><span className="nav-folder">{sessionName(s)}{several ? ' · ' + notebookName(s.notebook, names) : ''}{s.state === 'busy' ? t.runningSuffix : s.state === 'ended' ? t.savedSuffix : ''}</span></li>
+          <li><span className="nav-folder">{sessionName(s)}{s.place ? ' · ' + s.place.label : ''}{several ? ' · ' + notebookName(s.notebook, names) : ''}{s.state === 'busy' ? t.runningSuffix : s.state === 'ended' ? t.savedSuffix : ''}</span></li>
           {s.variables.length ? s.variables.slice(0, sidebarFiles).map(v => <li key={(s.notebook ?? '') + '|' + s.language + ':' + v.name}>
             <button className="nav-file nav-value" title={`${v.name} · ${v.type}${v.size ? ' · ' + v.size : ''}${v.summary ? '\n' + v.summary : ''}`} onClick={() => onValue(s.language, v.name, s.notebook)}>
               <span>{v.name}</span><small>{v.type}</small>

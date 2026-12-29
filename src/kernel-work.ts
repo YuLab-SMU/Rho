@@ -151,7 +151,8 @@ export function notebookWork(
       const isHumanBrowser = first.by === personPrincipal;
       const isOperator = first.by === 'operator';
       const isPerson = isHumanBrowser || isOperator;
-      const nbTitle = first.notebook ? (names[first.notebook] ?? 'Notebook · ' + first.notebook) : 'Notebook';
+      const notebook = first.notebook ? (names[first.notebook] ?? 'Notebook · ' + first.notebook) : 'Notebook';
+      const nbTitle = first.placeId ? '[' + first.placeId + '] ' + (first.language === 'r' ? 'R' : 'Python') + ' · ' + notebook : notebook;
       const actor = isHumanBrowser
         ? 'You'
         : isOperator

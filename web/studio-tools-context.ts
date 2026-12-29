@@ -45,6 +45,7 @@ export function parseTerminalTarget(raw: unknown): TerminalTarget | null {
 export interface StudioTools {
   files: ProjectFiles;
   remote: ReturnType<typeof useServerSources>;
+  liveSessions?: readonly import('@rho-workspace/plugin-kernel/ui-light').LiveSession[];
   openRemote?(placeId: string, file?: string): void;
   openTerminal?(target?: TerminalTarget): void;
   manageServers?(): void;
@@ -161,7 +162,7 @@ export function useServerSources(client: BrowserClient, snapshot: WorkspaceSnaps
     setTarget({ projectId, placeId, folder: parts.join('/'), focus });
   }
   return {
-    enabled: !!projectId, places: data?.places ?? [], use: data?.use ?? { r: 'local', python: 'local' },
+    enabled: !!projectId, loaded: !!data, places: data?.places ?? [], use: data?.use ?? { r: 'local', python: 'local' },
     copies: data?.copies ?? [], target: selected, connection,
     problem, refresh, select, canCopy: !!available('kernel.place.copy'),
     canManage: !!available('kernel.place.set'), canCheck: !!available('kernel.place.check'), localBrowser,

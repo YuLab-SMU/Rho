@@ -706,10 +706,10 @@
       "sha256": "8f331f69256c6caf06428a9e63f7e8ef530b97e6c40ce804a95a176f70aea77b"
     },
     "kernel.run": {
-      "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); when a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
+      "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); pass expectedPlaceAt from the selected server entry’s at field in kernel.places to refuse a changed target. To share live variables, check kernel.read and match the existing notebook, language and place. When a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
       "path": "operations/kernel.run.json",
-      "bytes": 2904,
-      "sha256": "5aa67e90c114419aef3017f383f5ec92b43003968097edf022541f73c364bc68"
+      "bytes": 3220,
+      "sha256": "a3956de7df920b2769ba2b0feb8b4a7b9b27aa9cb0cdf8d26161c52f4966e019"
     },
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",
@@ -828,8 +828,8 @@
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 3995,
-      "sha256": "b75c163ecf8547c232874821426a0af81de5706cab1f814f710b5efef5e57667"
+      "bytes": 5049,
+      "sha256": "b5e2f5b7f1cc7ecd604d04b3d0bc33076d19cd08f6c4c850313a23dd1b385b59"
     },
     "project.graph.synthesize": {
       "summary": "Person at this machine or operator only: check statusOnly or schedule an asynchronous background sub-agent to distill completed project work into the causal Inquiry Web and branch notes in graph-notes.json without creating a foreground chat workspace or touching raw records.",

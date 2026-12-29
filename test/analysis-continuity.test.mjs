@@ -124,6 +124,7 @@ test('a warm graph notices replacement, missing evidence and a newly exceeded di
   const partial = await sync();
   assert.equal(partial.filesTruncated, true);
   assert.deepEqual(partial.truncatedDirs, ['wide']);
+  assert.deepEqual(partial.truncationDetails, [{ path: 'wide', reason: 'directory', limit: 250 }]);
   await fs.writeFile(path.join(wide, 'z.py'), 'print(1)');
   assert.ok((await sync()).files.some(f => f.path === 'wide/z.py'));
   await fs.unlink(path.join(wide, 'z.txt'));

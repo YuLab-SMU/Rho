@@ -1786,11 +1786,18 @@ export type ProjectGraphReadOutput =
       cells: {}[];
       claims: {}[];
       files: {}[];
+      filesTruncated?: boolean;
       notesModifiedAt: number | null;
       notesText: string;
       observationIssues?: string[];
       revision: string;
       scriptAst: {};
+      truncatedDirs?: string[];
+      truncationDetails?: {
+        limit?: number;
+        path: string;
+        reason: 'directory' | 'project' | 'depth' | 'unreadable';
+      }[];
       turnOrder?: string[];
       turns: {}[];
     };
@@ -6776,6 +6783,7 @@ export interface KernelReadOutput {
 export interface KernelRunInput {
   changeId: string;
   code: string;
+  expectedPlaceAt?: string;
   interpreter?: string;
   language: 'r' | 'python';
   notebook?: string;

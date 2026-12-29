@@ -471,7 +471,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       {[...seen.current].filter(id => order.includes(id)).map(id => createPortal(renderWorkspaceViewBody({
         id, view: byId.get(id)!, isVisible: visible.includes(id), snapshot, client, live, layout, process, root,
         focused, principalId, contextTarget, feedbackContextActive, canArrange, edits, ownHeader,
-        renderAllowed: rights.current.has(id), onAbout, requestFeedback, openBeside, exploreOn, exploring,
+        renderAllowed: rights.current.has(id), onAbout, requestFeedback, openBeside, exploreOn, exploring, runPlace: views.runPlace,
         explore, saveProps, openRef, onNewTerminalOpened: nextId => { onPersonMoved?.(); setOpening(nextId); },
       }), container(id), id))}
     </div>

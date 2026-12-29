@@ -336,3 +336,37 @@ export async function routePdfOpen(opts: {
   if (matchedRow && matchedItem) { showFile(matchedRow, matchedItem); return; }
   void openIn(workspaceId, path);
 }
+
+// Only offer actions the current browser and project can actually perform.
+export function explainUnsupportedFile(path: string, projectId: string, setNotice: import('../shell-collab.js').ShellNoticeSetter, actions: {
+  reveal?: () => void;
+  figures?: () => void;
+  prepare?: (prepared: import('@rho-workspace/plugin-kernel/ui-light').Prepared) => void;
+}) {
+  const { reveal, figures, prepare } = actions;
+  if (/\.docx?$/i.test(path)) {
+    setNotice(uiText("Word preview is unavailable. Open {0} in Word or another reader.", path), projectId,
+      reveal ? { label: uiText("Reveal project folder"), run: reveal } : undefined);
+  } else if (/\.rds$/i.test(path) && figures) {
+    setNotice(path + ' ' + uiText("· Open saved R figure/tree objects in Semantic figures."), projectId, {
+      label: uiText("Open Semantic figures"),
+      run: () => { setNotice(''); figures(); },
+    });
+  } else if (/\.(xlsx|xls|ods)$/i.test(path) && prepare) {
+    const file = path.split('/').at(-1) ?? path;
+    setNotice(path + ' ' + uiText("· Spreadsheet workbook — load it in the Notebook to inspect its sheets and rows."), projectId, {
+      label: uiText("Load in Python"),
+      run: () => {
+        setNotice('');
+        prepare({
+          key: crypto.randomUUID(),
+          language: 'python',
+          code: `import pandas as pd\ndf = pd.read_excel(${JSON.stringify(path)})\ndf.head()`,
+          note: uiText("Prepared to read {0} with pandas. Check the sheet name if needed, then press Run.", file),
+        });
+      },
+    });
+  } else {
+    setNotice(path + ' ' + uiText("· Rho has no built-in viewer for this file type yet."), projectId);
+  }
+}

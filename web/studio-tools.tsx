@@ -354,6 +354,31 @@ function ThumbImage({ client, snapshot, item }: { client: BrowserClient; snapsho
   return url ? <img src={url} alt="" loading="lazy" /> : <Icon name="image" size={18} />;
 }
 
+function ExecutionLocation({ remote, client, projectId, placeId }: {
+  remote: StudioTools['remote']; client: BrowserClient; projectId: string; placeId: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const name = (id: string) => id === 'local' ? uiText("This machine") : remote.places.find(p => p.placeId === id)?.label ?? id;
+  const { r, python } = remote.use;
+  async function select() {
+    setBusy(true); setProblem('');
+    try {
+      await client.call('kernel.place.set', { projectId, use: { r: placeId, python: placeId } });
+      remote.refresh();
+    } catch (e) { setProblem(e instanceof Error ? e.message : uiText("Could not change the session location.")); }
+    finally { setBusy(false); }
+  }
+  return <div className="files-execution">
+    <span role="status">{r === python ? uiText("New R and Python sessions · {0}", name(r))
+      : uiText("New sessions · R on {0}, Python on {1}", name(r), name(python))}</span>
+    {remote.localBrowser && remote.canManage && (r !== placeId || python !== placeId) &&
+      <button className="text-button" disabled={busy} onClick={() => void select()}>{uiText("Use {0} for both", name(placeId))}</button>}
+    <small>{uiText("Running sessions stay where they are.")}</small>
+    {problem && <span role="alert">{problem}</span>}
+  </div>;
+}
+
 // The project's folders as a file explorer with built-in auto-group filters (Data, Code, Results,
 // Notes…), so browsing by folder or by type stays in one Files view instead of spawning separate tabs.
 export function FilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
@@ -377,6 +402,8 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       </select>
       {tools.manageServers && <button className="text-button" title={uiText("Manage servers")} onClick={tools.manageServers}>{uiText("Servers")}</button>}
     </div>}
+    {remote.places.length > 0 && (local || place) && <ExecutionLocation key={projectId + ':' + (place?.placeId ?? 'local')}
+      remote={remote} client={client} projectId={projectId} placeId={place?.placeId ?? 'local'} />}
     {place && place.via !== 'ssh' && connection && <>
       <div className="files-connection">
         <label title={uiText("Connect through Hoploom when this project opens. Keeps one server ready for file browsing.")}>

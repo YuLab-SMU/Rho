@@ -542,6 +542,11 @@ button.rho-quick-note:hover {
   color: var(--color-verified-text);
 }
 
+.rho-postit-status.tone-handed span:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .rho-postit-status.tone-handed {
   color: var(--color-hue-iris-ink);
 }

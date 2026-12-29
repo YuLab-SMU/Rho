@@ -55,7 +55,7 @@ export function graphFingerprint(
   },
 ) {
   return contentSignature([
-    project.root, project.name ?? path.basename(project.root), notes ?? null, walk.filesTruncated, walk.truncatedDirs,
+    project.root, project.name ?? path.basename(project.root), notes ?? null, walk.filesTruncated, walk.truncatedDirs, walk.truncationDetails,
     cursors.map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|'),
     contentSignature([...ownedConvs.filter(c => !c.trashed), ...parentBySource]),
     contentSignature(walk.files), contentSignature([nbNames, agentLabels, ...rawCells]),

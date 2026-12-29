@@ -138,6 +138,7 @@ export async function kernelRun(this: ServicePorts, { method, principal, b, p, c
     by: principal.id,
     waitMs: b.waitMs,
     place: b.place,
+    expectedPlaceAt: b.expectedPlaceAt,
     interpreter: b.interpreter,
     restore: b.restore,
   });

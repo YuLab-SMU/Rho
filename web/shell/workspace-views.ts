@@ -15,6 +15,7 @@ export interface WorkspaceViews {
   has(component: string): boolean;
   // The notebook that takes what another view sends, and each named notebook of the project.
   notebookTarget?: string | null;
+  runPlace?(language: 'r' | 'python'): string | undefined;
   notebookNames?: Readonly<Record<string, string>>;
   scope?: SessionScope;
   openConversation?(conversationId: string): void;

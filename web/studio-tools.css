@@ -88,6 +88,11 @@ li:hover > .file-copy, .file-copy:focus-visible { opacity: 1; color: var(--color
 
 /* Project and server locations share one Files tab and the same viewer routing. */
 .files-location { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px; border-bottom: 1px solid var(--color-divider); color: var(--color-meta); }
+.files-execution { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; padding: 4px 10px; font-size: 12px; overflow-wrap: anywhere; color: var(--color-meta); }
+.files-execution > * { min-width: 0; }
+.files-execution .text-button { font-size: inherit; padding: 1px 0; white-space: normal; text-align: start; }
+.files-execution small { font-size: 11px; }
+.files-execution [role=alert] { color: var(--color-amber-text); }
 .files-location > svg { flex: none; color: var(--color-accent); }
 .files-location select { flex: 1; min-width: 0; height: 28px; padding: 0 4px; border-color: transparent; background: var(--color-surface); font-size: 12px; color: var(--color-ink); text-overflow: ellipsis; }
 .files-location select:hover { background: var(--color-well); }

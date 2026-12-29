@@ -220,6 +220,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     client, project, snapshot, currentProjectRef: current, fileNavigationRef: fileNavigation, shellNowRef: shellNow,
     arrangeable, sessions, installedExtensions, values, studioOpen, shownId, shownProcess, side,
     composition, compositionId, sharedWorkspace, layout, openLinked, showOverview, setNotice, setPrepared, setTableText, showNotes,
+    revealProject: link ? undefined : revealProject,
   });
   const { closedWorkspace, setClosedWorkspace, openIn, openPluginInStudio, toolOnPage, newWorkspace, closeWorkspace, closeWorkspacesBatch, reopenWorkspace, notebookOnPage, newNotebookOnPage, newTerminalOnPage, sessionViewOnPage, openObject, openFigureTable: handleOpenFigureTable, compareStaleClaim } = actions;
 
@@ -413,7 +414,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     return (res?.provenance as { originalPath?: string } | undefined)?.originalPath ?? res?.path ?? null;
   }, [studioOpen, composition, snapshot, openView]);
   const studioTools: StudioTools = {
-    files, remote, openRemote: remote.enabled ? showRemoteFiles : undefined,
+    files, remote, liveSessions: values.sessions, openRemote: remote.enabled ? showRemoteFiles : undefined,
     openTerminal: arrangeable ? target => newTerminalOnPage(studioOpen && !processConversation(shownId) ? shownId : sharedWorkspace(), undefined, target) : undefined,
     openServerFile: remote.enabled && connection.principalId === 'browser:local' ? async target => { await openIn(sharedWorkspace(), target); } : undefined,
     manageServers: arrangeable && sessions ? () => sessionViewOnPage(sharedWorkspace(), 'servers') : undefined,

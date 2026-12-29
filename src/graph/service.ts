@@ -60,7 +60,7 @@ import {
 } from './evidence-deps.js';
 
 import {
-  classifyFileKind, mapBounded, ProjectWatch, WALK_STAT_CONCURRENCY, type DirectoryListing, type GraphWatchOptions,
+  classifyFileKind, mapBounded, ProjectWatch, WALK_STAT_CONCURRENCY, type DirectoryListing, type GraphWatchOptions, type ProjectWalkResult,
 } from './project-watch.js';
 import {
   buildClaimTableTransitionsCold,
@@ -166,6 +166,7 @@ export interface ProjectGraphProjection {
   agentDigest?: string;
   filesTruncated?: boolean;
   truncatedDirs?: string[];
+  truncationDetails?: ProjectWalkResult['truncationDetails'];
 }
 
 interface ProjectCacheEntry {
@@ -763,7 +764,7 @@ export class WorkLayersService {
     figureIndex: FigureAssetIndex; openNotes: OpenAnnotationSummary[]; pendingOperations: Awaited<ReturnType<typeof readColdManagedOperations>>;
     tableProfiles: Map<string, TableProfile>; workbookProfiles: Map<string, WorkbookProfile>;
     recordedBaselines: RecordedDigestBaseline[]; personPerspective: PersonPerspectiveInput | null;
-    walk: { filesTruncated: boolean; truncatedDirs: string[] }; mergedWithTerminal: GraphTurn[];
+    walk: Omit<ProjectWalkResult, 'files'>; mergedWithTerminal: GraphTurn[];
     graphFiles: GraphFile[]; cellFiles: KernelCellFiles[]; notesText: string; notesModifiedAt: number | null;
     notesRevision?: string; observationIssues: string[]; postFingerprint: string; maxInputs: number;
   }) {
@@ -806,7 +807,7 @@ export class WorkLayersService {
       claimDependencySigs: Object.fromEntries(depSummary.sigByClaimId.entries()),
       perspective: hot.perspective,
       agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, ctx.openNotes, undefined, ctx.observationIssues),
-      ...(ctx.walk.filesTruncated ? { filesTruncated: true, truncatedDirs: ctx.walk.truncatedDirs } : {}),
+      ...(ctx.walk.filesTruncated ? { filesTruncated: true, truncatedDirs: ctx.walk.truncatedDirs, truncationDetails: ctx.walk.truncationDetails } : {}),
     };
     return { hot, projection, depsByClaimId: depSummary.byClaimId };
   }

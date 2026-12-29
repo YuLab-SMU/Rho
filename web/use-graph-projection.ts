@@ -8,9 +8,7 @@ import type { PerspectiveSummary } from '../src/perspective.js';
 
 // Optional coverage from the local projection. Older servers omit it.
 export type ServerGraphProjection = Extract<RhoOutput<'project.graph.read'>, { turns: unknown }> & {
-  filesTruncated?: boolean;
   observationIssues?: string[];
-  truncatedDirs?: string[];
 };
 
 export interface ServerClaimSummary {
@@ -77,6 +75,7 @@ export interface BrowserGraphProjectionState {
   turns: GraphTurn[];
   files: GraphFile[];
   partialFolders: string[] | null;
+  truncationDetails?: ServerGraphProjection['truncationDetails'];
   observationIssues: string[];
   cells: KernelCellFiles[];
   scriptAst: Map<string, ScriptAstSummary>;
@@ -235,6 +234,7 @@ export function useGraphProjection(
     turns: (current?.turns ?? []) as unknown as GraphTurn[],
     files: (current?.files ?? []) as unknown as GraphFile[],
     observationIssues: current?.observationIssues ?? [],
+    truncationDetails: current?.truncationDetails,
     partialFolders: current?.filesTruncated ? current.truncatedDirs ?? [] : null,
     cells: (current?.cells ?? []) as unknown as KernelCellFiles[],
     scriptAst,

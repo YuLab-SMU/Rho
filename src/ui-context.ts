@@ -858,6 +858,9 @@ export function uiContextPrompt(context?: UiContext): string {
     ...(context.page === 'studio' && context.replayAt == null ? [
       'For a requested interactive tool, write one self-contained offline *.rho.html file at the project root. Conversation Studio displays it automatically. No server, install or layout operation is needed. Verify the file itself, not the surrounding application. Rho injects its active light/dark theme tokens and clean base styles into *.rho.html automatically—use var(--color-surface), var(--color-well), var(--color-ink), var(--color-muted), var(--color-accent), var(--color-hairline), var(--font-ui) and var(--font-mono) instead of hardcoded backgrounds or decorative gradients. In user filter or selection handlers, call window.rho?.select(items, filter) synchronously: items is an array of strings, one stable identifier and readable label per currently selected or filtered result (up to 64, 320 characters each, 8 KiB total), filter is a short string. Do not truncate a selection to fit. Send [] to clear. Keep ordinary inspection separate from changing the selection.'
     ] : []),
+    ...(context.replayAt == null && context.workspace?.state === 'current' && context.workspace.views.some(v => v.component === 'rho.notebook') ? [
+      'To continue work with live R or Python variables, check kernel.read and match the notebook, language and place in kernel.run. A separate shell process cannot access those variables. If the requested session is missing or on a different host, report that before starting a new one.',
+    ] : []),
     ...(context.panelSelection ? panelSelectionGuidance(context.panelSelection) : []),
     ...(context.figureSelection ? [figureGuidance(context.figureSelection)] : []),
     ...(context.executionEnvironment ? [executionEnvironmentGuidance(context.executionEnvironment)] : []),

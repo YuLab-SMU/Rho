@@ -175,7 +175,7 @@ function parseIsoMs(iso: string | null | undefined): number {
 
 /**
  * Resolves live, honest Agent execution activity tied specifically to this sticky note
- * (running Rho conversation, explicit claim, or active external MCP Agent).
+ * (a linked Rho conversation or an explicit claim).
  * Returns `null` as soon as the Agent replies or stops working so animations never stay stuck.
  */
 export function resolveNoteLiveActivity(
@@ -295,40 +295,8 @@ export function resolveNoteLiveActivity(
     };
   }
 
-  // 3. Live operating external MCP Agent that read or was specifically targeted for this note.
-  const connectAgents = collab.handoffContext?.connectAgents ?? [];
-  const operatingExternals = connectAgents.filter(a => a.operating);
-  if (operatingExternals.length > 0) {
-    if (latestRead && hasRead) {
-      const matched = operatingExternals.find(a => a.principals.includes(latestRead.principal));
-      if (matched) {
-        return {
-          state: 'working',
-          agentName: matched.name,
-          markName: matched.markName,
-          conversationId: null,
-          stepText: uiText("Active via MCP…"),
-          hasRead: true,
-          startedAt: latestRead.at ?? null,
-        };
-      }
-    }
-    const targetPrincipal = thread.handoff?.targetChannel === 'external-agent' ? thread.handoff.targetPrincipal : null;
-    if (targetPrincipal) {
-      const matched = operatingExternals.find(a => a.principals.includes(targetPrincipal));
-      if (matched) {
-        return {
-          state: 'working',
-          agentName: matched.name,
-          markName: matched.markName,
-          conversationId: null,
-          stepText: uiText("Active via MCP…"),
-          hasRead,
-          startedAt: thread.handoff?.requestedAt ?? null,
-        };
-      }
-    }
-  }
+  // An external Agent can be active on unrelated work. Only a note-specific
+  // claim or linked conversation is evidence of work on this note.
 
   return null;
 }
@@ -382,17 +350,10 @@ export function resolveNoteFailedDelivery(
 export function deliveryNoticeText(res: NoteDelivery): string {
   const who = res.targetLabel;
   if (res.mode === 'dispatched') return who ? uiText("Sent to {0}.", who) : uiText("Sent to active Agent.");
-  if (res.mode === 'queued-copied') {
-    return who
-      ? uiText("Prompt copied — paste into {0} to wake it now, or wait for it to read via MCP.", who)
-      : uiText("Prompt copied — paste into your external Agent window, or wait for it to read via MCP.");
-  }
-  if (res.mode === 'queued') {
-    return who
-      ? uiText("Shared for {0} to read on its next MCP call.", who)
-      : uiText("Shared for your external Agent to read on its next MCP call.");
-  }
-  return uiText("Prompt copied to clipboard.");
+  if (res.mode === 'queued') return uiText("Note shared. Copy failed. Allow clipboard access and copy again.");
+  return res.mode === 'queued-copied' && who
+    ? uiText("Copied. Paste into {0} and send.", who)
+    : uiText("Copied. Paste into your Agent and send.");
 }
 
 export function deliveryReceipt(
@@ -444,7 +405,7 @@ export function deliveryReceipt(
     };
   }
   const agentReply = [...messages].reverse().find(m => typeof m.author === 'string' && m.author.startsWith('agent:'));
-  if (agentReply) {
+  if (agentReply && parseIsoMs(agentReply.at) >= parseIsoMs(thread.handoff?.requestedAt)) {
     const who = agentInfo(agentReply.author);
     return {
       tone: 'replied',
@@ -467,7 +428,7 @@ export function deliveryReceipt(
   }
   const reads: Array<{ principal: string; at: string; versionRead: number }> = Array.isArray(thread.reads) ? thread.reads : [];
   const latestRead = [...reads].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
-  if (latestRead) {
+  if (latestRead && parseIsoMs(latestRead.at) >= parseIsoMs(thread.handoff?.requestedAt)) {
     const who = agentInfo(latestRead.principal);
     return {
       tone: 'read',
@@ -490,40 +451,12 @@ export function deliveryReceipt(
           who: null,
         };
       }
-      if (delivery.mode === 'queued-copied') {
-        return {
-          tone: 'handed',
-          shortText: uiText("Copied · paste in external"),
-          title: targetLabel
-            ? uiText("Prompt copied — paste into {0} to wake it now, or wait for it to read via MCP.", targetLabel)
-            : uiText("Prompt copied — paste into your external Agent window, or wait for it to read via MCP."),
-          who: null,
-        };
-      }
-      if (delivery.mode === 'queued') {
-        return {
-          tone: 'handed',
-          shortText: targetLabel ? uiText("Waiting for {0}", targetLabel) : uiText("Waiting for external Agent"),
-          title: targetLabel
-            ? uiText("Shared for {0} to read on its next MCP call.", targetLabel)
-            : uiText("Shared for your external Agent to read on its next MCP call."),
-          who: null,
-        };
-      }
-      return {
-        tone: 'handed',
-        shortText: uiText("Prompt copied"),
-        title: uiText("Paste the prompt into your Agent conversation."),
-        who: null,
-      };
+      const text = deliveryNoticeText(delivery);
+      return { tone: 'handed', shortText: text, title: text, who: null };
     }
     if (channel === 'external-agent' && targetLabel) {
-      return {
-        tone: 'handed',
-        shortText: uiText("Waiting for {0}", targetLabel),
-        title: uiText("Shared for {0} to read on its next MCP call — or nudge again to copy the prompt.", targetLabel),
-        who: null,
-      };
+      const text = uiText("Shared. Paste the prompt into {0} to send.", targetLabel);
+      return { tone: 'handed', shortText: text, title: text, who: null };
     }
     if (channel === 'copy-prompt') {
       return {

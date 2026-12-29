@@ -26,6 +26,7 @@ export interface ProjectWalkResult {
   files: Array<GraphFile & { absPath: string; changeKey: string }>;
   filesTruncated: boolean;
   truncatedDirs: string[];
+  truncationDetails: Array<{ path: string; reason: 'directory' | 'project' | 'depth' | 'unreadable'; limit?: number }>;
 }
 
 export async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -194,9 +195,13 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
   const results: Array<GraphFile & { absPath: string; changeKey: string }> = [];
   let filesTruncated = false;
   const truncatedDirs: string[] = [];
-  const markTruncated = (dirLabel: string) => {
+  // Keep the first observed cause for each of the same 16 example folders.
+  const truncationDetails: ProjectWalkResult['truncationDetails'] = [];
+  const markTruncated = (dirLabel: string, reason: typeof truncationDetails[number]['reason'], limit?: number) => {
     filesTruncated = true;
-    if (truncatedDirs.length < 16 && !truncatedDirs.includes(dirLabel)) truncatedDirs.push(dirLabel);
+    if (truncatedDirs.length >= 16 || truncatedDirs.includes(dirLabel)) return;
+    truncatedDirs.push(dirLabel);
+    truncationDetails.push({ path: dirLabel, reason, ...(limit !== undefined ? { limit } : {}) });
   };
 
   const queue: Array<{ dir: string; prefix: string; depth: number; ignore: ProjectIgnoreMatcher }> = [
@@ -216,7 +221,7 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
     for (const listing of lists) {
       if (results.length >= MAX_WALK_FILES) break;
       const { dir, prefix, depth, ignore } = queue[cursor++]!;
-      if (!listing) { markTruncated(prefix || '.'); continue; }
+      if (!listing) { markTruncated(prefix || '.', 'unreadable'); continue; }
       const emptyLeaf = depth > 0 && !listing.files.length && !listing.dirs.length;
       observe?.(dir, listing.identity, emptyLeaf);
       const weight = 1 + listing.files.length + listing.dirs.length;
@@ -231,7 +236,7 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
       for (const name of [...listing.dirs].sort((a, b) => rank(a) - rank(b))) {
         const relPath = relative(name);
         if (ignore(relPath, true)) continue;
-        if (depth + 1 > MAX_WALK_DEPTH) markTruncated(relPath);
+        if (depth + 1 > MAX_WALK_DEPTH) markTruncated(relPath, 'depth', MAX_WALK_DEPTH);
         else queue.push({ dir: path.join(dir, name), prefix: relPath, depth: depth + 1, ignore });
       }
 
@@ -240,7 +245,11 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
       const names = preferred?.size ? [...listing.files].sort((a, b) => Number(preferred.has(b)) - Number(preferred.has(a))) : listing.files;
       for (const name of names) {
         if (ignore(relative(name), false)) continue;
-        if (kept.length >= limit) { markTruncated(prefix || '.'); break; }
+        if (kept.length >= limit) {
+          if (limit === MAX_FILES_PER_DIR) markTruncated(prefix || '.', 'directory', MAX_FILES_PER_DIR);
+          else markTruncated(prefix || '.', 'project', MAX_WALK_FILES);
+          break;
+        }
         kept.push(name);
       }
       if (!kept.length) continue;
@@ -256,13 +265,13 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
           category: classifyFileKind(relPath),
         };
       });
-      for (const f of statted) if (f) results.push(f); else markTruncated(prefix || '.');
+      for (const f of statted) if (f) results.push(f); else markTruncated(prefix || '.', 'unreadable');
     }
   }
-  if (cursor < queue.length) markTruncated(queue[cursor]!.prefix || '.');
+  if (cursor < queue.length) markTruncated(queue[cursor]!.prefix || '.', 'project', MAX_WALK_FILES);
   if (listings) {
     listings.clear();
     for (const [dir, listing] of nextListings) listings.set(dir, listing);
   }
-  return { files: results, filesTruncated, truncatedDirs };
+  return { files: results, filesTruncated, truncatedDirs, truncationDetails };
 }

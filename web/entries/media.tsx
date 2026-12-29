@@ -68,7 +68,8 @@ function Media(props: UiViewProps) {
   const mimeType = typeof resource?.format === 'object' && typeof resource.format.mimeType === 'string' ? resource.format.mimeType : undefined;
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
 
-  const [fit, setFit] = useState(true);
+  const [scale, setScale] = useState<'fit' | 1 | 2>('fit');
+  const fit = scale === 'fit';
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [annotating, setAnnotating] = useState(false);
   const [draftBox, setDraftBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -118,7 +119,7 @@ function Media(props: UiViewProps) {
     setPdfLoaded(true);
   }, []);
   const quick = useQuickNote<{ spot: StickyAnchorSpot; region?: Region }>(
-    props.active && canAnnotate && !composer && !annotating, [ref?.version, page, original, fit].join(':'));
+    props.active && canAnnotate && !composer && !annotating, [ref?.version, page, original, scale].join(':'));
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
@@ -167,9 +168,11 @@ function Media(props: UiViewProps) {
       mo.disconnect();
       stage.removeEventListener('scroll', sync, { capture: true });
     };
-  }, [fit, size?.width, size?.height, props.active, paintedElement, page]);
+  }, [scale, size?.width, size?.height, props.active, paintedElement, page]);
 
   const sha256 = ref?.version;
+  const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean; revision?: string } | null>(null);
+  const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
   const [resolvedMeta, setResolvedMeta] = useState<{ revision: string; page?: number; sha256?: string } | null>(null);
   const activeRevision = resolvedMeta && resolvedMeta.sha256 === sha256 && (resolvedMeta.page ?? 1) === page ? resolvedMeta.revision : undefined;
 
@@ -359,6 +362,7 @@ function Media(props: UiViewProps) {
         client={props.client}
         active={props.active}
         fit={fit}
+        zoom={scale === 2 && !isBoundFigure ? 2 : 1}
         onSize={setSize}
         maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes}
         mimeType={mimeType}
@@ -438,7 +442,6 @@ function Media(props: UiViewProps) {
     && /\.png$/i.test(mediaPath)
     && (props.shell?.projectFiles?.() ?? []).some(f => f.path === mediaPath + '.rho.json'),
   );
-  const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean; revision?: string } | null>(null);
   useEffect(() => {
     setPdfCount(1); setPdfLoaded(false); setOriginal(false); setBinding(null); setResolvedMeta(null);
     setAnnotating(false); setComposer(null);
@@ -512,7 +515,6 @@ function Media(props: UiViewProps) {
     return () => { live = false; };
   }, [props.client, props.projectId, refreshKey(props.snapshot, 'figure.changed', 'kernel.changed'), props.active, canReadFigure, hasFigureSidecar, sha256, mediaPath, isPdf]);
 
-  const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
   const related = useRef<HTMLDialogElement>(null);
   const [choices, setChoices] = useState<{ path: string; basis: string }[]>([]);
   function showFiles() {
@@ -575,8 +577,9 @@ function Media(props: UiViewProps) {
           {size && <span className="media-size">{size.width} × {size.height}</span>}
           {size && (
             <span className="segmented" role="group" aria-label={uiText("Figure size")}>
-              <button aria-pressed={fit} onClick={() => setFit(true)}>{uiText("Fit")}</button>
-              <button aria-pressed={!fit} aria-label={uiText("Actual size")} onClick={() => setFit(false)}>100%</button>
+              <button aria-pressed={fit} onClick={() => setScale('fit')}>{uiText("Fit")}</button>
+              <button aria-pressed={scale === 1} aria-label={uiText("Actual size")} onClick={() => setScale(1)}>100%</button>
+              {!isPdf && !isBoundFigure && <button aria-pressed={scale === 2} aria-label={uiText("Double size")} onClick={() => setScale(2)}>200%</button>}
             </span>
           )}
           {canAnnotate && (
