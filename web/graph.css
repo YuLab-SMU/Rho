@@ -1,5 +1,5 @@
 /* The Graph: what the Agent did, drawn on a dotted canvas with a timeline below. */
-.graph-page { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-surface); }
+.graph-page { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-surface); }
 .graph-coverage { flex: none; max-height: 22vh; overflow: auto; overflow-wrap: anywhere; padding: 8px 18px; border-bottom: 1px solid var(--color-amber-line); color: var(--color-amber-text); background: var(--color-amber-soft); font-size: 13px; line-height: 1.55; }
 .graph-coverage summary { cursor: pointer; }
 .graph-head { position: relative; z-index: 30; display: flex; align-items: center; gap: 6px 10px; min-height: 42px; padding: 5px 14px; border-bottom: 1px solid color-mix(in srgb, var(--color-hairline) 75%, transparent); background: var(--color-surface); }
@@ -27,6 +27,10 @@
 .findings-pop-status.check-match { color: var(--color-verified-text); }
 .graph-pop-row.active { border-color: var(--color-accent); background: var(--color-selected); }
 .graph-quiet-btn, .graph-agent-view-btn, .graph-fold-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 2px 9px; font-size: 12px; white-space: nowrap; border-radius: 999px; }
+.graph-head :is(.graph-tool-pills > .small-button, .graph-tool-right > .small-button, .graph-alert-pill):not(:hover, :focus-visible, .open, .has-conflict, .has-unknown) {
+  background: transparent; border-color: transparent; box-shadow: none; font-weight: 500;
+}
+.graph-head .graph-fold-btn.on:not(:hover) { color: var(--color-accent-strong); }
 .graph-quiet-btn.open, .graph-agent-view-btn.open, .graph-fold-btn.on { border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-hairline)); background: color-mix(in srgb, var(--color-accent-soft) 55%, var(--color-surface)); color: var(--color-accent-strong); }
 .graph-pivot-stepper { display: inline-flex; align-items: center; border: 1px solid var(--color-control-border); border-radius: 999px; background: var(--color-surface); overflow: hidden; }
 .graph-pivot-stepper button { min-height: 28px; padding: 2px 7px; border: 0; border-radius: 0; background: transparent; font-size: 12px; color: var(--color-muted); }
@@ -89,7 +93,8 @@
 .graph-body { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; background: var(--color-canvas); }
 
 .graph-canvas { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; outline: none; touch-action: none;
-  background-color: var(--color-canvas); background-image: radial-gradient(circle, var(--color-dot-grid) 1px, transparent 1.2px); background-size: 20px 20px; }
+  background-color: color-mix(in srgb, var(--color-canvas) 50%, var(--color-surface));
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-dot-grid) 52%, transparent) .8px, transparent 1px); background-size: 24px 24px; }
 .graph-canvas[data-panning] { cursor: grabbing; }
 /* --k is the zoom, set on the element as the view moves; far out, names grow by 1 / --k. */
 .graph-world { --k: 1; position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -121,7 +126,7 @@
   text-align: left; font-weight: 400; cursor: pointer; transition: opacity .22s, box-shadow .18s, border-color .18s, background .18s; }
 .graph-node:hover { background: color-mix(in srgb, var(--color-surface) 76%, transparent); border-color: color-mix(in srgb, var(--color-ink) 22%, transparent); box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.14); }
 .graph-node:active { background: var(--color-surface); }
-.graph-node[aria-pressed=true] { border-color: var(--color-accent); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent) 24%, transparent), var(--color-shadow-md); }
+.graph-node[aria-pressed=true] { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
 .graph-node[data-dimmed] { opacity: .3; }
 .graph-node[data-later] { opacity: .16; border-style: dashed; box-shadow: none; }
 .graph-node[data-missing] { border-style: dashed; background: var(--color-surface-subtle); }
@@ -193,7 +198,7 @@
 .graph-map rect.off { opacity: .3; }
 .graph-map rect.live { fill: var(--color-accent); }
 .graph-map .graph-map-frame { fill: #1e6b5212; stroke: var(--color-accent); stroke-width: 1.5; }
-.graph-zoom { display: flex; align-items: center; gap: 2px; padding: 3px 4px; border: 1px solid var(--color-hairline-strong); border-radius: 999px; background: var(--color-surface-glass); backdrop-filter: blur(10px); box-shadow: var(--color-shadow-md); cursor: default; }
+.graph-zoom { display: flex; align-items: center; gap: 2px; padding: 3px 4px; border: 1px solid var(--color-hairline-strong); border-radius: 8px; background: var(--color-surface); cursor: default; }
 .lg-frame-head[data-compact] .lg-main .lg-facts { display: none; }
 .graph-zoom select { width: 76px; border: 0; border-right: 1px solid var(--color-divider); padding: 4px; font-size: 12px; color: var(--color-ink); background: transparent; cursor: pointer; }
 .graph-zoom .icon-button { width: 28px; height: 28px; min-height: 28px; }
@@ -208,7 +213,7 @@
 .graph-key-list .line.observed { border-top: 2px dotted var(--color-edge-observed); }
 .graph-key-list .line.declared { border-top: 1.6px solid var(--color-edge-declared); }
 
-/* Spacious frosted-glass reading drawer over the canvas — resizable left edge + wide reading mode */
+/* Resizable reading drawer over the canvas. */
 .graph-inspector {
   --gi-width: clamp(430px, 34vw, 520px);
   position: absolute; top: 14px; right: 14px; z-index: 18;
@@ -217,9 +222,9 @@
   max-width: calc(100% - 28px);
   height: auto; max-height: min(calc(100% - 28px), 82%); min-width: 0; margin: 0;
   border: 1px solid color-mix(in srgb, var(--color-ink) 13%, transparent);
-  border-radius: 14px;
+  border-radius: 9px;
   background: var(--color-surface);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 16%, transparent), 0 18px 48px -14px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 5px 18px -6px rgba(0, 0, 0, 0.12);
   overflow: hidden;
   transition: width 160ms ease, max-height 160ms ease;
 }
@@ -245,6 +250,7 @@
 .graph-inspector-head > div:not(.gi-head-actions) { flex: 1; min-width: 0; }
 .graph-inspector-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-meta); font-size: 11.5px; font-weight: 560; letter-spacing: .01em; }
 .graph-inspector-head h2 { margin: 3px 0 0; overflow: hidden; font-size: 15.5px; font-weight: 650; line-height: 1.38; color: var(--color-ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+.graph-inspector.replay-reader .graph-inspector-head h2 { -webkit-line-clamp: 1; font-size: 14px; font-weight: 550; }
 .graph-inspector.wide .graph-inspector-head h2 { -webkit-line-clamp: unset; display: block; }
 .graph-inspector.minimized .graph-inspector-head h2 { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; font-size: 13.5px; }
 .graph-inspector-head p { margin: 3px 0 0; overflow: hidden; color: var(--color-meta); font: 11.5px var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
@@ -660,7 +666,7 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .lg-toggle:hover { background: var(--color-hover); color: var(--color-ink); }
 .lg-toggle svg { transition: transform .16s; }
 .lg-toggle.open svg { transform: rotate(90deg); }
-.graph-node[data-selected] { border-color: var(--color-accent); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent) 24%, transparent), var(--color-shadow-md); }
+.graph-node[data-selected] { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
 .lg-facts, .lg-line-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; color: var(--color-meta); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.45; }
 .lg-facts span, .lg-line-meta span { white-space: nowrap; }
 .lg-facts span:not(.bad) + span:not(.bad)::before, .lg-line-meta span:not(.bad) + span:not(.bad)::before { content: '·'; margin-right: 6px; color: var(--color-meta); }

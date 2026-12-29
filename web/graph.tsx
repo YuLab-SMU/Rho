@@ -4,7 +4,7 @@ import { useGraphViewport } from './use-graph-viewport.js';
 import { uiText } from './i18n/messages.js';
 import { useGraphSearch } from './use-graph-search.js';
 import './graph.css';
-import { ConnectionsButton } from './graph-connections.js';
+import { ConnectionsButton, FileMapHost } from './graph-connections.js';
 import { MapNotes, MapNotesMenu, NoteLabels } from './graph-notes.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { type ProjectFiles, kindOf } from './sources.js';
@@ -241,9 +241,10 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
   };
 
   return <MapNotes.Provider value={mapNotes}><section className="graph-page" aria-labelledby="graph-title">
+    <FileMapHost key={grantKey} layers={layers} onReveal={id => { setQuery(''); reveal(id); }}>
     <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       <div ref={toolsPopoverRef} className="graph-tool-pills">
-        {cursor === null && <ConnectionsButton key={grantKey} layers={layers} onReveal={id => { setQuery(''); reveal(id); }} />}
+        {cursor === null && <ConnectionsButton layers={layers} />}
         {cursor === null && pivots.length > 0 && <div className="graph-pivot-stepper" role="group" aria-label={uiText("Step through turning points")}>
           <button type="button" aria-label={uiText("Previous turning point")} onClick={() => stepPivot(-1)}><Icon name="back" size={12} /></button>
           <button type="button" className="graph-pivot-label" onClick={() => stepPivot(1)}>
@@ -634,5 +635,6 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
         },
       } : null}
       chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setJumpMilestoneId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); setReplayReaderHidden(false); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
+    </FileMapHost>
   </section></MapNotes.Provider>;
 }

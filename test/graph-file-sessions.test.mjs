@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adjacentToolCalls, fileSessions } from '../dist/graph/file-sessions.js';
+import { adjacentToolCalls, fileSessions, groupMarkers, sessionTimeline } from '../dist/graph/file-sessions.js';
 
 function sample() {
   const nodes = new Map();
@@ -65,4 +65,47 @@ test('step links stay within the same session, turn and tool, even with interlea
   assert.equal(adjacentToolCalls(layers, step('s5')).previous, undefined);
   assert.equal(adjacentToolCalls(layers, step('s3')).next, undefined);
   assert.deepEqual(adjacentToolCalls(layers, step('follow')), {});
+});
+
+test('five overlapping sessions share a time scale without merging observations or bridging a follow-up', () => {
+  const nodes = new Map(), touches = [];
+  function add(turn, conversationId, start, end, at, path = 'shared.md') {
+    const ask = { level: 'ask', id: 'a:' + turn, turn, conversationId, start, end, title: 'Same title' };
+    nodes.set(ask.id, ask);
+    const id = 's:' + turn;
+    nodes.set(id, { level: 'step', id, turn, conversationId, start: at, end: at + 1, outcome: 'returned' });
+    touches.push({ path, work: id, verb: 'named', basis: 'named', at });
+    if (start < 10) touches.push({ path: '.internal', work: ask.id, basis: 'observed', at: 12, verb: 'changed' });
+  }
+  for (let i = 0; i < 5; i++) add(String(i), 'c' + i, i + 1, 20, 15 - i);
+  add('unlinked', 'c0', 21, 23, 22, 'different.md');
+  add('again', 'c0', 24, 30, 28);
+  const files = fileSessions({ nodes, touches });
+  assert.equal(files[0].path, 'shared.md');
+  assert.equal(files.find(f => f.path === '.internal').events.length, 5);
+  const { rows, start, end } = sessionTimeline(files[0]);
+  assert.deepEqual([start, end], [1, 30]);
+  assert.deepEqual(rows.map(r => r.session.id), ['c0', 'c1', 'c2', 'c3', 'c4']);
+  assert.deepEqual(rows[0].turns.map(t => [t.start, t.end]), [[1, 20], [24, 30]]);
+  assert.deepEqual(rows[0].records.map(e => e.at), [16, 29]);
+  assert.equal(files[0].events[0].session.id, 'c4');
+});
+
+test('a failed command is placed when its result was recorded, retaining the mention and selection key', () => {
+  const layers = sample();
+  const node = layers.nodes.get('s4');
+  Object.assign(node, { running: true, end: 10, outcome: 'requested' });
+  const before = fileSessions(layers)[0].events.filter(e => e.node === node);
+  assert.deepEqual(before.map(e => e.at), [3, 3]);
+  Object.assign(node, { running: false, failed: 1, outcome: 'failed' });
+  const after = fileSessions(layers)[0].events.slice(-2);
+  assert.deepEqual(after.map(e => e.key), before.map(e => e.key));
+  assert.deepEqual(after.map(e => e.at), [10, 10]);
+  assert.deepEqual(after.map(e => [e.touch.at, e.touch.verb, e.node.outcome]), [[3, 'named', 'failed'], [3, 'named', 'failed']]);
+});
+
+test('nearby marks keep their individual identities and do not move the next marker', () => {
+  const records = [0, 0, 5, 8, 11, 20].map((at, key) => ({ at, key }));
+  assert.deepEqual(groupMarkers(records, 8).map(g => g.map(r => r.key)), [[0, 1, 2], [3, 4], [5]]);
+  assert.deepEqual(groupMarkers(records, 3).flat(), records);
 });

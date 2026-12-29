@@ -654,7 +654,7 @@ function FileSaid({ path, line, layers, process, node, holds, client, snapshot, 
   return <>
     {holds?.text && <p className="gi-synth-summary">{holds.text}</p>}
     <FactStrip items={fileFacts} label={uiText("File metrics")} />
-    {cursor === null && touches.length > 0 && <ConnectionsButton layers={layers} path={path} onReveal={onSelect} />}
+    {cursor === null && touches.length > 0 && <ConnectionsButton layers={layers} path={path} />}
     {versions.length > 1 && (
       <div className="gi-ver-bar" aria-label={uiText("Recorded versions")}>
         <select

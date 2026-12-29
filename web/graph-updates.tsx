@@ -52,7 +52,11 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
   const convId = node?.conversationId && !node.conversationId.startsWith('terminal:') && !node.conversationId.startsWith('console:') && !node.conversationId.startsWith('notebook:')
     ? node.conversationId
     : undefined;
-  const heading = u.kind === 'Question' ? uiText("You asked") : `${u.agent} · ${u.kind}`;
+  const sessionName = (item: GraphUpdate) => {
+    const ask = layers.nodes.get('a:' + item.turn);
+    return ask?.said || ask?.title;
+  };
+  const heading = sessionName(u) || (u.kind === 'Question' ? uiText("You asked") : u.agent);
 
   const renderFiles = (title: string, paths: string[]) => paths.length > 0 && (
     <section>
@@ -106,7 +110,7 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
             <select aria-label={uiText("Jump to update")} value={index} onChange={e => onJump(updates[Number(e.target.value)] ?? null)}>
               {updates.map((item, i) => (
                 <option key={item.id} value={i}>
-                  {i + 1}. {clock(item.at, true)} · {item.kind} · {plainText(leadAnswerExcerpt(item.text).excerpt.slice(0, 140)).slice(0, 80)}
+                  {i + 1}. {clock(item.at, true)} · {sessionName(item)?.slice(0, 42)} · {uiText(item.kind)} · {plainText(leadAnswerExcerpt(item.text).excerpt.slice(0, 140)).slice(0, 80)}
                 </option>
               ))}
             </select>
@@ -118,7 +122,7 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
           <Icon name={updateIcon(u.kind)} size={16} stroke={1.8} />
         </span>
         <div>
-          <small>{u.kind === 'Question' ? uiText("Prompt") : u.kind}</small>
+          <small>{u.kind === 'Question' ? uiText("Prompt") : `${u.agent} · ${uiText(u.kind)}`}</small>
           <h2 title={heading}>{heading}</h2>
         </div>
         <div className="gi-head-actions">
