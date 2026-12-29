@@ -4,13 +4,13 @@ title: 现有分支多版本结果对照（明示共享状态）与双导出共�
 track: T5
 wave: W3
 priority: P1
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-09, WP-10]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp17
+worktree: local-main
+commits: [Rho@e9e0c75e]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/graph/run-comparison.ts
   - Rho/src/evidence-export.ts
@@ -39,3 +39,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp17` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@e9e0c75e`；实测证据: Rho build + branch-comparison-and-offline-verify/evidence-export/run-evidence (with RHO_CORE_BINARY=debug/rho-core: 20/20 + 9/9 + 3/3 pass; offline CLI exit codes 0/2/1 + zip-slip rejection verified)。

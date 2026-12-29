@@ -4,13 +4,13 @@ title: AnswerBoard 回答处置点击前文件漂移对比与退回跟进消息�
 track: T3
 wave: W3
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-13]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp16
+worktree: local-main
+commits: [Rho@e9e0c75e]
+updated_at: 2026-12-29
 locked_files:
   - Rho/web/answer-board.tsx
   - Rho/src/conversations.ts
@@ -43,3 +43,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp16` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@e9e0c75e`；实测证据: Rho build + check:pack (0.0 B initial delta, 749.5/750 KiB) + answer-decisions/answer-decision-recovery/answer-board (18/18 incl. Chrome E2E across all 5 drift/recovery scenarios, EN/zh-CN, 390x844)。

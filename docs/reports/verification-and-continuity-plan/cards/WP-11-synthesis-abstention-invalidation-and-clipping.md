@@ -4,13 +4,13 @@ title: 合成绑定双向弃权、逐判断实际证据依赖签名失效与生�
 track: T2
 wave: W2
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-06, WP-09]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp11
+worktree: local-main
+commits: [Rho@e9e0c75e]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/graph/service.ts
   - Rho/src/graph/synthesizer.ts
@@ -42,3 +42,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp11` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@e9e0c75e`；实测证据: Rho build + check:contracts (190 ops) + test:contracts (19/19) + check:pack (initial=749.5/750 KiB) + check:engineering (longFunctions=0) + synthesis-invalidation-and-clipping/graph-inquiry-web/work-graph-v2/finding-consistency/graph-ledger (all pass, 0 fail)。
