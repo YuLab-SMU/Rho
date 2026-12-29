@@ -4,13 +4,13 @@ title: 项目作用域 Claim 唯一身份、三层引用拆分与 Choice 替代�
 track: T2
 wave: W1
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-01]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp06
+worktree: local-main
+commits: [Rho@f442c7e1]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/notes-meaning.ts
   - Rho/src/note-update.ts
@@ -44,3 +44,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（待 `WP-01` 完成后自动解锁）。
+- `2026-12-29`：由 `subagent-wp06` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@f442c7e1`；实测证据: Rho build + check:contracts (190 ops) + test:contracts (19/19) + check:engineering (longFunctions=0, largeFiles=24) + claim-identity-and-choice/note-update/notes-meaning/work-layers/finding-consistency/work-graph-v2/notes-relay/graph-ledger (60/60)。

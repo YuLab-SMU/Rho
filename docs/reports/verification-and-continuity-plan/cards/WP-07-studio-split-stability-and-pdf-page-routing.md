@@ -4,13 +4,13 @@ title: 工作台分栏免重载搬移、有限阅读状态恢复与 PDF 页码/�
 track: T4
 wave: W1
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-02]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp07
+worktree: local-main
+commits: [Rho@f442c7e1]
+updated_at: 2026-12-29
 locked_files:
   - Rho/web/shell/regions.tsx
   - Rho/web/shell/process-views.tsx
@@ -45,3 +45,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（待 `WP-02` 完成后自动解锁）。
+- `2026-12-29`：由 `subagent-wp07` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@f442c7e1`；实测证据: Rho build + check:pack (initial=749.0/750 KiB, gzip=248.8/250 KiB) + docs:check + Playwright Chromium studio-follow.test.mjs (2/2 incl. 3/3 split-right + fallback) + pdf-page-routing.test.mjs (1/1 incl. #page=4, out-of-range, retained snapshot & >8 MiB local/paired guard) + i18n/i18n-workbench。

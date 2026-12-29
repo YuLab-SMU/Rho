@@ -4,13 +4,13 @@ title: 无副作用有界表画像与双版本跃迁纯函数内核（diffTableS
 track: T1
 wave: W1
 priority: P0
-status: pending
+status: verified
 owners: [Rho-plugins]
 depends_on: [WP-01]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp04
+worktree: local-main
+commits: [Rho-plugins@a284f54]
+updated_at: 2026-12-29
 locked_files:
   - Rho-plugins/plugins/tables/src/profile-diff.ts [NEW]
   - Rho-plugins/plugins/tables/src/index.ts
@@ -43,3 +43,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（待 `WP-01` 完成后自动解锁）。
+- `2026-12-29`：由 `subagent-wp04` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho-plugins@a284f54`；实测证据: Rho-plugins build + table-profile-diff/resources/tables-lexical/boundaries/ui-language/owners (30/30; extended 57/57); zero disk writes verified; ui-compare longest fn 525->275。
