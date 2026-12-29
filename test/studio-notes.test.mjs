@@ -78,12 +78,17 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     page.on('pageerror', e => errors.push(e.message));
     const tab = name => page.getByRole('tab', { name, exact: true }).click({ timeout: 6000 });
     const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
+    const checkAndFold = async text => {
+      // The project sidebar can already show the same text as a preview.
+      const note = page.getByRole('article', { name: /^Sticky note on / });
+      await expect(note.getByText(text, { exact: true })).toBeVisible();
+      await note.getByRole('button', { name: 'Fold sticky note', exact: true }).click();
+    };
     const save = async text => {
       const composer = page.getByRole('dialog').getByRole('textbox');
       await composer.fill(text, { timeout: 4000 });
       await composer.press('Enter');
-      await expect(page.getByText(text, { exact: true })).toBeVisible();
-      await button('Fold sticky note').click();
+      await checkAndFold(text);
     };
     const brush = async (x, y, w, h) => {
       await page.mouse.move(x, y);
@@ -100,8 +105,7 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     };
     const open = async (name, text) => {
       await button(name).click({ timeout: 5000 });
-      await expect(page.getByText(text, { exact: true })).toBeVisible();
-      await button('Fold sticky note').click();
+      await checkAndFold(text);
     };
     await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
     const mark = page.locator('.fig-canvas [data-rho]').first();

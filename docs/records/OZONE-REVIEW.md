@@ -53,6 +53,12 @@ replaced the file with the earlier chart. The pin now identifies an earlier
 image before opening. Its text survives and its location is explicitly
 unverified. The test waits for the image and overlay to align before measuring.
 
+[Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/52556356911/job/162611957007)
+found a second copy of the note text in the sidebar during the Studio note
+test. Waiting for the sidebar preview reproduced the ambiguous match locally.
+The test now checks the text and folds the note inside the open sticky note
+article. The same timing and all seven focused note checks passed in Chrome.
+
 ## Who needs an answer?
 
 A local ACP test process tried to read a missing `may.csv`, read the actual
