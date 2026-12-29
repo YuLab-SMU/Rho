@@ -457,22 +457,44 @@ function qualifiersCompatible(clause: QuantitativeClause, evidenceTokens: Readon
   return isGenericCountEvidence && clause.qualifiers.every(q => GENERIC_COUNT_TOKENS.has(q));
 }
 
-function fieldCoversClause(clause: QuantitativeClause, field: FindingFieldCheck): boolean {
+const SUBGROUP_CONTRAST_TOKENS = new Set(['member', 'members', 'nonmember', 'nonmembers', 'casual', 'subscriber', 'female', 'male', 'control', 'treated', 'case', 'subgroup']);
+
+function fieldCoversClause(
+  clause: QuantitativeClause,
+  field: FindingFieldCheck,
+  rowContextTokens: ReadonlySet<string>,
+  singleClauseInSentence: boolean,
+): boolean {
   if (field.matchKind === 'unknown') return false;
-  const valMatch = (field.reported !== undefined && ['exact', 'rounded'].includes(compareFindingValue(clause.value, field.reported).matchKind))
-    || (field.actual !== undefined && ['exact', 'rounded'].includes(compareFindingValue(clause.value, field.actual).matchKind));
-  if (!valMatch) return false;
+  const reportedMatch = field.reported !== undefined && ['exact', 'rounded'].includes(compareFindingValue(clause.value, field.reported).matchKind);
+  const actualMatch = field.actual !== undefined && ['exact', 'rounded'].includes(compareFindingValue(clause.value, field.actual).matchKind);
+  if (!reportedMatch && !actualMatch) return false;
   const targetTokens = new Set(expandQualifierTokens([field.target ?? field.field, field.field]));
-  return qualifiersCompatible(clause, targetTokens, field.scope === 'rows' || [...targetTokens].some(t => GENERIC_COUNT_TOKENS.has(t)));
+  const isGeneric = field.scope === 'rows' || [...targetTokens].some(t => GENERIC_COUNT_TOKENS.has(t));
+  if (qualifiersCompatible(clause, targetTokens, isGeneric)) return true;
+  if (!reportedMatch || clause.explicitKey) return false;
+  const hasUnmatchedSubgroup = clause.qualifiers.some(q => SUBGROUP_CONTRAST_TOKENS.has(q) && !targetTokens.has(q));
+  if (hasUnmatchedSubgroup) return false;
+  if (rowContextTokens.size > 0 && clause.qualifiers.some(q => rowContextTokens.has(q))) return true;
+  return singleClauseInSentence;
 }
 
 /** Evaluate whether checked fields, table columns, and bound figure marks cover all quantitative clauses. */
 export function evaluatePartialCoverage(input: PartialCoverageInput): PartialCoverageResult {
   const clauses = extractQuantitativeClauses(input.source);
+  const rowContextTokens = new Set<string>();
+  if (input.matchedRow) {
+    for (const cellVal of Object.values(input.matchedRow)) {
+      if (parseExactNumeric(cellVal).kind !== 'number') {
+        for (const tok of expandQualifierTokens([cellVal])) rowContextTokens.add(tok);
+      }
+    }
+  }
+  const singleClause = clauses.length === 1;
   const coveredClauses: string[] = [], uncoveredClauses: string[] = [];
   for (const clause of clauses) {
     let covered = input.figureCoveredLabels?.has(clause.label) ?? false;
-    if (!covered) covered = input.fields.some(f => fieldCoversClause(clause, f));
+    if (!covered) covered = input.fields.some(f => fieldCoversClause(clause, f, rowContextTokens, singleClause));
     if (!covered && input.matchedRow) {
       for (const [col, cellVal] of Object.entries(input.matchedRow)) {
         const k = compareFindingValue(clause.value, cellVal).matchKind;

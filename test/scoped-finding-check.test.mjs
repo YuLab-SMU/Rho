@@ -415,6 +415,24 @@ test('Bike partial coverage detection: table-only, figure bound=mark, full cover
   assert.equal(sciProseCheck.coverage, 'full');
   assert.deepEqual(sciProseCheck.uncoveredClauses, []);
 
+  // Natural single-clause prose referencing row key & explicitly checked value stays full coverage,
+  // while equal-value subgroup contrast ("24 total rides, of which 24 are members") stays partial!
+  const naturalEffect = await evaluateFindingOffline({
+    source: '- Finding: Paired primary effect drops to 0.21 [check group=primary, beta=0.21] [cohort_paired.csv](cohort_paired.csv).',
+    tablePath: 'cohort_paired.csv',
+    tableBytes: 'group,beta\nprimary,0.21\n',
+  });
+  assert.equal(naturalEffect.verdict, 'checked-scoped');
+  assert.equal(naturalEffect.coverage, 'full');
+
+  const equalNumberSubgroup = await evaluateFindingOffline({
+    source: '- Finding: Union Station recorded 24 total rides, of which 24 are members [check station=Union_Station, total_rides=24] [table](station_totals.csv).',
+    tablePath: 'station_totals.csv',
+    tableBytes: totalsCsv,
+  });
+  assert.equal(equalNumberSubgroup.coverage, 'partial');
+  assert.equal(equalNumberSubgroup.verdict, 'incomplete');
+
   // Figure-only Bike case: total.png (bound='mark', 24 rides) covers 24 total rides but NOT 11 members.
   const revTotal1 = 'fr-' + 'a'.repeat(32);
   const revMember1 = 'fr-' + 'b'.repeat(32);
