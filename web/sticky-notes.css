@@ -546,6 +546,36 @@ button.rho-quick-note:hover {
   color: var(--color-hue-iris-ink);
 }
 
+.rho-postit-status.tone-failed {
+  color: var(--color-failed);
+}
+
+.rho-postit-status.is-failed.clickable {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--color-failed) 34%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--color-failed) 10%, transparent);
+  color: var(--color-failed);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 540;
+  cursor: pointer;
+}
+
+.rho-postit-status.is-failed.clickable:hover {
+  background: color-mix(in srgb, var(--color-failed) 16%, transparent);
+}
+
+.rho-postit-status.is-failed.clickable > svg {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.8;
+}
+
 .rho-postit-link {
   flex: none;
   min-height: 0;
@@ -2335,8 +2365,26 @@ button.rho-quick-note:hover {
 }
 .review-card-state.tone-working { color: #047857; }
 .review-card-state.tone-waiting { color: #b45309; }
+.review-card-state.tone-failed { color: var(--color-failed); font-weight: 540; }
 :root[data-rho-scheme="dark"] .review-card-state.tone-working { color: #6ee7b7; }
 :root[data-rho-scheme="dark"] .review-card-state.tone-waiting { color: #fcd34d; }
+
+.review-receipt-pill.is-failed.clickable {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-failed) 34%, transparent);
+  background: color-mix(in srgb, var(--color-failed) 10%, transparent);
+  color: var(--color-failed);
+  font-weight: 540;
+  cursor: pointer;
+}
+.review-receipt-pill.is-failed.clickable:hover {
+  background: color-mix(in srgb, var(--color-failed) 16%, transparent);
+}
 
 .review-card-live-badge {
   display: inline-flex;

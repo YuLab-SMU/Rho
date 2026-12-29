@@ -64,12 +64,18 @@ export interface NoteLiveActivity {
   startedAt: string | null;
 }
 
+export interface NoteFailedDelivery {
+  agentName: string;
+  conversationId: string;
+}
+
 export interface StickyReceipt {
-  tone: 'agent' | 'working' | 'waiting' | 'replied' | 'read' | 'handed' | 'open';
+  tone: 'agent' | 'working' | 'waiting' | 'failed' | 'replied' | 'read' | 'handed' | 'open';
   shortText: string;
   title: string;
   who: { name: string; markName: string; isAgent: boolean } | null;
   live?: NoteLiveActivity | null;
+  failed?: NoteFailedDelivery | null;
 }
 
 // Ephemeral in-tab memory mapping annotationId -> started/dispatched conversationId so newly
@@ -301,6 +307,52 @@ export function resolveNoteLiveActivity(
   return null;
 }
 
+/**
+ * Detects when the conversation a sticky note was just handed off to failed without replying,
+ * so the sticky card reports the failure honestly instead of showing a misleading "Sent" pill.
+ */
+export function resolveNoteFailedDelivery(
+  thread: any,
+  collab: Pick<StudioCollabValue, 'handoffContext' | 'agentInfo'> | null | undefined,
+  delivery: NoteDelivery | null = null,
+): NoteFailedDelivery | null {
+  if (!thread || thread.status === 'resolved' || !collab) return null;
+  const messages: any[] = Array.isArray(thread.messages) ? thread.messages : [];
+  let lastHumanMs = 0;
+  let lastAgentReplyMs = 0;
+  for (const m of messages) {
+    const at = parseIsoMs(m?.at);
+    if (typeof m?.author === 'string' && m.author.startsWith('agent:')) {
+      if (at > lastAgentReplyMs) lastAgentReplyMs = at;
+    } else if (at > lastHumanMs) {
+      lastHumanMs = at;
+    }
+  }
+  const handoffMs = parseIsoMs(thread.handoff?.requestedAt);
+  const deliveryMs = delivery && delivery.version === thread.version ? parseIsoMs(delivery.at) : 0;
+  const triggerMs = Math.max(lastHumanMs, handoffMs, deliveryMs);
+  if (triggerMs === 0 || (lastAgentReplyMs > 0 && lastAgentReplyMs >= triggerMs)) return null;
+
+  const convs = (collab.handoffContext?.snapshot?.conversations ?? []).filter(c => !c.trashedAt);
+  const annotationId: string = typeof thread.annotationId === 'string' ? thread.annotationId : '';
+  const candidates = [
+    delivery?.conversationId ?? null,
+    typeof thread.handoff?.targetConversationId === 'string' ? thread.handoff.targetConversationId : null,
+    annotationId ? readRememberedNoteConversation(annotationId) : null,
+  ].filter((x): x is string => Boolean(x));
+
+  let matched = convs.find(c => candidates.includes(c.conversationId));
+  if (!matched && annotationId) {
+    matched = convs.find(c => (c.title ?? '').includes(annotationId));
+  }
+  if (!matched || matched.state !== 'failed') return null;
+  if (parseIsoMs(matched.lastAt) < triggerMs - 5_000) return null;
+  const agentName = matched.principal
+    ? collab.agentInfo(matched.principal).name
+    : (matched.adapter?.name || (matched.backend === 'codex-acp' ? 'Codex' : matched.backend === 'claude-acp' ? 'Claude Code' : 'Agent'));
+  return { agentName, conversationId: matched.conversationId };
+}
+
 export function deliveryNoticeText(res: NoteDelivery): string {
   const who = res.targetLabel;
   if (res.mode === 'dispatched') return who ? uiText("Sent to {0}.", who) : uiText("Sent to active Agent.");
@@ -322,6 +374,7 @@ export function deliveryReceipt(
   agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean },
   delivery: NoteDelivery | null = null,
   liveActivity: NoteLiveActivity | null = null,
+  failedDelivery: NoteFailedDelivery | null = null,
 ): StickyReceipt {
   if (liveActivity) {
     const who = { name: liveActivity.agentName, markName: liveActivity.markName, isAgent: true };
@@ -342,6 +395,15 @@ export function deliveryReceipt(
         : uiText("{0} is currently working on this note", liveActivity.agentName),
       who,
       live: liveActivity,
+    };
+  }
+  if (failedDelivery) {
+    return {
+      tone: 'failed',
+      shortText: uiText("Failed · {0}", failedDelivery.agentName),
+      title: uiText("{0} failed to answer — click to inspect", failedDelivery.agentName),
+      who: { name: failedDelivery.agentName, markName: failedDelivery.agentName, isAgent: true },
+      failed: failedDelivery,
     };
   }
   const messages: any[] = Array.isArray(thread.messages) ? thread.messages : [];

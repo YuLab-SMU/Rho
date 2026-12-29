@@ -165,7 +165,7 @@ function UserPromptText({ text }: { text: string }) {
       <span className="turn-note-prompt">
         <span className="turn-note-prompt-head">
           <Icon name="sticky" size={11} />
-          <span className="turn-note-prompt-tag">{uiText("Note")}</span>
+          <span className="turn-note-prompt-tag">{uiText("Sticky")}</span>
           <span className="turn-note-prompt-anchor">{sticky.anchor}</span>
           {sticky.readOnly && (
             <span className="turn-note-prompt-ro">

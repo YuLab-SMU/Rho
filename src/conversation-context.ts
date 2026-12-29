@@ -11,9 +11,10 @@ export function cut(text: string, maxBytes: number) {
 export const agentTitleOf = (title: string | null | undefined) => title ? title.split(/\s*Rho interface context for this message:/)[0].trim() || null : null;
 export function titleOf(text: string) { const line = text.trim().split('\n')[0].trim(); return line.length > 80 ? line.slice(0, 79) + '…' : line; }
 // An Agent reports a session it no longer has, in its own words: the ACP load answers "Resource
-// not found", Claude Code says the session does not exist, and a load that cannot run at all says
-// so plainly. Only those are taken as a session that ended; anything else is a real failure.
-const sessionGone = /resource not found|session .*not found|no such session|unknown session|cannot load the original session|does not exist/i;
+// not found", Claude Code says the session does not exist, DeepSeek Harness rejects a moved or
+// copied project directory with "session cwd does not match", and a load that cannot run at all
+// says so plainly. Only those are taken as a session that ended; anything else is a real failure.
+const sessionGone = /resource not found|session .*not found|no such session|unknown session|cannot load the original session|does not exist|session cwd does not match|cwd does not match|cwd mismatch|working directory does not match/i;
 export function lostSession(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return sessionGone.test(message);

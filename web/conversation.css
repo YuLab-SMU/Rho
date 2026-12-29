@@ -27,9 +27,9 @@
   min-height: 44px;
   padding: 6px 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--color-hairline) 48%, transparent);
-  background: var(--color-surface-glass, var(--color-surface));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 

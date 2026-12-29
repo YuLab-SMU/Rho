@@ -7,7 +7,7 @@ import { type Ref, reviewPath } from '../src/recorded-files.js';
 import { Icon, type IconName } from './icons.js';
 import { useImeGuard } from './platform.js';
 import { useStudioCollab } from './studio-collab.js';
-import { deliveryNoticeText, localizeAnchorLabel, requestStickyFocus, resolveNoteLiveActivity } from './sticky-meta.js';
+import { deliveryNoticeText, localizeAnchorLabel, requestStickyFocus, resolveNoteFailedDelivery, resolveNoteLiveActivity } from './sticky-meta.js';
 import { StickyHandoffSplitButton } from './sticky-target-picker.js';
 import type { StickyHandoffTarget } from './sticky-handoff.js';
 import { ReviewNoteCard, ReviewNoteDetail, type AnchorSummary } from './review-drawer-views.js';
@@ -546,6 +546,7 @@ export function ReviewDrawer({
           organizing={organizing}
           agentInfo={collab.agentInfo}
           liveActivity={resolveNoteLiveActivity(thread, collab)}
+          failedDelivery={resolveNoteFailedDelivery(thread, collab)}
           onOpenConversation={collab.handoffContext?.openConversation}
           replyText={replyText}
           setReplyText={setReplyText}
@@ -713,6 +714,7 @@ export function ReviewDrawer({
                             busy={busy}
                             agentInfo={collab.agentInfo}
                             liveActivity={resolveNoteLiveActivity(t, collab)}
+                            failedDelivery={resolveNoteFailedDelivery(t, collab)}
                             onSelect={() => onSelectId(t.annotationId)}
                             onToggleStatus={() => void toggleStatus(t)}
                             onJump={info.path && onOpenPath ? () => jumpToThread(t) : undefined}
@@ -739,6 +741,7 @@ export function ReviewDrawer({
                       busy={busy}
                       agentInfo={collab.agentInfo}
                       liveActivity={resolveNoteLiveActivity(t, collab)}
+                      failedDelivery={resolveNoteFailedDelivery(t, collab)}
                       onSelect={() => onSelectId(t.annotationId)}
                       onToggleStatus={() => void toggleStatus(t)}
                       onJump={info.path && onOpenPath ? () => jumpToThread(t) : undefined}

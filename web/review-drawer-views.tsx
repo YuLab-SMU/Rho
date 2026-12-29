@@ -7,7 +7,7 @@ import { Icon, type IconName } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { ProviderMark } from './brand-marks.js';
 import { useImeGuard } from './platform.js';
-import { deliveryReceipt, isLocalAuthor, shortClock, type NoteLiveActivity } from './sticky-meta.js';
+import { deliveryReceipt, isLocalAuthor, shortClock, type NoteFailedDelivery, type NoteLiveActivity } from './sticky-meta.js';
 import { StickyHandoffSplitButton } from './sticky-target-picker.js';
 import type { StickyHandoffTarget } from './sticky-handoff.js';
 import { StickyTargetThumb } from './sticky-thumb.js';
@@ -30,6 +30,7 @@ export function ReviewNoteCard({
   busy,
   agentInfo,
   liveActivity = null,
+  failedDelivery = null,
   onSelect,
   onToggleStatus,
   onJump,
@@ -43,6 +44,7 @@ export function ReviewNoteCard({
   busy: boolean;
   agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean };
   liveActivity?: NoteLiveActivity | null;
+  failedDelivery?: NoteFailedDelivery | null;
   onSelect: () => void;
   onToggleStatus: () => void;
   onJump?: () => void;
@@ -52,7 +54,7 @@ export function ReviewNoteCard({
   const text = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
   const replyCount = Math.max(0, (thread.messages?.length ?? 1) - 1);
   const resolved = thread.status === 'resolved';
-  const receipt = deliveryReceipt(thread, agentInfo, null, liveActivity);
+  const receipt = deliveryReceipt(thread, agentInfo, null, liveActivity, failedDelivery);
   return (
     <li className={
       'review-card' +
@@ -142,7 +144,7 @@ export function ReviewNoteCard({
                 )
                 : replyCount > 0
                   ? (replyCount === 1 ? uiText("1 reply") : uiText("{0} replies", replyCount))
-                  : receipt.tone === 'read' || receipt.tone === 'handed'
+                  : receipt.tone === 'failed' || receipt.tone === 'read' || receipt.tone === 'handed'
                     ? receipt.shortText
                     : uiText("Pending")}
           </span>
@@ -164,6 +166,7 @@ export function ReviewNoteDetail({
   organizing,
   agentInfo,
   liveActivity = null,
+  failedDelivery = null,
   onOpenConversation,
   replyText,
   setReplyText,
@@ -195,6 +198,7 @@ export function ReviewNoteDetail({
   organizing: boolean;
   agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean };
   liveActivity?: NoteLiveActivity | null;
+  failedDelivery?: NoteFailedDelivery | null;
   onOpenConversation?: (conversationId: string) => void;
   replyText: string;
   setReplyText: (next: string) => void;
@@ -223,7 +227,7 @@ export function ReviewNoteDetail({
   const firstAuthor = thread.messages?.[0]?.author;
   const isAgentThread = typeof firstAuthor === 'string' && firstAuthor.startsWith('agent:');
   const isReadOnly = thread.stance === 'protect';
-  const receipt = deliveryReceipt(thread, agentInfo, null, liveActivity);
+  const receipt = deliveryReceipt(thread, agentInfo, null, liveActivity, failedDelivery);
   return (
     <>
       <div className="review-drawer-body review-drawer-detail">
@@ -283,6 +287,17 @@ export function ReviewNoteDetail({
                 <span className="rho-live-bars sm" aria-hidden="true"><i /><i /><i /></span>
               </span>
             )
+          ) : failedDelivery && onOpenConversation ? (
+            <button
+              type="button"
+              className="review-receipt-pill is-failed clickable tone-failed"
+              title={receipt.title}
+              onClick={() => onOpenConversation(failedDelivery.conversationId)}
+            >
+              <span className="review-receipt-dot" aria-hidden="true" />
+              {receipt.shortText}
+              <Icon name="arrow-up-right" size={11} />
+            </button>
           ) : (
             <span className={'review-receipt-pill tone-' + receipt.tone} title={receipt.title}>
               <span className="review-receipt-dot" aria-hidden="true" />

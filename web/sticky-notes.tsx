@@ -8,7 +8,7 @@ import { Icon } from './icons.js';
 import { isImeComposing, useImeGuard } from './platform.js';
 import { ShellContext } from './shell-services.js';
 import { useStudioCollab, type NoteDelivery } from './studio-collab.js';
-import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, resolveNoteLiveActivity, shortClock } from './sticky-meta.js';
+import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, resolveNoteFailedDelivery, resolveNoteLiveActivity, shortClock } from './sticky-meta.js';
 import { StickyHandoffSplitButton } from './sticky-target-picker.js';
 import type { StickyHandoffTarget } from './sticky-handoff.js';
 import './sticky-notes.css';
@@ -303,7 +303,8 @@ export function StickyNoteCard({
   const isAgentNote = typeof first?.author === 'string' && first.author.startsWith('agent:');
   const isResolved = thread.status === 'resolved';
   const liveActivity = resolveNoteLiveActivity(thread, collab, delivery);
-  const receipt = deliveryReceipt(thread, collab.agentInfo, delivery, liveActivity);
+  const failedDelivery = liveActivity ? null : resolveNoteFailedDelivery(thread, collab, delivery);
+  const receipt = deliveryReceipt(thread, collab.agentInfo, delivery, liveActivity, failedDelivery);
   const label = localizeAnchorLabel(anchorLabel ?? describeAnchor(thread));
   const firstAuthor = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
 
@@ -873,6 +874,18 @@ export function StickyNoteCard({
               <span className="rho-live-bars" aria-hidden="true"><i /><i /><i /></span>
             </div>
           )
+        ) : failedDelivery && collab.handoffContext?.openConversation ? (
+          <button
+            type="button"
+            className="rho-postit-status is-failed clickable tone-failed"
+            role="status"
+            title={receipt.title}
+            onClick={() => collab.handoffContext?.openConversation(failedDelivery.conversationId)}
+          >
+            <span className="rho-postit-receipt-dot" aria-hidden="true" />
+            <span>{receipt.shortText}</span>
+            <Icon name="arrow-up-right" size={11} />
+          </button>
         ) : (receipt.tone !== 'open' || isAgentNote) && (
           <div className={'rho-postit-status tone-' + receipt.tone} role="status" title={receipt.title}>
             <span className="rho-postit-receipt-dot" aria-hidden="true" />

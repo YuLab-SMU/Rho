@@ -13,6 +13,7 @@ import {
   readClaudeCapabilityHints,
   resolveEffectiveModelKey,
 } from '../dist/conversation/effort-constraints.js';
+import { lostSession } from '../dist/conversation-context.js';
 
 const shortTemp = process.platform === 'win32' ? tmpdir() : '/tmp';
 
@@ -315,6 +316,83 @@ test('Rho steps down disallowed default effort, learns HTTP 400 effort constrain
       afterGemini.observation.config.options.find(o => o.id === 'effort').values.map(v => v.value),
       ['low', 'medium', 'high'],
     );
+  } finally {
+    await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+const cwdMismatchPeer = `import { createInterface } from 'node:readline';
+const out = v => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...v }) + '\\n');
+let n = 0;
+createInterface({ input: process.stdin }).on('line', line => {
+  const r = JSON.parse(line), p = r.params, reply = result => out({ id: r.id, result });
+  if (!r.method) return;
+  if (r.method === 'initialize') return reply({ protocolVersion: 1, agentInfo: { name: 'dsh-test', version: '1.0.0' }, agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } } });
+  if (r.method === 'session/resume') {
+    return out({ id: r.id, error: { code: -32602, message: 'Invalid params: session cwd does not match: ' + p.cwd } });
+  }
+  if (r.method === 'session/new') return reply({ sessionId: 'fresh-' + (++n), configOptions: [] });
+  if (r.method === 'session/close') return reply({});
+  if (r.method === 'session/prompt') {
+    const prompt = p.prompt?.[0]?.text ?? '';
+    out({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'recovered:' + (prompt.includes('first turn') ? 'has-history' : 'no-history') }, messageId: 'm1' } } });
+    return reply({ stopReason: 'end_turn' });
+  }
+});`;
+
+test('ACP session/resume cwd mismatch recovers seamlessly in a fresh session with prior context', async () => {
+  assert.equal(lostSession('Invalid params: session cwd does not match: /tmp/moved-project'), true);
+  assert.equal(lostSession('working directory does not match'), true);
+  assert.equal(lostSession('API Error: 500 upstream failure'), false);
+
+  const root = await fs.mkdtemp(path.join(shortTemp, 'rho-cwd-mismatch-'));
+  await fs.mkdir(path.join(root, 'project'), { recursive: true });
+  const peerFile = path.join(root, 'cwd-peer.mjs');
+  await fs.writeFile(peerFile, cwdMismatchPeer, 'utf8');
+
+  const startService = () => new RhoService({
+    root,
+    stateDir: path.join(root, '.service'),
+    coreBinary: path.join(root, 'absent-core'),
+    rscript: 'Rscript',
+    backend: 'acp',
+    acpCommand: { file: process.execPath, args: [peerFile] },
+  }).start();
+
+  let service = await startService();
+  try {
+    const operator = new CheckedClient({ url: service.url, token: service.adminToken });
+    const person = new BrowserClient({ url: service.url });
+    const project = await operator.call('project.open', { path: 'project' });
+    const call = (method, body = {}) => person.call(method, { projectId: project.id, ...body });
+    const until = async (read, predicate) => {
+      for (let i = 0; i < 200; i++) {
+        const r = await read();
+        if (predicate(r)) return r;
+        await new Promise(r => setTimeout(r, 15));
+      }
+      throw new Error('Condition not reached.');
+    };
+
+    const started = await call('conversation.start', { changeId: 'cwd-t1', text: 'first turn', backend: 'acp' });
+    const convId = started.conversation.conversationId;
+    const t1 = await until(() => call('conversation.read', { conversationId: convId }), r => r.turns[0].state !== 'running');
+    assert.equal(t1.turns[0].state, 'completed');
+    const originalSession = t1.conversation.sessionId;
+    assert.equal(originalSession, 'fresh-1');
+
+    // Restart Rho so the next turn must call session/resume, which fails with "session cwd does not match".
+    await service.close();
+    service = await startService();
+    const person2 = new BrowserClient({ url: service.url });
+    const call2 = (method, body = {}) => person2.call(method, { projectId: project.id, ...body });
+
+    await call2('conversation.send', { conversationId: convId, changeId: 'cwd-t2', text: 'follow up after project move' });
+    const t2 = await until(() => call2('conversation.read', { conversationId: convId }), r => r.turns.length >= 2 && r.turns[1].state !== 'running');
+    assert.equal(t2.turns[1].state, 'completed', `Expected auto-recovery, got: ${t2.turns[1].problem}`);
+    assert.equal(t2.turns[1].continued?.earlier, originalSession);
+    assert.match(t2.turns[1].steps[0].text, /recovered:has-history/);
   } finally {
     await service.close();
     await fs.rm(root, { recursive: true, force: true });

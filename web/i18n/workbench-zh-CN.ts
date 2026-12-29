@@ -3990,4 +3990,7 @@ export const zhCN = {
   "Needs approval": "等待确认",
   "Click to review": "点击处理",
   "Command details": "命令详情",
+  "Sticky": "便签",
+  "Failed · {0}": "未回复 · {0}",
+  "{0} failed to answer — click to inspect": "{0} 未能回复——点击查看原因",
 };
