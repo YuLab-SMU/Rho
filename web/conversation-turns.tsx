@@ -26,8 +26,158 @@ const compactDur = (ms: number) => {
 const liveTime = (s: number) => s < 60 ? s + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const actionIcon: Record<AgentAction, IconName> = { read: 'file', edit: 'pencil', write: 'pencil', delete: 'trash', move: 'move', search: 'search', execute: 'prompt', fetch: 'globe', project: 'spark', skill: 'book', agents: 'spark', plan: 'list', other: 'tool' };
 
-/** Highlight `$skill-name` and leading `/command` tokens in user chat bubbles. */
+const STICKY_HANDOFF_RE = /^Please check sticky note ([^\s(]+)\s+\(([^)]+)\):\s*"([\s\S]*?)"\.\s*Use annotation\.read\b/;
+
+export function parseStickyPromptMeta(text: string): { id: string; anchor: string; readOnly: boolean; intent: string | null; noteText: string } | null {
+  const m = STICKY_HANDOFF_RE.exec(text.trim());
+  if (!m) return null;
+  const rawAnchor = m[2]!;
+  const bracket = /^(.*?)\s*\[([^\]]+)\]\s*$/.exec(rawAnchor);
+  const anchor = (bracket ? bracket[1]! : rawAnchor).trim();
+  const tags = bracket ? bracket[2]!.split('·').map(s => s.trim()) : [];
+  const readOnly = tags.some(t => /READ-ONLY/i.test(t));
+  const intentTag = tags.find(t => /^Intent:/i.test(t));
+  const intent = intentTag ? intentTag.replace(/^Intent:\s*/i, '').trim() : null;
+  return { id: m[1]!, anchor, readOnly, intent, noteText: m[3]!.trim() };
+}
+
+/** Shorten verbose absolute project/home paths in permission commands while keeping full text in tooltip. */
+export function compactPermissionText(raw: string, projectRoot?: string): string {
+  let out = raw;
+  if (projectRoot) {
+    const cleanRoot = projectRoot.replace(/[\\/]+$/, '');
+    if (cleanRoot.length > 1) {
+      out = out.split(cleanRoot + '/').join('./').split(cleanRoot + '\\').join('.\\').split(cleanRoot).join('.');
+    }
+  }
+  out = out.replace(/\/(?:Users|home)\/[^/\s]+\//g, '~/');
+  return out;
+}
+
+function classifyPermissionOption(option: { name: string; kind: string }): 'primary' | 'secondary' | 'reject' {
+  const kind = (option.kind || '').toLowerCase();
+  if (kind === 'allow_once') return 'primary';
+  if (kind === 'allow_always') return 'secondary';
+  if (kind === 'reject_once' || kind === 'reject_always') return 'reject';
+  const name = option.name.trim();
+  if (/^(?:no|deny|reject|cancel|decline)\b/i.test(name)) return 'reject';
+  if (/(?:don['’]t ask|always|remember|all\b)/i.test(name)) return 'secondary';
+  if (/^(?:yes|allow|approve|accept|ok)\b/i.test(name)) return 'primary';
+  return 'secondary';
+}
+
+function PermissionCard({
+  permission,
+  projectRoot,
+  disabled,
+  onChoose,
+}: {
+  permission: NonNullable<Turn['permissions']>[number];
+  projectRoot?: string;
+  disabled: boolean;
+  onChoose: (optionId: string) => void;
+}) {
+  const compactTitle = compactPermissionText(permission.title, projectRoot);
+  const compactDetails = permission.details ? compactPermissionText(permission.details, projectRoot) : null;
+  const primaryOpts: typeof permission.options = [];
+  const rejectOpts: typeof permission.options = [];
+  const extraOpts: typeof permission.options = [];
+  for (const opt of permission.options) {
+    const role = classifyPermissionOption(opt);
+    if (role === 'primary' && primaryOpts.length === 0) primaryOpts.push(opt);
+    else if (role === 'reject' && rejectOpts.length === 0) rejectOpts.push(opt);
+    else extraOpts.push(opt);
+  }
+  const topRow = [...primaryOpts, ...rejectOpts];
+  return (
+    <div className="turn-permission" role="group" aria-label={uiText("Agent permission")}>
+      <div className="permission-head">
+        <span className="permission-beacon" aria-hidden="true" />
+        <span className="permission-caption">{uiText("Needs your choice")}</span>
+        <Icon name="lock" size={11} />
+      </div>
+      <div className="permission-cmd" title={permission.title}>
+        <code>{compactTitle}</code>
+      </div>
+      {compactDetails && (compactDetails.length > 180 ? (
+        <details className="permission-more">
+          <summary>{uiText("Command details")}</summary>
+          <pre title={permission.details}>{compactDetails}</pre>
+        </details>
+      ) : (
+        <pre className="permission-details" title={permission.details}>{compactDetails}</pre>
+      ))}
+      <div className="permission-actions">
+        {topRow.length > 0 && (
+          <div className="permission-actions-row">
+            {primaryOpts.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                className="perm-btn is-primary"
+                disabled={disabled}
+                onClick={() => onChoose(option.id)}
+              >
+                <Icon name="check" size={12} />
+                <span>{option.name}</span>
+              </button>
+            ))}
+            {rejectOpts.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                className="perm-btn is-reject"
+                disabled={disabled}
+                onClick={() => onChoose(option.id)}
+              >
+                <Icon name="close" size={12} />
+                <span>{option.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {extraOpts.length > 0 && (
+          <div className="permission-actions-extra">
+            {extraOpts.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                className="perm-btn is-secondary"
+                disabled={disabled}
+                title={option.name}
+                onClick={() => onChoose(option.id)}
+              >
+                <span>{option.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Highlight `$skill-name` and leading `/command` tokens in user chat bubbles, and cleanly format sticky-note handoff prompts. */
 function UserPromptText({ text }: { text: string }) {
+  const sticky = parseStickyPromptMeta(text);
+  if (sticky) {
+    return (
+      <span className="turn-note-prompt">
+        <span className="turn-note-prompt-head">
+          <Icon name="sticky" size={11} />
+          <span className="turn-note-prompt-tag">{uiText("Note")}</span>
+          <span className="turn-note-prompt-anchor">{sticky.anchor}</span>
+          {sticky.readOnly && (
+            <span className="turn-note-prompt-ro">
+              <Icon name="lock" size={9} />
+              <span>{uiText("Read-only")}</span>
+            </span>
+          )}
+        </span>
+        <span className="turn-note-prompt-body">{sticky.noteText}</span>
+      </span>
+    );
+  }
   const parts: ReactNode[] = [];
   const pattern = /(^|[\s([{\u3000-\u303F\uFF00-\uFFEF])(\$[A-Za-z][A-Za-z0-9._:/-]{0,80}|\/[A-Za-z][A-Za-z0-9._:-]{0,80})(?=$|[\s.,;:!?)\]}\u3000-\u303F\uFF00-\uFFEF])/g;
   let lastIndex = 0;
@@ -261,14 +411,30 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
     {turn.continued && <p className="turn-note">{uiText("The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.")}</p>}
     {turn.continuationOf && <p className="turn-note">{uiText("Continues")} {turn.continuationOf} {uiText("after the Agent reached its turn limit.")}</p>}
     {turn.omitted > 0 && <p className="turn-note">{turn.omitted} {uiText("later")} {turn.omitted === 1 ? uiText("step was") : uiText("steps were")} {uiText("not kept.")}</p>}
-    {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => <div key={permission.id} className="turn-permission" role="group" aria-label={uiText("Agent permission")}>
-      <p className="permission-caption"><span aria-hidden="true" />{uiText("Needs your choice")}</p>
-      <p className="permission-title">{permission.title}</p>
-      {permission.details && <pre>{permission.details}</pre>}
-      <div>{permission.options.map(option => <button key={option.id} className="small-button" disabled={choosing === permission.id} onClick={() => choose(turn.id, permission.id, option.id)}>{option.name}</button>)}</div>
-    </div>)}
+    {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => (
+      <PermissionCard
+        key={permission.id}
+        permission={permission}
+        projectRoot={projectRoot}
+        disabled={choosing === permission.id}
+        onChoose={optionId => choose(turn.id, permission.id, optionId)}
+      />
+    ))}
     <div className={'turn-foot' + (completedQuiet ? (isLatest ? ' is-latest-done' : ' is-quiet') : '')}>
-      {!completedQuiet && <p className={'turn-ending ' + turn.state} role={turn.state === 'running' ? 'status' : undefined}>{running && <span className="turn-spinner" aria-hidden="true" />}{ending(turn)}{running && elapsed !== null && <span className="turn-elapsed" aria-hidden="true"> · {liveTime(elapsed)}</span>}</p>}
+      {!completedQuiet && (
+        <p
+          className={
+            'turn-ending ' +
+            turn.state +
+            (running && turn.permissions?.some(p => p.state === 'pending') ? ' is-waiting' : '')
+          }
+          role={turn.state === 'running' ? 'status' : undefined}
+        >
+          {running && <span className="turn-spinner" aria-hidden="true" />}
+          <span>{ending(turn)}</span>
+          {running && elapsed !== null && <span className="turn-elapsed" aria-hidden="true">· {liveTime(elapsed)}</span>}
+        </p>
+      )}
       {!running && answerText && <span className="turn-foot-actions">
         <CopyButton text={answerText} label={uiText("Copy answer")} />
         <button type="button" className="icon-button copy-button" aria-label={uiText("Quote reply")} title={uiText("Quote in reply")} onClick={() => onQuote(agentName, answerText, turn.id)}><Icon name="quote" size={12} /></button>

@@ -517,7 +517,7 @@ export function ReviewNoteDetail({
           <Icon name={thread.status === 'resolved' ? 'restore' : 'check'} size={13} />
           <span>{thread.status === 'resolved' ? uiText("Reopen") : uiText("Resolve")}</span>
         </button>
-        {thread.status !== 'resolved' && !isAgentThread && (
+        {thread.status !== 'resolved' && !isAgentThread && !liveActivity && (
           <StickyHandoffSplitButton
             client={client}
             projectId={snapshot.project.id}

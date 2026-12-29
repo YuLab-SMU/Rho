@@ -25,12 +25,17 @@
   gap: 2px;
   min-width: 0;
   min-height: 44px;
-  padding: 6px 10px;
-  border-bottom: 1px solid transparent;
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-hairline) 48%, transparent);
   background: var(--color-surface-glass, var(--color-surface));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.conversation .conversation-head > .conversation-switch {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .conversation .conversation-head[data-scrolled="true"] {
@@ -39,10 +44,10 @@
 }
 
 .conversation .conversation-head .icon-button {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 7px;
   color: var(--color-meta);
   transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
 }
@@ -99,7 +104,7 @@
 .conversation-head-actions {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   flex: none;
 }
 
@@ -260,15 +265,76 @@
 }
 
 .conversation .turn-person > p {
-  padding: 9px 14px;
-  border-radius: 18px 5px 18px 18px;
-  border: 1px solid color-mix(in srgb, var(--color-hairline) 75%, transparent);
-  background: color-mix(in srgb, var(--color-well) 86%, var(--color-ink) 4%);
+  padding: 9px 13px;
+  border-radius: 14px 4px 14px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 78%, transparent);
+  background: color-mix(in srgb, var(--color-well) 82%, var(--color-ink) 4%);
   color: var(--color-ink);
-  font-size: 13.75px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.56;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+/* Structured sticky-note handoff bubble inside Agent chat */
+.turn-note-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.turn-note-prompt-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--color-meta);
+}
+
+.turn-note-prompt-head > svg {
+  color: #d98c1c;
+  flex: none;
+}
+
+:root[data-rho-scheme="dark"] .turn-note-prompt-head > svg {
+  color: #eab308;
+}
+
+.turn-note-prompt-tag {
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.turn-note-prompt-anchor {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-note-prompt-ro {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-verified) 14%, transparent);
+  color: var(--color-verified-text);
+  font-size: 10px;
+  font-weight: 560;
+}
+
+.turn-note-prompt-body {
+  color: var(--color-ink);
+  font-size: 13.25px;
+  line-height: 1.54;
 }
 
 .turn-person-foot {
@@ -425,8 +491,20 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Worked / Activity Rail — Alma's quiet collapsible phase rail
+ * Worked / Activity Rail — recessed collapsible execution card
  * --------------------------------------------------------------------------- */
+.conversation .turn-work[open] {
+  padding: 4px 8px 8px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline) 68%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--color-well) 44%, transparent);
+}
+
+.conversation .turn-work[open] > summary {
+  margin-left: 0;
+  padding: 3px 4px;
+}
+
 .conversation .turn-work > summary {
   display: inline-flex;
   align-items: center;
@@ -654,13 +732,21 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
+  font-size: 11.5px;
   overflow-wrap: anywhere;
 }
 
 .conversation .turn-ending.running {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 11%, transparent);
   color: var(--color-accent-strong);
-  font-weight: 500;
+  font-weight: 540;
+}
+
+.conversation .turn-ending.running.is-waiting {
+  background: color-mix(in srgb, var(--color-amber) 14%, transparent);
+  color: var(--color-amber-text);
 }
 
 /* ---------------------------------------------------------------------------
@@ -826,17 +912,17 @@
   font-size: 11px;
 }
 
-/* Unified Composer Card — Alma's calm hairline surface, no muddy shadow */
+/* Unified Composer Card — calm obsidian/porcelain elevated surface */
 .conversation .composer-box {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 8px 6px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-control-border) 88%, transparent);
-  border-radius: 16px;
-  background: var(--color-surface-subtle, var(--color-surface));
-  box-shadow: none;
+  gap: 3px;
+  padding: 9px 9px 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 78%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-surface) 92%, var(--color-ink) 3%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-ink) 4%, transparent), 0 4px 16px -8px rgba(0, 0, 0, 0.16);
   cursor: text;
   transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
@@ -846,13 +932,12 @@
 }
 
 .conversation .composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-hairline-strong));
-  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 52%, var(--color-hairline-strong));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 14%, transparent), 0 6px 20px -10px rgba(0, 0, 0, 0.22);
 }
 
-/* Alma's glComposerEdge: calm accent outline while the Agent streams a reply */
 .conversation .composer-box.is-streaming {
-  border-color: color-mix(in srgb, var(--color-accent) 52%, var(--color-control-border));
+  border-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-hairline-strong));
 }
 
 .composer-input-wrap {

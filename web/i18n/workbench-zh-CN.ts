@@ -3988,4 +3988,6 @@ export const zhCN = {
   "{0} is currently working on this note": "{0} 正在处理这条便签",
   "Agent is working on a sticky note here": "Agent 正在处理这里的便签",
   "Needs approval": "等待确认",
+  "Click to review": "点击处理",
+  "Command details": "命令详情",
 };

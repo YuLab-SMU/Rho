@@ -27,7 +27,7 @@ import type { RemotePlaceRef } from './composer-refs.js';
 import { ConversationMoreMenu, ConversationTurnRail, FindInConversationBar, SelectionQuoteButton } from './conversation-tools.js';
 import { defaultPlaceIdOf, detectHostFailure, loadConversationEnv, saveConversationEnv, type KernelEnvironmentsState } from './conversation-env.js';
 import { useConversationHistory } from './conversation-history.js';
-import { OutsideTurn, TurnView } from './conversation-turns.js';
+import { OutsideTurn, parseStickyPromptMeta, TurnView } from './conversation-turns.js';
 import { store, stored, useConversationDraft } from './use-conversation-draft.js';
 import { ConversationComposer } from './conversation-composer.js';
 import { useConversationDelivery } from './use-conversation-delivery.js';
@@ -176,7 +176,11 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   const agentName = rawAgentName === 'Agent' ? 'Agent' : agentDisplayName(rawAgentName);
   const mark = sessionOpen ? (session ? sessionAgent(session) : null) : agentName === 'Agent' ? null : agentName;
   const activeOriginLabel = !sessionOpen && (summary || read?.conversation) ? originTagOf(summary ?? read!.conversation) : null;
-  const title = (openId && (customConversationTitle(projectId, openId) || notesTitles?.get(openId))) || (sessionOpen ? session?.title ?? uiText("Agent session") : summary?.agentTitle || summary?.title || read?.conversation.title || uiText("Conversation"));
+  const rawTitle = (openId && (customConversationTitle(projectId, openId) || notesTitles?.get(openId))) || (sessionOpen ? session?.title ?? uiText("Agent session") : summary?.agentTitle || summary?.title || read?.conversation.title || uiText("Conversation"));
+  const parsedStickyTitle = parseStickyPromptMeta(rawTitle);
+  const title = parsedStickyTitle
+    ? `${parsedStickyTitle.anchor} · ${parsedStickyTitle.noteText}`
+    : rawTitle.replace(/^(?:preview-)?note-[a-z0-9-]+\s+(?:on\s+)?/i, '') || rawTitle;
   const where = session ? sessionWhere(session) : uiText("another window");
   const {
     items, turns, sectionRef, turnsRef, end, scrolled, following, unseen, followLatest,

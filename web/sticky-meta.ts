@@ -103,8 +103,8 @@ function compactTarget(raw: string | null | undefined, maxChars = 22): string {
   return clean.slice(0, maxChars - 1).trimEnd() + '…';
 }
 
-function describeRunningSessionStep(session: RunningSessionNow | undefined, hasRead: boolean): string | null {
-  if (session?.waiting) return uiText("Waiting for approval");
+function describeRunningSessionStep(session: RunningSessionNow | undefined, hasRead: boolean, hasConversation = false): string | null {
+  if (session?.waiting) return hasConversation ? uiText("Click to review") : null;
   const latest = session?.latestAction;
   const op = (latest?.operation ?? '').toLowerCase();
   const rawJoined = `${latest?.verb ?? ''} ${latest?.target ?? ''}`;
@@ -240,7 +240,7 @@ export function resolveNoteLiveActivity(
       agentName,
       markName: who.markName || agentName,
       conversationId: matchedConvId,
-      stepText: describeRunningSessionStep(session, hasRead),
+      stepText: describeRunningSessionStep(session, hasRead, Boolean(matchedConvId)),
       hasRead,
       startedAt: session?.lastAt ?? conv?.lastAt ?? thread.handoff?.requestedAt ?? null,
     };

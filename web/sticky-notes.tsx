@@ -263,12 +263,36 @@ export function StickyNoteCard({
 
   const isFloating = spot !== undefined;
 
-  useLayoutEffect(() => {
+  const recomputePos = useCallback(() => {
     if (!isFloating) return;
     const h = cardRef.current?.offsetHeight || 200;
     const w = cardRef.current?.offsetWidth || 316;
     setBasePos(computePopoverCoords(spot, w, h, stackIndex));
-  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, editingIntent, error]);
+  }, [isFloating, spot, stackIndex]);
+
+  useLayoutEffect(() => {
+    recomputePos();
+  }, [recomputePos, thread.messages?.length, replyOpen, editingIntent, error]);
+
+  // Re-clamp floating sticky cards automatically whenever <main> resizes (e.g. Agent panel or
+  // Sticky Board opens/closes/resizes) so pinned cards never sit on top of Agent controls.
+  useEffect(() => {
+    if (!isFloating || typeof window === 'undefined') return;
+    let raf = 0;
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(recomputePos);
+    };
+    window.addEventListener('resize', schedule);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    const main = document.querySelector('main');
+    if (ro && main) ro.observe(main);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', schedule);
+      ro?.disconnect();
+    };
+  }, [isFloating, recomputePos]);
 
   useEffect(() => {
     if (replyOpen) replyInputRef.current?.focus();
@@ -809,7 +833,7 @@ export function StickyNoteCard({
               </button>
             )}
           </div>
-          {!isAgentNote && !isResolved && receipt.tone !== 'replied' && (
+          {!isAgentNote && !isResolved && receipt.tone !== 'replied' && !liveActivity && (
             <StickyHandoffSplitButton
               client={client}
               projectId={projectId}

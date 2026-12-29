@@ -211,11 +211,13 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
 const holdingAcpPeer = `import fs from 'node:fs';
 import { createInterface } from 'node:readline';
 const releaseFile = process.env.RHO_TEST_RELEASE;
+const projDir = process.env.RHO_TEST_PROJECT || '';
 const out = v => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...v }) + '\\n');
 const settings = [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'test-model', options: [{ value: 'test-model', name: 'Test Model' }] },
 ];
 let n = 0;
+let permReqId = 100;
 createInterface({ input: process.stdin }).on('line', line => {
   const r = JSON.parse(line), p = r.params, reply = result => out({ id: r.id, result });
   if (!r.method) return;
@@ -226,6 +228,21 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (r.method === 'session/delete' || r.method === 'session/close') return reply({});
   if (r.method === 'session/prompt') {
     out({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 'tc1', title: 'Used mcp__rho__rho_graph_read', kind: 'read', status: 'in_progress' } } });
+    if (process.env.RHO_TEST_ASK_PERM === '1') {
+      out({
+        id: ++permReqId,
+        method: 'session/request_permission',
+        params: {
+          sessionId: p.sessionId,
+          toolCall: { toolCallId: 'tc-perm', title: 'rtk ls -la ' + projDir + ' ' + projDir + '/results' },
+          options: [
+            { optionId: 'allow', name: 'Yes', kind: 'allow_once' },
+            { optionId: 'always', name: "Yes, and don't ask again for rtk ls * commands", kind: 'allow_always' },
+            { optionId: 'deny', name: 'No', kind: 'reject_once' },
+          ],
+        },
+      });
+    }
     const timer = setInterval(() => {
       if (releaseFile && fs.existsSync(releaseFile)) {
         clearInterval(timer);
@@ -262,7 +279,7 @@ test('sticky note cards, pins, header pill and Sticky Board animate in sync with
     example: false,
     coreBinary: '/missing',
     rscript: '/missing',
-    claudeAcp: { command: { file: process.execPath, args: [peerFile] }, env: { RHO_TEST_RELEASE: releaseFile } },
+    claudeAcp: { command: { file: process.execPath, args: [peerFile] }, env: { RHO_TEST_RELEASE: releaseFile, RHO_TEST_PROJECT: projDir, RHO_TEST_ASK_PERM: '1' } },
   }).start();
   t.after(async () => {
     try { await fs.writeFile(releaseFile, '1').catch(() => {}); await service.close(); }
@@ -300,15 +317,36 @@ test('sticky note cards, pins, header pill and Sticky Board animate in sync with
   await page.getByText('run.R', { exact: true }).first().click();
   await page.locator('.cm-content').first().waitFor();
 
-  // Open note card and dispatch to a live running Claude Code conversation.
+  // Open note card, pin it on screen so approving in the Agent panel keeps it visible, and dispatch.
   await page.locator('.rho-cm-sticky-pin.human').first().click();
   const card = page.locator('article.rho-postit.human').first();
   await card.waitFor();
+  await card.locator('.rho-postit-tool[aria-label="固定显示在屏幕上"]').click();
   await card.locator('.rho-target-split-main').click();
 
-  // While the Agent turn is actively running, the floating card, inline code pin, view header pill,
-  // and Sticky Board card must all reflect live working state in sync.
+  // While the Agent turn is actively running or waiting for permission, the floating card hides the
+  // redundant handoff button, renders crisp non-repeating status copy, formats the Agent chat bubble
+  // cleanly, and compacts verbose absolute paths in the redesigned permission approval card.
+  await page.locator('article.rho-postit.is-agent-waiting').first().waitFor();
+  assert.equal(await card.locator('.rho-target-split').count(), 0, 'Redundant handoff button must hide once Agent task starts');
+  const waitStrip = page.locator('article.rho-postit.is-agent-waiting .rho-postit-status.is-live.tone-waiting').first();
+  await waitStrip.waitFor();
+  const waitText = await waitStrip.innerText();
+  assert.match(waitText, /等待确认/);
+  assert.ok(!/等待确认.*等待你确认/.test(waitText), `Waiting status must not duplicate copy, got: ${waitText}`);
+
+  // Agent panel renders structured sticky-note prompt card + redesigned permission card with shortened project paths.
+  await page.locator('.turn-note-prompt .turn-note-prompt-body', { hasText: 'Check live animation sync' }).waitFor();
+  const permCard = page.locator('.turn-permission').first();
+  await permCard.waitFor();
+  const permCmd = await permCard.locator('.permission-cmd code').innerText();
+  assert.match(permCmd, /\.\/results/);
+  assert.ok(!permCmd.includes(projDir), `Permission command should strip verbose project root, got: ${permCmd}`);
+  await permCard.locator('.perm-btn.is-primary', { hasText: 'Yes' }).click();
+
+  // After approving permission, the card transitions to live working state (handoff button still hidden).
   await page.locator('article.rho-postit.is-agent-working').first().waitFor();
+  assert.equal(await card.locator('.rho-target-split').count(), 0);
   const liveStrip = page.locator('article.rho-postit.is-agent-working .rho-postit-status.is-live.tone-working').first();
   await liveStrip.waitFor();
   await liveStrip.locator('.rho-live-beacon').waitFor();
