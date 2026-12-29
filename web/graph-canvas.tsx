@@ -5,7 +5,7 @@ import type { GraphNode, FileKind } from '../src/work-graph.js';
 import { useState, useEffect, type ReactNode, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { type Preview, readPreview } from './previews.js';
 import { canCapture } from './canvas.js';
-import { plural, lineName, daysOf, took, askEnd, outcomes, levelLabel, workIcon, gist, fileLabel, fileIcon, type View } from './graph-text.js';
+import { plural, stepName, fileAction, lineName, daysOf, took, askEnd, outcomes, levelLabel, workIcon, gist, fileLabel, fileIcon, type View } from './graph-text.js';
 import type { Item, Wire, Scene } from '../src/layers-layout.js';
 import type { InquiryNode } from '../src/graph/map-notes.js';
 import type { LineInquirySummary } from '../src/graph/inquiry-binding.js';
@@ -58,7 +58,7 @@ export function lineFacts(layers: WorkLayers, node: WorkNode) {
   const made = lineFiles(layers, node.id).made.length;
   const asks = lineAsks.filter(ask => !ask.terminal && !ask.person).length;
   const showSteps = node.steps > 0 || (asks === 0 && made === 0 && findings === 0 && choices === 0);
-  return [asks ? plural(asks, 'message') : '', showSteps ? plural(node.steps, 'step') : '', made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean);
+  return [asks ? plural(asks, 'message') : '', showSteps ? plural(node.steps, 'step') : '', made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', node.failed ? uiText("Step issues · {0}", node.failed) : ''].filter(Boolean);
 }
 
 export type ClaimVisualStatus = 'conflict' | 'unknown' | 'match' | 'note';
@@ -97,7 +97,7 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
     pivotCount > 0 ? uiText("{0} pivots", pivotCount) : (talks.length > 1 ? plural(talks.length, 'talk') : ''),
     madeCount ? plural(madeCount, 'file') : '',
     claims.length ? plural(claims.length, 'claim') : '',
-    node.failed ? node.failed + ' failed' : '',
+    node.failed ? uiText("Step issues · {0}", node.failed) : '',
   ].filter(Boolean);
   const replayPct = replay ? Math.min(100, Math.round((replay.lineDone / replay.lineTotal) * 100)) : 0;
   return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (node.failed > 0 ? ' has-failed' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
@@ -121,7 +121,7 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
         <span>{leadFinding}</span>
       </span>}
       {!lead && !figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
-      <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
+      <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={node.failed && f === uiText("Step issues · {0}", node.failed) ? 'bad' : ''}>{f}</span>)}</span>
       {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? uiText("Needs your choice") : flag}</span>}
       {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}
       {replay && <span className={'lg-replay-ticker' + (replay.isFailed ? ' bad' : '')}>
@@ -149,7 +149,7 @@ export function Frame({ item, viewport, node, layers, headline, hasIn, hasOut, r
       <button className="lg-main" aria-pressed={selected} aria-label={uiText("Line of work: {0}", lineName(node))} onClick={onSelect} onDoubleClick={onToggle}>
         <strong title={lineName(node)}>{lineName(node)}</strong>
         {headline ? <span className="lg-frame-headline" title={headline}>{headline}</span> : null}
-        <span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
+        <span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={node.failed && f === uiText("Step issues · {0}", node.failed) ? 'bad' : ''}>{f}</span>)}</span>
       </button>
     </div>
   </div>;
@@ -161,8 +161,8 @@ export function WorkRow({ item, node, milestone, selected, dimmed, later, curren
   const bad = node.level === 'step' ? node.failed > 0 : node.level === 'ask' && node.state === 'failed';
   const meta = node.level === 'talk' ? [node.agent, plural(node.children.length, node.terminal ? 'command' : 'message'), plural(node.steps, 'step')].filter(Boolean).join(' · ')
     : node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
-    : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean).join(' · ')
-    : [node.outcome && node.outcome !== 'returned' && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
+    : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? uiText("Step issues · {0}", node.failed) : ''].filter(Boolean).join(' · ')
+    : [node.outcome && (node.outcome !== 'returned' || node.record?.tool?.startsWith('mcp.')) && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
   const cleanTitle = milestone
     ? milestone.title
     : node.level === 'activity' && node.said
@@ -171,7 +171,7 @@ export function WorkRow({ item, node, milestone, selected, dimmed, later, curren
         ? (parentTitle === 'Answered' ? uiText("Final reply") : uiText("Progress update"))
         : node.level === 'step' && node.action === 'say'
           ? plainText(node.title)
-          : node.title;
+          : stepName(node);
   const fullTip = milestone
     ? `${milestone.title}\n${milestone.summary}`
     : node.level === 'ask'
@@ -180,7 +180,7 @@ export function WorkRow({ item, node, milestone, selected, dimmed, later, curren
         ? plainText(node.said)
         : node.level === 'step' && node.action === 'say'
           ? plainText(node.record?.text ?? node.title)
-          : node.said ?? node.record?.detail ?? node.title;
+          : node.said ?? node.record?.detail ?? stepName(node);
   const milestoneWhisper = milestone
     ? (milestone.metrics && milestone.metrics.length
         ? milestone.metrics.slice(0, 2).join(' · ')
@@ -288,6 +288,13 @@ function cubicAt(t: number, p0: number, p1: number, p2: number, p3: number): num
 
 // The lines between what is on screen: inter-line flows (rendered behind frames) and intra-frame
 // file/work/claim connections (rendered inside frames).
+function wireLabel(label: string) {
+  if (label === 'cited in notes' || label === 'open check') return uiText(label);
+  if (getLanguage().locale !== 'zh-CN') return label;
+  return label.replace(/\b(named|changed|read|edited|removed|wrote|concurrent_changed|ran|reported)\b/g,
+    verb => fileAction(verb as Parameters<typeof fileAction>[0]));
+}
+
 export function Wires({ layer, muted, scene, items, on, flowing, focusing, labels, dim, later, live }: { layer: 'flow' | 'inner'; muted: boolean; scene: Scene; items: Map<string, Item>; on: (w: Wire) => boolean; flowing: (w: Wire) => boolean; focusing: boolean; labels: boolean; dim: (id: string) => boolean; later: (w: Wire) => boolean; live: string | null }) {
   const subset = scene.wires.filter(w => layer === 'flow' ? w.kind === 'flow' : w.kind !== 'flow');
   if (!subset.length) return null;
@@ -346,7 +353,7 @@ export function Wires({ layer, muted, scene, items, on, flowing, focusing, label
               <rect x={-pillW / 2} y={-10} width={pillW} height={20} rx={10} />
               <text x={0} y={3.5} textAnchor="middle">{pillText}</text>
             </g>
-          : <text x={mx} y={my - 5} textAnchor="middle">{w.label === 'cited in notes' || w.label === 'open check' ? uiText(w.label) : w.label}</text>)}
+          : <text x={mx} y={my - 5} textAnchor="middle">{wireLabel(w.label)}</text>)}
       </g>;
     })}
   </svg>;

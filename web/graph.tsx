@@ -4,6 +4,7 @@ import { useGraphViewport } from './use-graph-viewport.js';
 import { uiText } from './i18n/messages.js';
 import { useGraphSearch } from './use-graph-search.js';
 import './graph.css';
+import { ConnectionsButton } from './graph-connections.js';
 import { MapNotes, MapNotesMenu, NoteLabels } from './graph-notes.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { type ProjectFiles, kindOf } from './sources.js';
@@ -160,7 +161,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     if (replayInfo.touchedPath && (item.ref === replayInfo.touchedPath || item.paths?.includes(replayInfo.touchedPath))) return false;
     return false;
   };
-  const dim = (id: string) => !!((focus && !focus.has(id)) || (found && !found.shown.has(id)));
+  const dim = (id: string) => id !== selected && !!((focus && !focus.has(id)) || (found && !found.shown.has(id)));
   const counts = { lines: showQuiet ? lines.length : visibleLines.length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length,
     typed: [...layers.nodes.values()].filter(n => n.level === 'step' && n.record?.terminal).length };
   const wireFlowing = (w: Wire) => {
@@ -242,6 +243,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
   return <MapNotes.Provider value={mapNotes}><section className="graph-page" aria-labelledby="graph-title">
     <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       <div ref={toolsPopoverRef} className="graph-tool-pills">
+        {cursor === null && <ConnectionsButton key={grantKey} layers={layers} onReveal={id => { setQuery(''); reveal(id); }} />}
         {cursor === null && pivots.length > 0 && <div className="graph-pivot-stepper" role="group" aria-label={uiText("Step through turning points")}>
           <button type="button" aria-label={uiText("Previous turning point")} onClick={() => stepPivot(-1)}><Icon name="back" size={12} /></button>
           <button type="button" className="graph-pivot-label" onClick={() => stepPivot(1)}>
@@ -356,7 +358,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
         {open.size > (only ? 2 : 0) && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>{uiText("Collapse all")}</button>}
         <div ref={searchWrapRef} className="graph-search-wrap">
           <label className="graph-search"><Icon name="search" size={14} /><input type="search" placeholder={uiText("Search graph…")} aria-label={uiText("Find in all the work")} value={query}
-            onFocus={() => setSearchFocused(true)}
+            onFocus={() => setSearchFocused(true)} onClick={() => setSearchFocused(true)}
             onChange={e => { setQuery(e.target.value); setSearchFocused(true); }}
             {...searchIme.bind}
             onKeyDown={e => {
@@ -367,7 +369,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
               if (e.key === 'Enter' && list.length) {
                 e.preventDefault();
                 const idx = e.shiftKey ? (searchCursor - 1 + list.length) % list.length : searchCursor;
-                pickSearchMatch(idx);
+                pickSearchMatch(idx, true);
                 setSearchCursor((idx + (e.shiftKey ? -1 : 1) + list.length) % list.length);
                 return;
               }

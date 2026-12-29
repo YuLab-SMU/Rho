@@ -1,6 +1,6 @@
 import { uiText } from './i18n/messages.js';
 import { useState, useEffect, useRef, useCallback, useLayoutEffect, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { type WorkNode, ancestors, lineFiles } from '../src/work-layers.js';
+import { type WorkNode, ancestors, lineFiles, shownAs } from '../src/work-layers.js';
 import { type View, zoomLimits, pageAt, frameReadable, readable, wholeAt } from './graph-text.js';
 import { outputGroups } from '../src/layers-layout.js';
 import type { GraphData, GraphScene } from './use-graph-data.js';
@@ -14,7 +14,7 @@ export function useGraphViewport(data: GraphData, model: GraphScene, replay: Ret
   const { loading, layers, lines, mapNotes } = data;
   const { stored, open, setOpen, setShowQuiet, showQuiet, followReplay, canvas, canvasWidth, cursor,
     selected, setSelected, scene, positions, items, touched, anchor } = model;
-  const { lastReplayLineRef, stop, replayInfo, inspectorOpen, live, liveItem } = replay;
+  const { lastReplayLineRef, stop, replayInfo, inspectorOpen, live, liveItem, liveUpdate, showLiveUpdate } = replay;
   // Pan and zoom: dragging the background or scrolling moves; pinching or ⌘/Ctrl-scrolling zooms.
   const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 }), [gliding, setGliding] = useState(false);
   const viewNow = useRef(view); viewNow.current = view;
@@ -76,9 +76,19 @@ export function useGraphViewport(data: GraphData, model: GraphScene, replay: Ret
     const usableW = Math.max(260, box.width - reserve);
     const whole = Math.min(1, (usableW - padX) / scene.width, (box.height - padTop - padBottom) / scene.height);
     const across = Math.min(1, (usableW - padX) / scene.width);
+    // A live reader can leave only a fraction of the canvas. Keep the current
+    // work readable here until the first manual choice, pan or zoom.
+    if (reserve && showLiveUpdate && liveUpdate && across < readable) {
+      const work = items.get(shownAs(layers, liveUpdate.id, open)) ?? items.get(liveUpdate.line);
+      if (work) {
+        const k = Math.max(readable, Math.min(1, (usableW - padX) / work.width));
+        setView({ k, x: usableW / 2 - (work.x + work.width / 2) * k, y: box.height / 2 - (work.y + work.height / 2) * k });
+        return;
+      }
+    }
     if (whole < 0.85 && across >= pageAt) { setView({ k: across, x: Math.max(24, (usableW - scene.width * across) / 2), y: padTop }); return; }
     if (whole >= wholeAt) fit(false); else { const k = Math.max(wholeAt, Math.min(1, (usableW - padX) / scene.width)); setView({ k, x: Math.max(24, (usableW - scene.width * k) / 2), y: padTop }); }
-  }, [shape, loading, canvasWidth, inspectorOpen, inspectorReserve, fit]);
+  }, [shape, loading, canvasWidth, inspectorOpen, inspectorReserve, fit, showLiveUpdate, liveUpdate?.id]);
   // What is chosen stays on screen when its details float as a compact top-right HUD card over the canvas.
   useEffect(() => {
     if (!selected) return;

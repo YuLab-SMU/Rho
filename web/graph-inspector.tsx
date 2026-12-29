@@ -1,7 +1,9 @@
+import { adjacentToolCalls } from '../src/graph/file-sessions.js';
+import { ConnectionsButton } from './graph-connections.js';
 import { getLanguage } from './i18n/index.js';
 import { uiLocale, uiText } from './i18n/messages.js';
-import { type Target, fileIcon, lineName, levelLabel, fileLabel, workIcon, askEnd, took, plural, stepIcon, talkId, dayOf, daysOf, outcomes, atEnd, touchBasisNote } from './graph-text.js';
-import { type WorkLayers, ancestors, isNotes, type WorkNode, lineFiles, flows, talksOf, type Talk, type Claim, support } from '../src/work-layers.js';
+import { type Target, stepName, fileIcon, lineName, levelLabel, fileLabel, workIcon, askEnd, took, plural, stepIcon, talkId, dayOf, daysOf, outcomes, atEnd, touchLabel, fileAction } from './graph-text.js';
+import { type WorkLayers, ancestors, isNotes, type WorkNode, type Touch, lineFiles, flows, talksOf, type Talk, type Claim, support } from '../src/work-layers.js';
 import type { WorkGraph as Graph, GraphTurn, GraphNode } from '../src/work-graph.js';
 import type { Holds } from '../src/file-describer.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -157,7 +159,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     : openInq
       ? openInq.title
       : node
-        ? (node.level === 'step' && node.run ? uiText("Ran a command") : node.level === 'ask' ? (node.terminal ? node.title : uiText("You asked")) : lineName(node))
+        ? (node.level === 'step' && node.run && !node.run.tool ? uiText("Ran a command") : node.level === 'ask' ? (node.terminal ? node.title : uiText("You asked")) : node.level === 'step' ? stepName(node) : lineName(node))
         : talk ? talk.title : claim ? (line ? lineName(line) : uiText("In the notes")) : target.kind === 'file' ? target.path.split('/').at(-1)! : '';
   const kind = directMilestone
     ? (directMilestone.kind === 'decision' ? uiText("Decision") : uiText("Discovery"))
@@ -251,11 +253,11 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
           <summary>{uiText("Its steps, as recorded")} ({node.children.length})</summary>
           <div className="gi-disclosure-body">
             {directMilestone && node.said && <blockquote className="lg-quote" style={{ marginBottom: 6 }}>{node.said}</blockquote>}
-            <ol className="lg-steps">{node.children.map(id => { const s = work(id)!; return <li key={id} data-bad={s.failed > 0 || undefined}><time>{clock(s.end, true)}</time><button className="graph-link" onClick={() => onSelect(id)}><Icon name={stepIcon(s)} size={13} /><span>{s.title}</span></button></li>; })}</ol>
+            <ol className="lg-steps">{node.children.map(id => { const s = work(id)!; return <li key={id} data-bad={s.failed > 0 || undefined}><time>{clock(s.end, true)}</time><button className="graph-link" onClick={() => onSelect(id)}><Icon name={stepIcon(s)} size={13} /><span>{stepName(s)}</span></button></li>; })}</ol>
           </div>
         </details>
       </section>}
-      {node?.level === 'step' && <StepSaid node={node} turns={turns} layers={layers} client={client} snapshot={snapshot} cursor={cursor} fileLink={fileLink} />}
+      {node?.level === 'step' && <StepSaid onSelect={onSelect} node={node} turns={turns} layers={layers} client={client} snapshot={snapshot} cursor={cursor} fileLink={fileLink} />}
       {claim && <ClaimSaid claim={claim} claimInquiry={claimInquiry} serverClaim={serverClaim} notesText={notesText} layers={layers} client={client} snapshot={snapshot} agentOf={agentOf} cognitive={cognitive} writeGate={writeGate} onAgent={onAgent} onSelect={onSelect} fileLink={fileLink} openPath={path => { cognitive?.persistReturnState(); shell?.openPath?.(path); }} onCompareClaim={shell?.compareStaleClaim ? sc => { cognitive?.persistReturnState(); shell.compareStaleClaim!(sc); } : undefined} onOpenNotes={() => void openFile('project-notes.md')} />}
       {openInq && <section className="graph-said">
         <p className="gi-synth-summary">{openInq.summary}</p>
@@ -277,10 +279,10 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
 }
 
 // Aggregate concrete file actions ("Wrote 1× · Read 2×") instead of vague "touches".
-function summarizeTouches(touches: ReadonlyArray<{ verb: string }>) {
+function summarizeTouches(touches: readonly Touch[]) {
   const counts = new Map<string, number>();
   for (const t of touches) {
-    const label = t.verb === 'concurrent_changed' ? uiText("Changed on disk") : t.verb.charAt(0).toUpperCase() + t.verb.slice(1);
+    const label = fileAction(t.verb);
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return [...counts].map(([label, n]) => n > 1 ? `${label} ${n}×` : label).join(' · ');
@@ -382,29 +384,37 @@ function TalkSaid({ talk, layers, onAgent, link, fileLink }: { talk: Talk; layer
 }
 
 // One step as the record kept it: what the Agent called, with what, how it ended and what it printed.
-function StepSaid({ node, turns, layers, client, snapshot, cursor, fileLink }: { node: WorkNode; turns: GraphTurn[]; layers: WorkLayers; client: BrowserClient; snapshot: WorkspaceSnapshot; cursor: number | null; fileLink: (path: string, note?: string) => ReactNode }) {
+function StepSaid({ node, turns, layers, client, snapshot, cursor, fileLink, onSelect }: { onSelect: (id: string) => void; node: WorkNode; turns: GraphTurn[]; layers: WorkLayers; client: BrowserClient; snapshot: WorkspaceSnapshot; cursor: number | null; fileLink: (path: string, note?: string) => ReactNode }) {
   const step = node.record!, run = node.run, touched = layers.touches.filter(t => t.work === node.id);
   // The version of a file kept right after this step, when the record kept one.
   const evidence = turns.find(t => t.conversationId + '/' + t.turn.id === node.turn)?.turn.evidence;
   const kept = step.id ? evidence?.records.filter(r => r.phase.split(':')[1] === step.id).flatMap(r => r.snapshots.map(s => ({ path: r.path, ...s }))).filter(s => cursor === null || Date.parse(s.observedAt) <= cursor) ?? [] : [];
   const output = run?.output ?? (step.output ? { text: step.output.text, lines: step.output.lines, cut: step.output.cut } : undefined);
   const terminal = step.terminal;
-  const facts = [node.action === 'say' ? node.agent ?? uiText("The Agent") : terminal ? uiText("Terminal") : step.tool, terminal ? (terminal.cwd ? 'in ' + terminal.cwd + '/' : uiText("in the project folder")) : '', step.operation, node.outcome && node.outcome !== 'said' ? (run?.end ?? outcomes[node.outcome] ?? node.outcome) : '', run?.durationMs ? 'took ' + durationText(run.durationMs) : '', clock(node.end, true)].filter(Boolean).join(' · ');
+  const tool = step.tool?.startsWith('mcp.');
+  const calls = tool && cursor === null ? adjacentToolCalls(layers, node) : {};
+  const outcome = node.outcome && node.outcome !== 'said' ? outcomes[node.outcome] ?? node.outcome : '';
+  const facts = [node.action === 'say' ? node.agent ?? uiText("The Agent") : terminal ? uiText("Terminal") : step.tool,
+    terminal ? (terminal.cwd ? 'in ' + terminal.cwd + '/' : uiText("in the project folder")) : '', step.operation,
+    tool && run?.tool ? outcome : run?.end ?? outcome,
+    run?.durationMs ? uiText("took {0}", durationText(run.durationMs)) : '', clock(node.end, true)].filter(Boolean).join(' · ');
+  const otherCall = (other: WorkNode, label: string) => <button className="graph-link gi-tool-call" onClick={() => onSelect(other.id)}>
+    {label} · {outcomes[other.outcome ?? ''] ?? uiText("Outcome unknown")} · {clock(other.end, true)}
+  </button>;
   return <section className="graph-said">
     {node.said && <p className="lg-purpose">{node.said}</p>}
     {node.action === 'say' || node.action === 'error' ? <div className="graph-answer full"><AgentMarkdown text={step.text ?? ''} streaming={false} /></div>
-      : run ? <pre className="graph-command" title={run.ran}>{run.command}</pre>
+      : run && !run.tool ? <pre className="graph-command" title={run.ran}>{run.command}</pre>
       : step.detail ? <pre className="graph-command">{step.detail}</pre> : null}
     <p className="graph-facts">{facts}</p>
+    {calls.previous && otherCall(calls.previous, uiText("Previous call to this tool"))}
+    {calls.next && otherCall(calls.next, uiText("Next call to this tool"))}
     {run?.ran && run.ran !== run.command && <p className="graph-facts">{uiText("As run:")} <code>{run.ran}</code></p>}
     {terminal ? <><h3 className="caption">{uiText("Printed")}</h3><div className="graph-terminal-output"><TerminalOutput client={client} projectId={snapshot.project.id}
         command={{ commandId: terminal.commandId, output: step.output?.text ?? '', outputBytes: step.output?.bytes ?? 0, stored: terminal.stored, screens: terminal.screens, state: node.outcome === 'requested' ? 'running' : 'exited', problem: terminal.problem }} /></div></>
       : output && <><h3 className="caption">{output.text ? output.cut ? uiText("Printed · last {0} of {1} lines", output.text.split('\n').length, output.lines) : uiText("Printed") : uiText("Printed nothing")}</h3>{output.text && <pre className="graph-output" ref={atEnd}>{output.text}</pre>}</>}
     {touched.length > 0 && <details className="gi-disclosure" open={touched.length <= 2}><summary>{uiText("Files in this step")} ({new Set(touched.map(t => t.path)).size})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-file-list">{[...new Set(touched.map(t => t.path))].map(path => {
-      const notes = touched.filter(t => t.path === path).map(t => {
-        const b = touchBasisNote(t);
-        return t.verb === 'concurrent_changed' ? uiText("concurrent change") : t.verb + (b ? ' · ' + b : '');
-      });
+      const notes = touched.filter(t => t.path === path).map(touchLabel);
       return fileLink(path, [...new Set(notes)].join(', '));
     })}</ul></div></details>}
     {kept.map(s => <div key={s.path + s.resource.version} className="lg-kept"><h3 className="caption">{s.path} {uiText("as kept after this step")}</h3><Snapshot client={client} projectId={snapshot.project.id} resource={s.resource} path={s.path} /></div>)}
@@ -644,6 +654,7 @@ function FileSaid({ path, line, layers, process, node, holds, client, snapshot, 
   return <>
     {holds?.text && <p className="gi-synth-summary">{holds.text}</p>}
     <FactStrip items={fileFacts} label={uiText("File metrics")} />
+    {cursor === null && touches.length > 0 && <ConnectionsButton layers={layers} path={path} onReveal={onSelect} />}
     {versions.length > 1 && (
       <div className="gi-ver-bar" aria-label={uiText("Recorded versions")}>
         <select
@@ -718,7 +729,7 @@ function FileSaid({ path, line, layers, process, node, holds, client, snapshot, 
       const iconName: IconName = c.kind !== 'finding' ? 'updown' : status === 'conflict' || status === 'unknown' ? 'info' : status === 'match' ? 'check' : 'document';
       return <li key={c.id}><button className="graph-link" onClick={() => onSelect(c.id)}><Icon name={iconName} size={14} /><span>{c.text}</span></button></li>;
     })}</ul></div></details>}
-    {touches.length > 0 && <details className="gi-disclosure"><summary>{uiText("What happened to it")} ({touches.length})</summary><div className="gi-disclosure-body"><ol className="graph-history">{touches.map((t, i) => { const w = layers.nodes.get(t.work), other = lineOf(t.work), basisNote = touchBasisNote(t); return <li key={i} className={t.verb === 'concurrent_changed' ? 'concurrent' : undefined}><time>{clock(t.at)}</time><span>{t.verb === 'concurrent_changed' ? uiText("concurrent change") : t.verb}{basisNote ? ' · ' + basisNote : ''}{other && line && other !== line.id ? (" " + uiText("· in") + " ") + layers.nodes.get(other)!.title : ''}</span>{w && <button className="graph-link" onClick={() => onSelect(w.id)}>{w.title}</button>}</li>; })}</ol></div></details>}
+    {touches.length > 0 && <details className="gi-disclosure"><summary>{uiText("What happened to it")} ({touches.length})</summary><div className="gi-disclosure-body"><ol className="graph-history">{touches.map((t, i) => { const w = layers.nodes.get(t.work), other = lineOf(t.work); return <li key={i} className={t.verb === 'concurrent_changed' ? 'concurrent' : undefined}><time>{clock(t.at,true)}</time><span>{touchLabel(t)}{other && line && other !== line.id ? (" " + uiText("· in") + " ") + layers.nodes.get(other)!.title : ''}</span>{w && <button className="graph-link" onClick={() => onSelect(w.id)}>{w.title}</button>}</li>; })}</ol></div></details>}
   </>;
 }
 

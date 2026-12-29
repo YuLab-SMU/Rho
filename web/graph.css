@@ -405,7 +405,7 @@
 .graph-basis.observed { color: #4f7f69; }
 /* Time, then what happened; the message it happened in is a link on the line below, so a long
    command wraps instead of squeezing it. */
-.graph-history li { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: baseline; column-gap: 8px; padding: 3px 0; font-size: 12.5px; }
+.graph-history li { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: baseline; column-gap: 8px; padding: 3px 0; font-size: 12.5px; }
 .graph-history li > span { overflow-wrap: anywhere; }
 .graph-history time { color: var(--color-meta); font-variant-numeric: tabular-nums; }
 .graph-history .graph-link { display: block; grid-column: 2; justify-self: start; padding: 2px 0; max-width: 100%; min-height: 22px; overflow: hidden; color: var(--color-muted); font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -905,7 +905,10 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
   .graph-head { flex-wrap: wrap; padding: 7px 12px; gap: 5px; }
   .graph-heading { flex-basis: 100%; }
   .graph-tools { flex-wrap: wrap; flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
-  .graph-search-wrap { min-width: 110px; flex: 1 1 120px; }
+  .graph-tool-right { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .graph-search-wrap { min-width: 110px; flex: 1 1 120px; position: static; }
+  .graph-search-pop { right: 12px; width: min(380px, calc(100% - 24px)); }
+  .graph-search-wrap input, .graph-search-wrap input:focus { width: 100%; min-width: 0; }
   .graph-search-wrap .graph-search { width: 100%; }
 }
 @container graph-page (max-width: 900px) {

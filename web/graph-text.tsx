@@ -1,5 +1,5 @@
 import { uiLocale, uiText } from './i18n/messages.js';
-import { type WorkNode, type Claim, type Talk, type WorkLayers, talksOf } from '../src/work-layers.js';
+import { type WorkNode, type Touch, type Claim, type Talk, type WorkLayers, talksOf } from '../src/work-layers.js';
 import type { InquiryNode } from '../src/graph/map-notes.js';
 import type { InquiryBinding } from '../src/graph/inquiry-binding.js';
 import { leadAnswerExcerpt } from '../src/answer-board.js';
@@ -38,6 +38,20 @@ const ended: Record<string, string> = { get completed() { return uiText("Answere
 export const askEnd = (node: WorkNode) => node.person ? '' : node.terminal ? (node.state === 'running' ? uiText("Running") : '') : ended[node.state ?? ''] ?? node.state;
 export const outcomes: Record<string, string> = { get returned() { return uiText("Returned"); }, get requested() { return uiText("Running"); }, get failed() { return uiText("Failed"); }, get rejected() { return uiText("Refused"); }, get unknown() { return uiText("Outcome unknown"); } };
 export const grounds: Record<Claim['ground'], string> = { made: '', get named() { return uiText("No recorded step made the files it names"); }, get none() { return uiText("Names no file"); } };
+export function fileAction(verb: Touch['verb']) {
+  switch (verb) {
+    case 'named': return uiText("Path mentioned");
+    case 'changed': return uiText("Changed on disk");
+    case 'concurrent_changed': return uiText("Concurrent change");
+    case 'reported': return uiText("Reported result");
+    case 'wrote': return uiText("Write");
+    case 'edited': return uiText("Edited");
+    case 'read': return uiText("Read");
+    case 'removed': return uiText("Removed");
+    case 'ran': return uiText("Ran");
+  }
+}
+
 export const touchBasisNote = (t: { verb: string; basis: string; source?: string }) => {
   if (t.verb === 'concurrent_changed') return uiText("changed concurrently in another session");
   if (t.source === 'kernel-runtime') return uiText("observed in live session");
@@ -47,6 +61,13 @@ export const touchBasisNote = (t: { verb: string; basis: string; source?: string
   if (t.basis === 'named') return uiText("named in command");
   return '';
 };
+export function touchLabel(t: Touch) {
+  const action = fileAction(t.verb);
+  const note = touchBasisNote(t);
+  if (!note || (t.verb === 'changed' && !t.source)) return action;
+  return t.verb === 'named' || t.verb === 'concurrent_changed' ? note : action + ' · ' + note;
+}
+
 // A command's output opens at its end, where its result or error is.
 export const atEnd = (element: HTMLElement | null) => { if (element) element.scrollTop = element.scrollHeight; };
 // The Agent's answer in a sentence or two, as plain text (skipping routine chat openers).
@@ -59,6 +80,10 @@ export const gist = (markdown?: string) => {
 export const took = (node: WorkNode) => node.end > node.start ? span(node.end - node.start) : '';
 export const dayOf = (at: number) => new Date(at).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
 export const daysOf = (start: number, end: number) => !start ? '' : dayOf(start) === dayOf(end) ? dayOf(start) : dayOf(start) + ' – ' + (new Date(start).getMonth() === new Date(end).getMonth() && new Date(start).getFullYear() === new Date(end).getFullYear() ? new Date(end).getDate() : dayOf(end));
+export const stepName = (node: WorkNode) =>
+  node.level === 'step' && node.record?.tool?.startsWith('mcp.') && !node.record.detail
+    ? node.record.tool
+    : node.title;
 // A line of work by name. One the notes do not name, held in several conversations, is named
 // after the first of them and says how many more there are.
 export const lineName = (node: WorkNode) => node.level === 'line' && !node.section && (node.conversations?.length ?? 0) > 1 ? uiText("{0} and {1} more", node.title, node.conversations!.length - 1) : node.title;

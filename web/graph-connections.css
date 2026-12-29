@@ -1,0 +1,127 @@
+.graph-connections-btn, .fc-file-link {
+  display: inline-flex; align-items: center; gap: 6px; color: var(--color-accent-strong);
+  background: var(--color-accent-soft); border: 1px solid var(--color-accent-line);
+  font-size: 12px; font-weight: 550; border-radius: 8px; min-height: 28px; padding: 3px 9px;
+}
+.fc-file-link { width: fit-content; margin-block: 0 4px; }
+.fc-dialog {
+  color: var(--color-ink); background: var(--color-surface); padding: 0; margin: auto;
+  border-radius: 18px; border: 1px solid var(--color-hairline-strong);
+  box-shadow: 0 20px 90px #0d153333; overflow: hidden; max-width: none; max-height: none;
+  width: min(1140px, 94vw); height: min(740px, 90dvh); font-size: 13px;
+}
+.fc-dialog[open] { display: flex; flex-direction: column; }
+.fc-dialog::backdrop { background: rgb(20 26 46 / 36%); }
+.fc-dialog > header, .fc-dialog > footer {
+  flex: none; display: flex; align-items: center; padding: 14px 20px; gap: 18px;
+}
+.fc-dialog > header { border-bottom: 1px solid var(--color-hairline); }
+.fc-dialog h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; letter-spacing: 0; margin: 0; flex: none; }
+.fc-dialog h2 svg { color: var(--color-accent); }
+.fc-dialog select { max-width: 66%; min-width: 0; font-size: 13px; font-weight: 550; height: 34px; padding: 4px 10px; text-overflow: ellipsis; }
+.fc-dialog > header button { flex: none; margin-left: auto; }
+.fc-dialog > p { padding: 18px; }
+.fc-content { flex: 1; display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) clamp(318px, 33%, 380px); }
+.fc-network {
+  display: flex; flex-direction: column; min-width: 0;
+  background: radial-gradient(var(--color-dot-grid) 1px, transparent 1px) 0 0/19px 19px, var(--color-canvas);
+  border-right: 1px solid var(--color-hairline);
+}
+.fc-summary, .fc-key { align-items: center; display: flex; padding: 14px 20px; min-height: 46px; gap: 14px; font-size: 12px; }
+.fc-summary { justify-content: space-between; color: var(--color-muted); }
+.fc-pager, .fc-key span { display: inline-flex; align-items: center; gap: 6px; }
+.fc-key { justify-content: center; flex-wrap: wrap; gap: 8px 20px; color: var(--color-muted); }
+.fc-key i { width: 26px; border-top: 2px solid currentColor; }
+.fc-key .named { border-top-style: dashed; }
+.fc-key .reported { border-top-style: dotted; }
+.fc-plot { flex: 1; min-height: 320px; max-height: 540px; width: 100%; position: relative; margin: auto; }
+.fc-plot > svg { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.fc-plot g { fill: none; stroke: var(--color-meta); stroke-width: 1.6; }
+.fc-plot g[data-kind=named] { stroke-dasharray: 7 5; }
+.fc-plot g[data-kind=reported] { stroke-dasharray: 2 4; }
+.fc-plot g.active { stroke: var(--color-accent); stroke-width: 2.5; }
+.fc-pulse { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .fc-plot .fc-pulse { display: block; animation: fc-highlight .85s ease-out both; }
+}
+@keyframes fc-highlight { from { stroke-width: 3; opacity: .62; } to { stroke-width: 13; opacity: 0; } }
+.fc-hub, .fc-node {
+  position: absolute; translate: -50% -50%; display: flex; flex-direction: column; justify-content: center; gap: 5px;
+  background: var(--color-surface); color: var(--color-ink); border-radius: 14px; width: min(38%,214px);
+  border: 1px solid var(--color-hairline-strong); box-shadow: var(--color-shadow-sm);
+}
+.fc-hub {
+  left: 50%; top: 50%; align-items: center; padding: 13px; width: min(40%,230px);
+  background: var(--color-accent); color: var(--color-on-accent); box-shadow: 0 5px 16px var(--color-accent-line);
+}
+.fc-hub strong { font-size: 16px; font-weight: 600; }
+.fc-hub span { font-size: 12px; opacity: .9; }
+.fc-node { padding: 12px 14px; text-align: left; align-items: stretch; font-size: 13px; }
+.fc-node > span { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--color-muted); }
+.fc-node i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-verified); }
+.fc-node strong { font-size: 14px; font-weight: 600; }
+.fc-node small, .fc-ledger small { color: var(--color-muted); font-size: 12px; }
+.fc-node:hover, .fc-node[aria-pressed=true] { border-color: var(--color-accent); box-shadow: 0 0 0 3px var(--color-accent-soft); }
+.fc-node[aria-pressed=true] small { color: var(--color-accent-strong); font-weight: 550; }
+.fc-node > *, .fc-hub > *, .fc-ledger small, .fc-caption > * {
+  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.fc-ledger { display: flex; flex-direction: column; min-height: 0; padding: 16px 14px 0; }
+.fc-switch { display: flex; align-self: start; padding: 3px; border-radius: 9px; background: var(--color-well); }
+.fc-switch button { padding: 5px 10px; font-size: 12.5px; background: transparent; border: 0; color: var(--color-muted); }
+.fc-switch button[aria-pressed=true] { background: var(--color-surface); color: var(--color-ink); box-shadow: var(--color-shadow-sm); font-weight: 600; }
+.fc-ledger p { margin: 12px 4px; color: var(--color-muted); font-size: 12px; line-height: 1.55; }
+.fc-ledger ol { min-height: 0; overflow: auto; padding: 2px 2px 12px; margin: 0; list-style: none; overscroll-behavior: contain; }
+.fc-ledger li + li { margin-top: 4px; }
+.fc-ledger li button {
+  display: grid; gap: 4px 10px; align-items: center; grid-template-columns: auto minmax(0,1fr) auto; text-align: left;
+  justify-content: stretch; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: 10px; background: transparent;
+}
+.fc-ledger li button:hover { background: var(--color-hover); }
+.fc-ledger li button[aria-current=true] { background: var(--color-accent-soft); border-color: var(--color-accent-line); }
+.fc-event strong { font-size: 13px; font-weight: 600; }
+.fc-event time, .fc-issue time { font-size: 12px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.fc-event small { grid-column: 2 / -1; }
+.fc-issue span, .fc-issue small { grid-column: 1 / 3; min-width: 0; }
+.fc-issue span { font-size: 12.5px; overflow-wrap: anywhere; color: var(--color-failed); }
+.fc-issue svg { grid-column: 3; grid-row: 1 / 3; }
+.fc-node b, .fc-event b {
+  border-radius: 6px; padding: 2px 5px; color: var(--color-muted); background: var(--color-well); font-size: 11px;
+  letter-spacing: .04em; font-variant-numeric: tabular-nums;
+}
+.fc-node[aria-pressed=true] b, .fc-event[aria-current=true] b { color: var(--color-on-accent); background: var(--color-accent); }
+.fc-dialog .fc-issues-open { position: relative; }
+.fc-issues-open > :not(.fc-back) { visibility: hidden; }
+.fc-issues-open .fc-back { position: absolute; right: 16px; }
+.fc-dialog > footer { border-top: 1px solid var(--color-hairline); }
+.fc-transport { display: flex; align-items: center; gap: 5px; flex: none; }
+.fc-transport span { font-variant-numeric: tabular-nums; font-size: 12px; margin-left: 4px; color: var(--color-muted); }
+.fc-transport .fc-play { border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); width: 34px; height: 34px; }
+.fc-caption { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; padding-left: 18px; border-left: 1px solid var(--color-divider); }
+.fc-caption span { font-size: 12px; color: var(--color-muted); }
+.fc-dialog > footer > button { margin-left: auto; flex: none; gap: 5px; }
+@media (max-width: 865px), (max-height: 620px) {
+  .fc-dialog { height: 100dvh; width: 100vw; border-radius: 0; border: 0; }
+  .fc-dialog > header, .fc-dialog > footer { padding: 10px 12px; gap: 8px; }
+  .fc-dialog h2 { font-size: 14px; gap: 6px; }
+  .fc-content { overflow: auto; }
+  .fc-summary, .fc-key { padding: 4px 10px; min-height: 32px; font-size: 11.5px; gap: 6px 10px; }
+  .fc-node { padding: 8px; gap: 3px; }
+  .fc-node strong, .fc-hub strong { font-size: 12.5px; }
+  .fc-hub { padding: 8px; gap: 3px; }
+  .fc-hub svg { display: none; }
+  .fc-ledger { padding: 8px 10px 0; }
+  .fc-ledger p { margin: 6px 3px; }
+}
+@media (max-width: 760px) {
+  .fc-content { display: flex; flex-direction: column; }
+  .fc-network { border: 0; border-bottom: 1px solid var(--color-hairline); flex: none; }
+  .fc-plot { flex: none; height: clamp(220px, 33dvh, 330px); min-height: 0; }
+  .fc-node { width: min(42%, 188px); padding: 6px 8px; gap: 1px; border-radius: 10px; }
+  .fc-hub { width: min(58%, 220px); }
+  .fc-node small, .fc-node > span { font-size: 11px; }
+  .fc-key i { width: 15px; }
+  .fc-ledger { min-height: 230px; flex: 1; }
+  .fc-dialog > footer { flex-wrap: wrap; }
+  .fc-caption { order: 3; padding: 0; border: 0; flex-basis: 100%; }
+}
