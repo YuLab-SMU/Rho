@@ -23,6 +23,7 @@ import {
 } from '../sticky-notes.js';
 import { resolveNoteLiveActivity, subscribeStickyFocus } from '../sticky-meta.js';
 import { consumePdfPage, subscribePdfPage } from '../shell-routes.js';
+import { ImageZoom, type ImageScale } from './image-zoom.js';
 import { readingStateCache } from './selection.js';
 
 function clamp01(v: number): number {
@@ -61,14 +62,34 @@ function markRegion(surface: MarkSurface | null, marks: string[]) {
 }
 
 function Media(props: UiViewProps) {
-  const collab = useStudioCollab();
   const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
   const resource = props.snapshot.resources.find(r => r.id === ref?.id && r.version === ref?.version);
   const mediaPath = (resource?.provenance as { originalPath?: string } | undefined)?.originalPath ?? resource?.path ?? null;
   const mimeType = typeof resource?.format === 'object' && typeof resource.format.mimeType === 'string' ? resource.format.mimeType : undefined;
+  const [revealError, setRevealError] = useState('');
+  if (mimeType?.startsWith('application/vnd.openxmlformats-officedocument.')) {
+    const local = props.principalId === 'browser:local' && mediaPath && !mediaPath.startsWith('@')
+      && props.snapshot.catalog.operations.some(o => o.method === 'project.reveal' && o.authorized && o.state === 'available');
+    return <MediaView errorAction={local && <><button type="button" onClick={async () => {
+      setRevealError('');
+      try { await props.client.call('project.reveal', { projectId: props.projectId }); }
+      catch (error) { setRevealError(error instanceof Error ? error.message : String(error)); }
+    }}>{uiText("Reveal project folder")}</button> {revealError}</>} view={props.view} projectId={props.projectId} client={props.client} active={props.active}
+      maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes} mimeType={mimeType} />;
+  }
+  return <FigureMedia {...props} resource={resource} mediaPath={mediaPath} mimeType={mimeType} />;
+}
+
+function FigureMedia(props: UiViewProps & {
+  resource?: UiViewProps['snapshot']['resources'][number]; mediaPath: string | null; mimeType?: string;
+}) {
+  const collab = useStudioCollab();
+  const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
+  const { resource, mediaPath, mimeType } = props;
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
 
-  const [scale, setScale] = useState<'fit' | 1 | 2>('fit');
+  const [scale, setScale] = useState<ImageScale>('fit');
+  const [renderedScale, setRenderedScale] = useState(1);
   const fit = scale === 'fit';
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [annotating, setAnnotating] = useState(false);
@@ -95,6 +116,10 @@ function Media(props: UiViewProps) {
     docVersion: ref.version,
     sourceVersion: ref.id ?? '',
   } : null, [props.projectId, props.viewId, ref?.id, ref?.version]);
+  const changeScale = useCallback((zoom: ImageScale) => {
+    setScale(zoom);
+    if (readingKey) readingStateCache.set(readingKey, { zoom });
+  }, [readingKey]);
   const pdfLoadedRef = useRef(false);
   pdfLoadedRef.current = pdfLoaded;
   const pdfCountRef = useRef(1);
@@ -362,7 +387,9 @@ function Media(props: UiViewProps) {
         client={props.client}
         active={props.active}
         fit={fit}
-        zoom={scale === 2 && !isBoundFigure ? 2 : 1}
+        zoom={fit || isBoundFigure ? 1 : scale}
+        onZoom={isBoundFigure ? undefined : changeScale}
+        onScale={setRenderedScale}
         onSize={setSize}
         maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes}
         mimeType={mimeType}
@@ -451,7 +478,9 @@ function Media(props: UiViewProps) {
       setRequestedPage(pending.page);
       return;
     }
-    const saved = isPdf && readingKey ? readingStateCache.get(readingKey) : null;
+    const saved = readingKey ? readingStateCache.get(readingKey) : null;
+    setScale(saved?.zoom ?? 'fit');
+    setSize(null);
     setPage(saved?.page ?? 1);
     setRequestedPage(null);
   }, [sha256, mediaPath, isPdf, props.projectId, readingKey]);
@@ -575,11 +604,12 @@ function Media(props: UiViewProps) {
               <Icon name="table" size={12} />{uiText("Find tables & code")}
             </button>}
           {size && <span className="media-size">{size.width} × {size.height}</span>}
-          {size && (
+          {size && mimeType === 'image/tiff' && <span>{uiText("First TIFF page")}</span>}
+          {size && !isPdf && !isBoundFigure && <ImageZoom scale={scale} rendered={renderedScale} onChange={changeScale} />}
+          {size && (isPdf || isBoundFigure) && (
             <span className="segmented" role="group" aria-label={uiText("Figure size")}>
               <button aria-pressed={fit} onClick={() => setScale('fit')}>{uiText("Fit")}</button>
               <button aria-pressed={scale === 1} aria-label={uiText("Actual size")} onClick={() => setScale(1)}>100%</button>
-              {!isPdf && !isBoundFigure && <button aria-pressed={scale === 2} aria-label={uiText("Double size")} onClick={() => setScale(2)}>200%</button>}
             </span>
           )}
           {canAnnotate && (

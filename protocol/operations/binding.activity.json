@@ -113,7 +113,7 @@
                   "type": "integer"
                 },
                 "event": {
-                  "$ref": "shared.json#/definitions/event_2e3db0a8"
+                  "$ref": "shared.json#/definitions/event_48eee3dc"
                 },
                 "eventId": {
                   "pattern": "^[a-f0-9]{64}$",

@@ -1,3 +1,4 @@
+import { browserImages, imageType } from './sources.js';
 import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
 import { AgentMarkdown } from './markdown.js';
@@ -56,20 +57,10 @@ export function Snapshot({
           typeof metadata.format === 'object' && metadata.format
             ? String(metadata.format.mimeType ?? '')
             : '',
-        extMime = /\.png$/i.test(path)
-          ? 'image/png'
-          : /\.jpe?g$/i.test(path)
-            ? 'image/jpeg'
-            : /\.svg$/i.test(path)
-              ? 'image/svg+xml'
-              : /\.gif$/i.test(path)
-                ? 'image/gif'
-                : /\.webp$/i.test(path)
-                  ? 'image/webp'
-                  : '',
+        extMime = imageType(path),
         type = /^image\//.test(rawType) ? rawType : extMime || rawType || 'text/plain',
         isImage =
-          /^image\/(png|jpeg|svg\+xml|gif|webp)$/.test(type) ||
+          Object.values(browserImages).includes(type) ||
           ((metadata.kind === 'media' || String(metadata.kind) === 'image') && !!extMime);
       if (isImage) {
         url = URL.createObjectURL(new Blob([bytes], { type }));

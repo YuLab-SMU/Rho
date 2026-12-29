@@ -6,7 +6,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { Icon, type IconName } from './icons.js';
 import { fileIcon, size, sourceLabels, type Entry } from './project.js';
 import { agentDisplayName } from './brand-marks.js';
-import { folderName, kindOf, sourceRowOrder, tablePath, type SourceItem, type SourceRow } from './sources.js';
+import { imageType, folderName, kindOf, sourceRowOrder, tablePath, type SourceItem, type SourceRow } from './sources.js';
 import { parseTerminalTarget, StudioToolsContext, type StudioTools, type TerminalTarget } from './studio-tools-context.js';
 import { readPreview } from './previews.js';
 import { AnchoredPopover } from './ui/popover.js';
@@ -514,7 +514,7 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
     if (listing.truncated) out.push(<li key=":more" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>{uiText("Showing")} {listing.entries.length} {uiText("of")} {listing.total} {uiText("entries.")}</li>);
     return out;
   };
-  const resultsHaveImages = filter === 'results' && (tools.sources?.results ?? []).some(item => /\.(png|jpe?g|svg)$/i.test(item.path));
+  const resultsHaveImages = filter === 'results' && (tools.sources?.results ?? []).some(item => !!imageType(item.path));
   const filteredBody = (() => {
     if (filter === 'all') return null;
     const items = tools.sources?.[filter] ?? null;
@@ -531,7 +531,7 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
     if (thumbGrid && resultsHaveImages) {
       return <div className="files-thumb-grid" role="list" aria-label={uiText("Result thumbnails")}>
         {ordered.map(item => {
-          const isImg = /\.(png|jpe?g|svg)$/i.test(item.path);
+          const isImg = !!imageType(item.path);
           const isActive = tools.activePath === item.path;
           return <button key={item.key} type="button" className={'files-thumb-card' + (isActive ? ' active' : '')} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
             <span className="files-thumb-img">{isImg ? <ThumbImage client={client} snapshot={snapshot} item={item} /> : <Icon name={fileIcon(item)} size={20} />}</span>

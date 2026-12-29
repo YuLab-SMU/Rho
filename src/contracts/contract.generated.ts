@@ -191,6 +191,24 @@ export type RhoSharedKey = {
 } | null;
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedMimeType".
+ */
+export type RhoSharedMimeType =
+  | 'image/png'
+  | 'image/jpeg'
+  | 'image/svg+xml'
+  | 'application/pdf'
+  | 'image/gif'
+  | 'image/webp'
+  | 'image/avif'
+  | 'image/bmp'
+  | 'image/x-icon'
+  | 'image/tiff'
+  | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  | 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedArtifactItem".
  */
 export type RhoSharedArtifactItem =
@@ -2119,7 +2137,7 @@ export interface RhoSharedDeclaration {
 export interface RhoSharedSchema {
   format: {
     height?: number;
-    mimeType: 'image/png' | 'image/jpeg' | 'image/svg+xml' | 'application/pdf';
+    mimeType: RhoSharedMimeType;
     pages?: number;
     width?: number;
   };
@@ -6987,7 +7005,7 @@ export interface LayoutTemplateMarketOutput {
  */
 export interface MediaDescribeOutput {
   height?: number;
-  mimeType: 'image/png' | 'image/jpeg' | 'image/svg+xml' | 'application/pdf';
+  mimeType: RhoSharedMimeType;
   original: RhoSharedResource;
   pages?: number;
   rendering: 'unobserved';

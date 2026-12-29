@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 369727,
-    "sha256": "9829ced9b9a68dd3e3fb3b0c7974d9383ba59bfc094e665929196eed4bcb237e"
+    "bytes": 370157,
+    "sha256": "cfbd94db938a207591b210da228fb26dc10d1cf16cecf4bd7f9f53d626f35700"
   },
   "operations": {
     "action.cancel": {
@@ -151,13 +151,13 @@
       "summary": "binding.activity",
       "path": "operations/binding.activity.json",
       "bytes": 3840,
-      "sha256": "55eedc1ba245e7c17e3433a6bdbc6519c603a8a229c1bf2fa0796626f33901a8"
+      "sha256": "689a6851ffb238907e300e3c9ef3cad40d089ad5f683dd728bee4a2c42e747d7"
     },
     "binding.activity.append": {
       "summary": "Registered native adapter only: retain original CLI tool and artifact-ready observations. This does not execute, validate, or present artifacts.",
       "path": "operations/binding.activity.append.json",
       "bytes": 2065,
-      "sha256": "aed0729481c996731b816fddc359e99c9a3af5258c320f53e7b14dff2ae073f8"
+      "sha256": "6f85c7b8835dc48583331d8cf0ad9f20d6d91ca6f1f141270ad70b7535bd1137"
     },
     "binding.close": {
       "summary": "binding.close",
@@ -762,8 +762,8 @@
     "media.describe": {
       "summary": "media.describe",
       "path": "operations/media.describe.json",
-      "bytes": 912,
-      "sha256": "4c242856e37e5f02fab41989d17fda9b4f77bb6585787d3fc07659d85e9af193"
+      "bytes": 843,
+      "sha256": "14a8f9ed863b4c91a8608eed948f0b7585170f4896688b5b5d67a65fc7b723b0"
     },
     "notes.append": {
       "summary": "Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode=\"extend\" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported.",
@@ -943,7 +943,7 @@
       "summary": "resource.capture",
       "path": "operations/resource.capture.json",
       "bytes": 2360,
-      "sha256": "a813fc716337c4769846dfc2ee975cc547c7c464f340efc5027c003d92300c2f"
+      "sha256": "7201d97a1fcef838be6af5f0894422956cbcf4c1bedd3e1f8596766caabbb72d"
     },
     "resource.list": {
       "summary": "resource.list",
@@ -961,7 +961,7 @@
       "summary": "Declare scoped existing bytes and their type/schema at the supplied digest. This read and registration starts no runtime.",
       "path": "operations/resource.register.json",
       "bytes": 742,
-      "sha256": "1e760e4a6aeee3bea9397ce201c603bff33c468a5bd3f69bc41a81ad43034c05"
+      "sha256": "1007a4826ae6d4970ae322695fe203f2e206f11df7fa91443201d35d886b4180"
     },
     "selection.set": {
       "summary": "selection.set",

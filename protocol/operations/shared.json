@@ -1371,7 +1371,7 @@
       "maxItems": 64,
       "type": "array"
     },
-    "artifactItem_47999d94": {
+    "artifactItem_26022074": {
       "oneOf": [
         {
           "$ref": "shared.json#/definitions/declaration"
@@ -1419,16 +1419,16 @@
           "type": "object"
         },
         {
-          "$ref": "shared.json#/definitions/schema_44d3c60c"
+          "$ref": "shared.json#/definitions/schema_d1bd0585"
         },
         {
           "$ref": "shared.json#/definitions/schema_7b322681"
         }
       ]
     },
-    "artifacts_dadc5902": {
+    "artifacts_cb70f7c2": {
       "items": {
-        "$ref": "shared.json#/definitions/artifactItem_47999d94"
+        "$ref": "shared.json#/definitions/artifactItem_26022074"
       },
       "maxItems": 128,
       "type": "array"
@@ -5094,7 +5094,7 @@
       ],
       "type": "object"
     },
-    "event_2e3db0a8": {
+    "event_48eee3dc": {
       "oneOf": [
         {
           "additionalProperties": false,
@@ -5230,7 +5230,7 @@
                       "type": "object"
                     },
                     {
-                      "$ref": "shared.json#/definitions/schema_44d3c60c"
+                      "$ref": "shared.json#/definitions/schema_d1bd0585"
                     },
                     {
                       "$ref": "shared.json#/definitions/schema_7b322681"
@@ -5612,7 +5612,7 @@
           "$ref": "shared.json#/definitions/args_fcce1a64"
         },
         "artifacts": {
-          "$ref": "shared.json#/definitions/artifacts_dadc5902"
+          "$ref": "shared.json#/definitions/artifacts_cb70f7c2"
         },
         "completion": {
           "anyOf": [
@@ -6924,6 +6924,23 @@
         "type": "object"
       },
       "type": "array"
+    },
+    "mimeType_44b30c14": {
+      "enum": [
+        "image/png",
+        "image/jpeg",
+        "image/svg+xml",
+        "application/pdf",
+        "image/gif",
+        "image/webp",
+        "image/avif",
+        "image/bmp",
+        "image/x-icon",
+        "image/tiff",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+      ]
     },
     "native_3e090351": {
       "anyOf": [
@@ -11158,53 +11175,6 @@
       ],
       "type": "object"
     },
-    "schema_44d3c60c": {
-      "additionalProperties": false,
-      "properties": {
-        "format": {
-          "additionalProperties": false,
-          "properties": {
-            "height": {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            },
-            "mimeType": {
-              "enum": [
-                "image/png",
-                "image/jpeg",
-                "image/svg+xml",
-                "application/pdf"
-              ]
-            },
-            "pages": {
-              "minimum": 1,
-              "type": "integer"
-            },
-            "width": {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            }
-          },
-          "required": [
-            "mimeType"
-          ],
-          "type": "object"
-        },
-        "kind": {
-          "const": "media"
-        },
-        "path": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "path",
-        "kind",
-        "format"
-      ],
-      "type": "object"
-    },
     "schema_4881304b": {
       "additionalProperties": false,
       "properties": {
@@ -11270,6 +11240,48 @@
         },
         "kind": {
           "const": "object"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "format"
+      ],
+      "type": "object"
+    },
+    "schema_d1bd0585": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "mimeType": {
+              "$ref": "shared.json#/definitions/mimeType_44b30c14"
+            },
+            "pages": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "width": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "mimeType"
+          ],
+          "type": "object"
+        },
+        "kind": {
+          "const": "media"
         },
         "path": {
           "minLength": 1,

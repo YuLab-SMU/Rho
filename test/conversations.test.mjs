@@ -101,7 +101,7 @@ test('Ask Agent and Nudge Agent on a chart note distinguish saving, copying and 
     await expect(receipt).toHaveText('Requested');
     await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.copied = text; }; });
     await card.locator('.rho-target-split-main').click();
-    await expect(receipt).toHaveText('Prompt copied');
+    await expect(receipt).toHaveText('Copied. Paste into your Agent and send.');
     assert.match(await page.evaluate(() => window.copied), /核查第一个标签/);
     assert.equal((await f.starts()).length, 0);
 

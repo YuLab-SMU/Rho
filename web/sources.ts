@@ -8,11 +8,19 @@ import type { Entry } from './project.js';
 // What a project holds, by the kind of file a person looks for. Kinds come from the file
 // name only; nothing is opened or parsed to decide them.
 export type SourceKind = 'data' | 'code' | 'figures' | 'notes' | 'results';
+export const browserImages: Record<string, string> = {
+  png: 'image/png', apng: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', svg: 'image/svg+xml',
+  gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon',
+};
+export const imageType = (path: string) => {
+  const ext = /\.([^.\/]+)$/.exec(path)?.[1]?.toLowerCase();
+  return ext && Object.hasOwn(browserImages, ext) ? browserImages[ext] : undefined;
+};
 const kinds: Record<Exclude<SourceKind, 'results'>, string[]> = {
   data: ['csv', 'tsv', 'tab', 'xlsx', 'xls', 'json', 'parquet', 'feather', 'arrow', 'rds', 'rda', 'rdata', 'h5', 'h5ad', 'hdf5', 'loom', 'mtx', 'sav', 'dta', 'sas7bdat', 'fasta', 'fa', 'fastq', 'fq', 'bam', 'sam', 'vcf', 'bed', 'gtf', 'gff', 'gff3', 'nwk', 'tre', 'newick'],
   code: ['r', 'rmd', 'qmd', 'py', 'ipynb', 'sh', 'bash', 'zsh', 'jl', 'sql', 'js', 'mjs', 'ts', 'stan', 'smk', 'nf', 'wdl', 'cpp', 'c', 'h', 'rs', 'go', 'java', 'pl', 'awk', 'sas', 'do', 'm'],
-  figures: ['png', 'jpg', 'jpeg', 'svg', 'pdf', 'gif', 'tif', 'tiff', 'webp', 'eps'],
-  notes: ['md', 'markdown', 'txt', 'rst', 'org', 'tex', 'bib', 'docx', 'html'],
+  figures: [...Object.keys(browserImages), 'pdf', 'tif', 'tiff', 'eps'],
+  notes: ['md', 'markdown', 'txt', 'rst', 'org', 'tex', 'bib', 'docx', 'doc', 'pptx', 'ppt', 'html'],
 };
 const byExtension = new Map(Object.entries(kinds).flatMap(([kind, list]) => list.map(ext => [ext, kind as SourceKind])));
 // Tables and figures kept in an output folder are results of the work, not its inputs.
@@ -25,7 +33,8 @@ export function kindOf(path: string): SourceKind | null {
 }
 // Files the canvas can show in their own owner view; anything else that is text opens as a document.
 export const tablePath = (path: string) => /\.(csv|tsv|tab)$/i.test(path);
-export const capturable = (path: string) => tablePath(path) || /\.(png|jpe?g|svg|pdf)$/i.test(path);
+export const mediaPath = (path: string) => !!imageType(path) || /\.(tiff?|pdf|docx|xlsx|pptx)$/i.test(path);
+export const capturable = (path: string) => tablePath(path) || mediaPath(path);
 
 export interface ProjectFile extends Entry { category: SourceKind | null }
 export interface ProjectFiles { files: ProjectFile[]; truncated: boolean; reading: boolean; problem: string; readAt: number; refresh(): void }

@@ -17,7 +17,7 @@ export function sharedSelection(props: Pick<UiViewProps, 'snapshot' | 'selection
 }
 
 // Protected resource: browser tab memory. Bounded LRU cache of declared UI reading state
-// only (filter, sort, expanded items, scroll position, PDF page) keyed by exact view and
+// only (filter, sort, expanded items, scroll position, image zoom, PDF page) keyed by exact view and
 // content versions. When maxEntries is exceeded, the least-recently-used entry is evicted.
 // Recovery never stores or replays selections, clicks, draft edits or send actions.
 export const readingStateLimits = {
@@ -47,6 +47,7 @@ export interface ReadingStateSnapshot {
   scrollTop?: number;
   scrollLeft?: number;
   page?: number;
+  zoom?: 'fit' | number;
 }
 
 export function readingStateKey(key: ReadingStateKey): string {
@@ -90,6 +91,7 @@ export function sanitizeReadingState(raw: unknown): ReadingStateSnapshot {
   if (typeof input.scrollLeft === 'number' && Number.isFinite(input.scrollLeft) && input.scrollLeft >= 0) {
     out.scrollLeft = input.scrollLeft;
   }
+  if (input.zoom === 'fit' || typeof input.zoom === 'number' && input.zoom >= .01 && input.zoom <= 8) out.zoom = input.zoom;
   if (typeof input.page === 'number' && Number.isSafeInteger(input.page) && input.page >= 1) {
     out.page = input.page;
   }

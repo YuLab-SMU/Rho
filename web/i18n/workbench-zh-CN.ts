@@ -1,5 +1,8 @@
 // Exact source labels only. Positional values stay in their original language.
 export const zhCN = {
+  "Image zoom percentage": "图片缩放百分比",
+  "Enter 1–800% or use Ctrl/⌘ + mouse wheel over the image": "输入 1–800% 的比例，或在图片上按住 Ctrl/⌘ 并滚动滚轮",
+  "First TIFF page": "TIFF 首页",
   "Run the selection or current statement on {0} ({1}+Enter)": "在 {0} 运行选中内容或当前语句（{1}+Enter）",
   "Run on {0}": "运行 · {0}",
   "Select all lines for review before running on the server": "选中全部代码，检查后在服务器上运行",

@@ -271,6 +271,23 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
 .media-size { order: -10; margin-right: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-muted); }
 .segmented { display: inline-flex; padding: 2px; border: 1px solid var(--color-hairline); border-radius: 7px; background: var(--color-well); gap: 1px; }
 .segmented button { min-height: 22px; padding: 1px 8px; font-size: 11.5px; font-weight: 500; color: var(--color-muted); background: transparent; border: 0; border-radius: 5px; }
+.image-zoom { align-items: center; font-variant-numeric: tabular-nums; }
+.image-zoom label { display: inline-flex; flex-direction: row; align-items: center; gap: 1px; padding: 2px 5px 2px 1px; border-radius: 4px; font-size: 12px; color: var(--color-muted); background: var(--color-surface); }
+.image-zoom label:focus-within { box-shadow: 0 0 0 1px var(--color-accent-strong); }
+.segmented.image-zoom label input[inputmode] { width: 5ch; min-height: 0; height: 18px; text-align: right; padding: 0; border: 0; background: transparent; color: var(--color-ink); font: inherit; outline: none; }
+.image-zoom button.zoom-step { font-size: 16px; line-height: 1; width: 26px; padding: 0; }
+@container (max-width: 810px) {
+  .shell-header-slot:has(.image-zoom) .media-static-badge > span { display: none; }
+}
+@container (max-width: 670px) {
+  .shell-header-slot:has(.image-zoom) .media-static-badge { display: none; }
+}
+@container (max-width: 520px) {
+  .image-zoom button:last-child { display: none; }
+}
+@container (max-width: 360px) {
+  .image-zoom button:nth-last-child(2) { display: none; }
+}
 .segmented button:hover { color: var(--color-ink); }
 .segmented button[aria-pressed=true] { background: var(--color-surface); color: var(--color-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm); }
 @media (max-width: 767px) {

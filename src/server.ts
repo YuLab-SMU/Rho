@@ -399,8 +399,7 @@ export class RhoService {
             const names = (format: any) => JSON.stringify((format?.columns ?? []).map((c: any) => c.name));
             if (known && owners.tables && (!lexical || names(known.format) === names(lexical.format))) return { path: relative, kind: 'table', format: known.format as any };
             if (lexical) return lexical;
-            const mime: Record<string,string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', pdf: 'application/pdf' };
-            const type = mime[relative.split('.').at(-1)!.toLowerCase()];
+            const type = this.plugins.optional('agent')?.activityMediaType(relative);
             return { path: relative, kind: type && owners.media ? 'media' : 'file', format: { mimeType: type ?? 'text/plain' } };
           } });
           add(captured, { kind: 'disk', path: file });

@@ -3,7 +3,7 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { canCapture } from './canvas.js';
 import { size } from './project-files.js';
-import { capturable } from './sources.js';
+import { capturable, imageType as imgType } from './sources.js';
 
 // A file as it is now: its path in the project, and the size and time that tell a new version;
 // or a registered result, read as exactly its version.
@@ -65,8 +65,7 @@ async function slot<T>(run: () => Promise<T>) {
   active++;
   try { return await run(); } finally { active--; waiting.shift()?.(); }
 }
-const imageTypes: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml' };
-const imgType = (path: string) => imageTypes[path.split('.').at(-1)!.toLowerCase()];
+
 // The note for a file that no preview can be read from: a script or a document, or one the capture refuses.
 const unreadable = (): Preview => ({ kind: 'none', note: uiText("Rho couldn't render a preview") });
 const readKey = (snapshot: WorkspaceSnapshot, file: PreviewFile, what: string, focus?: TableFocusSpec) =>

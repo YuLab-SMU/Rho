@@ -9,7 +9,7 @@ import { Icon } from './icons.js';
 import { renders } from './rendered.js';
 import { readPreview } from './previews.js';
 import { OwnerView } from './shell/owner.js';
-import { kindOf, tablePath, type ProjectFile } from './sources.js';
+import { mediaPath, kindOf, tablePath, type ProjectFile } from './sources.js';
 import { viewPreview } from './view-previews.js';
 
 type Entries = ReturnType<typeof pluginEntries>;
@@ -53,7 +53,7 @@ function subjectFor(view: View, live: LiveContext): Subject {
         ?? result(registered(['table']))
         ?? { reason: uiText("This project has no CSV, TSV or registered table to plot yet.") }
       : (canCapture(live.snapshot) ? file(first(tablePath)) : null) ?? result(registered(['table'])) ?? { reason: uiText("This project has no CSV, TSV or registered table yet.") };
-    case 'media': return (canCapture(live.snapshot) ? file(first(p => /\.(png|jpe?g|svg)$/i.test(p))) : null) ?? result(registered(['media', 'image'])) ?? { reason: uiText("This project has no figure yet.") };
+    case 'media': return (canCapture(live.snapshot) ? file(first(mediaPath)) : null) ?? result(registered(['media', 'image'])) ?? { reason: uiText("This project has no figure yet.") };
     case 'object': return { reason: uiText("Shown when the Agent registers an R value in this project.") };
   }
 }

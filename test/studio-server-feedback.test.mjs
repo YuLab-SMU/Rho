@@ -158,7 +158,7 @@ esac
   assert.deepEqual(errors, []);
 });
 
-test('Word guidance and image notes distinguish clipboard delivery from a sent message', async t => {
+test('Malformed Word files and image notes distinguish clipboard delivery from a sent message', async t => {
   const { agent, projectId, page, open, button, capture, errors } = await studio(t, async (_, local) => {
     await fs.writeFile(path.join(local, 'report.DOCX'), Buffer.from([0x50, 0x4b, 3, 4, 0xff]));
     await fs.copyFile('assets/example/bike-share-demand/results/summary.png', path.join(local, 'plot.png'));
@@ -175,22 +175,49 @@ test('Word guidance and image notes distinguish clipboard delivery from a sent m
   const notes = page.locator('[aria-controls="nav-files-notes"]');
   if (await notes.getAttribute('aria-expanded') === 'false') await notes.click();
   await page.getByText('report.DOCX', { exact: true }).first().click();
-  await page.getByText(/Word preview is unavailable/).waitFor();
+  await page.getByText(/Cannot read this Office file/).waitFor();
   await button('Reveal project folder').waitFor();
   assert.ok(!requests.includes('document.open'));
   await capture('word-guidance');
   const results = page.locator('[aria-controls="nav-files-results"]');
   if (await results.getAttribute('aria-expanded') === 'false') await results.click();
   await page.getByText('plot.png', { exact: true }).first().click();
+  const zoom = page.getByRole('textbox', { name: 'Image zoom percentage' });
+  const fit = Number(await zoom.inputValue());
+  assert.ok(fit > 0 && fit < 100);
+  await button('Zoom in').click();
+  assert.ok(Number(await zoom.inputValue()) > fit && Number(await zoom.inputValue()) < 100);
+  await button('Zoom out').click();
+  await zoom.fill('37.5');
+  await zoom.press('Enter');
+  const custom = await page.locator('figure[data-fit=custom] img').boundingBox();
+  await zoom.fill('801');
+  await zoom.press('Enter');
+  assert.equal(await zoom.inputValue(), '37.5');
+  await zoom.fill('77');
+  await zoom.press('Escape');
+  assert.equal(await zoom.inputValue(), '37.5');
+  await capture('image-intermediate');
   await button('Actual size').click();
   const actual = await page.locator('figure[data-fit=actual] img').boundingBox();
+  assert.equal(custom.width, Math.round(actual.width * .375));
+  const viewport = await page.locator('figure[data-fit=actual]').boundingBox();
+  const px = viewport.x + viewport.width * .59, py = viewport.y + viewport.height * .45;
+  await page.mouse.move(px, py);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  const wheel = await page.locator('figure[data-fit=custom] img').boundingBox();
+  assert.ok(wheel.width > actual.width);
+  assert.ok(Math.abs((px - actual.x) / actual.width - (px - wheel.x) / wheel.width) < .001);
+  assert.ok(Math.abs((py - actual.y) / actual.height - (py - wheel.y) / wheel.height) < .001);
   await button('Double size').click();
   const image = page.locator('figure[data-fit=double] img');
   assert.equal((await image.boundingBox()).width, actual.width * 2);
   // An unrelated active external Agent is not proof that it read the note.
   await agent.call('kernel.read', { projectId });
   await button('Stick note').click();
-  const { x, y } = await image.boundingBox();
+  const { x, y } = await page.locator('figure[data-fit=double]').boundingBox();
   await page.mouse.move(x + 80, y + 125);
   await page.mouse.down();
   await page.mouse.move(x + 250, y + 220, { steps: 6 });
@@ -206,6 +233,71 @@ test('Word guidance and image notes distinguish clipboard delivery from a sent m
   await button('Copy again for Codex').click();
   await status.filter({ hasText: 'Copy failed' }).waitFor();
   await capture('external-copy-denied');
+  const pin = page.locator('.rho-media-pin-box').first();
+  const position = () => pin.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const image = el.closest('.rho-sticky-layer').querySelector('figure img').getBoundingClientRect();
+    return [(box.x - image.x) / image.width, (box.y - image.y) / image.height, box.width / image.width];
+  });
+  const atDouble = await position();
+  await zoom.fill('50');
+  await zoom.press('Enter');
+  await page.waitForFunction(() => {
+    const overlay = document.querySelector('.rho-media-overlay'), image = document.querySelector('figure[data-fit=custom] img');
+    return overlay && image && Math.abs(overlay.getBoundingClientRect().width - image.getBoundingClientRect().width) < 1;
+  });
+  const atHalf = await position();
+  assert.ok(atHalf.every((v, i) => Math.abs(v - atDouble[i]) < .002));
+  await capture('image-mark-half');
   assert.ok(!requests.some(method => ['conversation.start', 'conversation.send'].includes(method)));
+  assert.deepEqual(errors, []);
+});
+test('Files shows local Office content as inert text, with sheet and slide order intact', async t => {
+  const { zipSync, strToU8 } = createRequire(import.meta.resolve('@rho-workspace/plugin-media'))('fflate');
+  const { page, open, button, capture, errors } = await studio(t, async (_, local) => {
+    const write = (name, files) => fs.writeFile(path.join(local, name),
+      zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)]))));
+    await write('log.docx', {
+      'word/document.xml': '<w:document xmlns:w="word"><w:body><w:p><w:r><w:t>观察 &amp; </w:t><w:t>&lt;script&gt;</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Test 42</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>',
+    });
+    await write('numbers.xlsx', {
+      'xl/workbook.xml': '<workbook xmlns:r="rel"><sheets><sheet name="Results" r:id="b"/><sheet name="Control" r:id="a"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="a" Target="worksheets/sheet1.xml"/><Relationship Id="b" Target="/xl/worksheets/sheet2.xml"/></Relationships>',
+      'xl/sharedStrings.xml': '<sst><si><t>Score</t></si></sst>',
+      'xl/worksheets/sheet2.xml': '<worksheet><sheetData><row r="7"><c r="A7" t="s"><v>0</v></c><c r="C7"><f>1+2</f><v>42.5</v></c></row></sheetData></worksheet>',
+      'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row><c t="inlineStr"><is><t>Before</t></is></c><c r="ZZ1"><v>5</v></c></row></sheetData></worksheet>',
+    });
+    await write('talk.pptx', {
+      'ppt/presentation.xml': '<presentation xmlns:r="rel"><sldIdLst><sldId id="1" r:id="b"/><sldId id="2" r:id="a"/></sldIdLst></presentation>',
+      'ppt/_rels/presentation.xml.rels': '<Relationships><Relationship Id="a" Target="slides/slide1.xml"/><Relationship Id="b" Target="slides/slide2.xml"/></Relationships>',
+      'ppt/slides/slide1.xml': '<sld><p><t>Conclusion</t></p></sld>',
+      'ppt/slides/slide2.xml': '<sld><p><t>Introduction</t></p></sld>',
+    });
+  });
+  await open();
+  const preview = page.locator('.rho-office');
+  const show = async (row, name) => {
+    const toggle = page.locator('[aria-controls="nav-files-' + row + '"]');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    await page.getByText(name, { exact: true }).first().click();
+  };
+  await show('notes', 'log.docx');
+  await preview.getByText('观察 & <script>', { exact: true }).waitFor();
+  assert.equal(await preview.locator('td').innerText(), 'Test 42');
+  assert.equal(await preview.locator('script, iframe, img').count(), 0);
+  await capture('word-content');
+  await show('data', 'numbers.xlsx');
+  await preview.getByText('Score').waitFor();
+  assert.deepEqual(await preview.locator('tbody td').allTextContents(), ['Score', '', '42.5']);
+  await capture('sheet-content');
+  await button('Next page').click();
+  await preview.getByText('Before').waitFor();
+  await preview.getByText(/Showing up to 200 rows/).waitFor();
+  await show('notes', 'talk.pptx');
+  await preview.getByText('Introduction').waitFor();
+  await button('Next page').click();
+  await preview.getByText('Conclusion').waitFor();
+  await capture('slide-content');
+  assert.equal(await page.locator('.image-zoom').count(), 0);
   assert.deepEqual(errors, []);
 });

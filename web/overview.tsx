@@ -17,7 +17,7 @@ import { availability, fileIcon, resourceIcon, size, type Entry, type Section, t
 import { compositionName, openReportPair, processConversation } from './canvas.js';
 import { classifyManualWorkspace, sortManualWorkspaces } from '../src/workspace-kinds.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
-import { isResult, walkLimits, type ProjectFiles, type SourceItem } from './sources.js';
+import { imageType, isResult, walkLimits, type ProjectFiles, type SourceItem } from './sources.js';
 import { RunView } from './shell/facts.js';
 import { AgentActivity } from './agent-activity.js';
 import { AgentPage } from './agent-manage.js';
@@ -43,7 +43,7 @@ const viewIcon = (component: string, title: string): IconName => /table/.test(co
   : /\.(R|r|py|sh|sql|js|ts)$/.test(title) ? 'code' : /document|editor|note/.test(component) ? 'document' : 'file';
 // A figure or result as a picture of itself: an image's pixels, a table's first rows, or its kind.
 function Thumb({ client, snapshot, item, modifiedAt }: { client: BrowserClient; snapshot: WorkspaceSnapshot; item: SourceItem; modifiedAt?: string }) {
-  const previewable = /\.(png|jpe?g|svg|csv)$/i.test(item.path);
+  const previewable = !!imageType(item.path) || /\.csv$/i.test(item.path);
   const [preview, setPreview] = useState<Preview | null>(null);
   useEffect(() => {
     if (!previewable) return;

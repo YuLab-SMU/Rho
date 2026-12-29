@@ -1,6 +1,7 @@
 import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import { imageType } from './sources.js';
 import { readPreview, readText, type Preview } from './previews.js';
 
 interface MiniTable {
@@ -15,7 +16,6 @@ interface MiniCodeLine {
   active: boolean;
 }
 
-const IMAGE_RE = /\.(?:png|jpe?g|svg|webp|gif)$/i;
 const TABLE_RE = /\.(?:csv|tsv|tab)$/i;
 
 function splitDelimitedLine(line: string, delim: string): string[] {
@@ -157,7 +157,7 @@ export function StickyTargetThumb({
   const isImage = Boolean(
     anchor?.kind === 'media'
     || anchor?.kind === 'figure'
-    || (path && IMAGE_RE.test(path)),
+    || (path && !!imageType(path)),
   );
   const isTable = Boolean(
     !isImage && (anchor?.kind === 'table' || (path && TABLE_RE.test(path))),

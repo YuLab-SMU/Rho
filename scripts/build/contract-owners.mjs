@@ -38,7 +38,7 @@ const owners = [
   { id: 'skills', package: '@rho-workspace/plugin-skills', entry: './operations', take: ['operationContracts'] },
   { id: 'entry-files', package: '@rho-workspace/plugin-files', entry: './contract', take: ['declarationSchema'] },
   { id: 'entry-tables', package: '@rho-workspace/plugin-tables', entry: './contract', take: ['declarationSchema', 'columnSchema', 'tableFormatSchema'] },
-  { id: 'entry-media', package: '@rho-workspace/plugin-media', entry: './contract', take: ['declarationSchema'] },
+  { id: 'entry-media', package: '@rho-workspace/plugin-media', entry: './contract', take: ['declarationSchema', 'mimeTypeSchema'] },
   { id: 'entry-r', package: '@rho-workspace/plugin-r', entry: './contract', take: ['declarationSchema', 'scriptSchema'] },
   { id: 'entry-requirements', package: '@rho-workspace/plugin-requirements', entry: './contract', take: ['requirementSchema', 'requirementsSchema'] }
 ];

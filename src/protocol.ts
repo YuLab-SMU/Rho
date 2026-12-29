@@ -727,7 +727,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'object.read': response({ resource: resourceSchema, observation: { const: 'exported-snapshot' }, value: {} }),
   // Media metadata is spread from the registration, so pages/width/height are only
   // present when they were declared.
-  'media.describe': response({ resource: resourceSchema, original: ref, mimeType: { enum: ['image/png', 'image/jpeg', 'image/svg+xml', 'application/pdf'] }, pages: positive, width: { type: 'number' }, height: { type: 'number' }, rendering: { const: 'unobserved' } }, ['resource', 'original', 'mimeType', 'rendering']),
+  'media.describe': response({ resource: resourceSchema, original: ref, mimeType: ownerSchema('entry-media', 'mimeTypeSchema'), pages: positive, width: { type: 'number' }, height: { type: 'number' }, rendering: { const: 'unobserved' } }, ['resource', 'original', 'mimeType', 'rendering']),
   'workspace.save': contract.workspaceSaveSchema,
   'workspace.restore': contract.workspaceRestoreSchema,
   'observation.snapshot': { anyOf: [observationSnapshot, workspaceRefresh, activityRefresh, partsRefresh] },

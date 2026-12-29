@@ -17,7 +17,7 @@
       },
       "events": {
         "items": {
-          "$ref": "shared.json#/definitions/event_2e3db0a8"
+          "$ref": "shared.json#/definitions/event_48eee3dc"
         },
         "maxItems": 64,
         "minItems": 1,

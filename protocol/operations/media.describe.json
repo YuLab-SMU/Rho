@@ -10,12 +10,7 @@
         "type": "number"
       },
       "mimeType": {
-        "enum": [
-          "image/png",
-          "image/jpeg",
-          "image/svg+xml",
-          "application/pdf"
-        ]
+        "$ref": "shared.json#/definitions/mimeType_44b30c14"
       },
       "original": {
         "$ref": "shared.json#/definitions/resource_1056da89"

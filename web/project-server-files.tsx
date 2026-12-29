@@ -22,7 +22,7 @@ export interface ServerPlace {
 // remote folders with adaptive filtering and pagination for large HPC directories.
 type RemoteListing = { entries: KernelPlaceListOutput['entries']; cut: boolean; omitted: number } | { problem: string } | 'reading';
 const remoteCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const binaryRemoteExt = /\.(png|jpe?g|gif|webp|tiff?|pdf|rds|rda|rdata|h5|h5ad|hdf5|bam|sam|gz|bz2|xz|zst|zip|tar|tgz|xlsx|xls|docx?|pptx?|parquet|feather|arrow|bin|so|dylib|o|pyc)$/i;
+const binaryRemoteExt = /\.(a?png|jpe?g|jfif|gif|webp|avif|bmp|ico|tiff?|pdf|rds|rda|rdata|h5|h5ad|hdf5|bam|sam|gz|bz2|xz|zst|zip|tar|tgz|xlsx|xls|docx?|pptx?|parquet|feather|arrow|bin|so|dylib|o|pyc)$/i;
 
 export function ServerFilesRow({
   client,
