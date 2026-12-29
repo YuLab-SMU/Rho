@@ -1,7 +1,30 @@
 {
   "version": "0.5.35",
-  "packageVersion": "0.5.50",
+  "packageVersion": "0.5.51",
   "commit": "a76f1d4ac6490109f4675e0bee34830d41aa0451",
   "run": "51342263049",
-  "sha256": "dad72329a4cac4b5c74c812c2d92f86e46c0c81c1107636b171c313cc6b705de"
+  "sha256": "dad72329a4cac4b5c74c812c2d92f86e46c0c81c1107636b171c313cc6b705de",
+  "coreRelease": {
+    "commit": "f80083ab3ca15bab2c0f874f6fe51f49ccecd6f6",
+    "tag": "core-f80083ab3ca15bab2c0f874f6fe51f49ccecd6f6",
+    "licenseSha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+    "artifacts": {
+      "darwin-arm64": {
+        "bytes": 6844784,
+        "sha256": "eda770f5ce6b6da3ad3f1062d512aef5b8d22818ff34751017092109e114c7eb"
+      },
+      "linux-arm64": {
+        "bytes": 7195304,
+        "sha256": "c8616f14d8ec81b78e209e32375b714d892e37fff6e5cf09e12c33b75cfb5bdb"
+      },
+      "linux-x64": {
+        "bytes": 7101456,
+        "sha256": "e38b5addd54989c45778f48a9a278e45537e0ad2eca43d0b5cb444d4f1592a3f"
+      },
+      "win32-x64": {
+        "bytes": 4627456,
+        "sha256": "74afadf56702194b6587b7cc9a8bf98dc1716260cbe6b7502a09c855c802bdbf"
+      }
+    }
+  }
 }
