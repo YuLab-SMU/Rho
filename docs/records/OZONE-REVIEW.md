@@ -6,8 +6,8 @@ A note said May had 24 observations and August had 23. Could someone
 check both numbers, find the same bar on the figure and return to a pending
 question after other work arrived? We ran the task with the original browser
 build from `50de0bda` and then with the changes below, using the same R script
-and input data. The baseline selected Plugins `26f67d1`. The second build
-selects Plugins `64b345e`.
+and input data. The baseline selected Plugins `26f67d1`. The first comparison
+used Plugins `64b345e`. We repeated it with `0c167fc` after checking the dark theme.
 
 ## Which 24 changed?
 
@@ -34,6 +34,14 @@ down to 365 and 315. Both means and both counts were visible alongside the
 original note. Changing the key discarded the proposal. Changing the CSV
 while the preview was open blocked application and left the note untouched.
 
+In the Obsidian theme at 315 pixels, the last digit of each negative change
+wrapped onto another line. The dark orange text came from a light-theme
+fallback. Sizing columns by content, keeping numbers together and using the
+theme’s amber text kept both differences on one line. The approximate contrast
+of the text against the tinted row rose from 2.3 to 10.1. We measured the
+rendered lines of all four differences as well as the scroll width in both
+themes. Longer unbroken numbers can still require horizontal scrolling.
+
 With a neutral sentence we applied four numeric edits and compared the saved
 Markdown byte for byte after reload. The original sentence specified the old
 filter. We cancelled that preview, edited the method and numbers together and
@@ -53,11 +61,20 @@ replaced the file with the earlier chart. The pin now identifies an earlier
 image before opening. Its text survives and its location is explicitly
 unverified. The test waits for the image and overlay to align before measuring.
 
+We also drew the same data at 4252 × 5032, the dimensions in the feedback.
+The May region stayed inside the viewport at two of seven checkpoints before
+the change and all seven afterwards. At 200% the note covered the top of the
+region. Dragging its author label moved the card up 156 pixels with no change
+to the rectangle. With Ctrl and the wheel, the image point under the pointer
+shifted by about 0.45 CSS pixels when going from 60% to 79%.
+
 [Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/52556356911/job/162611957007)
 found a second copy of the note text in the sidebar during the Studio note
 test. Waiting for the sidebar preview reproduced the ambiguous match locally.
 The test now checks the text and folds the note inside the open sticky note
 article. The same timing and all seven focused note checks passed in Chrome.
+[The next run](https://github.com/YuLab-SMU/Rho/actions/runs/52559210279)
+passed the Windows and Linux jobs before the table styling follow-up.
 
 ## Who needs an answer?
 
@@ -101,14 +118,15 @@ available, run from the Rho checkout.
 ```sh
 npm run build
 node scripts/ozone-review/run.mjs
-node scripts/ozone-review/run.mjs --record --crowded
+node scripts/ozone-review/run.mjs --record --crowded --dark
 ```
 
 Each command that runs the exercise creates a fresh project under
 `work/ozone-*`. It retains the project files, screenshots, `checks.json`
 and optional WebM. It closes its own service and removes its service state.
 The default run uses two sessions. The crowded run raises the connection
-and running limits to 15 for that service alone. Both runs passed.
+and running limits to 15 for that service alone. The `--dark` option selects Obsidian
+in the disposable browser context. Both runs passed.
 
 The R calculations, files, application service and browser interactions
 were real. The local peer scripted timing, usage and the choice. No live

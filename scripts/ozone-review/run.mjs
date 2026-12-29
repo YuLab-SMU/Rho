@@ -12,6 +12,7 @@ import { RhoService } from '../../dist/server.js';
 
 const here = name => fileURLToPath(new URL(name, import.meta.url));
 const record = process.argv.includes('--record');
+const dark = process.argv.includes('--dark');
 const count = process.argv.includes('--crowded') ? 15 : 2;
 await fs.mkdir(here('../../work/'), { recursive: true });
 const dir = await fs.mkdtemp(here('../../work/ozone-'));
@@ -53,9 +54,12 @@ try {
   const viewport = { width: 1440, height: 900 };
   context = await browser.newContext({ viewport, reducedMotion: 'reduce', locale: 'en-US',
     ...(record ? { recordVideo: { dir, size: viewport } } : {}) });
+  if (dark) await context.addInitScript(() => {
+    localStorage.setItem('rho.theme.v1', JSON.stringify({ mode: 'dark', preset: 'obsidian' }));
+  });
   page = await context.newPage();
   page.setDefaultTimeout(15000);
-  const errors = [], report = { sessions: count, errors, widths: [] };
+  const errors = [], report = { sessions: count, dark, errors, widths: [], deltas: [] };
   page.on('pageerror', e => errors.push(e.message));
   const first = selector => page.locator(selector).first();
   const button = name => page.getByRole('button', { name, exact: true }).first();
@@ -83,6 +87,16 @@ try {
     const widths = await first('.review-table-scroll').evaluate(el => [el.clientWidth, el.scrollWidth]);
     assert.equal(widths[0], widths[1]);
     report.widths.push(widths);
+    // A fitting table can still put the last digit on a separate line.
+    const deltas = await page.locator('.rho-stacked-diff td.rho-diff-delta').evaluateAll(cells =>
+      cells.map(cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return { value: cell.textContent, lines: new Set([...range.getClientRects()].map(r => r.top)).size };
+      }));
+    assert.equal(deltas.length, 4);
+    for (const delta of deltas) assert.equal(delta.lines, 1, delta.value);
+    report.deltas.push(deltas);
   }
   await page.setViewportSize(viewport);
   await button('Review note update').click();
