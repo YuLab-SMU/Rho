@@ -21,7 +21,7 @@ import {
   type StickyAnchorSpot,
   type StickyProvenance,
 } from '../sticky-notes.js';
-import { subscribeStickyFocus } from '../sticky-meta.js';
+import { resolveNoteLiveActivity, subscribeStickyFocus } from '../sticky-meta.js';
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -349,22 +349,31 @@ function Media(props: UiViewProps) {
           const who = first ? collab.agentInfo(first.author).name : uiText("Note");
           const body = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
           const isOpen = activeIds.has(thread.annotationId);
+          const live = resolveNoteLiveActivity(thread, collab);
+          const tip = live
+            ? `${live.agentName} · ${live.stepText || uiText("Working")}`
+            : (body ? `${who}: ${body.slice(0, 88)}` : label);
           return (
             <div
               key={thread.annotationId}
-              className={'rho-media-pin-box' + (isAgent ? ' agent' : '') + (isOpen ? ' active' : '')}
+              className={
+                'rho-media-pin-box' +
+                (isAgent ? ' agent' : '') +
+                (isOpen ? ' active' : '') +
+                (live?.state === 'working' ? ' is-working' : live?.state === 'waiting-input' ? ' is-waiting' : '')
+              }
               style={{ left: `${region!.x * 100}%`, top: `${region!.y * 100}%`, width: `${region!.width * 100}%`, height: `${region!.height * 100}%` }}
             >
               <button type="button" data-sticky-pin="true" data-annotation-id={thread.annotationId} className="rho-media-pin-tag"
                 style={{ ...(region!.y < .04 ? { top: 0 } : {}), ...(region!.x > .9 ? { left: 'auto', right: 0 } : {}) }}
-                title={body ? `${who}: ${body.slice(0, 88)}` : label}
+                title={tip}
                 onClick={e => {
                   e.stopPropagation();
                   setComposer(null);
                   if (thread.anchor?.marks?.length) setFocusNote({ marks: thread.anchor.marks, seq: ++focusSeq.current });
                   sticky.toggleNote(thread.annotationId, spotForRegion(region) ?? spotFromElement(e.currentTarget));
                 }}>
-                <Icon name="sticky" size={10} />
+                {live ? <span className={'rho-live-beacon sm' + (live.state === 'waiting-input' ? ' waiting' : '')} aria-hidden="true" /> : <Icon name="sticky" size={10} />}
                 <span>{isAgent ? who : '#' + (idx + 1)}</span>
               </button>
             </div>

@@ -5,6 +5,7 @@ import type { ConnectedExternalAgent, ExternalSessionItem } from '../src/connect
 import { agentLabel, builtIn, isBackend, type AgentSettings, type Backend } from './agent-settings.js';
 import { agentDisplayName } from './brand-marks.js';
 import type { NoteDelivery, StickyHandoffContext } from './studio-collab.js';
+import { rememberNoteConversation } from './sticky-meta.js';
 
 export type StickyHandoffChannel = 'rho-conversation' | 'new-conversation' | 'external-agent' | 'copy-prompt';
 
@@ -424,6 +425,7 @@ export async function dispatchStickyHandoff({
       if (error instanceof BrowserApiError) throw error;
       throw new Error(uiText("Delivery unconfirmed. Check the conversation before sending again."));
     }
+    rememberNoteConversation(thread.annotationId, target.conversationId);
     ctx.openConversation(target.conversationId);
     return {
       mode: 'dispatched',
@@ -431,6 +433,7 @@ export async function dispatchStickyHandoff({
       targetChannel: 'rho-conversation',
       targetLabel: target.label,
       conversationId: target.conversationId,
+      at: new Date().toISOString(),
     };
   }
 
@@ -448,6 +451,7 @@ export async function dispatchStickyHandoff({
       throw new Error(uiText("Could not start a new Agent conversation. Check the Agent panel before retrying."));
     }
     const newConvId = started.conversation.conversationId;
+    rememberNoteConversation(thread.annotationId, newConvId);
     ctx.openConversation(newConvId);
     return {
       mode: 'dispatched',
@@ -455,6 +459,7 @@ export async function dispatchStickyHandoff({
       targetChannel: 'new-conversation',
       targetLabel: target.agentName,
       conversationId: newConvId,
+      at: new Date().toISOString(),
     };
   }
 

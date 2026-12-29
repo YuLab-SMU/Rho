@@ -207,3 +207,140 @@ test('dark-mode sticky note textareas stay dark-translucent and ReviewDrawer man
 
   assert.deepEqual(errors, []);
 });
+
+const holdingAcpPeer = `import fs from 'node:fs';
+import { createInterface } from 'node:readline';
+const releaseFile = process.env.RHO_TEST_RELEASE;
+const out = v => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...v }) + '\\n');
+const settings = [
+  { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'test-model', options: [{ value: 'test-model', name: 'Test Model' }] },
+];
+let n = 0;
+createInterface({ input: process.stdin }).on('line', line => {
+  const r = JSON.parse(line), p = r.params, reply = result => out({ id: r.id, result });
+  if (!r.method) return;
+  if (r.method === 'initialize') return reply({ protocolVersion: 1, agentInfo: { name: 'Claude Code', version: '1.0.0' }, agentCapabilities: { loadSession: true, sessionCapabilities: { close: {}, delete: {} } } });
+  if (r.method === 'session/new') return reply({ sessionId: 's-' + (++n), configOptions: settings });
+  if (r.method === 'session/load') return reply({ configOptions: settings });
+  if (r.method === 'session/set_config_option') return reply({ configOptions: settings });
+  if (r.method === 'session/delete' || r.method === 'session/close') return reply({});
+  if (r.method === 'session/prompt') {
+    out({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 'tc1', title: 'Used mcp__rho__rho_graph_read', kind: 'read', status: 'in_progress' } } });
+    const timer = setInterval(() => {
+      if (releaseFile && fs.existsSync(releaseFile)) {
+        clearInterval(timer);
+        out({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc1', status: 'completed' } } });
+        out({ method: 'session/update', params: { sessionId: p.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done reviewing note.' }, messageId: 'm1' } } });
+        reply({ stopReason: 'end_turn' });
+      }
+    }, 40);
+  }
+});`;
+
+test('sticky note cards, pins, header pill and Sticky Board animate in sync with a live Agent turn and stop when replied', { timeout: 60000 }, async t => {
+  let launched;
+  try { launched = await launchCaptureBrowser('auto'); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  const { browser } = launched;
+  t.after(() => browser.close());
+
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-sticky-live-')));
+  const projDir = path.join(root, 'study');
+  const stateDir = path.join(root, '.state');
+  await fs.mkdir(path.join(projDir, 'scripts'), { recursive: true });
+  await fs.mkdir(stateDir, { recursive: true });
+  await fs.writeFile(path.join(projDir, 'scripts', 'run.R'), 'df <- read.csv("data/de.csv")\nfiltered <- subset(df, P_ADJ < 0.05)\n');
+
+  const peerFile = path.join(root, 'holding-peer.mjs');
+  const releaseFile = path.join(root, 'release.flag');
+  await fs.writeFile(peerFile, holdingAcpPeer, 'utf8');
+
+  const service = await new RhoService({
+    root,
+    stateDir,
+    port: 0,
+    example: false,
+    coreBinary: '/missing',
+    rscript: '/missing',
+    claudeAcp: { command: { file: process.execPath, args: [peerFile] }, env: { RHO_TEST_RELEASE: releaseFile } },
+  }).start();
+  t.after(async () => {
+    try { await fs.writeFile(releaseFile, '1').catch(() => {}); await service.close(); }
+    finally { await fs.rm(root, { recursive: true, force: true }); }
+  });
+
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const project = await admin.call('project.open', { path: 'study' });
+  const doc = await admin.call('document.open', { projectId: project.id, path: 'scripts/run.R' });
+  const created = await admin.call('annotation.create', {
+    projectId: project.id,
+    annotationId: 'note-live-1',
+    expectedVersion: 0,
+    changeId: 'c-live-1',
+    kind: 'question',
+    pinned: true,
+    text: 'Check live animation sync',
+    anchor: { kind: 'document', documentId: doc.id, version: doc.version, from: 30, to: 66, path: 'scripts/run.R', lines: [2, 2] },
+  });
+
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1380, height: 840 } });
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(pid => {
+    localStorage.setItem('rho.theme.v1', JSON.stringify({ mode: 'dark', preset: 'obsidian' }));
+    localStorage.setItem('rho.sticky.handoffTarget.v1:' + pid, JSON.stringify({
+      id: 'new:claude-acp',
+      channel: 'new-conversation',
+      label: '新开 Claude Code',
+    }));
+  }, project.id);
+
+  await page.goto(service.url + '/#project=' + project.id);
+  await page.getByText('run.R', { exact: true }).first().click();
+  await page.locator('.cm-content').first().waitFor();
+
+  // Open note card and dispatch to a live running Claude Code conversation.
+  await page.locator('.rho-cm-sticky-pin.human').first().click();
+  const card = page.locator('article.rho-postit.human').first();
+  await card.waitFor();
+  await card.locator('.rho-target-split-main').click();
+
+  // While the Agent turn is actively running, the floating card, inline code pin, view header pill,
+  // and Sticky Board card must all reflect live working state in sync.
+  await page.locator('article.rho-postit.is-agent-working').first().waitFor();
+  const liveStrip = page.locator('article.rho-postit.is-agent-working .rho-postit-status.is-live.tone-working').first();
+  await liveStrip.waitFor();
+  await liveStrip.locator('.rho-live-beacon').waitFor();
+  await liveStrip.locator('.rho-live-bars').waitFor();
+  assert.match(await liveStrip.innerText(), /处理中/);
+
+  await page.locator('.cm-line button.rho-cm-sticky-pin.is-working .rho-sticky-pin-live.working').first().waitFor();
+  await page.locator('.rho-view-notes-btn.has-working .rho-view-notes-live-dot').first().waitFor();
+
+  // Open Sticky Board and verify the board card also pulses in sync.
+  await page.locator('.nav-review-card').click();
+  const drawer = page.locator('.review-drawer');
+  await drawer.waitFor();
+  await drawer.locator('.review-card.is-working .review-card-live-badge .rho-live-beacon').first().waitFor();
+
+  // Now simulate Agent replying to the note and completing the turn -> all live animations stop cleanly!
+  const grant = await admin.call('session.grant', { projectId: project.id, externalSessionId: 'agent-live-reply' });
+  const agentConn = JSON.parse(await fs.readFile(grant.connectionFile, 'utf8'));
+  const agentClient = new RhoClient({ url: agentConn.url, token: agentConn.token });
+  const latestNote = await agentClient.call('annotation.read', { projectId: project.id, annotationId: 'note-live-1' });
+  await agentClient.call('annotation.reply', {
+    projectId: project.id,
+    annotationId: 'note-live-1',
+    expectedVersion: latestNote.version,
+    ...(latestNote.handoff?.epoch ? { handoffEpoch: latestNote.handoff.epoch } : {}),
+    changeId: 'reply-live-1',
+    replyTo: created.messages[0].id,
+    text: 'Threshold looks good.',
+  });
+  await fs.writeFile(releaseFile, '1', 'utf8');
+
+  await page.waitForFunction(() => document.querySelectorAll('.is-agent-working, .review-card.is-working, .rho-cm-sticky-pin.is-working').length === 0);
+  assert.match(await drawer.locator('.review-card').first().innerText(), /1 条回复/);
+  assert.deepEqual(errors, []);
+});

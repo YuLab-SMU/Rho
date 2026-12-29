@@ -15,6 +15,7 @@ import {
   writeSavedHandoffTarget,
   type StickyHandoffTarget,
 } from './sticky-handoff.js';
+import './sticky-notes.css';
 
 export function useStickyHandoffTargets(client: BrowserClient, projectId: string) {
   const collab = useStudioCollab();

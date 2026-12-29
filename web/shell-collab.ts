@@ -126,6 +126,7 @@ export function useStudioCollab({
     return {
       loci: liveSubLoci,
       previews: activePreviews,
+      runningSessions,
       handoffContext,
       agentInfo: (principal: string) => {
         if (!principal.startsWith('agent:')) {
@@ -167,7 +168,7 @@ export function useStudioCollab({
         await client.call('workspace.preview.clear', { projectId: pid, previewId } as never);
       },
     };
-  }, [connectSummary.agents, externalSessions, activeSnapshot, liveSubLoci, activePreviews, connection.principalId, client, link, panelConversation]);
+  }, [connectSummary.agents, externalSessions, activeSnapshot, liveSubLoci, activePreviews, runningSessions, connection.principalId, client, link, panelConversation]);
 
   // Where active Agents are in the workspace now: every view touched by any running or recently active Agent.
   const presences = useMemo(() => {

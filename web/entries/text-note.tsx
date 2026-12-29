@@ -81,7 +81,7 @@ export function useTextNote(active: boolean, editor: EditorView | null, page: HT
 
 export function MarkdownPins({ page, pins, toggle }: {
   page: HTMLElement;
-  pins: { id: string; line: number; label: string; isAgent?: boolean }[];
+  pins: { id: string; line: number; label: string; isAgent?: boolean; liveState?: 'working' | 'waiting-input' | null }[];
   toggle: (id: string, element: HTMLElement) => void;
 }) {
   const [positions, setPositions] = useState<{ top: number; left: number }[]>([]);
@@ -105,8 +105,14 @@ export function MarkdownPins({ page, pins, toggle }: {
   }, [page, reader, pins]);
   if (!reader) return null;
   return createPortal(pins.map((p, i) => positions[i]?.top >= 0 && <button key={p.id} type="button"
-    className={'rho-sticky-pin' + (p.isAgent ? ' agent' : ' human')} data-sticky-pin="true" data-annotation-id={p.id} title={p.label} aria-label={(uiText("Open note ·") + " ") + p.label}
+    className={
+      'rho-sticky-pin' +
+      (p.isAgent ? ' agent' : ' human') +
+      (p.liveState === 'working' ? ' is-working' : p.liveState === 'waiting-input' ? ' is-waiting' : '')
+    }
+    data-sticky-pin="true" data-annotation-id={p.id} title={p.label} aria-label={(uiText("Open note ·") + " ") + p.label}
     style={{ position: 'absolute', ...positions[i] }} onClick={e => toggle(p.id, e.currentTarget)}>
     <Icon name="sticky" size={12}/>
+    {p.liveState && <span className={'rho-sticky-pin-live ' + (p.liveState === 'waiting-input' ? 'waiting' : 'working')} aria-hidden="true" />}
   </button>), reader);
 }

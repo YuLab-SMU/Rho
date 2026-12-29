@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react';
 import type { WorkspaceSnapshot } from '../src/browser.js';
 import type { ConnectedExternalAgent, ExternalSessionItem } from '../src/connection-activity.js';
 import type { AnnotationUpdateOutput } from '../src/contracts/contract.generated.js';
-import type { LiveSubLocus } from '../src/studio-agents.js';
+import type { LiveSubLocus, RunningSessionNow } from '../src/studio-agents.js';
 import type { StickyHandoffChannel, StickyHandoffTarget } from './sticky-handoff.js';
 
 export interface IntentPreviewItem {
@@ -38,6 +38,7 @@ export interface NoteDelivery {
   targetChannel?: StickyHandoffChannel;
   targetLabel?: string;
   conversationId?: string;
+  at?: string;
 }
 
 export interface StickyHandoffContext {
@@ -53,6 +54,7 @@ export interface StickyHandoffContext {
 export interface StudioCollabValue {
   loci: readonly LiveSubLocus[];
   previews: readonly IntentPreviewItem[];
+  runningSessions?: readonly RunningSessionNow[];
   handoffContext?: StickyHandoffContext;
   agentInfo: (principal: string) => { name: string; markName: string; isAgent: boolean };
   handoffNote: (thread: Pick<AnnotationUpdateOutput, 'annotationId' | 'version'>, target?: StickyHandoffTarget | string | null) => Promise<NoteDelivery>;

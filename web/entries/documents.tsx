@@ -23,7 +23,7 @@ import {
   useFloatingStickyNotes,
   type StickyAnchorSpot,
 } from '../sticky-notes.js';
-import { subscribeStickyFocus } from '../sticky-meta.js';
+import { resolveNoteLiveActivity, subscribeStickyFocus } from '../sticky-meta.js';
 
 // A session without edit grants still reads the document.
 const editable = (props: UiViewProps) => ['document.edit', 'document.undoOwn', 'document.revert', 'document.change.read'].every(m => props.snapshot.catalog.operations.some(o => o.method === m && o.state === 'available' && o.authorized));
@@ -38,6 +38,7 @@ type CollabLineMark = {
     label: string;
     preview: string;
     isAgent: boolean;
+    liveState?: 'working' | 'waiting-input' | null;
     onTrigger: (annotationId: string, el: HTMLElement) => void;
   };
 };
@@ -48,6 +49,7 @@ class InlineStickyPinWidget extends WidgetType {
     readonly label: string,
     readonly preview: string,
     readonly isAgent: boolean,
+    readonly liveState: 'working' | 'waiting-input' | null,
     readonly onTrigger: (annotationId: string, el: HTMLElement) => void,
   ) {
     super();
@@ -55,17 +57,21 @@ class InlineStickyPinWidget extends WidgetType {
   eq(other: InlineStickyPinWidget) {
     return this.annotationId === other.annotationId
       && this.preview === other.preview
-      && this.isAgent === other.isAgent;
+      && this.isAgent === other.isAgent
+      && this.liveState === other.liveState;
   }
   toDOM() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.stickyPin = 'true';
     btn.dataset.annotationId = this.annotationId;
-    btn.className = 'rho-cm-sticky-pin' + (this.isAgent ? ' agent' : ' human');
+    btn.className = 'rho-cm-sticky-pin'
+      + (this.isAgent ? ' agent' : ' human')
+      + (this.liveState === 'working' ? ' is-working' : this.liveState === 'waiting-input' ? ' is-waiting' : '');
     btn.title = this.preview || uiText("Open sticky note ({0})", this.label);
     btn.setAttribute('aria-label', uiText("Open sticky note on {0}", this.label));
-    btn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a1 1 0 0 1 1 1v10l-5 5H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 15h5M15 15v5"/></svg>';
+    btn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a1 1 0 0 1 1 1v10l-5 5H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 15h5M15 15v5"/></svg>'
+      + (this.liveState ? '<span class="rho-sticky-pin-live ' + (this.liveState === 'waiting-input' ? 'waiting' : 'working') + '" aria-hidden="true"></span>' : '');
     btn.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
     btn.addEventListener('click', e => {
       e.preventDefault();
@@ -119,6 +125,7 @@ const collabMarks = StateField.define<DecorationSet>({
                 mark.pin.label,
                 mark.pin.preview,
                 mark.pin.isAgent,
+                mark.pin.liveState ?? null,
                 mark.pin.onTrigger,
               ),
               side: 1,
@@ -241,9 +248,17 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
     return out;
   }, [props.snapshot.annotations, doc?.id, doc?.version, path, liveContent]);
 
-  const pins = useMemo(() => docThreads.flatMap(d =>
-    d.projection && d.projection.state !== 'outdated' && d.thread.status !== 'resolved'
-      ? [{ id: d.thread.annotationId, line: d.projection.lines[0], label: d.label, isAgent: typeof d.thread.messages?.[0]?.author === 'string' && d.thread.messages[0].author.startsWith('agent:') }] : []), [docThreads]);
+  const pins = useMemo(() => docThreads.flatMap(d => {
+    if (!d.projection || d.projection.state === 'outdated' || d.thread.status === 'resolved') return [];
+    const live = resolveNoteLiveActivity(d.thread, collab);
+    return [{
+      id: d.thread.annotationId,
+      line: d.projection.lines[0],
+      label: live ? `${live.agentName} · ${live.stepText || uiText("Working")}` : d.label,
+      isAgent: typeof d.thread.messages?.[0]?.author === 'string' && d.thread.messages[0].author.startsWith('agent:'),
+      liveState: live?.state ?? null,
+    }];
+  }), [docThreads, collab]);
   const jumpToLine = useCallback((lineNum: number) => {
     if (surface) blockAt(surface, lineNum)?.scrollIntoView({ block: 'center' });
     if (!editor) return;
@@ -290,7 +305,10 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
       const isAgent = firstAuthor.startsWith('agent:');
       const who = collab.agentInfo(firstAuthor).name;
       const rawText = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
-      const preview = rawText ? `${who}: ${rawText.length > 80 ? rawText.slice(0, 78) + '…' : rawText}` : who;
+      const live = resolveNoteLiveActivity(thread, collab);
+      const preview = live
+        ? `${live.agentName} · ${live.stepText || uiText("Working")}`
+        : (rawText ? `${who}: ${rawText.length > 80 ? rawText.slice(0, 78) + '…' : rawText}` : who);
       list.push({
         from: projection.lines[0],
         to: projection.lines[1],
@@ -300,6 +318,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
           label,
           preview,
           isAgent,
+          liveState: live?.state ?? null,
           onTrigger: (id, el) => {
             setComposingNote(null);
             toggleNoteRef.current(id, spotFromElement(el, 'right'));
@@ -311,7 +330,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
       if (l.locus.lines) list.push({ from: l.locus.lines[0], to: l.locus.lines[1], kind: 'locus' });
     }
     editor.dispatch({ effects: setCollabMarks.of(list) });
-  }, [editor, marksVersion, docThreads, docLoci, collab.agentInfo]);
+  }, [editor, marksVersion, docThreads, docLoci, collab]);
 
   const saved = props.view.props.flow === true;
   const [flowOpen, setFlowOpen] = useState(saved);

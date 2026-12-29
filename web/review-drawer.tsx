@@ -7,7 +7,7 @@ import { type Ref, reviewPath } from '../src/recorded-files.js';
 import { Icon, type IconName } from './icons.js';
 import { useImeGuard } from './platform.js';
 import { useStudioCollab } from './studio-collab.js';
-import { deliveryNoticeText, localizeAnchorLabel, requestStickyFocus } from './sticky-meta.js';
+import { deliveryNoticeText, localizeAnchorLabel, requestStickyFocus, resolveNoteLiveActivity } from './sticky-meta.js';
 import { StickyHandoffSplitButton } from './sticky-target-picker.js';
 import type { StickyHandoffTarget } from './sticky-handoff.js';
 import { ReviewNoteCard, ReviewNoteDetail, type AnchorSummary } from './review-drawer-views.js';
@@ -545,6 +545,8 @@ export function ReviewDrawer({
           busy={busy}
           organizing={organizing}
           agentInfo={collab.agentInfo}
+          liveActivity={resolveNoteLiveActivity(thread, collab)}
+          onOpenConversation={collab.handoffContext?.openConversation}
           replyText={replyText}
           setReplyText={setReplyText}
           editingMsgId={editingMsgId}
@@ -710,6 +712,7 @@ export function ReviewDrawer({
                             canReview={canReview}
                             busy={busy}
                             agentInfo={collab.agentInfo}
+                            liveActivity={resolveNoteLiveActivity(t, collab)}
                             onSelect={() => onSelectId(t.annotationId)}
                             onToggleStatus={() => void toggleStatus(t)}
                             onJump={info.path && onOpenPath ? () => jumpToThread(t) : undefined}
@@ -735,6 +738,7 @@ export function ReviewDrawer({
                       canReview={canReview}
                       busy={busy}
                       agentInfo={collab.agentInfo}
+                      liveActivity={resolveNoteLiveActivity(t, collab)}
                       onSelect={() => onSelectId(t.annotationId)}
                       onToggleStatus={() => void toggleStatus(t)}
                       onJump={info.path && onOpenPath ? () => jumpToThread(t) : undefined}

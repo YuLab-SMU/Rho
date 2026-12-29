@@ -8,7 +8,7 @@ import { Icon } from './icons.js';
 import { isImeComposing, useImeGuard } from './platform.js';
 import { ShellContext } from './shell-services.js';
 import { useStudioCollab, type NoteDelivery } from './studio-collab.js';
-import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, shortClock } from './sticky-meta.js';
+import { deliveryReceipt, isLocalAuthor, localizeAnchorLabel, resolveNoteLiveActivity, shortClock } from './sticky-meta.js';
 import { StickyHandoffSplitButton } from './sticky-target-picker.js';
 import type { StickyHandoffTarget } from './sticky-handoff.js';
 import './sticky-notes.css';
@@ -152,6 +152,7 @@ export function StickyPinButton({
   isAgent = false,
   active = false,
   hasReply = false,
+  liveState = null,
   preview,
   label,
   className = '',
@@ -161,6 +162,7 @@ export function StickyPinButton({
   isAgent?: boolean;
   active?: boolean;
   hasReply?: boolean;
+  liveState?: 'working' | 'waiting-input' | null;
   preview?: string;
   label?: string;
   className?: string;
@@ -175,6 +177,7 @@ export function StickyPinButton({
         (isAgent ? ' agent' : ' human') +
         (active ? ' active' : '') +
         (hasReply ? ' has-reply' : '') +
+        (liveState === 'working' ? ' is-working' : liveState === 'waiting-input' ? ' is-waiting' : '') +
         (className ? ' ' + className : '')
       }
       title={preview || label || uiText("Open sticky note")}
@@ -186,7 +189,9 @@ export function StickyPinButton({
     >
       <Icon name="sticky" size={12} stroke={1.75} />
       {count > 1 && <span className="rho-sticky-pin-count">{count}</span>}
-      {hasReply && count <= 1 && <span className="rho-sticky-pin-dot" aria-hidden="true" />}
+      {liveState
+        ? <span className={'rho-sticky-pin-live ' + (liveState === 'waiting-input' ? 'waiting' : 'working')} aria-hidden="true" />
+        : hasReply && count <= 1 && <span className="rho-sticky-pin-dot" aria-hidden="true" />}
     </button>
   );
 }
@@ -273,7 +278,8 @@ export function StickyNoteCard({
   const first = messages[0];
   const isAgentNote = typeof first?.author === 'string' && first.author.startsWith('agent:');
   const isResolved = thread.status === 'resolved';
-  const receipt = deliveryReceipt(thread, collab.agentInfo, delivery);
+  const liveActivity = resolveNoteLiveActivity(thread, collab, delivery);
+  const receipt = deliveryReceipt(thread, collab.agentInfo, delivery, liveActivity);
   const label = localizeAnchorLabel(anchorLabel ?? describeAnchor(thread));
   const firstAuthor = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
 
@@ -484,6 +490,7 @@ export function StickyNoteCard({
         'rho-postit' +
         (isAgentNote ? ' agent' : ' human') +
         (isResolved ? ' resolved' : '') +
+        (liveActivity?.state === 'working' ? ' is-agent-working' : liveActivity?.state === 'waiting-input' ? ' is-agent-waiting' : '') +
         (isFloating ? ' floating' : '') +
         (pinnedOnScreen ? ' canvas-pinned' : '') +
         (dragging ? ' dragging' : '')
@@ -813,7 +820,36 @@ export function StickyNoteCard({
             />
           )}
         </div>
-        {(receipt.tone !== 'open' || isAgentNote) && (
+        {liveActivity ? (
+          liveActivity.conversationId && collab.handoffContext?.openConversation ? (
+            <button
+              type="button"
+              className={'rho-postit-status is-live clickable tone-' + receipt.tone}
+              role="status"
+              title={receipt.title}
+              onClick={() => collab.handoffContext?.openConversation(liveActivity.conversationId!)}
+            >
+              <span className="rho-live-beacon" aria-hidden="true" />
+              <span className="rho-postit-live-mark"><ProviderMark name={liveActivity.markName} size={12} /></span>
+              <span className="rho-postit-live-copy">
+                <strong>{receipt.shortText}</strong>
+                {liveActivity.stepText && <span className="rho-postit-live-step">· {liveActivity.stepText}</span>}
+              </span>
+              <span className="rho-live-bars" aria-hidden="true"><i /><i /><i /></span>
+              <Icon name="arrow-up-right" size={11} />
+            </button>
+          ) : (
+            <div className={'rho-postit-status is-live tone-' + receipt.tone} role="status" title={receipt.title}>
+              <span className="rho-live-beacon" aria-hidden="true" />
+              <span className="rho-postit-live-mark"><ProviderMark name={liveActivity.markName} size={12} /></span>
+              <span className="rho-postit-live-copy">
+                <strong>{receipt.shortText}</strong>
+                {liveActivity.stepText && <span className="rho-postit-live-step">· {liveActivity.stepText}</span>}
+              </span>
+              <span className="rho-live-bars" aria-hidden="true"><i /><i /><i /></span>
+            </div>
+          )
+        ) : (receipt.tone !== 'open' || isAgentNote) && (
           <div className={'rho-postit-status tone-' + receipt.tone} role="status" title={receipt.title}>
             <span className="rho-postit-receipt-dot" aria-hidden="true" />
             <span>{receipt.shortText}</span>
@@ -1157,15 +1193,23 @@ export function ViewNotesHeaderPill({
   if (!active || !headerTarget || threads.length === 0) return null;
 
   const openCount = threads.filter(t => t.thread.status !== 'resolved').length;
+  const workingStates = threads.map(t => resolveNoteLiveActivity(t.thread, collab));
+  const hasWaiting = workingStates.some(s => s?.state === 'waiting-input');
+  const hasWorking = workingStates.some(Boolean);
 
   return createPortal(
     <div ref={wrapRef} className="rho-view-notes-wrap">
       <button
         type="button"
         data-sticky-pin="true"
-        className={'rho-view-notes-btn' + (openCount > 0 ? ' has-open' : '') + (open ? ' open' : '')}
+        className={
+          'rho-view-notes-btn' +
+          (openCount > 0 ? ' has-open' : '') +
+          (hasWorking ? (hasWaiting ? ' has-waiting' : ' has-working') : '') +
+          (open ? ' open' : '')
+        }
         aria-expanded={open}
-        title={uiText("Sticky notes on this view")}
+        title={hasWorking ? uiText("Agent is working on a sticky note here") : uiText("Sticky notes on this view")}
         onClick={() => setOpen(v => {
           const next = !v;
           if (next && wrapRef.current) {
@@ -1177,6 +1221,7 @@ export function ViewNotesHeaderPill({
       >
         <Icon name="sticky" size={12} />
         <span>{openCount || threads.length}</span>
+        {hasWorking && <span className={'rho-view-notes-live-dot' + (hasWaiting ? ' waiting' : '')} aria-hidden="true" />}
       </button>
       {open && (
         <div className={'rho-view-notes-pop' + (alignLeft ? ' align-left' : '')} data-sticky-popover="true" role="menu" aria-label={uiText("Sticky notes on this view")}>
@@ -1199,17 +1244,23 @@ export function ViewNotesHeaderPill({
             </span>
           </div>
           <ul className="rho-view-notes-list">
-            {threads.map(({ thread, label, state }) => {
+            {threads.map(({ thread, label, state }, idx) => {
               const first = thread.messages?.[0];
               const who = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
               const text = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
               const resolved = thread.status === 'resolved';
               const replies = Math.max(0, (thread.messages?.length ?? 1) - 1);
+              const live = workingStates[idx] ?? null;
               return (
                 <li key={thread.annotationId}>
                   <button
                     type="button"
-                    className={'rho-view-notes-item' + (who.isAgent ? ' agent' : ' human') + (resolved ? ' resolved' : '')}
+                    className={
+                      'rho-view-notes-item' +
+                      (who.isAgent ? ' agent' : ' human') +
+                      (resolved ? ' resolved' : '') +
+                      (live ? (live.state === 'waiting-input' ? ' is-waiting' : ' is-working') : '')
+                    }
                     onClick={() => {
                       const spot = wrapRef.current ? spotFromElement(wrapRef.current, 'below') : null;
                       setOpen(false);
@@ -1219,6 +1270,12 @@ export function ViewNotesHeaderPill({
                     <span className="rho-view-notes-item-top">
                       {who.isAgent ? <ProviderMark name={who.markName} size={13} /> : <span className="rho-postit-dot" aria-hidden="true" />}
                       <strong>{label}</strong>
+                      {live && (
+                        <span className={'rho-view-notes-live-tag ' + (live.state === 'waiting-input' ? 'waiting' : 'working')}>
+                          <span className="rho-live-beacon sm" aria-hidden="true" />
+                          <span>{live.state === 'waiting-input' ? uiText("Needs approval") : (live.stepText || uiText("Working"))}</span>
+                        </span>
+                      )}
                       {thread.stance === 'protect' && (
                         <span className="rho-postit-readonly-pill"><Icon name="lock" size={9} />{uiText("Read-only")}</span>
                       )}
