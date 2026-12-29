@@ -3,7 +3,7 @@
 > **自动生成文件（请勿在并行分支手工编辑）**：本看板由 `node docs/reports/verification-and-continuity-plan/track.mjs sync` 从 [`cards/WP-*.md`](README.md#4-模块化文档结构与导读) 确定性汇总生成。并行 Agent 仅修改各自负责的单张工作包卡片。
 
 - **最近同步日期**：`2026-12-29` · **主线完成度**：**18 / 19** 已验证（另有 1 项受门禁保护暂缓项）
-- **当前在途并行 Agent**：**0** · **待合流复核**：**0** · **此刻可零冲突立即并发派单**：**1 路**
+- **当前在途并行 Agent**：**0** · **待合流复核**：**1** · **此刻可零冲突立即并发派单**：**0 路**
 - **导航**：[总计划 README](README.md) · [并行波次与文件锁矩阵](PARALLEL-DAG.md)
 
 ---
@@ -16,15 +16,13 @@
 | **W1** | Wave 1 · 组件纯内核、身份地基与分栏连续性（最高 5 路并发） | 5 / 5 | 0 | **0** | 0 |
 | **W2** | Wave 2 · 核对引擎、冷读跃迁、依赖失效与版本上下文（最高 5 路并发） | 5 / 5 | 0 | **0** | 0 |
 | **W3** | Wave 3 · 四栏交接分诊、认知检查器、回答恢复与离线复核（最高 4 路并发） | 4 / 4 | 0 | **0** | 0 |
-| **W4** | Wave 4 · 实证盲测、真人对照与受门禁远期立项 | 0 / 2 | 0 | **1** | 1 |
+| **W4** | Wave 4 · 实证盲测、真人对照与受门禁远期立项 | 0 / 2 | 1 | **0** | 1 |
 
 ---
 
 ## 2. 此刻可零文件冲突并行派发的 Ready 队列
 
-| 工作包 | 波次 | 优先级 | 所属仓库 | 赛道 | 排他锁定源码文件数 | 快速认领命令 |
-| :--- | :---: | :---: | :--- | :---: | :---: | :--- |
-| **[WP-18](cards/WP-18-blind-agent-trials-and-researcher-study.md)** 36-60 次三组受控 Agent 盲测、认知检查器交叉否定试验与 5 人非构建者连续性实验 | W4 | P1 | `Rho-research` | [T6](tracks/T6-baseline-walkthroughs-and-empirical-evaluation.md) | 2 | `node .../track.mjs claim WP-18 --agent <id>` |
+当前无待派发就绪项（全部已完成，或在等待在途前置任务合流）。
 
 ---
 
@@ -50,7 +48,7 @@
 | **[WP-15](cards/WP-15-cognitive-inspector-and-column-trials.md)** | W3 | [T3](tracks/T3-cognitive-inspector-triage-and-decisions.md) | 统一画布认知检查器（GraphInspector）、只读列试算与共用前提/改稿分级质疑 | `Rho` | WP-09, WP-11 | `verified` | `subagent-wp15` | `Rho@8db5928f` |
 | **[WP-16](cards/WP-16-answer-decision-and-followup-recovery.md)** | W3 | [T3](tracks/T3-cognitive-inspector-triage-and-decisions.md) | AnswerBoard 回答处置点击前文件漂移对比与退回跟进消息独立请求恢复 | `Rho` | WP-13 | `verified` | `subagent-wp16` | `Rho@e9e0c75e` |
 | **[WP-17](cards/WP-17-branch-comparison-and-offline-verifier.md)** | W3 | [T5](tracks/T5-agent-writing-notes-feedback-and-offline-verify.md) | 现有分支多版本结果对照（明示共享状态）与双导出共用离线复核（rho --verify-evidence） | `Rho` | WP-09, WP-10 | `verified` | `subagent-wp17` | `Rho@e9e0c75e` |
-| **[WP-18](cards/WP-18-blind-agent-trials-and-researcher-study.md)** | W4 | [T6](tracks/T6-baseline-walkthroughs-and-empirical-evaluation.md) | 36-60 次三组受控 Agent 盲测、认知检查器交叉否定试验与 5 人非构建者连续性实验 | `Rho-research` | WP-00, WP-07, WP-08, WP-14, WP-15, WP-16, WP-17 | `ready` | `unassigned` | — |
+| **[WP-18](cards/WP-18-blind-agent-trials-and-researcher-study.md)** | W4 | [T6](tracks/T6-baseline-walkthroughs-and-empirical-evaluation.md) | 36-60 次三组受控 Agent 盲测、认知检查器交叉否定试验与 5 人非构建者连续性实验 | `Rho-research` | WP-00, WP-07, WP-08, WP-14, WP-15, WP-16, WP-17 | `in_review` | `subagent-wp18` | `Rho-research@69a88a6` |
 | **[WP-19](cards/WP-19-execution-isolation-and-persistent-edges-rnd.md)** | W4 | [T7](tracks/T7-independent-infrastructure-and-isolation.md) | 受控执行隔离环境与跨工作线持久化条件引用边（按准入门禁独立立项） | `Rho-core, Rho-plugins, Rho` | WP-18 | `deferred` | `unassigned` | — |
 
 ---

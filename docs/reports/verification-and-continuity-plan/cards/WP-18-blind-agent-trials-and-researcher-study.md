@@ -4,13 +4,13 @@ title: 36-60 次三组受控 Agent 盲测、认知检查器交叉否定试验与
 track: T6
 wave: W4
 priority: P1
-status: pending
+status: in_review
 owners: [Rho-research]
 depends_on: [WP-00, WP-07, WP-08, WP-14, WP-15, WP-16, WP-17]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp18
+worktree: local-main
+commits: [Rho-research@69a88a6]
+updated_at: 2026-12-29
 locked_files:
   - Rho-research/harness/agent-trials.mjs
   - Rho-research/experiments/deliverable-continuity-blind-eval [NEW]
@@ -39,3 +39,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp18` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `in_review`；commit: `Rho-research@69a88a6`；实测证据: Stage 1 live before-vs-after matrix 18/18 PASS (incl. prose sci-notation exit 0); Stage 2 --arm native + 7-dim scorer + 3->5 rule built; Stage 3 blinded researcher crossover kit + falsification rollback built; Stage 4 WP-19 audit 0 sandbox claims & 0 insight.* tables & 2-domain cross-line pass; Rho-research npm test 37/37 + check:evaluation + check:links 84/84；备注: Externally gated remaining work: live 36-60 controlled LLM API batch and ~5 real non-builder human researcher crossover sessions (zero simulated humans); WP-19 remains formally deferred per Rho-research/docs/ISOLATION-AND-EDGES-GATE.md。
