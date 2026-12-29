@@ -393,8 +393,8 @@ function sanitizeFindingProse(source: string): string {
     .replace(/\bv\d+(?:\.\d+)*\b/gi, ' ')
     .replace(/\b(?:row|item|case|sample|record|gene|line|station|model|exp|experiment|trial|patient|subject|donor|run|phase|figure|fig|table|panel|layer|page|step|session|round|month|week|day|year|cluster|group|cohort|batch)\s*[-#]?\s*\d+(?![.\d])\b/gi, ' ')
     .replace(/第\s*\d+\s*[轮步次图表面]/g, ' ')
-    .replace(/`[^`]*\.[a-z0-9]{1,8}`/gi, ' ')
-    .replace(/\b[\w/-]+\.[a-z0-9]{1,8}\b/gi, ' ');
+    .replace(/`[^`]*\.[a-z][a-z0-9]{0,7}`/gi, ' ')
+    .replace(/(?<![\w.])(?=[A-Za-z0-9_/-]*[A-Za-z_/])[\w/-]+\.(?:csv|tsv|tab|json|jsonl|md|txt|png|jpe?g|webp|svg|pdf|html|htm|rds|rda|rdata|parquet|xlsx?|py|r|rmd|qmd|sh|js|mjs|cjs|ts|tsx|css|xml|yaml|yml|log|zip|gz|tar)\b/gi, ' ');
 }
 
 /** Deterministically extract quantitative assertions from finding prose outside `[check ...]`. */
@@ -435,7 +435,7 @@ export function extractQuantitativeClauses(source: string): QuantitativeClause[]
     },
   );
 
-  const segments = remainder.split(/[,;.()—–]|\b(?:of which|including|while|whereas|with|and|but)\b|其中|，|。|；/i);
+  const segments = remainder.split(/[,;()—–]|(?<!\d)\.(?!\d)|\b(?:of which|including|while|whereas|with|and|but)\b|其中|，|。|；/i);
   const numRe = /(?<![A-Za-z0-9_.-])([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(?![A-Za-z0-9_.-])/g;
   for (const seg of segments) {
     for (const m of seg.matchAll(numRe)) {

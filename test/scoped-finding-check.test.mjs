@@ -404,6 +404,17 @@ test('Bike partial coverage detection: table-only, figure bound=mark, full cover
   assert.equal(bikeFullTable.verdict, 'checked-scoped');
   assert.equal(bikeFullTable.status, 'match');
 
+  // Prose scientific notation and decimals outside [check ...] must not be mangled by filename stripping.
+  const sciCsv = 'gene,log2fc,p_value\nG1,0.0581428,1.23e-8\n';
+  const sciProseCheck = await evaluateFindingOffline({
+    source: '- Finding: Effect log2fc=0.058 with p_value=1.23e-08 in results/metrics.csv [check gene=G1, log2fc=0.058, p_value=1.23e-08].',
+    tablePath: 'results/metrics.csv',
+    tableBytes: sciCsv,
+  });
+  assert.equal(sciProseCheck.verdict, 'checked-scoped');
+  assert.equal(sciProseCheck.coverage, 'full');
+  assert.deepEqual(sciProseCheck.uncoveredClauses, []);
+
   // Figure-only Bike case: total.png (bound='mark', 24 rides) covers 24 total rides but NOT 11 members.
   const revTotal1 = 'fr-' + 'a'.repeat(32);
   const revMember1 = 'fr-' + 'b'.repeat(32);
