@@ -223,11 +223,12 @@ test('PDF #page=N routing, already-open jump, out-of-range notice, retained vers
     pairedPage.on('pageerror', e => pairedErrors.push(e.message));
     try {
       await pairedPage.goto(service.url + '/#pair=' + pairing.code + '&project=' + project.id + '&panel=none');
-      await pairedPage.getByText('report.md', { exact: true }).first().click({ timeout: 15000 });
+      // The overview can also list report.md in the saved layout. Open
+      // the file from Notes and wait for the reader, including a cold mount.
+      const notes = pairedPage.locator('[aria-controls="nav-files-notes"]');
+      if (await notes.getAttribute('aria-expanded') === 'false') await notes.click();
+      await pairedPage.locator('#nav-files-notes').getByText('report.md', { exact: true }).click({ timeout: 15000 });
       const pairedBigRetainedLink = pairedPage.locator('.rho-md-page a', { hasText: 'Big retained paper page 4' });
-      if (!await pairedBigRetainedLink.isVisible().catch(() => false)) {
-        await pairedPage.getByRole('tab', { name: /report\.md/ }).click();
-      }
       await expect(pairedBigRetainedLink).toBeVisible({ timeout: 15000 });
 
       await pairedBigRetainedLink.click();

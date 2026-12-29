@@ -51,3 +51,18 @@ and table cells. A worksheet shows up to 200 stored rows, 40 columns and
 2,000 characters per cell. A slide shows up to 1,000 paragraphs. Remote binary
 files still require a local copy. No Windows desktop build or installation was
 verified in this run.
+
+## Split panes and paired readers
+
+[CI](https://github.com/YuLab-SMU/Rho/actions/runs/52536865043) passed on
+Windows. Two Linux checks failed. The [static image check](../../test/answer-readability.test.mjs)
+also failed locally because the toolbar hid the entire label in a split pane.
+The compact toolbar now keeps the label and shows the table shortcut as an
+icon with the same accessible name and tooltip.
+
+The [paired PDF check](../../test/pdf-page-routing.test.mjs) timed out waiting
+for a report tab on Linux. The timeout did not recur locally. With delayed
+requests we observed that both the tab and the reader could still be mounting
+when the check chose a fallback. The test now opens the report from Notes
+and waits for its link. Both the ordinary and delayed runs passed. The local
+rerun passed all 14 checks covering these paths, zoom, handoff and language.

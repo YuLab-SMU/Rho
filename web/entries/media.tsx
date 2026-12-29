@@ -600,8 +600,9 @@ function FigureMedia(props: UiViewProps & {
             </span>
           )}
           {!isPdf && !isBoundFigure && mediaPath && props.shell?.openPath &&
-            <button type="button" className="rho-view-notes-btn" aria-haspopup="dialog" onClick={showFiles}>
-              <Icon name="table" size={12} />{uiText("Find tables & code")}
+            <button type="button" className="rho-view-notes-btn media-find-sources" aria-haspopup="dialog"
+              aria-label={uiText("Find tables & code")} title={uiText("Find tables & code")} onClick={showFiles}>
+              <Icon name="table" size={12} /><span>{uiText("Find tables & code")}</span>
             </button>}
           {size && <span className="media-size">{size.width} × {size.height}</span>}
           {size && mimeType === 'image/tiff' && <span>{uiText("First TIFF page")}</span>}

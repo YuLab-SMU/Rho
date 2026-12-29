@@ -279,8 +279,9 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
 @container (max-width: 810px) {
   .shell-header-slot:has(.image-zoom) .media-static-badge > span { display: none; }
 }
-@container (max-width: 670px) {
-  .shell-header-slot:has(.image-zoom) .media-static-badge { display: none; }
+@container (max-width: 640px) {
+  .shell-header-slot:has(.image-zoom) .media-static-badge { margin-right: auto; }
+  .shell-header-slot:has(.image-zoom) .media-find-sources > span { display: none; }
 }
 @container (max-width: 520px) {
   .image-zoom button:last-child { display: none; }

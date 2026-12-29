@@ -204,6 +204,8 @@ test('Malformed Word files and image notes distinguish clipboard delivery from a
   if (await results.getAttribute('aria-expanded') === 'false') await results.click();
   await page.getByText('plot.png', { exact: true }).first().click();
   const zoom = page.getByRole('textbox', { name: 'Image zoom percentage' });
+  await page.locator('.media-static-badge').waitFor({ state: 'visible' });
+  await button('Find tables & code').waitFor({ state: 'visible' });
   const fit = Number(await zoom.inputValue());
   assert.ok(fit > 0 && fit < 100);
   await button('Zoom in').click();
