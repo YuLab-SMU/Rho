@@ -566,6 +566,7 @@ function Table(props: UiViewProps) {
     }
   }, [ref?.id, ref?.version, tablePath]);
 
+  const review = compareTarget?.intent;
   const activeNoteIds = useMemo(() => new Set(sticky.visibleEntries.map(e => e.id)), [sticky.visibleEntries]);
 
   return (
@@ -573,22 +574,22 @@ function Table(props: UiViewProps) {
       <div className="rho-sticky-main">
         {compareError && <p className="inline-error" role="alert" style={{ margin: '8px 12px' }}>{compareError}</p>}
         {compareTarget && ref?.id && ref?.version ? (
-          <>
-            <TableComparison
-              client={props.client}
-              projectId={props.projectId}
-              left={compareTarget.left}
-              right={{ id: ref.id, version: ref.version }}
-              leftLabel={compareTarget.label}
-              rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? uiText("Current"))) + ' · ' + ref.version.slice(0, 8)}
-              autoRun
-              onClose={() => setCompareTarget(null)}
-            />
-            {compareTarget.intent?.claimId && compareTarget.intent.rightRef.id === ref.id && compareTarget.intent.rightRef.version === ref.version
+          <TableComparison
+            key={JSON.stringify([compareTarget.left, ref.id, ref.version, review?.seq])}
+            client={props.client}
+            projectId={props.projectId}
+            left={compareTarget.left}
+            right={{ id: ref.id, version: ref.version }}
+            leftLabel={compareTarget.label}
+            rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? uiText("Current"))) + ' · ' + ref.version.slice(0, 8)}
+            autoRun
+            onClose={() => setCompareTarget(null)}
+            renderFooter={review?.claimId && review.rightRef.id === ref.id && review.rightRef.version === ref.version
               && ['document.open', 'document.edit', 'document.save', 'project.graph.read'].every(method =>
                 props.snapshot.catalog.operations.some(o => o.method === method && o.state === 'available' && o.authorized))
-              && <NoteUpdate key={compareTarget.intent.seq} client={props.client} intent={compareTarget.intent} />}
-          </>
+              ? ({ rowKey, canChoose }) => <NoteUpdate key={rowKey} client={props.client} intent={review} rowKey={rowKey} canChoose={canChoose} />
+              : undefined}
+          />
         ) : inlineFallback && ref?.id && ref.version && tablePath ? (
           <InlineTableText
             client={props.client}

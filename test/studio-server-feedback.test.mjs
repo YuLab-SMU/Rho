@@ -272,6 +272,19 @@ test('Malformed Word files and image notes distinguish clipboard delivery from a
   const atHalf = await position();
   assert.ok(atHalf.every((v, i) => Math.abs(v - atDouble[i]) < .002));
   await capture('image-mark-half');
+  // Inspect a saved region. Toolbar zoom must keep the mark in sight and the discussion open.
+  if (!await page.locator('.rho-media-pin-box.active').count()) await pin.locator('button').click();
+  await button('Actual size').click();
+  await page.waitForFunction(() => {
+    const pin = document.querySelector('.rho-media-pin-box.active')?.getBoundingClientRect();
+    const view = document.querySelector('figure[data-fit=actual]')?.getBoundingClientRect();
+    const image = document.querySelector('figure[data-fit=actual] img')?.getBoundingClientRect();
+    const overlay = document.querySelector('.rho-media-overlay')?.getBoundingClientRect();
+    return image && overlay && Math.abs(overlay.width - image.width) < 1
+      && Math.abs(overlay.x - image.x) < 1 && Math.abs(overlay.y - image.y) < 1
+      && view && pin && pin.left >= view.left && pin.right <= view.right && pin.top >= view.top && pin.bottom <= view.bottom;
+  });
+  assert.ok((await position()).every((v, i) => Math.abs(v - atDouble[i]) < .002));
   assert.ok(!requests.some(method => ['conversation.start', 'conversation.send'].includes(method)));
   assert.deepEqual(errors, []);
 });

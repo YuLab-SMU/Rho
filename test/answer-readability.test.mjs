@@ -160,7 +160,11 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     const initialDiffText = await page.locator('.rho-comparison').textContent();
     assert.match(initialDiffText ?? '', /What changed/);
     assert.match(initialDiffText ?? '', /Multiple unique key candidates/i);
-    await page.locator('.rho-comparison select').selectOption('month_key');
+    const matchKey = page.locator('.rho-comparison select');
+    const update = page.locator('.note-update');
+    assert.equal(await update.locator('button').count(), 0);
+    assert.match(await update.innerText(), /Choose a match key/);
+    await matchKey.selectOption('month_key');
     await page.waitForFunction(() => /2\s*changed/.test(document.querySelector('.rho-comparison')?.textContent ?? ''), { timeout: 10000 });
     const diffText = await page.locator('.rho-comparison').textContent();
     assert.match(diffText ?? '', /What changed/);
@@ -170,6 +174,27 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.match(diffText ?? '', /\+2/);
     assert.match(diffText ?? '', /\+3/);
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '02-studio-notes-diff-1440.png') });
+
+    // Inspect both changed months without leaving the three-pane layout.
+    await page.setViewportSize({ width: 1050, height: 720 });
+    const scroll = page.locator('.rho-comparison .review-table-scroll');
+    await scroll.locator('th[scope=rowgroup]').first().waitFor();
+    assert.equal(await scroll.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    assert.match(await scroll.innerText(), /23\.615385/);
+    await update.getByText('Review note update').click();
+    const proposal = update.locator('.note-update-proposal');
+    await proposal.waitFor();
+    assert.equal(await proposal.locator('li').count(), 4);
+    assert.match(await proposal.innerText(), /month-05 · mean_ozone/);
+    assert.match(await proposal.innerText(), /Only numbers will change/);
+    await matchKey.selectOption('month');
+    assert.equal(await proposal.count(), 0);
+    await update.getByText('Review note update').click();
+    assert.match(await proposal.innerText(), /May · mean_ozone/);
+    await update.getByText('Cancel').click();
+    await matchKey.selectOption('');
+    assert.equal(await update.locator('button').count(), 0);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // Close comparison back to AG Grid and verify Compare with... button exists in Studio header.
     await page.locator('.rho-comparison button:has-text("Back to table")').click();

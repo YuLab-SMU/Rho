@@ -24,7 +24,7 @@ import { clock, failed, kindOfAction, span, stretchSizes } from './timeline-kind
 import { conversationMarks, markCaption, type EventMark } from '../src/timeline-events.js';
 import { useEventMarks } from './timeline-events.js';
 import { useNotebookRecords } from './kernel-turns.js';
-import { replayParts, studioUses } from '../src/studio-replay.js';
+import { rejectedMoments, replayParts, studioUses } from '../src/studio-replay.js';
 import { MaterialPreview } from './studio-material.js';
 import { StudioReplay } from './studio-replay.js';
 import { useTurns } from './work-turns.js';
@@ -172,6 +172,12 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
     if (next === undefined) return;
     event.preventDefault(); onAt(next);
   }
+  const issues = events.filter(e => e.failed);
+  const nextIssue = at === null ? issues[0] : issues.find(e => e.at > at) ?? issues[0];
+  // Studio seeks to the end of a whole second. Keep all receipts in that
+  // second visible even when another call returned just afterwards.
+  const currentIssues = at === null ? [] : issues.filter(e => e.at >= second && e.at <= at);
+  const selectedIssue = currentIssues[0];
   const head = at === null ? null : toY(at);
   const pauses = stretches.slice(1).map((s, i) => ({ y: offsets[i + 1] - gap, length: s.start - stretches[i].end, start: s.start }));
   return <aside className="side-timeline" aria-label={uiText("Replay timeline")}>
@@ -179,6 +185,10 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
     <div className="side-tl-controls">
       <button className="icon-button" aria-label={playing ? uiText("Pause") : at === null ? uiText("Play from the start") : uiText("Play from here")} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>
       <button className="side-tl-speed" aria-label={(uiText("Speed") + " ") + speed + '×'} onClick={onSpeed}>{speed}×</button>
+      {nextIssue && <button type="button" className="side-tl-issue"
+        aria-label={uiText("Next unsuccessful or unknown action · {0} recorded", issues.length)}
+        title={uiText("Jump to {0} at {1}", nextIssue.label, clock(nextIssue.at, true))}
+        onClick={() => { setHover(null); onAt(nextIssue.at); }}>! {issues.length}</button>}
       {/* Without room for the track, the moment is named and moved a step at a time. */}
       <span className="side-tl-step">
         <button className="icon-button" aria-label={uiText("Earlier step")} disabled={!events.length || (at !== null && at < (events[0]?.at ?? 0) + 1000)} onClick={() => { const t = earlier(); if (t !== undefined) onAt(t); }}><span className="flip"><Icon name="chevron" size={14} /></span></button>
@@ -193,6 +203,7 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
       {pauses.map((p, i) => <span key={i} className="side-tl-fold" style={{ top: p.y, height: gap }} title={(uiText("A pause of") + " ") + span(p.length)} aria-hidden="true"><small>{clock(p.start)}</small></span>)}
       {events.map(e => <i key={e.key} className={'side-tl-mark ' + e.kind + (e.failed ? ' failed' : '') + (at !== null && e.at > at ? ' later' : '')} style={{ top: toY(e.at) }} aria-hidden="true" />)}
       {head !== null && <span className="side-tl-head" style={{ top: head }} aria-hidden="true"><small>{clock(at!, true)}</small></span>}
+      {selectedIssue && !hover && <span role="status" className="side-tl-hover" style={{ top: toY(selectedIssue.at) }}>{selectedIssue.label}{currentIssues.length > 1 ? ' +' + (currentIssues.length - 1) : ''} · {clock(selectedIssue.at, true)}</span>}
       {hover && <span className="side-tl-hover" style={{ top: hover.y }}>{hover.event.label} · {clock(hover.event.at, true)}</span>}
     </div>
     <button className={'side-tl-now' + (at === null ? ' on' : '')} disabled={at === null} onClick={() => onAt(null)}>{at === null && running ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Live")}</> : uiText("Now")}</button>
@@ -278,6 +289,10 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   // in the slider as well as the play sequence, even when no file was written.
   const events = useMemo(() => {
     const events = whole.events.filter(e => Number.isFinite(e.at));
+    for (const { key, at, file } of rejectedMoments(turns)) {
+      events.push({ key, at, label: file ? uiText("Unsuccessful · {0}", file) : uiText("Unsuccessful"),
+        action: 'report', node: '', turn: '', outcome: 'rejected' });
+    }
     if (byTime) {
       const add = (key: string, at: number, label: string) =>
         events.push({ key, at, label, action: 'report', node: '', turn: '' });
@@ -291,7 +306,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
         add('finish:' + mark.key, mark.end, mark.label);
     }
     return events.sort((a, b) => a.at - b.at);
-  }, [whole, narration, marks, byTime]);
+  }, [whole, turns, narration, marks, byTime]);
   const moments = useMemo(() => [...events.map(e => e.at), ...marks.map(m => m.at)].sort((a, b) => a - b), [events, marks]);
 
   const live = agentNow?.running && agentNow.conversationId === conversationId && at === null ? agentNow : null;

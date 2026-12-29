@@ -234,7 +234,7 @@ function FigureMedia(props: UiViewProps & {
           label: describeAnchor(t),
           state: proj.state,
           provenance: proj.state === 'projected'
-            ? { state: 'projected', summary: isPdf ? uiText("Earlier PDF version · page position unverified") : uiText("Anchored on an earlier image version · normalized coordinates preserved") }
+            ? { state: 'projected', summary: isPdf ? uiText("Earlier PDF version · page position unverified") : uiText("This note is from an earlier image. Its position on this version is unverified.") }
             : null,
           ...(isPdf
             ? proj.state === 'exact' ? pageRegion(proj.region, pdfCount) : {}
@@ -370,6 +370,9 @@ function FigureMedia(props: UiViewProps & {
 
   const activeIds = useMemo(() => new Set(sticky.visibleEntries.map(e => e.id)), [sticky.visibleEntries]);
 
+  // Only exact, current-version regions have image coordinates.
+  const inspected = !isBoundFigure && sticky.openId
+    ? viewThreads.find(t => t.thread.annotationId === sticky.openId && t.state === 'exact')?.region : undefined;
   const media = (
     isPdf && ref?.id && ref.version ?
       <Suspense fallback={<p role="status">{uiText("Opening PDF…")}</p>}>
@@ -388,6 +391,7 @@ function FigureMedia(props: UiViewProps & {
         active={props.active}
         fit={fit}
         zoom={fit || isBoundFigure ? 1 : scale}
+        zoomFocus={inspected && { x: inspected.x + inspected.width / 2, y: inspected.y + inspected.height / 2 }}
         onZoom={isBoundFigure ? undefined : changeScale}
         onScale={setRenderedScale}
         onSize={setSize}
@@ -414,7 +418,7 @@ function FigureMedia(props: UiViewProps & {
             </div>
           );
         })}
-        {viewThreads.filter(t => t.region && (!t.page || t.page === page) && t.thread.status !== 'resolved').map(({ thread, label, region }, idx) => {
+        {viewThreads.filter(t => t.region && (!t.page || t.page === page) && t.thread.status !== 'resolved').map(({ thread, label, region, state }, idx) => {
           const first = thread.messages?.[0];
           const isAgent = typeof first?.author === 'string' && first.author.startsWith('agent:');
           const who = first ? collab.agentInfo(first.author).name : uiText("Note");
@@ -446,6 +450,7 @@ function FigureMedia(props: UiViewProps & {
                 }}>
                 {live ? <span className={'rho-live-beacon sm' + (live.state === 'waiting-input' ? ' waiting' : '')} aria-hidden="true" /> : <Icon name="sticky" size={10} />}
                 <span>{isAgent ? who : '#' + (idx + 1)}</span>
+                {state === 'projected' && <span>· {uiText("Earlier image")}</span>}
               </button>
             </div>
           );
@@ -606,7 +611,7 @@ function FigureMedia(props: UiViewProps & {
             </button>}
           {size && <span className="media-size">{size.width} × {size.height}</span>}
           {size && mimeType === 'image/tiff' && <span>{uiText("First TIFF page")}</span>}
-          {size && !isPdf && !isBoundFigure && <ImageZoom scale={scale} rendered={renderedScale} onChange={changeScale} />}
+          {size && !isPdf && !isBoundFigure && <ImageZoom scale={scale} rendered={renderedScale} onChange={changeScale} inspecting={!!inspected} />}
           {size && (isPdf || isBoundFigure) && (
             <span className="segmented" role="group" aria-label={uiText("Figure size")}>
               <button aria-pressed={fit} onClick={() => setScale('fit')}>{uiText("Fit")}</button>

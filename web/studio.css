@@ -88,7 +88,8 @@
 .side-tl-mark.changed { --side-tl-color: var(--color-amber); background: transparent; box-shadow: inset 0 0 0 1.5px var(--side-tl-color); }
 .side-tl-mark.capture { --side-tl-color: var(--color-hairline-strong); width: 6px; height: 2px; margin: -1px 0 0 -3px; }
 .side-tl-mark.answer { --side-tl-color: var(--color-hue-moss-ink); width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--color-surface); box-shadow: inset 0 0 0 2.5px var(--side-tl-color); }
-.side-tl-mark.failed { background: var(--color-failed); }
+.side-tl-mark.failed { z-index: 1; height: 6px; margin-top: -3px; background: var(--color-failed); box-shadow: none; }
+.side-tl-issue { padding: 2px 6px; border-color: var(--color-amber-line); background: var(--color-amber-soft); color: var(--color-amber-text); font-size: 12px; font-weight: 600; }
 .side-tl-mark.later { opacity: .22; }
 .side-tl-head { position: absolute; left: 3px; right: 3px; height: 2px; margin-top: -1px; background: var(--color-ink); pointer-events: none; }
 .side-tl-head small { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); padding: 0 3px; border-radius: 3px; background: var(--color-ink); color: var(--color-surface); font-size: 9.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -63,8 +63,10 @@ function ContextGaugePopover({ observation, agent, spend, describing, onDescribi
     {usage && <section className="session-context">
       <p className="session-row"><span>{uiText("Context Usage")}</span><strong className={'session-pct tier-' + tier}>{pct !== null ? pct + '%' : '—'}</strong></p>
       {share !== null && <span className={'session-bar tier-' + tier} aria-hidden="true"><span style={{ width: Math.max(0.8, share * 100) + '%' }} /></span>}
-      <p className="session-note">{usage.used.toLocaleString()} / {usage.size.toLocaleString()} {uiText("tokens")}{left !== null ? ` · ${tokens(left)} left` : ''}</p>
-      {pct !== null && pct >= 75 && left !== null && <p className="session-note">{uiText("About")} {tokens(left)} {uiText("left before context compacts.")}</p>}
+      <p className="session-note">{left === null
+        ? uiText("{0} tokens used · window size unknown", usage.used.toLocaleString())
+        : uiText("{0} of {1} tokens used · {2} available", usage.used.toLocaleString(), usage.size.toLocaleString(), left.toLocaleString())}</p>
+      <p className="session-note">{uiText("The Agent has not reported when it will compact this context.")}</p>
       {spent && <p className="session-row"><span>{uiText("Cost")}</span><strong>{spent}</strong></p>}
     </section>}
     {entries.length > 0 && <section className="session-plan-list">
@@ -175,9 +177,11 @@ export function ConversationComposer({ composer, delivery, sources, read, agentN
 
   const { usage: obsUsage, share: obsShare, pct: obsPct, left: obsLeft, tier: obsTier, spent: obsSpent }
     = contextUsage(read?.observation?.usage ?? null);
-  const obsTooltip = obsUsage
-    ? uiText("Context: {0} / {1} ({2}%{3}){4} — click for details", tokens(obsUsage.used), tokens(obsUsage.size), obsPct ?? 0, obsLeft !== null ? ` · ${tokens(obsLeft)} left` : '', obsSpent ? ' · ' + obsSpent : '')
-    : uiText("Session details & file descriptions");
+  const obsLabel = !obsUsage ? uiText("Session details")
+    : obsPct === null ? uiText("{0} tokens used · window size unknown", obsUsage.used.toLocaleString())
+    : uiText("Context usage {0}%, {1} of {2} tokens", obsPct, tokens(obsUsage.used), tokens(obsUsage.size));
+  const obsTooltip = !obsUsage ? uiText("Session details & file descriptions")
+    : [obsLabel, obsLeft !== null ? uiText("{0} tokens available", tokens(obsLeft)) : '', obsSpent].filter(Boolean).join(' · ');
 
   return <>
     <QueuedMessagesPanel
@@ -373,7 +377,7 @@ export function ConversationComposer({ composer, delivery, sources, read, agentN
             className={'composer-gauge-btn tier-' + obsTier + ((obsPct ?? 0) >= 70 ? ' show-pct' : '')}
             aria-haspopup="dialog"
             aria-expanded={gaugeOpen}
-            aria-label={obsUsage ? uiText("Context usage {0}%, {1} of {2} tokens", obsPct ?? 0, tokens(obsUsage.used), tokens(obsUsage.size)) : uiText("Session details")}
+            aria-label={obsLabel}
             title={obsTooltip}
             onClick={() => { closePickers(); setGaugeOpen(v => !v); }}
           >

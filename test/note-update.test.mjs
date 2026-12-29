@@ -45,3 +45,23 @@ test('matching never conflates distinct large decimals or invents precision', ()
   const quote = 'Value 9007199254740993.';
   assert.equal(proposeNoteUpdate(quote, quote, left, right).preview, 'Value 9007199254740994.');
 });
+
+test('an explicit comparison key resolves only key ambiguity and is revalidated on both snapshots', () => {
+  const quote = 'May 24 and 24.125, August 23 and 60.';
+  const withMonths = page => table(page.rows.map(r => ({ ...r, month: r.key === 'A' ? 'May' : 'Aug' })));
+  const a = withMonths(before), b = withMonths(after);
+  const review = (key, left = a, right = b) => proposeNoteUpdate(quote, quote, left, right, key);
+  assert.throws(() => review(undefined), /stable row key/);
+  assert.deepEqual(review('month').changes.map(m => m.row), ['May', 'May', 'Aug', 'Aug']);
+  assert.deepEqual(review('key').changes.map(m => m.row), ['A', 'A', 'B', 'B']);
+  for (const key of ['absent', 'n', '', 'mean']) assert.throws(() => review(key), /stable row key/);
+  const declared = p => ({ ...p, entityKey: 'key' });
+  assert.throws(() => review('month', declared(a), declared(b)), /stable row key/);
+  for (const month of ['Aug', 'June', null, ' ']) {
+    const invalid = table([b.rows[0], { ...b.rows[1], month }]);
+    assert.throws(() => review('month', a, invalid), /stable row key/);
+    assert.throws(() => review('month', invalid, a), /stable row key/);
+  }
+  assert.throws(() => review('key', a, { ...b, more: true }), /complete tables/);
+  assert.throws(() => review('month', table([a.rows[0], { ...a.rows[1], n: '24' }])), /matched uniquely/);
+});

@@ -2,8 +2,9 @@ import { uiText } from './i18n/messages.js';
 import { useState, type CSSProperties } from 'react';
 import './note-update.css';
 import type { BrowserClient } from '../src/browser.js';
+import { plainText } from '../src/notes-links.js';
 import { projectNotesPath } from '../src/project-notes.js';
-import { noteUpdateRows, proposeNoteUpdate, type NoteUpdateChange, type NoteUpdateMatch } from '../src/note-update.js';
+import { NoteUpdateError, noteUpdateRows, proposeNoteUpdate, type NoteUpdateChange, type NoteUpdateMatch } from '../src/note-update.js';
 import type { TableCompareIntent } from './table-compare-link.js';
 import type { ServerClaimSummary } from './use-graph-projection.js';
 
@@ -51,14 +52,14 @@ async function readFinding(client: BrowserClient, intent: TableCompareIntent) {
   return { doc, quote: claim.quote.exact };
 }
 
-async function prepare(client: BrowserClient, intent: TableCompareIntent) {
+async function prepare(client: BrowserClient, intent: TableCompareIntent, rowKey: string) {
   const page = (resource: TableCompareIntent['leftRef']) => client.call('data.page', {
     projectId: intent.projectId, resource, offset: 0, limit: noteUpdateRows,
   });
   const [{ doc, quote }, left, right] = await Promise.all([
     readFinding(client, intent), page(intent.leftRef), page(intent.rightRef),
   ]);
-  return { doc, quote, ...proposeNoteUpdate(doc.content, quote, left, right) };
+  return { doc, quote, ...proposeNoteUpdate(doc.content, quote, left, right, rowKey) };
 }
 
 /** Pure proposal view handling exact (-0.0 === 0), rounded (actual preserved), and changed matches honestly. */
@@ -119,12 +120,12 @@ export function NoteUpdateProposalView({
           </li>
         ))}
       </ul>
-      <p>{proposal.preview}</p>
+      <p>{plainText(proposal.preview)}</p>
       {hasChanges ? (
         <div>
+          <span className="note-update-scope">{uiText("Only numbers will change. Check the method and interpretation separately.")}</span>
           <button className="primary" disabled={busy} onClick={onApply}>{uiText("Apply to notes")}</button>
           <button disabled={busy} onClick={onCancel}>{uiText("Cancel")}</button>
-          <span>{uiText("Check each match. Only the numbers will change.")}</span>
         </div>
       ) : (
         <div role="status">
@@ -136,14 +137,24 @@ export function NoteUpdateProposalView({
   );
 }
 
-export function NoteUpdate({ client, intent }: { client: BrowserClient; intent: TableCompareIntent }) {
+export function NoteUpdate({ client, intent, rowKey, canChoose }: {
+  client: BrowserClient; intent: TableCompareIntent; rowKey: string | null; canChoose: boolean;
+}) {
   const [proposal, setProposal] = useState<Awaited<ReturnType<typeof prepare>> | null>(null);
   const [busy, setBusy] = useState(false), [saved, setSaved] = useState(false), [error, setError] = useState('');
+  if (!rowKey) return <section className="note-update" aria-label={uiText("Update finding")}>
+    <p role="status">{canChoose
+      ? uiText("Choose a match key above to review the numbers in Project notes.")
+      : uiText("No common row key. Check the values in Project notes directly.")}</p>
+  </section>;
   const review = async () => {
     setBusy(true);
     setError('');
-    try { setProposal(await prepare(client, intent)); }
-    catch (e) { setError(e instanceof Error ? e.message : uiText("Open Project notes to review the finding.")); }
+    try { setProposal(await prepare(client, intent, rowKey)); }
+    catch (e) {
+      setError(e instanceof NoteUpdateError ? uiText(e.label, noteUpdateRows)
+        : e instanceof Error ? e.message : uiText("Open Project notes to review the finding."));
+    }
     finally { setBusy(false); }
   };
   const apply = async () => {

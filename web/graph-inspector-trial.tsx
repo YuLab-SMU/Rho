@@ -872,6 +872,9 @@ export function ClaimCognitiveInspector({
   const memberTrial = useMemo(() => (trialActive ? trialEvaluation.members.find(m => m.claimId === claim.id) ?? null : null), [trialActive, trialEvaluation, claim.id]);
   const check = claim.consistency;
   const figChecks: FindingFigureMarkCheck[] = check?.figureChecks ?? [];
+  const distribution = analysis.transitions.find(tr =>
+    tr.status === 'computed' && tr.keyBasis === 'unkeyed-distribution'
+    && !tr.targetedRowChanges?.length && tr.summaryLine === analysis.transitionGist);
   const totalClauses = analysis.coveredClauses.length + analysis.uncoveredClauses.length;
   const issues = [...new Set([...(check?.problems ?? []), ...(check?.incompleteReasons ?? [])])];
 
@@ -893,7 +896,12 @@ export function ClaimCognitiveInspector({
         <ul>{analysis.roundedFields.map(r => <li key={r.field}><code>{r.field}</code>: <span>{r.reported}</span> {uiText("reported")} vs <code>{r.actual}</code> {uiText("actual")}</li>)}</ul>
       </div>}
     </section>
-    {analysis.transitionGist && <section className="gi-ci-block gi-transition-gist" data-ci-section="transition-summary"><small className="gi-step-kicker">{uiText("Observed difference")}</small><p>{analysis.transitionGist}</p></section>}
+    {analysis.transitionGist && <section className="gi-ci-block gi-transition-gist" data-ci-section="transition-summary">
+      <small className="gi-step-kicker">{distribution ? uiText("Column summaries · rows not matched") : uiText("Observed difference")}</small>
+      <p>{analysis.transitionGist}</p>
+      {distribution?.keyFallbackReason === 'multiple-candidates' &&
+        <p>{uiText("To check individual rows, choose a match key in Compare versions.")}</p>}
+    </section>}
     {check && (check.fields.length > 0 || check.declarations.length > 0 || figChecks.length > 0 || issues.length > 0) && <section className="gi-ci-block" data-ci-section="checks">
       <div className="gi-ci-section-head">
         <small className="gi-step-kicker">{uiText("Itemized checks")}</small>

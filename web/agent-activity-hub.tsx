@@ -3,7 +3,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { ConnectSummary, ExternalOperationItem } from '../src/connection-activity.js';
 import { shortFileName } from '../src/connection-activity.js';
 import { conversationAgentName, workAgent } from '../src/external-work.js';
-import type { StudioAgentsSummary } from '../src/studio-agents.js';
+import type { StudioAgentFileRef, StudioAgentsSummary } from '../src/studio-agents.js';
 import type { AgentNow } from './agent-now.js';
 import { money, tokens } from './agent-manage.js';
 import { AgentActivity } from './agent-activity.js';
@@ -32,7 +32,7 @@ export interface UnifiedSessionFile {
   path: string;
   verb: string;
   live: boolean;
-  outcome: 'returned' | 'rejected';
+  outcome: StudioAgentFileRef['outcome'];
 }
 
 export interface UnifiedAgentSession {
@@ -75,7 +75,7 @@ export interface UnifiedFeedEvent {
   verb: string;
   detail: string;
   filePath: string | null;
-  outcome: 'live' | 'ok' | 'rejected';
+  outcome: 'live' | 'ok' | 'rejected' | 'failed' | 'unknown';
   source: 'api' | 'session';
 }
 
@@ -202,7 +202,7 @@ export function buildUnifiedAgentSessions({
         path: f.path,
         verb: f.verb,
         live: f.outcome === 'requested',
-        outcome: f.outcome === 'rejected' ? 'rejected' : 'returned',
+        outcome: f.outcome,
       });
     }
     for (const f of studioItem?.files ?? []) {
@@ -275,7 +275,7 @@ export function buildUnifiedAgentSessions({
         path: f.path,
         verb: f.verb,
         live: f.outcome === 'requested',
-        outcome: f.outcome === 'rejected' ? 'rejected' : 'returned',
+        outcome: f.outcome,
       });
     }
     for (const f of studioItem?.files ?? []) {
@@ -424,7 +424,7 @@ export function buildUnifiedFeed({
           verb: file.verb,
           detail: shortFileName(file.path),
           filePath: file.path,
-          outcome: file.outcome === 'rejected' ? 'rejected' : file.live ? 'live' : 'ok',
+          outcome: file.outcome === 'requested' ? 'live' : file.outcome === 'returned' ? 'ok' : file.outcome,
           source: 'session',
         });
       }
@@ -652,7 +652,7 @@ export function AgentActivityHub({
                 key={file.path}
                 type="button"
                 role="listitem"
-                className={'aah-file-chip' + (file.live ? ' is-live' : '') + (file.outcome === 'rejected' ? ' is-rejected' : '')}
+                className={'aah-file-chip' + (file.live ? ' is-live' : '') + (file.outcome === 'rejected' || file.outcome === 'failed' ? ' is-rejected' : '')}
                 title={`${file.verb}: ${file.path}`}
                 onClick={() => tools?.open(file.path)}
               >
@@ -922,7 +922,8 @@ export function AgentActivityHub({
                   )}
                 </span>
                 <span className={'aah-feed-outcome is-' + ev.outcome}>
-                  {ev.outcome === 'live' ? uiText("Live") : ev.outcome === 'rejected' ? uiText("Refused") : uiText("OK")}
+                  {ev.outcome === 'live' ? uiText("Live") : ev.outcome === 'rejected' ? uiText("Unsuccessful")
+                    : ev.outcome === 'failed' ? uiText("Failed") : ev.outcome === 'unknown' ? uiText("Unknown") : uiText("OK")}
                 </span>
                 {ev.conversationId && tools && (
                   <button type="button" className="aah-feed-open" title={ev.sessionTitle} onClick={() => tools.conversation(ev.conversationId!)}>

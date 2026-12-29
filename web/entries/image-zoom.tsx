@@ -3,8 +3,8 @@ import { uiText } from '../i18n/messages.js';
 
 export type ImageScale = 'fit' | number;
 
-export function ImageZoom({ scale, rendered, onChange }: {
-  scale: ImageScale; rendered: number; onChange: (scale: ImageScale) => void;
+export function ImageZoom({ scale, rendered, onChange, inspecting }: {
+  scale: ImageScale; rendered: number; inspecting?: boolean; onChange: (scale: ImageScale) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const percent = (scale === 'fit' ? rendered : scale) * 100;
@@ -14,7 +14,7 @@ export function ImageZoom({ scale, rendered, onChange }: {
     onChange(Math.max(1, Math.min(800, next)) / 100);
   };
   const hint = uiText("Enter 1–800% or use Ctrl/⌘ + mouse wheel over the image");
-  return <span className="segmented image-zoom" role="group" aria-label={uiText("Figure size")}>
+  return <span className="segmented image-zoom" data-sticky-pin={inspecting || undefined} role="group" aria-label={uiText("Figure size")}>
     <button aria-pressed={scale === 'fit'} onClick={() => onChange('fit')}>{uiText("Fit")}</button>
     <button className="zoom-step" aria-label={uiText("Zoom out")} title={uiText("Zoom out")} disabled={percent <= 1} onClick={() => step(-1)}>−</button>
     <label title={hint}>

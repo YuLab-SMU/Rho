@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { studioMessages } from '../dist/studio-chapters.js';
 import { buildWorkGraph } from '../dist/work-graph.js';
-import { replayParts, visitSummary } from '../dist/studio-replay.js';
+import { rejectedMoments, replayParts, visitSummary } from '../dist/studio-replay.js';
 import { conversationMarks } from '../dist/timeline-events.js';
 
 const graph = { nodes: [], events: [] };
@@ -105,4 +105,14 @@ test('a command and its following narration can share a millisecond without movi
   turn.steps[5].at = stamp(30);
   const before = replayParts(studioMessages(turns), graph, [], [], [], null);
   assert.equal(before.find(p => p.message?.text === 'Reported').uses[0].code, 'node panel.js');
+});
+
+test('rejected steps are replay stops at receipt time, never successful reads or duplicate command failures', () => {
+  const step = { kind: 'tool', tool: 'Read', detail: 'results/may.csv', outcome: 'rejected',
+    at: new Date(123).toISOString(), outcomeAt: new Date(456).toISOString() };
+  const turn = { id: 't', steps: [step, { ...step, outcome: 'returned' }, { ...step, outcome: 'unknown' },
+    { ...step, tool: 'Bash', exitCode: 1 }, { ...step, outcomeAt: 'invalid' }] };
+  const stops = rejectedMoments([{ conversationId: 'a', turn }, { conversationId: 'b', turn }]);
+  assert.deepEqual(stops.map(s => [s.at, s.file]), [[456, 'may.csv'], [456, 'may.csv']]);
+  assert.notEqual(stops[0].key, stops[1].key);
 });

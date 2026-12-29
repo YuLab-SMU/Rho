@@ -76,14 +76,17 @@ export function useAgentSessionsNow(
   client: BrowserClient,
   snapshot: WorkspaceSnapshot | null,
   outside: RhoOutput<'agent.sessions.list'>['sessions'] = [],
-): { primary: AgentNow | null; all: AgentNow[] } {
+): { primary: AgentNow | null; all: AgentNow[]; runningCount: number; pendingCount: number } {
   const list = useMemo(() => workSessions(snapshot?.conversations ?? [], outside), [snapshot?.conversations, outside]);
-  // Track all concurrently running conversations (up to MAX_TRACKED_RUNNING), else the latest completed one.
+  // Bound turn reads, but keep a pending choice in view even after newer
+  // sessions report progress. Session totals come from the existing list.
+  const running = useMemo(() => list.filter(s => s.state === 'running'), [list]);
   const tracked = useMemo(() => {
-    const sorted = [...list].sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || b.lastAt.localeCompare(a.lastAt));
-    const running = sorted.filter(s => s.state === 'running').slice(0, MAX_TRACKED_RUNNING);
-    return running.length > 0 ? running : sorted.slice(0, 1);
-  }, [list]);
+    const recent = (a: typeof list[number], b: typeof list[number]) => b.lastAt.localeCompare(a.lastAt);
+    if (!running.length) return [...list].sort(recent).slice(0, 1);
+    return [...running].sort((a, b) => Number(!!b.owned?.waitingPermission) - Number(!!a.owned?.waitingPermission) || recent(a, b))
+      .slice(0, MAX_TRACKED_RUNNING).sort(recent);
+  }, [list, running]);
 
   const [reads, setReads] = useState<Record<string, { version: string; turn: GraphTurn | null }>>({});
   const readsRef = useRef(reads);
@@ -118,16 +121,17 @@ export function useAgentSessionsNow(
   }, [client, projectId, trackedKey]);
 
   return useMemo(() => {
-    if (!snapshot || !tracked.length) return { primary: null, all: [] };
+    if (!snapshot || !tracked.length) return { primary: null, all: [], runningCount: 0, pendingCount: 0 };
     const all: AgentNow[] = [];
     for (const item of tracked) {
       const entry = reads[`${snapshot.project.id}:${item.id}`];
       const built = buildAgentNow(item, entry?.turn, snapshot);
       if (built) all.push(built);
     }
-    const primary = all[0] ?? null;
-    return { primary, all };
-  }, [snapshot, tracked, reads]);
+    const pending = new Set(running.filter(s => s.owned?.waitingPermission).map(s => s.id));
+    for (const session of all) if (session.waiting) pending.add(session.conversationId);
+    return { primary: all[0] ?? null, all, runningCount: running.length, pendingCount: pending.size };
+  }, [snapshot, tracked, reads, running]);
 }
 
 export function useAgentNow(client: BrowserClient, snapshot: WorkspaceSnapshot | null, outside: RhoOutput<'agent.sessions.list'>['sessions'] = []): AgentNow | null {

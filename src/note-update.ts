@@ -47,30 +47,44 @@ export function decimal(value: Cell): string | null {
   return parsed.kind === 'number' ? formatCanonicalNumeric(parsed) : null;
 }
 
-function alignedRows(left: Page, right: Page) {
+export class NoteUpdateError extends Error {
+  constructor(readonly label:
+    | 'Review complete tables of up to {0} rows here. For larger or partial tables, edit the notes directly.'
+    | 'The rows or columns changed. Review the finding in Project notes.'
+    | 'No single stable row key. Check the matches and edit Project notes directly.'
+    | 'Cannot locate one exact finding in Project notes.'
+    | 'Some values cannot be matched uniquely. Check the table and edit Project notes directly.'
+    | 'No numeric changes could be matched to this finding. Review the wording in Project notes.',
+  ) { super(label.replace('{0}', String(noteUpdateRows))); }
+}
+
+function alignedRows(left: Page, right: Page, selectedKey?: string) {
   const columns = left.columns.map(c => c.name);
   if ([left, right].some(p => p.offset !== 0 || p.more || !p.rows.length || p.rows.length !== p.total || p.total > noteUpdateRows)) {
-    throw new Error('Review complete tables of up to ' + noteUpdateRows + ' rows here. For larger or partial tables, edit the notes directly.');
+    throw new NoteUpdateError('Review complete tables of up to {0} rows here. For larger or partial tables, edit the notes directly.');
   }
   const names = new Set(columns);
   if (names.size !== columns.length || right.columns.length !== names.size || !right.columns.every(c => names.delete(c.name))
       || left.rows.length !== right.rows.length || left.entityKey !== right.entityKey) {
-    throw new Error('The rows or columns changed. Review the finding in Project notes.');
+    throw new NoteUpdateError('The rows or columns changed. Review the finding in Project notes.');
   }
   const keys = columns.filter(name => {
+    // An explicit match can resolve ambiguity, never override a declared key
+    // or bypass a bijection check over both complete snapshots.
+    if (selectedKey !== undefined && name !== selectedKey) return false;
     if (left.entityKey && name !== left.entityKey) return false;
     const values = new Set(left.rows.map(r => r[name]));
     return values.size === left.total && right.rows.every(r => String(r[name] ?? '').trim() && values.delete(r[name]));
   });
-  if (keys.length !== 1) throw new Error('No single stable row key. Check the matches and edit Project notes directly.');
+  if (keys.length !== 1) throw new NoteUpdateError('No single stable row key. Check the matches and edit Project notes directly.');
   const key = keys[0]!;
   return { key, columns, current: new Map(right.rows.map(row => [row[key], row])) };
 }
 
-export function proposeNoteUpdate(content: string, quote: string, left: Page, right: Page) {
+export function proposeNoteUpdate(content: string, quote: string, left: Page, right: Page, selectedKey?: string) {
   const start = content.indexOf(quote);
-  if (!quote || start < 0 || content.lastIndexOf(quote) !== start) throw new Error('Cannot locate one exact finding in Project notes.');
-  const { key, columns, current } = alignedRows(left, right);
+  if (!quote || start < 0 || content.lastIndexOf(quote) !== start) throw new NoteUpdateError('Cannot locate one exact finding in Project notes.');
+  const { key, columns, current } = alignedRows(left, right, selectedKey);
   type Match = { row: string; column: string; leftValue: string | number; value: Cell; canonical: string };
   const cells = new Map<string, Match | null>();
   const allNumericCells: Match[] = [];
@@ -91,7 +105,7 @@ export function proposeNoteUpdate(content: string, quote: string, left: Page, ri
   const prose = quote.replace(/\[[^\[\]\n]*\]\([^()\n]+\)/g, link => ' '.repeat(link.length));
   const numbers = /(?<!\S)[+-]?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?=[.,;:!?]?(?:\s|$))/g;
   const ambiguous = 'Some values cannot be matched uniquely. Check the table and edit Project notes directly.';
-  if (/[\d\x60<>\[\]\\\n]/.test(prose.replace(numbers, ''))) throw new Error(ambiguous);
+  if (/[\d\x60<>\[\]\\\n]/.test(prose.replace(numbers, ''))) throw new NoteUpdateError(ambiguous);
   const seenNumbers = new Set<string>();
   const seenCells = new Set<string>();
   const changes: NoteUpdateChange[] = [];
@@ -99,7 +113,7 @@ export function proposeNoteUpdate(content: string, quote: string, left: Page, ri
   for (const token of prose.matchAll(numbers)) {
     const original = token[0];
     const number = decimal(original);
-    if (number === null) throw new Error(ambiguous);
+    if (number === null) throw new NoteUpdateError(ambiguous);
     let cell: Match | null | undefined;
     if (cells.has(number)) {
       cell = cells.get(number);
@@ -116,7 +130,7 @@ export function proposeNoteUpdate(content: string, quote: string, left: Page, ri
     if (!cell || seenNumbers.has(number) || seenCells.has(cellKey)
         || (typeof rightValue !== 'string' && typeof rightValue !== 'number')
         || decimal(rightValue) === null) {
-      throw new Error(ambiguous);
+      throw new NoteUpdateError(ambiguous);
     }
     seenNumbers.add(number);
     seenCells.add(cellKey);
@@ -140,12 +154,12 @@ export function proposeNoteUpdate(content: string, quote: string, left: Page, ri
       });
       continue;
     }
-    if (cmp.status !== 'conflict') throw new Error(ambiguous);
+    if (cmp.status !== 'conflict') throw new NoteUpdateError(ambiguous);
     const insert = String(rightValue);
     changes.push({ from, to, insert, original, row: cell.row, column: cell.column });
     matches.push({ from, to, row: cell.row, column: cell.column, original, actual: insert, status: 'changed' });
   }
-  if (!matches.length) throw new Error('No numeric changes could be matched to this finding. Review the wording in Project notes.');
+  if (!matches.length) throw new NoteUpdateError('No numeric changes could be matched to this finding. Review the wording in Project notes.');
   let preview = quote;
   for (const change of [...changes].reverse()) {
     preview = preview.slice(0, change.from - start) + change.insert + preview.slice(change.to - start);

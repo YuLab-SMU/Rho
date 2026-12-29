@@ -1,9 +1,22 @@
-import { displayCommand, segments } from './conversation-presentation.js';
+import { displayCommand, segments, toolActivity } from './conversation-presentation.js';
 import type { RhoOutput } from './contracts/contract.generated.js';
 import type { StudioMessage } from './studio-chapters.js';
 import type { StudioFile, StudioVersion } from './studio-layout.js';
 import type { EventMark } from './timeline-events.js';
-import type { GraphNode, WorkGraph } from './work-graph.js';
+import type { GraphNode, GraphTurn, WorkGraph } from './work-graph.js';
+
+// A rejected call does not establish a graph dependency. Keep its receipt
+// available for playback without making the requested resource a graph input.
+export function rejectedMoments(turns: readonly GraphTurn[]) {
+  return turns.flatMap(({ conversationId, turn }) => turn.steps.flatMap((step, index) => {
+    if (step.kind !== 'tool' || step.outcome !== 'rejected') return [];
+    const at = Date.parse(step.outcomeAt ?? step.at);
+    const activity = toolActivity(step, null);
+    if (!Number.isFinite(at) || activity.outcome !== 'rejected') return [];
+    const file = activity.targetKind === 'path' ? activity.target?.split(/[\\/]/).at(-1) : undefined;
+    return [{ key: 'rejected:' + JSON.stringify([conversationId, turn.id, index]), at, file }];
+  }));
+}
 
 type Cell = RhoOutput<'kernel.read'>['cells'][number];
 export interface ReplayUse {

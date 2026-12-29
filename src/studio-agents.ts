@@ -29,7 +29,7 @@ export interface StudioAgentFileRef {
   documentId?: string;
   verb: string;
   live: boolean;
-  outcome: 'returned' | 'rejected';
+  outcome: 'returned' | 'rejected' | 'requested' | 'failed' | 'unknown';
   at: string | null;
 }
 
@@ -174,13 +174,15 @@ function sessionFiles(session: RunningSessionNow): StudioAgentFileRef[] {
     // While the turn is running, only the actively in-flight file (or the single newest file if
     // the Agent is now thinking after reading/editing it) counts as live on a workspace tab.
     const isLatest = f.key === latestKey;
-    const isActiveFile = session.running && (f.outcome === 'requested' || (!hasRequested && isLatest));
-    const inFlight = session.running && f.outcome === 'requested';
+    const outcome = f.outcome === 'denied' ? 'rejected'
+      : f.outcome === 'failed' || f.outcome === 'rejected' || f.outcome === 'requested' || f.outcome === 'returned' ? f.outcome : 'unknown';
+    const inFlight = session.running && outcome === 'requested';
+    const isActiveFile = inFlight || (session.running && !session.waiting && !hasRequested && isLatest && outcome === 'returned');
     out.push({
       path: f.path,
       verb: sessionVerb(f.action, inFlight),
       live: isActiveFile,
-      outcome: f.outcome === 'failed' || f.outcome === 'denied' ? 'rejected' : 'returned',
+      outcome,
       at: session.lastAt ?? null,
     });
     if (out.length >= 6) break;
