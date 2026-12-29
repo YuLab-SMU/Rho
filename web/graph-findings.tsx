@@ -120,8 +120,11 @@ export function ClaimStatusBadge({ badge }: { badge: ClaimBadgeInfo }) {
   } else {
     label = uiText("Unchecked" as UiMessage);
   }
+  const scopeTitle = badge.tone === 'checked-scoped'
+    ? uiText("Numeric values match the cited file; study design and upstream preprocessing are unchecked." as UiMessage)
+    : undefined;
   return (
-    <span className="finding-status-badge" data-badge-tone={badge.tone} data-status={badge.tone} style={BADGE_STYLES[badge.tone]}>
+    <span className="finding-status-badge" data-badge-tone={badge.tone} data-status={badge.tone} title={scopeTitle} style={BADGE_STYLES[badge.tone]}>
       {label}
     </span>
   );

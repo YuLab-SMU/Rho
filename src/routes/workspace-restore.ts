@@ -1,4 +1,5 @@
 import { metadata, storesMetadata } from '../storage/metadata.js';
+import { MCP_SESSION_WHERE } from '../external-work.js';
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import type { Principal, Project } from '../state.js';
 import type { PreparedRestore, Workspace } from '../workspace.js';
@@ -25,6 +26,7 @@ export interface RestoreExternalSession {
   title?: string;
   state: string;
   lastAt: string;
+  where?: string;
   open?: { where: string; since?: string; pid?: number } | null;
   conversationId?: string;
 }
@@ -119,7 +121,11 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
 
         // --- Gate G1 (Hard, non-overridable): External active sessions, orphans & pending Core ops ---
         const externalList = agentSessions ? (await agentSessions(p).catch(() => ({ sessions: [] }))).sessions : [];
-        const heldExternalSessions = externalList.filter(s => Boolean(s.open) || (!s.conversationId && s.state === 'running'));
+        // MCP-projected entries represent short-lived CLI/RPC calls unless `open` confirms a live persistent MCP connection;
+        // recent completed RPC mutations are enforced by Gate G2 (`recent_external_write`), not a hard Gate G1 lock.
+        const heldExternalSessions = externalList.filter(s =>
+          Boolean(s.open) || (!s.conversationId && s.where !== MCP_SESSION_WHERE && s.state === 'running'),
+        );
         const connectedExternalAcp = (readExternalAcp?.(p)?.sessions ?? []).filter(
           s => s.connected || (Number.isFinite(Date.parse(s.heartbeatAt)) && nowMs - Date.parse(s.heartbeatAt) < Math.max(quiescentWindowMs, 15_000)),
         );

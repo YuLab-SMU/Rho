@@ -16,7 +16,7 @@ import * as evidence from './handlers/evidence.js';
 import * as capture from './handlers/capture.js';
 import * as data from './handlers/data.js';
 import * as interaction from './handlers/interaction.js';
-import * as annotation from './handlers/annotation.js';
+import { annotations } from './handlers/annotation.js';
 import * as document from './handlers/document.js';
 import * as binding from './handlers/binding.js';
 import * as feedback from './handlers/feedback.js';
@@ -47,7 +47,7 @@ export const handlers = {
   ...capture,
   ...data,
   ...interaction,
-  ...annotation,
+  annotations,
   ...document,
   ...binding,
   ...feedback,

@@ -3,7 +3,7 @@ import { ConnectionsButton } from './graph-connections.js';
 import { getLanguage } from './i18n/index.js';
 import { uiLocale, uiText } from './i18n/messages.js';
 import { type Target, stepName, fileIcon, lineName, levelLabel, fileLabel, workIcon, askEnd, took, plural, stepIcon, talkId, dayOf, daysOf, outcomes, atEnd, touchLabel, fileAction } from './graph-text.js';
-import { type WorkLayers, ancestors, isNotes, type WorkNode, type Touch, lineFiles, flows, talksOf, type Talk, type Claim, support } from '../src/work-layers.js';
+import { type WorkLayers, ancestors, isNotes, type WorkNode, type Touch, lineFiles, lineCoordination, lineExploration, flows, talksOf, type Talk, type Claim, support } from '../src/work-layers.js';
 import type { WorkGraph as Graph, GraphTurn, GraphNode } from '../src/work-graph.js';
 import type { Holds } from '../src/file-describer.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -108,10 +108,10 @@ export interface InspectorReplayBanner {
 
 // The person's own place to read what is chosen: a level of the work with what it holds, a step's
 // record as it was kept, a file with its kept version, or a statement with what it rests on.
-export function Inspector({ target, layers, open, process, turns, notesText, holds, newest, waiting, serverClaim, client, snapshot, principalId, workspace, cursor, agentOf, replayBanner, cognitive, onStudio, onAgent, onSelect, onToggleLine, onOpenAll, onClose }: {
+export function Inspector({ target, layers, open, process, turns, notesText, holds, newest, waiting, serverClaim, client, snapshot, principalId, workspace, cursor, agentOf, replayBanner, cognitive, onStudio, onAgent, onSelect, onToggleLine, onOpenAll, onDrillSwimlane, onClose }: {
   target: Target; layers: WorkLayers; open: ReadonlySet<string>; process: Graph; turns: GraphTurn[]; notesText: string; holds: (path: string) => Holds | undefined; newest: (path: string) => GraphNode | undefined; waiting?: NonNullable<GraphNode['waiting']>; serverClaim?: ServerClaimSummary;
   client: BrowserClient; snapshot: WorkspaceSnapshot; principalId?: string; workspace: () => string; cursor: number | null; agentOf: (conversationId: string) => string | undefined; replayBanner?: InspectorReplayBanner | null; cognitive?: CognitiveInspectorBridge;
-  onStudio: (compositionId: string, viewId?: string) => void; onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; onToggleLine: (id: string, wanted?: boolean) => void; onOpenAll: (id: string) => void; onClose: () => void;
+  onStudio: (compositionId: string, viewId?: string) => void; onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; onToggleLine: (id: string, wanted?: boolean) => void; onOpenAll: (id: string) => void; onDrillSwimlane?: (path?: string) => void; onClose: () => void;
 }) {
   const shell = useContext(ShellContext);
   const mapNotes = useContext(MapNotes);
@@ -232,7 +232,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
       {!writeGate.disableWrites && noteId && node?.level !== 'line' && <NotePanel id={noteId} hideDirectMilestone={Boolean(directMilestone)} onAgent={onAgent} select={onSelect} />}
       {!writeGate.disableWrites && waiting && <Choice key={waiting.permission} waiting={waiting} client={client} projectId={snapshot.project.id} />}
       {talk && <TalkSaid talk={talk} layers={layers} onAgent={onAgent} link={link} fileLink={fileLink} />}
-      {node?.level === 'line' && <LineSaid node={node} layers={layers} isOpen={open.has(node.id)} onToggle={() => onToggleLine(node.id)} onSelect={onSelect} onOpenAll={onOpenAll} onAgent={onAgent} link={link} notePanel={!writeGate.disableWrites && noteId ? <NotePanel id={noteId} hideDirectMilestone={Boolean(directMilestone)} onAgent={onAgent} select={onSelect} /> : null} />}
+      {node?.level === 'line' && <LineSaid node={node} layers={layers} isOpen={open.has(node.id)} onToggle={() => onToggleLine(node.id)} onSelect={onSelect} onOpenAll={onOpenAll} onAgent={onAgent} onDrillSwimlane={onDrillSwimlane} link={link} notePanel={!writeGate.disableWrites && noteId ? <NotePanel id={noteId} hideDirectMilestone={Boolean(directMilestone)} onAgent={onAgent} select={onSelect} /> : null} />}
       {node?.level === 'ask' && <section className="graph-said"><p className="graph-question">{node.text}</p>
         <p className="graph-facts">{[node.agent, askEnd(node), took(node) && (uiText("took") + " ") + took(node), plural(node.steps, 'recorded step')].filter(Boolean).join(' · ')}</p>
         {node.answer && <div className="graph-answer"><AgentMarkdown text={node.answer} streaming={node.state === 'running'} /></div>}
@@ -320,17 +320,23 @@ function FactStrip({ items, label }: { items: Array<{ text: string; tone?: 'bad'
   </p>;
 }
 
-function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent, link, notePanel }: { node: WorkNode; layers: WorkLayers; isOpen: boolean; onToggle: () => void; onSelect: (id: string) => void; onOpenAll: (id: string) => void; onAgent: (conversationId?: string) => void; link: (id: string, icon: IconName, text: string, note?: string) => ReactNode; notePanel?: ReactNode }) {
+function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent, onDrillSwimlane, link, notePanel }: { node: WorkNode; layers: WorkLayers; isOpen: boolean; onToggle: () => void; onSelect: (id: string) => void; onOpenAll: (id: string) => void; onAgent: (conversationId?: string) => void; onDrillSwimlane?: (path?: string) => void; link: (id: string, icon: IconName, text: string, note?: string) => ReactNode; notePanel?: ReactNode }) {
   const claims = layers.claims.filter(c => c.line === node.id), files = lineFiles(layers, node.id), todos = node.section?.statements.filter(s => s.kind === 'todo') ?? [];
+  const coord = lineCoordination(layers, node.id);
+  const explore = lineExploration(layers, node.id);
   const into = flows(layers).filter(f => f.to === node.id), out = flows(layers).filter(f => f.from === node.id), talks = talksOf(layers, node.id);
   const facts: Array<{ text: string; tone?: 'bad' | 'accent' }> = [
     { text: plural(node.steps, 'step') },
   ];
   if (files.made.length > 0) facts.push({ text: uiText("{0} {1} made", files.made.length, files.made.length === 1 ? uiText("file") : uiText("files")) });
   if (claims.length > 0) facts.push({ text: plural(claims.length, 'claim') });
+  if (coord.conflicts > 0) facts.push({ text: coord.conflicts === 1 ? uiText("1 conflict") : uiText("{0} conflicts", coord.conflicts), tone: 'bad' });
+  if (coord.takeovers > 0) facts.push({ text: uiText("Takeover"), tone: 'accent' });
   if (node.failed > 0) facts.push({ text: uiText("{0} failed", node.failed), tone: 'bad' });
   else facts.push({ text: daysOf(node.start, node.end) });
   if (node.agents?.length) facts.push({ text: node.agents.join(', ') });
+  const hasCoord = coord.writes > 0 || coord.conflicts > 0 || coord.blockedHandoffs > 0 || coord.takeovers > 0;
+  const hasExplore = explore.runSteps > 0 || explore.failedSteps > 0 || explore.scratchPaths.length > 0 || explore.discardedOutputs.length > 0;
   void onSelect;
   return <section className="graph-said">
     <FactStrip items={facts} label={uiText("Line metrics")} />
@@ -339,10 +345,32 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
     )}
     <div className="graph-actions">
       <button onClick={onToggle}><Icon name="layout" size={13} />{isOpen ? uiText("Collapse on canvas") : uiText("Expand on canvas")}</button>
+      {hasCoord && onDrillSwimlane && <button onClick={() => onDrillSwimlane(coord.latestConflictPath ?? coord.latestHandoffPath ?? undefined)}><Icon name="clock" size={13} />{uiText("Inspect in Swimlane")}</button>}
       {node.steps > 0 && <button onClick={() => onOpenAll(node.id)}><Icon name="list" size={13} />{uiText("Show every step")}</button>}
       {node.conversations?.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) && <button onClick={() => onAgent(node.conversations!.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')))}><Icon name="prompt" size={13} />{uiText("Conversation")}</button>}
     </div>
     {node.said && <p className="gi-synth-summary">{node.said}</p>}
+    {hasExplore && <details className="gi-disclosure" open={explore.failedSteps > 0 || explore.scratchPaths.length > 0}>
+      <summary>{uiText("Exploration & discarded attempts")}</summary>
+      <div className="gi-disclosure-body">
+        <p className="graph-facts">{uiText("Runs: {0} · Failed: {1} · Scratch/discarded files: {2}", explore.runSteps, explore.failedSteps, explore.discardedOutputs.length)}</p>
+        <p className="muted" style={{ fontSize: 11.5, margin: 0 }}>{uiText("Failed or unretained runs and scratch explorations remain visible here so final deliverables never hide negative branches.")}</p>
+        {explore.discardedOutputs.length > 0 && <ul className="graph-relations">{explore.discardedOutputs.map(p => <li key={p}><code>{p}</code></li>)}</ul>}
+      </div>
+    </details>}
+    {hasCoord && <details className="gi-disclosure" open={coord.conflicts > 0 || coord.blockedHandoffs > 0 || coord.takeovers > 0}>
+      <summary>{uiText("Coordination & handoffs")}</summary>
+      <div className="gi-disclosure-body">
+        <p className="graph-facts">{[
+          coord.writes ? (coord.writes === 1 ? uiText("1 write") : uiText("{0} writes", coord.writes)) : '',
+          coord.conflicts ? (coord.conflicts === 1 ? uiText("1 conflict") : uiText("{0} conflicts", coord.conflicts)) : '',
+          coord.retried ? uiText("{0} retried", coord.retried) : '',
+          coord.blockedHandoffs ? uiText("{0} blocked", coord.blockedHandoffs) : '',
+          coord.takeovers ? uiText("Takeover") : '',
+        ].filter(Boolean).join(' · ')}</p>
+        {coord.contestedPaths.length > 0 && <ul className="graph-relations">{coord.contestedPaths.map(p => link(node.id + '|' + p, fileIcon(layers.artifacts.get(p)?.category ?? null), p, uiText("Contested file")))}</ul>}
+      </div>
+    </details>}
     {notePanel}
     {!node.section && !node.quiet && <p className="muted">{uiText("The notes have no section for this work, so nothing says what was concluded from it.")}</p>}
     {claims.length > 0 && <details className="gi-disclosure" open={claims.length <= 4}><summary>{uiText("Concluded in the notes")} ({claims.length})</summary><div className="gi-disclosure-body"><ul className="graph-relations lg-claims">{claims.map(c => {

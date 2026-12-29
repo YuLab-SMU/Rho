@@ -132,7 +132,7 @@ test('project.paths, project.entries, capability.index scopeHint, and upgrade gr
 
     // 6. Upgrade reconciliation adds project.paths to older default layered-business grants without rotating token.
     const originalConn = JSON.parse(await fs.readFile(grant.connectionFile, 'utf8'));
-    const newerAdditions = new Set(['project.paths', 'layout.template.list', 'layout.template.manage', 'layout.template.market']);
+    const newerAdditions = new Set(['project.paths', 'layout.template.list', 'layout.template.manage', 'layout.template.market', 'resource.write']);
     const strippedMethods = originalConn.methods.filter(m => !newerAdditions.has(m));
     const principalsPath = path.join(stateDir, 'principals.json');
     const principals = JSON.parse(await fs.readFile(principalsPath, 'utf8'));

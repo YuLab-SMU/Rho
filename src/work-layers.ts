@@ -736,6 +736,367 @@ export function links(layers: WorkLayers, open: ReadonlySet<string>, within?: st
 // line that made it earlier when one did; a file it changed is something it made, marked when
 // the line first used it as it found it.
 export interface LineFiles { used: Array<{ path: string; from: string | null; at: number }>; made: Array<{ path: string; existing: boolean; from: string | null; at: number }> }
+
+export interface LineCoordinationStats {
+  writes: number;
+  conflicts: number;
+  retried: number;
+  blockedHandoffs: number;
+  takeovers: number;
+  contestedPaths: string[];
+  latestConflictPath: string | null;
+  latestHandoffPath: string | null;
+}
+
+export interface LineExplorationStats {
+  totalSteps: number;
+  readSteps: number;
+  editSteps: number;
+  runSteps: number;
+  failedSteps: number;
+  scratchPaths: string[];
+  discardedOutputs: string[];
+  unretainedRuns: number;
+}
+
+export type FlowKind = 'artifact' | 'cowrite' | 'conflict' | 'takeover';
+export interface Flow {
+  from: string;
+  to: string;
+  paths: string[];
+  kind?: FlowKind;
+  conflicts?: number;
+  writes?: number;
+  handoffId?: string;
+  reason?: string | null;
+}
+
+interface LineCoordIndex {
+  acceptedByLine: Map<string, Array<{ path: string; at: number }>>;
+  statsByLine: Map<string, LineCoordinationStats>;
+  coordFlows: Flow[];
+}
+
+const coordIndexCache = new WeakMap<WorkLayers, LineCoordIndex>();
+const explorationCache = new WeakMap<WorkLayers, Map<string, LineExplorationStats>>();
+
+function normalizeCoordPath(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  return cleaned || null;
+}
+
+function emptyCoordStats(): LineCoordinationStats {
+  return { writes: 0, conflicts: 0, retried: 0, blockedHandoffs: 0, takeovers: 0, contestedPaths: [], latestConflictPath: null, latestHandoffPath: null };
+}
+
+function isBlockedCoordHandoff(status: string): boolean {
+  return status === 'busy_held' || status === 'offline' || status === 'claim_expired' || status === 'failed';
+}
+
+function buildLineCoordIndex(layers: WorkLayers): LineCoordIndex {
+  const cached = coordIndexCache.get(layers);
+  if (cached) return cached;
+  const acceptedByLine = new Map<string, Array<{ path: string; at: number }>>();
+  const statsByLine = new Map<string, LineCoordinationStats>();
+  const coordFlows: Flow[] = [];
+  const events = layers.coordinationEvents ?? [];
+  if (!events.length) {
+    const empty: LineCoordIndex = { acceptedByLine, statsByLine, coordFlows };
+    coordIndexCache.set(layers, empty);
+    return empty;
+  }
+
+  const bySession = new Map<string, string>();
+  const byToken = new Map<string, string[]>();
+  const lineWindows: Array<{ lineId: string; start: number; end: number; paths: Set<string>; textBlob: string }> = [];
+  const root = layers.nodes.get(layers.root);
+  const normToken = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const addToken = (raw: string | undefined | null, lineId: string) => {
+    if (!raw) return;
+    const t = normToken(raw);
+    if (t.length < 4) return;
+    const list = byToken.get(t) ?? [];
+    if (!list.includes(lineId)) list.push(lineId);
+    byToken.set(t, list);
+  };
+  const registerKey = (raw: string | undefined | null, lineId: string) => {
+    if (!raw) return;
+    bySession.set(raw, lineId);
+    const colon = raw.lastIndexOf(':');
+    if (colon > 0) bySession.set(raw.slice(colon + 1), lineId);
+  };
+  for (const lid of root?.children ?? []) {
+    const line = layers.nodes.get(lid);
+    if (!line) continue;
+    for (const c of line.conversations ?? []) registerKey(c, lid);
+    const paths = new Set<string>();
+    for (const t of layers.touches) if (lineOf(layers, t.work) === lid) paths.add(t.path);
+    // Extract explicit --session-id / --agent slugs from recorded steps and parenthesized role tags from titles.
+    const steps = trajectory(layers, lid);
+    const textParts: string[] = [line.title, line.said ?? ''];
+    for (const s of steps) {
+      const cmd = s.record?.detail ?? s.run?.command ?? '';
+      if (!cmd) continue;
+      textParts.push(cmd);
+      const sm = /--session(?:-id)?\s+["']?([A-Za-z0-9._:-]+)["']?/.exec(cmd);
+      if (sm?.[1]) registerKey(sm[1], lid);
+    }
+    const paren = /\(([^()]{3,40})\)/.exec(line.title);
+    if (paren?.[1]) addToken(paren[1], lid);
+    addToken(line.title, lid);
+    const textBlob = textParts.join('\n').toLowerCase();
+    for (const talk of talksOf(layers, lid)) {
+      registerKey(talk.id, lid);
+      for (const ask of talk.asks) {
+        registerKey(ask.conversationId, lid);
+        if (Number.isFinite(ask.start) && Number.isFinite(ask.end)) {
+          lineWindows.push({ lineId: lid, start: ask.start, end: ask.end, paths, textBlob });
+        }
+      }
+    }
+  }
+  const resolveSession = (id?: string | null, convId?: string | null, agentLabel?: string | null): string | null => {
+    for (const raw of [convId, id]) {
+      if (!raw) continue;
+      const direct = bySession.get(raw);
+      if (direct) return direct;
+      const colon = raw.lastIndexOf(':');
+      if (colon > 0) {
+        const tail = bySession.get(raw.slice(colon + 1));
+        if (tail) return tail;
+      }
+    }
+    // Match role suffix after "·" (e.g. "Codex · Monthly-Stats" -> "monthly stats") or distinct session slug
+    const candidates: string[] = [];
+    if (agentLabel) {
+      const dot = agentLabel.lastIndexOf('·');
+      if (dot >= 0) candidates.push(agentLabel.slice(dot + 1));
+      candidates.push(agentLabel);
+    }
+    if (id && !/^[0-9a-f-]{20,}$/i.test(id)) candidates.push(id);
+    for (const cand of candidates) {
+      const t = normToken(cand);
+      if (t.length < 4 || t === 'codex' || t === 'claude' || t === 'claude code' || t === 'agent') continue;
+      const exact = byToken.get(t);
+      if (exact?.length === 1) return exact[0]!;
+      // Substring match against token map (e.g. "plot builder held" matching "plot builder")
+      const matches = new Set<string>();
+      for (const [tok, lids] of byToken) {
+        if (tok.length >= 5 && (t.includes(tok) || tok.includes(t))) for (const l of lids) matches.add(l);
+      }
+      if (matches.size === 1) return [...matches][0]!;
+      // Match slug directly in recorded step commands/prompt text
+      const blobMatches = new Set<string>();
+      for (const w of lineWindows) if (w.textBlob.includes(cand.toLowerCase())) blobMatches.add(w.lineId);
+      if (blobMatches.size === 1) return [...blobMatches][0]!;
+    }
+    return null;
+  };
+  const resolveByTime = (atMs: number, relPath: string | null): string | null => {
+    if (!Number.isFinite(atMs)) return null;
+    const hits = lineWindows.filter(w => atMs >= w.start - 1500 && atMs <= w.end + 2500);
+    if (!hits.length) return null;
+    if (relPath) {
+      const pathHit = hits.find(h => h.paths.has(relPath));
+      if (pathHit) return pathHit.lineId;
+    }
+    hits.sort((a, b) => Math.abs((a.start + a.end) / 2 - atMs) - Math.abs((b.start + b.end) / 2 - atMs));
+    return hits[0]!.lineId;
+  };
+  const statsFor = (lineId: string): LineCoordinationStats => {
+    let s = statsByLine.get(lineId);
+    if (!s) { s = emptyCoordStats(); statsByLine.set(lineId, s); }
+    return s;
+  };
+
+  const writesByPath = new Map<string, Array<{ lineId: string; kind: 'write-accepted' | 'write-conflict'; at: number; path: string }>>();
+  const conflictTimesByLinePath = new Map<string, number[]>();
+  const flowPriority: Record<FlowKind, number> = { cowrite: 1, artifact: 2, conflict: 3, takeover: 4 };
+  const flowMap = new Map<string, Flow>();
+  const addCoordFlow = (from: string, to: string, kind: FlowKind, relPath: string | null, extra?: { conflicts?: number; writes?: number; handoffId?: string; reason?: string | null }) => {
+    if (from === to) return;
+    const key = from + '>' + to;
+    const existing = flowMap.get(key);
+    if (!existing) {
+      flowMap.set(key, {
+        from,
+        to,
+        paths: relPath ? [relPath] : [],
+        kind,
+        ...(extra?.conflicts ? { conflicts: extra.conflicts } : {}),
+        ...(extra?.writes ? { writes: extra.writes } : {}),
+        ...(extra?.handoffId ? { handoffId: extra.handoffId } : {}),
+        ...(extra?.reason !== undefined ? { reason: extra.reason } : {}),
+      });
+      return;
+    }
+    if (relPath && !existing.paths.includes(relPath)) existing.paths.push(relPath);
+    if (flowPriority[kind] > flowPriority[existing.kind ?? 'artifact']) existing.kind = kind;
+    if (extra?.conflicts) existing.conflicts = (existing.conflicts ?? 0) + extra.conflicts;
+    if (extra?.writes) existing.writes = (existing.writes ?? 0) + extra.writes;
+    if (extra?.handoffId && !existing.handoffId) existing.handoffId = extra.handoffId;
+    if (extra?.reason && !existing.reason) existing.reason = extra.reason;
+  };
+
+  const sorted = [...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const blockedBySourceRef = new Map<string, { targetLine: string; path: string | null; id: string }>();
+  for (const ev of sorted) {
+    const atMs = Date.parse(ev.at);
+    if (ev.kind === 'handoff') {
+      const relPath = normalizeCoordPath(ev.path);
+      const targetLine = resolveSession(ev.targetSessionId, ev.targetConversationId, ev.targetAgent);
+      const reroutedLine = resolveSession(ev.reroutedToSessionId, ev.reroutedToConversationId, ev.reroutedToAgent);
+      if (isBlockedCoordHandoff(ev.status)) {
+        if (targetLine) {
+          const st = statsFor(targetLine);
+          st.blockedHandoffs++;
+          if (relPath) st.latestHandoffPath = relPath;
+          if (ev.sourceRef) blockedBySourceRef.set(ev.sourceRef, { targetLine, path: relPath, id: ev.id });
+        }
+        if (reroutedLine) {
+          const st = statsFor(reroutedLine);
+          st.takeovers++;
+          if (relPath) st.latestHandoffPath = relPath;
+        }
+        if (targetLine && reroutedLine && targetLine !== reroutedLine) {
+          addCoordFlow(targetLine, reroutedLine, 'takeover', relPath, { handoffId: ev.id, reason: ev.reason ?? ev.status });
+        }
+      } else if (ev.status === 'accepted' && (ev.reroutedToSessionId || ev.reroutedToConversationId || ev.reroutedToAgent)) {
+        const prior = ev.sourceRef ? blockedBySourceRef.get(ev.sourceRef) : undefined;
+        const fromLine = targetLine ?? prior?.targetLine ?? null;
+        if (reroutedLine) {
+          const st = statsFor(reroutedLine);
+          st.takeovers++;
+          if (relPath ?? prior?.path) st.latestHandoffPath = relPath ?? prior?.path ?? null;
+        }
+        if (fromLine && reroutedLine && fromLine !== reroutedLine) {
+          addCoordFlow(fromLine, reroutedLine, 'takeover', relPath ?? prior?.path ?? null, { handoffId: ev.id, reason: ev.reason ?? 'takeover' });
+        }
+      }
+      continue;
+    }
+    const relPath = normalizeCoordPath(ev.path);
+    if (!relPath) continue;
+    const lineId = resolveSession(ev.sessionId, null, ev.agent) ?? resolveSession(ev.principalId, null, ev.agent) ?? resolveByTime(atMs, relPath);
+    if (!lineId) continue;
+    const st = statsFor(lineId);
+    const lpKey = lineId + '\n' + relPath;
+    if (ev.kind === 'write-conflict') {
+      st.conflicts++;
+      if (!st.contestedPaths.includes(relPath)) st.contestedPaths.push(relPath);
+      st.latestConflictPath = relPath;
+      const list = conflictTimesByLinePath.get(lpKey) ?? [];
+      list.push(atMs);
+      conflictTimesByLinePath.set(lpKey, list);
+    } else {
+      st.writes++;
+      if (!isNotes(relPath)) {
+        const list = acceptedByLine.get(lineId) ?? [];
+        list.push({ path: relPath, at: atMs });
+        acceptedByLine.set(lineId, list);
+      }
+      const priorConflicts = conflictTimesByLinePath.get(lpKey);
+      if (priorConflicts?.some(t => atMs > t && atMs - t <= 20_000)) {
+        st.retried++;
+        conflictTimesByLinePath.set(lpKey, priorConflicts.filter(t => !(atMs > t && atMs - t <= 20_000)));
+      }
+    }
+    if (!isNotes(relPath)) {
+      const bucket = writesByPath.get(relPath) ?? [];
+      bucket.push({ lineId, kind: ev.kind, at: atMs, path: relPath });
+      writesByPath.set(relPath, bucket);
+    }
+  }
+
+  // Link writers across shared/contested files chronologically without creating cycles.
+  for (const [relPath, seq] of writesByPath) {
+    seq.sort((a, b) => a.at - b.at);
+    const distinctWriters = new Set(seq.map(s => s.lineId));
+    if (distinctWriters.size < 2) continue;
+    let lastAcceptedLine: string | null = null;
+    for (const entry of seq) {
+      if (entry.kind === 'write-conflict') {
+        if (lastAcceptedLine && lastAcceptedLine !== entry.lineId) {
+          addCoordFlow(lastAcceptedLine, entry.lineId, 'conflict', relPath, { conflicts: 1 });
+          const prevStats = statsFor(lastAcceptedLine);
+          if (!prevStats.contestedPaths.includes(relPath)) prevStats.contestedPaths.push(relPath);
+          if (!prevStats.latestConflictPath) prevStats.latestConflictPath = relPath;
+        }
+      } else {
+        if (lastAcceptedLine && lastAcceptedLine !== entry.lineId) {
+          addCoordFlow(lastAcceptedLine, entry.lineId, 'cowrite', relPath, { writes: 1 });
+        }
+        lastAcceptedLine = entry.lineId;
+      }
+    }
+  }
+
+  const result: LineCoordIndex = { acceptedByLine, statsByLine, coordFlows: [...flowMap.values()] };
+  coordIndexCache.set(layers, result);
+  return result;
+}
+
+export function lineCoordination(layers: WorkLayers, lineId: string): LineCoordinationStats {
+  return buildLineCoordIndex(layers).statsByLine.get(lineId) ?? emptyCoordStats();
+}
+
+const SCRATCH_PATH_RE = /(?:^|\/)(?:\.rho\/scratch|scratch|tmp)\//i;
+
+export function lineExploration(layers: WorkLayers, lineId: string): LineExplorationStats {
+  let cache = explorationCache.get(layers);
+  if (!cache) { cache = new Map(); explorationCache.set(layers, cache); }
+  const hit = cache.get(lineId);
+  if (hit) return hit;
+
+  const steps = trajectory(layers, lineId);
+  let readSteps = 0, editSteps = 0, runSteps = 0, failedSteps = 0, unretainedRuns = 0;
+  const scratchSet = new Set<string>();
+  const madeSet = new Set<string>();
+
+  for (const s of steps) {
+    if (s.failed > 0) failedSteps++;
+    const act = s.action ?? '';
+    if (act === 'read' || act === 'search' || act === 'inspect' || act === 'list') readSteps++;
+    else if (act === 'edit' || act === 'write' || act === 'create' || act === 'notes') editSteps++;
+    else if (act === 'execute' || act === 'run' || act === 'kernel' || s.run) {
+      runSteps++;
+      if (s.failed > 0) unretainedRuns++;
+    }
+    const detail = s.record?.detail ?? s.run?.command ?? '';
+    if (detail) {
+      const m = detail.match(/(?:\.rho\/scratch|scratch|tmp)\/[A-Za-z0-9._/-]+/g);
+      if (m) for (const p of m) scratchSet.add(p.replace(/[,;)'"`]+$/, ''));
+    }
+  }
+  for (const t of layers.touches) {
+    if (lineOf(layers, t.work) !== lineId) continue;
+    if (SCRATCH_PATH_RE.test(t.path)) scratchSet.add(t.path);
+    if (t.makes && !isNotes(t.path)) madeSet.add(t.path);
+  }
+  const discardedOutputs: string[] = [];
+  for (const p of madeSet) {
+    const art = layers.artifacts.get(p);
+    if (SCRATCH_PATH_RE.test(p) || (art && !art.exists)) discardedOutputs.push(p);
+  }
+  for (const p of scratchSet) {
+    if (!discardedOutputs.includes(p)) discardedOutputs.push(p);
+  }
+
+  const stats: LineExplorationStats = {
+    totalSteps: steps.length,
+    readSteps,
+    editSteps,
+    runSteps,
+    failedSteps,
+    scratchPaths: [...scratchSet].sort(),
+    discardedOutputs: discardedOutputs.sort(),
+    unretainedRuns,
+  };
+  cache.set(lineId, stats);
+  return stats;
+}
+
 export function lineFiles(layers: WorkLayers, line: string): LineFiles {
   const mine = new Map<string, Touch[]>(), makers = new Map<string, Array<{ at: number; line: string }>>();
   for (const t of layers.touches) {
@@ -744,7 +1105,14 @@ export function lineFiles(layers: WorkLayers, line: string): LineFiles {
     if (t.makes && home) makers.set(t.path, [...(makers.get(t.path) ?? []), { at: t.at, line: home }]);
     if (home === line) mine.set(t.path, [...(mine.get(t.path) ?? []), t]);
   }
+  const coordIndex = buildLineCoordIndex(layers);
+  for (const [lid, writes] of coordIndex.acceptedByLine) {
+    for (const w of writes) {
+      makers.set(w.path, [...(makers.get(w.path) ?? []), { at: w.at, line: lid }]);
+    }
+  }
   const used: LineFiles['used'] = [], made: LineFiles['made'] = [];
+  const seenMade = new Set<string>(), seenUsed = new Set<string>();
   for (const [path, list] of mine) {
     const firstAt = list[0]!.at, from = [...(makers.get(path) ?? [])].reverse().find(m => m.line !== line && m.at <= firstAt)?.line ?? null;
     const maker = list.find(t => t.makes);
@@ -755,18 +1123,103 @@ export function lineFiles(layers: WorkLayers, line: string): LineFiles {
       const recorded = layers.changes.get(ancestors(layers, maker.work).find(id => layers.nodes.get(id)!.level === 'ask') + '\n' + path);
       const readFirst = !recorded && maker.basis === 'reported' && list[0]!.verb === 'read' && list[0]!.at < maker.at;
       made.push({ path, existing: !!from || recorded === 'modified' || readFirst, from, at: maker.at });
+      seenMade.add(path);
     }
-    else used.push({ path, from, at: firstAt });
+    else {
+      used.push({ path, from, at: firstAt });
+      seenUsed.add(path);
+    }
+  }
+  // Include files confirmed written via coordination receipts (`rho file write` / `resource.write`)
+  // even when the Agent's shell command did not emit a separate editor touch.
+  for (const w of coordIndex.acceptedByLine.get(line) ?? []) {
+    if (seenMade.has(w.path)) continue;
+    const from = [...(makers.get(w.path) ?? [])].reverse().find(m => m.line !== line && m.at <= w.at)?.line ?? null;
+    made.push({ path: w.path, existing: Boolean(from || seenUsed.has(w.path)), from, at: w.at });
+    seenMade.add(w.path);
+    if (seenUsed.has(w.path)) {
+      const idx = used.findIndex(u => u.path === w.path);
+      if (idx >= 0) used.splice(idx, 1);
+    }
   }
   return { used: used.sort((a, b) => a.at - b.at), made: made.sort((a, b) => a.at - b.at) };
 }
-// One line of work building on another: the later one used or changed files the earlier one made.
-export interface Flow { from: string; to: string; paths: string[] }
+// One line of work building on another: artifact lineage, shared-file co-writes, CAS conflicts, and handoff takeovers.
 export function flows(layers: WorkLayers): Flow[] {
   const out = new Map<string, Flow>();
+  const adjacency = new Map<string, Set<string>>();
+  const reaches = (src: string, dst: string): boolean => {
+    if (src === dst) return true;
+    const visited = new Set<string>([src]);
+    const queue = [src];
+    while (queue.length) {
+      const cur = queue.shift()!;
+      for (const nxt of adjacency.get(cur) ?? []) {
+        if (nxt === dst) return true;
+        if (!visited.has(nxt)) { visited.add(nxt); queue.push(nxt); }
+      }
+    }
+    return false;
+  };
+  const priority: Record<FlowKind, number> = { cowrite: 1, artifact: 2, conflict: 3, takeover: 4 };
+  const addEdge = (from: string, to: string, kind: FlowKind, paths: string[], extra?: { conflicts?: number; writes?: number; handoffId?: string; reason?: string | null }) => {
+    if (from === to) return;
+    const key = from + '>' + to;
+    const existing = out.get(key);
+    if (existing) {
+      for (const p of paths) if (!existing.paths.includes(p)) existing.paths.push(p);
+      if (priority[kind] > priority[existing.kind ?? 'artifact']) existing.kind = kind;
+      if (extra?.conflicts) existing.conflicts = (existing.conflicts ?? 0) + extra.conflicts;
+      if (extra?.writes) existing.writes = (existing.writes ?? 0) + extra.writes;
+      if (extra?.handoffId && !existing.handoffId) existing.handoffId = extra.handoffId;
+      if (extra?.reason && !existing.reason) existing.reason = extra.reason;
+      return;
+    }
+    // Avoid creating cycles in the topological flow DAG; merge onto reverse edge if one already exists.
+    if (reaches(to, from)) {
+      const rev = out.get(to + '>' + from);
+      if (rev) {
+        for (const p of paths) if (!rev.paths.includes(p)) rev.paths.push(p);
+        if (priority[kind] > priority[rev.kind ?? 'artifact']) rev.kind = kind;
+        if (extra?.conflicts) rev.conflicts = (rev.conflicts ?? 0) + extra.conflicts;
+        if (extra?.writes) rev.writes = (rev.writes ?? 0) + extra.writes;
+      }
+      return;
+    }
+    out.set(key, {
+      from,
+      to,
+      paths: [...new Set(paths)],
+      kind,
+      ...(extra?.conflicts ? { conflicts: extra.conflicts } : {}),
+      ...(extra?.writes ? { writes: extra.writes } : {}),
+      ...(extra?.handoffId ? { handoffId: extra.handoffId } : {}),
+      ...(extra?.reason !== undefined ? { reason: extra.reason } : {}),
+    });
+    let nexts = adjacency.get(from);
+    if (!nexts) { nexts = new Set(); adjacency.set(from, nexts); }
+    nexts.add(to);
+  };
+
+  // 1. High-signal takeovers & conflicts first so they own DAG direction cleanly.
+  const coordFlows = buildLineCoordIndex(layers).coordFlows;
+  for (const cf of coordFlows) {
+    if (cf.kind === 'takeover' || cf.kind === 'conflict') {
+      addEdge(cf.from, cf.to, cf.kind, cf.paths, cf);
+    }
+  }
+  // 2. Artifact lineage: files made by an earlier line and used/updated by a later line.
   for (const to of layers.nodes.get(layers.root)!.children) {
     const files = lineFiles(layers, to);
-    for (const f of [...files.used, ...files.made]) if (f.from) { const key = f.from + '>' + to, flow = out.get(key) ?? { from: f.from, to, paths: [] }; flow.paths.push(f.path); out.set(key, flow); }
+    for (const f of [...files.used, ...files.made]) {
+      if (f.from) addEdge(f.from, to, 'artifact', [f.path]);
+    }
+  }
+  // 3. Remaining chronological co-writes on shared files.
+  for (const cf of coordFlows) {
+    if (cf.kind === 'cowrite') {
+      addEdge(cf.from, cf.to, 'cowrite', cf.paths, cf);
+    }
   }
   return [...out.values()];
 }

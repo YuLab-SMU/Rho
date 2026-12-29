@@ -19,7 +19,7 @@ import { type TimelineChosen, type TimelinePick, Timeline } from './timeline.js'
 import { useImeGuard, isImeComposing } from './platform.js';
 import { ObservationWarning, Inspector } from './graph-inspector.js';
 import { GraphReanchorBanner, useCognitiveInspectorController } from './graph-inspector-trial.js';
-import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, WorkRow, MiniMap, claimCheckStatus, claimCheckLabel } from './graph-canvas.js';
+import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, LINE_PALETTE, WorkRow, MiniMap, claimCheckStatus, claimCheckLabel } from './graph-canvas.js';
 import { Icon } from './icons.js';
 import { claimHistoryNote } from './graph-findings.js';
 import { ReplayUpdateInspector } from './graph-updates.js';
@@ -479,7 +479,17 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
         {loading ? <div className="loading-state" role="status"><span className="loading-dot" /><span>{uiText("Reading what was done…")}</span></div> : <>
           <div className={'graph-world' + (gliding ? ' gliding' : '')} data-zoom={near ? 'near' : 'far'} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, width: scene.width, height: scene.height, '--k': view.k } as CSSProperties}>
             {/* Layer 1: Inter-line flow wires sit BEHIND open frames so they never slice across open steps */}
-            <Wires layer="flow" muted={hasOpenFrames && !focus && cursor === null} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
+            <Wires layer="flow" muted={hasOpenFrames && !focus && cursor === null} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem}
+              onClickWire={w => {
+                if (w.flowKind === 'conflict' || w.flowKind === 'takeover' || w.flowKind === 'cowrite') {
+                  drillSwimlane(w.paths?.[0]);
+                  return;
+                }
+                if (w.paths?.[0]) {
+                  touched.current = true;
+                  setSelected(w.from + '|' + w.paths[0]);
+                }
+              }} />
             {/* Layer 2: Open line frames with airy translucent zone surface */}
             {scene.items.filter(i => i.kind === 'frame').map(item => <Frame key={item.id} item={item} viewport={positions.size ? { x: -view.x / view.k, width: canvasWidth / view.k } : undefined} node={layers.nodes.get(item.ref)!} layers={layers} headline={lines.length === 1 ? mapNotes.inquiry.headline : mapNotes.inquiry.byLine.get(item.ref)?.lead?.title} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replayActive={replayInfo?.lineId === item.id} replaySoft={replayDim(item.id)} selected={selected === item.id} dimmed={!!found && !found.shown.has(item.id) && ![...found.shown].some(id => items.get(id)?.line === item.id)} flag={null}
               onSelect={() => setSelected(selected === item.id ? null : item.id)} onToggle={() => toggle(item.id)} />)}
@@ -553,7 +563,9 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
               if (item.kind === 'line') {
                 const heroFigPath = item.figure ? lineFiles(layers, node.id).made.map(f => f.path).reverse().find(p => hasFigurePreview(p)) : undefined;
                 const heroFigNode = heroFigPath ? (newest(heroFigPath) ?? ({ id: 'f:' + heroFigPath, kind: 'file' as const, title: heroFigPath, at: 0, path: heroFigPath, events: [] } as GraphNode)) : undefined;
-                return <LineCard key={item.id} {...common} node={node} layers={layers} lineInquiry={activeSmartFold ? mapNotes.inquiry.byLine.get(node.id) : undefined} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replay={replayInfo?.lineId === item.id ? replayInfo : null} replaySoft={replayDim(item.id)} figure={heroFigNode} client={client} snapshot={snapshot} near={near} flag={flag(item.id)} waiting={!!waitingWork && liveItem === item.id} onToggle={() => toggle(item.id)} />;
+                const lineIdx = Math.max(0, lines.findIndex(l => l.id === node.id));
+                const lineHue = LINE_PALETTE[lineIdx % LINE_PALETTE.length];
+                return <LineCard key={item.id} {...common} node={node} layers={layers} lineHue={lineHue} lineInquiry={activeSmartFold ? mapNotes.inquiry.byLine.get(node.id) : undefined} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replay={replayInfo?.lineId === item.id ? replayInfo : null} replaySoft={replayDim(item.id)} figure={heroFigNode} client={client} snapshot={snapshot} near={near} flag={flag(item.id)} waiting={!!waitingWork && liveItem === item.id} onToggle={() => toggle(item.id)} onSelectFile={(lid, p) => { touched.current = true; setSelected(lid + '|' + p); }} onDrillSwimlane={drillSwimlane} />;
               }
               const parentNode = node.parent ? layers.nodes.get(node.parent) : undefined;
               const repeatOfParent = node.level === 'step' && node.action === 'say' && parentNode?.level === 'activity' && !!parentNode.said;
@@ -566,6 +578,8 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
             <MiniMap scene={scene} view={view} canvas={canvas} dim={dim} live={replayInfo?.activeItemId ?? liveItem} moves={moves} onMove={setView} />
             {keyOpen && <div className="graph-key-list" role="dialog" aria-label={uiText("Edge legend")}>
               <span><i className="line flow" />{uiText("Shared file across lines")}</span>
+              <span><i className="line conflict" />{uiText("Conflict or co-write across lines")}</span>
+              <span><i className="line takeover" />{uiText("Handoff takeover across lines")}</span>
               <span><i className="line reported" />{uiText("Reported by Agent")}</span>
               <span title={uiText("Statically referenced in a shell command or parsed script AST")}><i className="line named" />{uiText("Referenced in code or command")}</span>
               <span title={uiText("Observed via runtime file I/O hooks or filesystem changes")}><i className="line observed" />{uiText("Read or written during run")}</span>
@@ -602,7 +616,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
             isLiveReplay: false,
             onBack: () => { setSelected(null); setReplayReaderHidden(false); },
           } : null}
-          onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onToggleLine={toggle} onOpenAll={openAll}
+          onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onToggleLine={toggle} onOpenAll={openAll} onDrillSwimlane={drillSwimlane}
           onClose={() => { setSelected(null); if (cursor !== null) setReplayReaderHidden(true); }} />
       ) : (showReplayUpdate || showLiveUpdate) ? (
         <ReplayUpdateInspector

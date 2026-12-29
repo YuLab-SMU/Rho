@@ -242,6 +242,8 @@ export function cleanSessionDisplayName(rawTitle: string, agentHint?: string | n
   const cleaned = rawTitle.replace(/\s+/g, ' ').trim();
   const agentParen = /^You are Agent\s+\d+\s*\(([^)]+)\)/i.exec(cleaned);
   if (agentParen?.[1]) return agentParen[1].trim();
+  const extAgent = /^You are (?:an? )?(?:external )?Agent\s+[`'"]?([A-Za-z0-9._-]{2,32})[`'"]?/i.exec(cleaned);
+  if (extAgent?.[1]) return extAgent[1].trim();
   if (roleFromHint && /^You are\b/i.test(cleaned)) return roleFromHint;
   if (cleaned.length <= 44) return cleaned || roleFromHint || hint;
   return cleaned.slice(0, 42).trimEnd() + '…';

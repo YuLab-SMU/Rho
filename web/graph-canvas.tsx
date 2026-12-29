@@ -9,7 +9,7 @@ import { plural, stepName, fileAction, lineName, daysOf, took, askEnd, outcomes,
 import type { Item, Wire, Scene } from '../src/layers-layout.js';
 import type { InquiryNode } from '../src/graph/map-notes.js';
 import type { LineInquirySummary } from '../src/graph/inquiry-binding.js';
-import { type WorkLayers, type WorkNode, talksOf, lineFiles, type Claim } from '../src/work-layers.js';
+import { type WorkLayers, type WorkNode, talksOf, lineFiles, lineCoordination, lineExploration, type Claim } from '../src/work-layers.js';
 import { cleanSessionDisplayName } from '../src/graph/file-sessions.js';
 import { brandOf, BrandMark } from './brand-marks.js';
 import { Icon } from './icons.js';
@@ -57,10 +57,21 @@ export function lineFacts(layers: WorkLayers, node: WorkNode) {
   const claims = layers.claims.filter(c => c.line === node.id), findings = claims.filter(c => c.kind === 'finding').length, choices = claims.length - findings;
   const lineAsks = talksOf(layers, node.id).flatMap(t => t.asks);
   const made = lineFiles(layers, node.id).made.length;
+  const explore = lineExploration(layers, node.id);
   const asks = lineAsks.filter(ask => !ask.terminal && !ask.person).length;
   const showSteps = node.steps > 0 || (asks === 0 && made === 0 && findings === 0 && choices === 0);
-  return [asks ? plural(asks, 'message') : '', showSteps ? plural(node.steps, 'step') : '', made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', node.failed ? uiText("Step issues · {0}", node.failed) : ''].filter(Boolean);
+  return [
+    asks ? plural(asks, 'message') : '',
+    showSteps ? plural(node.steps, 'step') : '',
+    made ? uiText("{0} {1} made", made, made === 1 ? uiText("file") : uiText("files")) : '',
+    findings ? plural(findings, 'finding') : '',
+    choices ? plural(choices, 'choice') : '',
+    explore.scratchPaths.length ? '⚑ ' + uiText("{0} scratch", explore.scratchPaths.length) : '',
+    node.failed ? uiText("Step issues · {0}", node.failed) : '',
+  ].filter(Boolean);
 }
+
+export const LINE_PALETTE = ['#3b82f6', '#f59e0b', '#8b5cf6', '#10b981', '#f43f5e', '#14b8a6'] as const;
 
 export type ClaimVisualStatus = 'conflict' | 'unknown' | 'match' | 'note';
 export function claimCheckStatus(claim: Claim): ClaimVisualStatus {
@@ -71,8 +82,14 @@ export function claimCheckStatus(claim: Claim): ClaimVisualStatus {
 export function claimCheckLabel(status: ClaimVisualStatus): string {
   if (status === 'conflict') return uiText("Conflicting evidence");
   if (status === 'unknown') return uiText("Check incomplete");
-  if (status === 'match') return uiText("Data aligned");
+  if (status === 'match') return uiText("Numbers match file");
   return '';
+}
+export function claimCheckScopeTip(status: ClaimVisualStatus | null): string | undefined {
+  if (status === 'match') {
+    return uiText("Checked numbers match the referenced file only — upstream method, filtering, and causal interpretation are not verified.");
+  }
+  return undefined;
 }
 const knownWorkTitle = (title: string) =>
   title === 'Answered' || title === 'Asked' || title === 'Failed' || title === 'Stopped' || title === 'Ended'
@@ -81,11 +98,18 @@ const knownWorkTitle = (title: string) =>
 
 interface LineReplayBeat { caption: string; isFailed: boolean; action: string; touchedPath: string | null; lineDone: number; lineTotal: number; at: number }
 
-export function LineCard({ item, node, layers, lineInquiry, figure, client, snapshot, near, selected, dimmed, later, flag, waiting, hasIn, hasOut, replay, replaySoft, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; layers: WorkLayers; lineInquiry?: LineInquirySummary; figure?: GraphNode; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; flag: string | null; waiting: boolean;
-  hasIn: boolean; hasOut: boolean; replay: LineReplayBeat | null; replaySoft: boolean; onToggle: () => void }) {
+export function LineCard({ item, node, layers, lineHue, lineInquiry, figure, client, snapshot, near, selected, dimmed, later, flag, waiting, hasIn, hasOut, replay, replaySoft, onSelect, onHover, onToggle, onSelectFile, onDrillSwimlane }: CardProps & { node: WorkNode; layers: WorkLayers; lineHue?: string; lineInquiry?: LineInquirySummary; figure?: GraphNode; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; flag: string | null; waiting: boolean;
+  hasIn: boolean; hasOut: boolean; replay: LineReplayBeat | null; replaySoft: boolean; onToggle: () => void; onSelectFile?: (lineId: string, path: string) => void; onDrillSwimlane?: (path?: string) => void }) {
   const talks = talksOf(layers, node.id), brand = node.agents?.length === 1 ? brandOf(node.agents[0]!) : null;
   const claims = layers.claims.filter(c => c.line === node.id);
-  const madeCount = lineFiles(layers, node.id).made.length;
+  const files = lineFiles(layers, node.id);
+  const coord = lineCoordination(layers, node.id);
+  const explore = lineExploration(layers, node.id);
+  const contestedSet = new Set(coord.contestedPaths);
+  const chipPaths = [...files.made.map(f => f.path), ...files.used.map(f => f.path)]
+    .filter((p, idx, arr) => arr.indexOf(p) === idx);
+  const visibleChips = chipPaths.slice(0, 3);
+  const overflowChips = Math.max(0, chipPaths.length - visibleChips.length);
   const rawName = lineName(node);
   const name = cleanSessionDisplayName(rawName, node.agents?.[0]);
   const lead = !node.quiet && !item.brief ? lineInquiry?.lead ?? null : null;
@@ -100,20 +124,29 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
   const compactMeta = [
     daysOf(node.start, node.end),
     pivotCount > 0 ? uiText("{0} pivots", pivotCount) : (talks.length > 1 ? plural(talks.length, 'talk') : ''),
-    madeCount ? plural(madeCount, 'file') : '',
     claims.length ? plural(claims.length, 'claim') : '',
-    node.failed ? uiText("Step issues · {0}", node.failed) : '',
   ].filter(Boolean);
+  const hasSpark = node.steps > 0 && !item.brief;
+  const sparkTotal = Math.max(1, explore.readSteps + explore.runSteps + explore.editSteps + explore.failedSteps + coord.conflicts);
+  const sparkTip = uiText("{0} reads · {1} runs · {2} writes · {3} failed", explore.readSteps, explore.runSteps, explore.editSteps + coord.writes, explore.failedSteps);
+  const hasExploreSignal = !node.quiet && (explore.scratchPaths.length > 0 || (explore.failedSteps > 0 && explore.runSteps >= 2));
+  const hasCoordRow = coord.conflicts > 0 || coord.blockedHandoffs > 0 || coord.takeovers > 0 || hasExploreSignal || (node.failed > 0 && !hasExploreSignal);
   const replayPct = replay ? Math.min(100, Math.round((replay.lineDone / replay.lineTotal) * 100)) : 0;
-  return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (node.failed > 0 ? ' has-failed' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
-    data-node={item.id} data-kind="line" style={{ left: item.x, top: item.y, width: item.width, minHeight: item.height }} data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-live={flag ? '' : undefined}
+  const cardStyle = {
+    left: item.x,
+    top: item.y,
+    width: item.width,
+    ...(lineHue ? { '--line-hue': lineHue } : {}),
+  } as CSSProperties;
+  return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (node.failed > 0 || coord.conflicts > 0 ? ' has-failed' : '') + (coord.takeovers > 0 ? ' has-takeover' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
+    data-node={item.id} data-kind="line" style={cardStyle} data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
     {hasOut && <span className="lg-port out" aria-hidden="true" />}
     <button className="lg-main" aria-pressed={selected} aria-label={`${node.quiet ? uiText("Conversation") : uiText("Line of work")}: ${name}. ${compactMeta.join(', ')}`} onClick={onSelect} onDoubleClick={onToggle}>
       <span className="lg-line-eyebrow">
         {brand ? <BrandMark brand={brand} size={12} /> : <Icon name={node.terminal ? 'monitor' : 'workflow'} size={12} />}
-        <span>{node.terminal ? getLanguage().t.terminal : node.quiet ? uiText("Conversation") : uiText("Line of work")}</span>
+        <span>{node.terminal ? getLanguage().t.terminal : node.quiet ? uiText("Conversation") : (node.agents?.[0] ?? uiText("Line of work"))}</span>
         {node.steps > 0 && <small>{plural(node.steps, 'step')}</small>}
       </span>
       <span className="lg-line-head"><strong className="graph-node-title" title={rawName}>{name}</strong></span>
@@ -126,7 +159,12 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
         <span>{leadFinding}</span>
       </span>}
       {!lead && !figure && !node.quiet && !item.brief && node.said && !saidDupesTitle && <span className="lg-said">{node.said}</span>}
-      <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={node.failed && f === uiText("Step issues · {0}", node.failed) ? 'bad' : ''}>{f}</span>)}</span>
+      {hasSpark && <span className="lg-spark" title={sparkTip} aria-hidden="true">
+        {explore.readSteps > 0 && <i className="seg-read" style={{ flexGrow: explore.readSteps / sparkTotal }} />}
+        {explore.runSteps > 0 && <i className="seg-run" style={{ flexGrow: explore.runSteps / sparkTotal }} />}
+        {(explore.editSteps + coord.writes) > 0 && <i className="seg-edit" style={{ flexGrow: (explore.editSteps + coord.writes) / sparkTotal }} />}
+        {(explore.failedSteps + coord.conflicts) > 0 && <i className="seg-bad" style={{ flexGrow: (explore.failedSteps + coord.conflicts) / sparkTotal }} />}
+      </span>}
       {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? uiText("Needs your choice") : flag}</span>}
       {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}
       {replay && <span className={'lg-replay-ticker' + (replay.isFailed ? ' bad' : '')}>
@@ -138,6 +176,56 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
         <span className="lg-replay-bar"><i style={{ width: replayPct + '%' }} /></span>
       </span>}
     </button>
+    {!item.brief && visibleChips.length > 0 && <div className="lg-file-chips">
+      {visibleChips.map(p => {
+        const base = p.split('/').at(-1) ?? p;
+        const isContested = contestedSet.has(p);
+        const isMade = files.made.some(f => f.path === p);
+        return <button key={p} type="button" className={'lg-file-chip' + (isMade ? ' made' : ' used') + (isContested ? ' contested' : '')}
+          title={uiText("Inspect {0}", p)}
+          onClick={e => { e.stopPropagation(); onSelectFile?.(item.id, p); }}>
+          {isContested && <i className="lg-chip-dot" aria-hidden="true" />}
+          <span>{base}</span>
+        </button>;
+      })}
+      {overflowChips > 0 && <button type="button" className="lg-file-chip more" onClick={e => { e.stopPropagation(); onToggle(); }}>+{overflowChips}</button>}
+    </div>}
+    {!item.brief && hasCoordRow && <div className="lg-coord-row">
+      {coord.conflicts > 0 && <button type="button" className="lg-coord-chip conflict" title={uiText("Click to inspect in Swimlane")}
+        onClick={e => { e.stopPropagation(); onDrillSwimlane?.(coord.latestConflictPath ?? undefined); }}>
+        <span>⊗ {coord.conflicts === 1 ? uiText("1 conflict") : uiText("{0} conflicts", coord.conflicts)}{coord.retried > 0 ? ` · ↻ ${uiText("{0} retried", coord.retried)}` : ''}</span>
+      </button>}
+      {coord.blockedHandoffs > 0 && <button type="button" className="lg-coord-chip blocked" title={uiText("Click to inspect in Swimlane")}
+        onClick={e => { e.stopPropagation(); onDrillSwimlane?.(coord.latestHandoffPath ?? undefined); }}>
+        <span>✕ {uiText("Held")}</span>
+      </button>}
+      {coord.takeovers > 0 && <button type="button" className="lg-coord-chip takeover" title={uiText("Click to inspect in Swimlane")}
+        onClick={e => { e.stopPropagation(); onDrillSwimlane?.(coord.latestHandoffPath ?? undefined); }}>
+        <span>↳ {uiText("Takeover")}</span>
+      </button>}
+      {hasExploreSignal && <button type="button" className="lg-coord-chip explore" title={uiText("Failed or unretained runs and scratch explorations remain visible here so final deliverables never hide negative branches.")}
+        onClick={e => { e.stopPropagation(); onSelect(); }}>
+        <span>⚑ {[explore.scratchPaths.length ? uiText("{0} scratch", explore.scratchPaths.length) : '', explore.failedSteps ? uiText("{0} failed", explore.failedSteps) : ''].filter(Boolean).join(' · ')}</span>
+      </button>}
+      {!hasExploreSignal && node.failed > 0 && <button type="button" className="lg-coord-chip conflict" onClick={e => { e.stopPropagation(); onSelect(); }}>
+        <span>{uiText("Step issues · {0}", node.failed)}</span>
+      </button>}
+    </div>}
+    <div className="lg-line-foot">
+      <span className="lg-line-meta">{compactMeta.map(f => <span key={f}>{f}</span>)}</span>
+      <span className="lg-line-actions">
+        {onDrillSwimlane && (coord.writes > 0 || coord.conflicts > 0 || coord.blockedHandoffs > 0 || coord.takeovers > 0) && (
+          <button type="button" className="lg-quick-btn" title={uiText("Open in Swimlane")}
+            onClick={e => { e.stopPropagation(); onDrillSwimlane(coord.latestConflictPath ?? coord.latestHandoffPath ?? undefined); }}>
+            {uiText("Swimlane")}
+          </button>
+        )}
+        <button type="button" className="lg-quick-btn" aria-expanded={false} title={uiText("Expand line on canvas")}
+          onClick={e => { e.stopPropagation(); onToggle(); }}>
+          {uiText("Expand")}
+        </button>
+      </span>
+    </div>
     <button className="lg-toggle" aria-expanded={false} aria-label={(uiText("Open") + " ") + name} title={uiText("Expand line on canvas")} onClick={onToggle}><Icon name="chevron" size={14} /></button>
   </div>;
 }
@@ -146,15 +234,17 @@ export function Frame({ item, viewport, node, layers, headline, hasIn, hasOut, r
   const start = viewport ? Math.max(0, viewport.x - item.x) : 0;
   const end = viewport ? Math.min(item.width, viewport.x + viewport.width - item.x) : item.width;
   const header = viewport && end > start ? { marginLeft: start, width: end - start } : undefined;
+  const rawName = lineName(node);
+  const displayName = cleanSessionDisplayName(rawName, node.agents?.[0]);
   return <div className={'lg-frame' + (replayActive ? ' replay-active' : '') + (replaySoft ? ' replay-soft' : '')} data-node={item.id} data-kind="frame" style={place(item)} data-selected={selected || undefined} data-dimmed={dimmed || undefined}>
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
     {hasOut && <span className="lg-port out" aria-hidden="true" />}
     <div className="lg-frame-head" style={header} data-compact={header && header.width < 840 || undefined}>
-      <button className="lg-toggle open" aria-expanded aria-label={(uiText("Close") + " ") + lineName(node)} title={uiText("Collapse line")} onClick={onToggle}><Icon name="chevron" size={14} /></button>
-      <button className="lg-main" aria-pressed={selected} aria-label={uiText("Line of work: {0}", lineName(node))} onClick={onSelect} onDoubleClick={onToggle}>
-        <strong title={lineName(node)}>{lineName(node)}</strong>
+      <button className="lg-toggle open" aria-expanded aria-label={(uiText("Close") + " ") + displayName} title={uiText("Collapse line")} onClick={onToggle}><Icon name="chevron" size={14} /></button>
+      <button className="lg-main" aria-pressed={selected} aria-label={uiText("Line of work: {0}", displayName)} onClick={onSelect} onDoubleClick={onToggle}>
+        <strong title={rawName}>{displayName}</strong>
         {headline ? <span className="lg-frame-headline" title={headline}>{headline}</span> : null}
-        <span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={node.failed && f === uiText("Step issues · {0}", node.failed) ? 'bad' : ''}>{f}</span>)}</span>
+        <span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={node.failed && f === uiText("Step issues · {0}", node.failed) ? 'bad' : f.startsWith('⚑ ') ? 'warn' : ''}>{f}</span>)}</span>
       </button>
     </div>
   </div>;
@@ -259,14 +349,16 @@ export function ClaimCard({ item, claim, claimInquiry, historyHint, openInquiry,
   const rightMeta = statusLabel || (claim.paths.length > 0 ? plural(claim.paths.length, 'file') : '');
   const dotClass = checkStatus ? 'check-' + checkStatus : 'kind-decision';
   const tagClass = checkStatus ? 'check-' + checkStatus : 'kind-decision';
+  const scopeTip = claimCheckScopeTip(checkStatus);
   return <button className={'graph-node lg-claim kind-' + claim.kind} data-node={item.id} data-kind={claim.kind} data-check={checkStatus ?? undefined} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}${statusLabel ? ` (${statusLabel})` : ''}: ${claim.text}`}
+    title={scopeTip}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     <span className={'lg-milestone-dot ' + dotClass} aria-hidden="true" />
     <span className="lg-text">
       <span className={'lg-milestone-tag ' + tagClass}>
         <span>{claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}</span>
-        {rightMeta && <small>{rightMeta}</small>}
+        {rightMeta && <small title={scopeTip}>{rightMeta}</small>}
       </span>
       <span className="lg-claim-text" title={claim.text}>{claim.text}</span>
       {whisper && <span className="lg-claim-whisper">{whisper}</span>}
@@ -274,15 +366,25 @@ export function ClaimCard({ item, claim, claimInquiry, historyHint, openInquiry,
   </button>;
 }
 
-// Format inter-line flow badge with the real shared artifact filename, sized to fit cleanly inside its span.
+// Format inter-line flow badge with real coordination or artifact context, sized cleanly inside its span.
 function flowPillLabel(w: Wire, maxChars: number): string {
-  if (w.kind !== 'flow' || !w.paths?.length) return w.label;
+  if (w.kind !== 'flow') return w.label;
+  if (w.flowKind === 'takeover') return '↳ ' + uiText("Takeover");
   const base = (p: string) => p.split('/').at(-1) ?? p;
+  if (w.flowKind === 'conflict') {
+    const file = w.paths?.[0] ? base(w.paths[0]) : '';
+    const count = w.conflicts ?? 1;
+    const suffix = ` · ⊗ ${count}`;
+    if (!file) return `⊗ ${count === 1 ? uiText("1 conflict") : uiText("{0} conflicts", count)}`;
+    const avail = Math.max(8, maxChars - suffix.length);
+    return (file.length > avail ? file.slice(0, avail - 1) + '…' : file) + suffix;
+  }
+  if (!w.paths?.length) return w.label;
   const first = base(w.paths[0]!);
-  const suffix = w.paths.length > 1 ? ` +${w.paths.length - 1}` : '';
-  const avail = Math.max(8, maxChars - suffix.length);
+  const extra = w.flowKind === 'cowrite' ? ` · ${uiText("co-write")}` : (w.paths.length > 1 ? ` +${w.paths.length - 1}` : '');
+  const avail = Math.max(8, maxChars - extra.length);
   const clipped = first.length > avail ? first.slice(0, avail - 1) + '…' : first;
-  return clipped + suffix;
+  return clipped + extra;
 }
 
 // Evaluate a point on a cubic Bezier curve at parameter t in [0, 1].
@@ -300,16 +402,24 @@ function wireLabel(label: string) {
     verb => fileAction(verb as Parameters<typeof fileAction>[0]));
 }
 
-export function Wires({ layer, muted, scene, items, on, flowing, focusing, labels, dim, later, live }: { layer: 'flow' | 'inner'; muted: boolean; scene: Scene; items: Map<string, Item>; on: (w: Wire) => boolean; flowing: (w: Wire) => boolean; focusing: boolean; labels: boolean; dim: (id: string) => boolean; later: (w: Wire) => boolean; live: string | null }) {
+export function Wires({ layer, muted, scene, items, on, flowing, focusing, labels, dim, later, live, onClickWire }: { layer: 'flow' | 'inner'; muted: boolean; scene: Scene; items: Map<string, Item>; on: (w: Wire) => boolean; flowing: (w: Wire) => boolean; focusing: boolean; labels: boolean; dim: (id: string) => boolean; later: (w: Wire) => boolean; live: string | null; onClickWire?: (w: Wire) => void }) {
   const subset = scene.wires.filter(w => layer === 'flow' ? w.kind === 'flow' : w.kind !== 'flow');
   if (!subset.length) return null;
   const few = subset.length <= 14;
   const arrowId = 'graph-arrow-' + layer, arrowOnId = 'graph-arrow-on-' + layer;
+  const arrowConflictId = 'graph-arrow-conflict-' + layer, arrowTakeoverId = 'graph-arrow-takeover-' + layer;
   const placedText: Array<{ x: number; y: number }> = [];
+  const markerFor = (w: Wire, lit: boolean) => {
+    if (w.flowKind === 'conflict') return `url(#${arrowConflictId})`;
+    if (w.flowKind === 'takeover') return `url(#${arrowTakeoverId})`;
+    return lit ? `url(#${arrowOnId})` : `url(#${arrowId})`;
+  };
   return <svg className={'graph-edges layer-' + layer + (muted ? ' muted' : '')} width={scene.width} height={scene.height} aria-hidden="true" style={{ overflow: 'visible' }}>
     <defs>
       <marker id={arrowId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow" /></marker>
       <marker id={arrowOnId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow on" /></marker>
+      <marker id={arrowConflictId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow conflict" /></marker>
+      <marker id={arrowTakeoverId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow takeover" /></marker>
     </defs>
     {subset.map((w, idx) => {
       const a = items.get(w.from), b = items.get(w.to);
@@ -319,16 +429,33 @@ export function Wires({ layer, muted, scene, items, on, flowing, focusing, label
       const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);
       const over = w.kind === 'flow' && (forward || back) && scene.items.some(i => (i.kind === 'line' || i.kind === 'frame') && i !== a && i !== b && i.x > left && i.x < right && i.y < Math.max(a.y + a.height, b.y + b.height) && i.y + i.height > Math.min(a.y, b.y));
       const lit = on(w), activeFlow = flowing(w), off = (focusing && !lit) || dim(w.from) || dim(w.to);
-      const pillText = flowPillLabel(w, over ? 26 : 16);
-      const pillTitle = w.paths?.join('\n') ?? w.label;
+      const flowClass = w.flowKind ? ' flow-' + w.flowKind : '';
+      const pillText = flowPillLabel(w, over ? 28 : 24);
+      const pillHint = w.flowKind === 'conflict' || w.flowKind === 'takeover' || w.flowKind === 'cowrite'
+        ? uiText("Click to inspect in Swimlane")
+        : uiText("Click to inspect shared file");
+      const pillTitle = `${w.paths?.join('\n') || w.label}\n${pillHint}`;
+      const clickable = w.kind === 'flow' && Boolean(onClickWire);
       if (over) {
-        const top = Math.min(a.y, b.y), lift = forward ? 48 : 72;
-        const xa = forward ? a.x + a.width - 42 : a.x + 64, xb = forward ? b.x + 42 : b.x + b.width - 64;
-        const mx = cubicAt(0.5, xa, xa, xb, xb), my = cubicAt(0.5, a.y, top - lift, top - lift, b.y - 2);
-        const pillW = Math.max(64, pillText.length * 6.4 + 16);
-        return <g key={w.id} data-label={w.label} data-kind={w.kind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '')}>
-          <path d={`M${xa} ${a.y} C${xa} ${top - lift} ${xb} ${top - lift} ${xb} ${b.y - 2}`} markerEnd={lit ? `url(#${arrowOnId})` : `url(#${arrowId})`} />
-          {labels && !off && (!muted || lit) && <g className="edge-pill" transform={`translate(${mx}, ${my})`}>
+        const betweenCards = scene.items.filter(i => (i.kind === 'line' || i.kind === 'frame') && i !== a && i !== b && i.x > left && i.x < right && i.y < Math.max(a.y + a.height, b.y + b.height) && i.y + i.height > Math.min(a.y, b.y));
+        const minMidY = betweenCards.length ? Math.min(...betweenCards.map(c => c.y)) : Math.min(a.y, b.y);
+        const maxMidBottom = betweenCards.length ? Math.max(...betweenCards.map(c => c.y + c.height)) : Math.max(a.y + a.height, b.y + b.height);
+        // Route underneath when source card sits below the intervening row (e.g. Plot-Builder -> Synthesis-Takeover)
+        // so its arc & pill never collide with top-row horizontal conflict wires!
+        const routeUnder = a.y > minMidY + 24;
+        const xa = forward ? a.x + a.width - 36 : a.x + 56, xb = forward ? b.x + 36 : b.x + b.width - 56;
+        const startY = routeUnder ? a.y + a.height : a.y;
+        const endY = routeUnder ? b.y + b.height + 2 : b.y - 2;
+        const ctrlY = routeUnder
+          ? Math.max(a.y + a.height, b.y + b.height, maxMidBottom) + 58
+          : Math.min(a.y, b.y, minMidY) - (forward ? 52 : 74);
+        const mx = cubicAt(0.5, xa, xa, xb, xb), my = cubicAt(0.5, startY, ctrlY, ctrlY, endY);
+        const pillW = Math.min(168, Math.max(72, pillText.length * 6.5 + 18));
+        return <g key={w.id} data-label={w.label} data-kind={w.kind} data-flow-kind={w.flowKind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + flowClass + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '')}>
+          <path d={`M${xa} ${startY} C${xa} ${ctrlY} ${xb} ${ctrlY} ${xb} ${endY}`} markerEnd={markerFor(w, lit)} />
+          {labels && !off && (!muted || lit) && <g className={'edge-pill' + (clickable ? ' clickable' : '')} transform={`translate(${mx}, ${my})`}
+            onPointerDown={clickable ? e => e.stopPropagation() : undefined}
+            onClick={clickable ? e => { e.stopPropagation(); onClickWire!(w); } : undefined}>
             <title>{pillTitle}</title>
             <rect x={-pillW / 2} y={-10} width={pillW} height={20} rx={10} />
             <text x={0} y={3.5} textAnchor="middle">{pillText}</text>
@@ -344,16 +471,18 @@ export function Wires({ layer, muted, scene, items, on, flowing, focusing, label
       const ex = forward ? x2 - 2 : back ? x2 + 2 : x2, ey = forward || back ? y2 : y2 - 2;
       const d = `M${x1} ${y1} C${cx1} ${cy1} ${cx2} ${cy2} ${ex} ${ey}`;
       const showRaw = labels && !off && ((w.kind === 'flow' && (!muted || lit)) || lit || (few && !focusing && w.kind !== 'rests'));
-      const tPos = w.kind === 'flow' ? 0.5 : (idx % 2 === 0 ? 0.44 : 0.56);
+      const tPos = w.kind === 'flow' ? (idx % 2 === 0 ? 0.48 : 0.52) : (idx % 2 === 0 ? 0.44 : 0.56);
       const mx = cubicAt(tPos, x1, cx1, cx2, ex), my = cubicAt(tPos, y1, cy1, cy2, ey);
       const collides = w.kind !== 'flow' && placedText.some(p => Math.abs(p.x - mx) < 58 && Math.abs(p.y - my) < 18);
       const show = showRaw && !collides;
       if (show && w.kind !== 'flow') placedText.push({ x: mx, y: my });
-      const pillW = Math.min(126, Math.max(54, pillText.length * 6.3 + 16));
-      return <g key={w.id} data-label={w.label} data-kind={w.kind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '') + (live && (w.to === live || w.from === live) ? ' live' : '')}>
-        <path d={d} markerEnd={lit ? `url(#${arrowOnId})` : `url(#${arrowId})`} />
+      const pillW = Math.min(168, Math.max(64, pillText.length * 6.5 + 18));
+      return <g key={w.id} data-label={w.label} data-kind={w.kind} data-flow-kind={w.flowKind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + flowClass + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '') + (live && (w.to === live || w.from === live) ? ' live' : '')}>
+        <path d={d} markerEnd={markerFor(w, lit)} />
         {show && (w.kind === 'flow'
-          ? <g className="edge-pill" transform={`translate(${mx}, ${my})`}>
+          ? <g className={'edge-pill' + (clickable ? ' clickable' : '')} transform={`translate(${mx}, ${my})`}
+              onPointerDown={clickable ? e => e.stopPropagation() : undefined}
+              onClick={clickable ? e => { e.stopPropagation(); onClickWire!(w); } : undefined}>
               <title>{pillTitle}</title>
               <rect x={-pillW / 2} y={-10} width={pillW} height={20} rx={10} />
               <text x={0} y={3.5} textAnchor="middle">{pillText}</text>

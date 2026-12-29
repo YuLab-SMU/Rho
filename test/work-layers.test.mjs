@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildWorkGraph, foldVersions, ranFiles } from '../dist/work-graph.js';
-import { ancestors, buildWorkLayers, flows, lineFiles, links, shownAs, support, trajectory, talksOf } from '../dist/work-layers.js';
+import { ancestors, buildWorkLayers, flows, lineCoordination, lineExploration, lineFiles, links, shownAs, support, trajectory, talksOf } from '../dist/work-layers.js';
 import { layoutLayers } from '../dist/layers-layout.js';
 import { notesMeaning } from '../dist/notes-meaning.js';
 
@@ -175,4 +175,50 @@ test('the shipped example: 3 lines of work over every recorded step, each findin
   const named = l.claims.filter(c => c.paths.length);
   assert.ok(named.length >= 1 && named.every(c => c.ground === 'made'), 'each statement that names a file names one a recorded step made');
   for (const c of named) { const behind = support(l, c.paths); assert.ok(behind.work.size > 0 && behind.work.size <= 40, c.text.slice(0, 40) + ': ' + behind.work.size + ' steps behind it'); assert.ok([...behind.work].every(id => ancestors(l, id).includes(c.line)), 'the work behind it is in its own line'); }
+});
+
+test('coordination receipts synthesize inter-line conflict/takeover flows and expose exploration breadth honestly', () => {
+  const cA = of('cA', [turn('t1', 'Writer A', 1, 8, [tool('r1', 'Bash', 2, 'Rscript .rho/scratch/try_cutoffs.R', { outcome: 'failed' }), tool('r2', 'Bash', 4, 'rho file write handoff.md')])], 'Writer-A');
+  const cB = of('cB', [turn('t1', 'Writer B', 5, 14, [tool('r3', 'Bash', 7, 'rho file write handoff.md')])], 'Writer-B');
+  const cC = of('cC', [turn('t1', 'Takeover C', 15, 22, [tool('r4', 'Bash', 18, 'rho file write handoff.md')])], 'Takeover-C');
+  const files = [{ path: 'handoff.md', bytes: 240, modifiedAt: at(20), category: 'notes' }];
+  const coordinationEvents = [
+    { kind: 'write-accepted', id: 'w1', at: at(4), path: 'handoff.md', principalId: 'agent:cA', sessionId: 'cA', agent: 'Codex', expectedDigest: null, actualDigest: null, newDigest: 'd1', reason: 'accepted' },
+    { kind: 'write-conflict', id: 'w2', at: at(7), path: 'handoff.md', principalId: 'agent:cB', sessionId: 'cB', agent: 'Codex', expectedDigest: 'd0', actualDigest: 'd1', reason: 'stale_digest' },
+    { kind: 'write-accepted', id: 'w3', at: at(10), path: 'handoff.md', principalId: 'agent:cB', sessionId: 'cB', agent: 'Codex', expectedDigest: 'd1', actualDigest: 'd1', newDigest: 'd2', reason: 'accepted' },
+    { kind: 'handoff', id: 'h1', at: at(16), callerId: 'operator', sourceKind: 'sticky-note', sourceRef: 'ann-1', path: 'handoff.md', targetSessionId: 'cB', targetAgent: 'Codex', status: 'busy_held', heldBy: 'Codex Desktop', reroutedToSessionId: 'cC', reroutedToAgent: 'Codex' },
+  ];
+  const graph = foldVersions(buildWorkGraph({ turns: [...cA, ...cB, ...cC], files, project: { root }, kindOf, now: Date.parse(at(30)) }));
+  const l = buildWorkLayers({ turns: [...cA, ...cB, ...cC], graph, project: { root }, coordinationEvents, now: Date.parse(at(30)) });
+  const allLines = l.nodes.get(l.root).children.map(id => l.nodes.get(id));
+  const byTitle = title => allLines.find(x => x.title === title);
+  const lineA = byTitle('Writer-A'), lineB = byTitle('Writer-B'), lineC = byTitle('Takeover-C');
+  assert.ok(lineA && lineB && lineC);
+  // Write-accepted coordination receipts attribute handoff.md as a made file on Writer-A and Writer-B.
+  assert.ok(lineFiles(l, lineA.id).made.some(f => f.path === 'handoff.md'));
+  assert.ok(lineFiles(l, lineB.id).made.some(f => f.path === 'handoff.md'));
+  // Inter-line flows synthesize real conflict and takeover edges without cycles.
+  const fl = flows(l);
+  const conflictEdge = fl.find(f => f.from === lineA.id && f.to === lineB.id);
+  const takeoverEdge = fl.find(f => f.from === lineB.id && f.to === lineC.id);
+  assert.equal(conflictEdge?.kind, 'conflict');
+  assert.equal(conflictEdge?.conflicts, 1);
+  assert.equal(takeoverEdge?.kind, 'takeover');
+  // Coordination stats track retries cleanly.
+  assert.equal(lineCoordination(l, lineB.id).conflicts, 1);
+  assert.equal(lineCoordination(l, lineB.id).retried, 1);
+  assert.equal(lineCoordination(l, lineB.id).blockedHandoffs, 1);
+  assert.equal(lineCoordination(l, lineC.id).takeovers, 1);
+  // Anti-laundering exploration breadth exposes failed step + .rho/scratch path honestly.
+  const expA = lineExploration(l, lineA.id);
+  assert.equal(expA.failedSteps, 1);
+  assert.ok(expA.scratchPaths.includes('.rho/scratch/try_cutoffs.R'));
+  // Layout emits typed conflict + takeover wires and produces a multi-column DAG (not a flat disconnected grid).
+  const scene = layoutLayers(l, new Set());
+  assert.ok(scene.wires.some(w => w.flowKind === 'conflict'));
+  assert.ok(scene.wires.some(w => w.flowKind === 'takeover'));
+  const cardA = scene.items.find(i => i.id === lineA.id);
+  const cardB = scene.items.find(i => i.id === lineB.id);
+  const cardC = scene.items.find(i => i.id === lineC.id);
+  assert.ok(cardA.x < cardB.x && cardB.x < cardC.x, 'DAG ranks flow left-to-right along conflict -> takeover chain');
 });

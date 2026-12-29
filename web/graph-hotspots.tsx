@@ -677,11 +677,13 @@ function HotspotOuterLayer({ outer, view }: { outer: readonly HotspotFile[]; vie
 
 function HotspotHandoffList({ handoffs, agentBySession, focusSessionId }: { handoffs: readonly FileHandoffArc[]; agentBySession: ReadonlyMap<string, HotspotAgent>; focusSessionId?: string }) {
   if (!handoffs.length) return null;
+  const resolvedRefs = new Set(handoffs.filter(h => h.status !== 'requested').map(h => h.sourceRef).filter(Boolean));
+  const visible = handoffs.filter(h => h.status !== 'requested' || !h.sourceRef || !resolvedRefs.has(h.sourceRef));
   return (
     <section className="gh-section">
       <h3>{msg('Handoff status')}</h3>
       <ul className="gh-handoffs">
-        {handoffs.map(h => {
+        {visible.map(h => {
           const blocked = isBlockedStatus(h.status);
           const tookOver = Boolean(focusSessionId && h.reroutedToSessionId === focusSessionId);
           const peerId = tookOver ? h.toSessionId : h.reroutedToSessionId;
@@ -724,7 +726,7 @@ function HotspotFileDrawer({ file, agentBySession, actions }: { file: HotspotFil
       </header>
       <div className="gh-drawer-body">
         <div className="gh-kpis">
-          <div className="gh-kpi"><span>{msg('Participants')}</span><strong>{file.participants.length}</strong></div>
+          <div className="gh-kpi"><span>{uiText('Agents')}</span><strong>{file.participants.length}</strong></div>
           <div className="gh-kpi"><span>{msg('Writes')}</span><strong>{file.writes}</strong></div>
           <div className={`gh-kpi${file.conflicts > 0 ? ' conflict' : ''}`}><span>{uiText('Conflicts')}</span><strong>{file.conflicts}</strong></div>
           <div className="gh-kpi"><span>{uiText('Reads')}</span><strong>{file.reads}</strong></div>

@@ -121,7 +121,7 @@ test('walkthrough UI fixes: graph claim status colors, non-overlapping check tab
   const findingsPop = page.locator('.findings-popover');
   await findingsPop.waitFor();
   assert.match(await findingsPop.innerText(), /证据冲突/);
-  assert.match(await findingsPop.innerText(), /数据一致/);
+  assert.match(await findingsPop.innerText(), /数值与文件一致/);
   assert.match(await findingsPop.innerText(), /检查未完成/);
   await capture(page, '01-graph-findings-popover');
 

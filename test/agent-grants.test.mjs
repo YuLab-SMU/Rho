@@ -64,7 +64,7 @@ test('unclassified methods are closed and the grant schema matches issuance', as
     'workspace.enhance', 'workspace.observe', 'workspace.restore'
   ]);
   const old = expected.agent.filter(m => !['annotation.delete', 'annotation.update', 'graph.digest', 'layout.template.list', 'layout.template.manage', 'notes.append', 'notes.branches',
-    'notes.propose', 'project.paths', 'skill.list', 'skill.read', 'visual.read', 'workspace.preview.clear', 'workspace.preview.set'].includes(m));
+    'notes.propose', 'project.paths', 'resource.write', 'skill.list', 'skill.read', 'visual.read', 'workspace.preview.clear', 'workspace.preview.set'].includes(m));
   assert.equal(isLegacyDefault(old.reverse()), true);
   assert.equal(isLegacyDefault(old.filter(m => m !== 'kernel.run')), false);
   assert.equal(isLegacyDefault(expected.agent.filter(m => m !== 'document.save')), false);

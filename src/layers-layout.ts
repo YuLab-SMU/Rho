@@ -1,6 +1,6 @@
 import type { Basis } from './work-graph.js';
 import type { InquiryBinding } from './graph/inquiry-binding.js';
-import { flows, lineFiles, links, type Link, type WorkLayers, type WorkNode } from './work-layers.js';
+import { flows, lineCoordination, lineExploration, lineFiles, links, type FlowKind, type Link, type WorkLayers, type WorkNode } from './work-layers.js';
 
 // Where the Graph draws the levels a person has opened (work-layers.ts). Closed, a line of work
 // is one card and the workspace is its lines in the order they began, joined where one builds on another. Opened, a line
@@ -25,7 +25,19 @@ export interface Item {
   // Output groups retain a header while expanded, with each file independently addressable.
   paths?: string[];
 }
-export interface Wire { id: string; from: string; to: string; kind: 'uses' | 'makes' | 'rests' | 'flow'; basis: Basis; label: string; n: number; paths?: string[] }
+export interface Wire {
+  id: string;
+  from: string;
+  to: string;
+  kind: 'uses' | 'makes' | 'rests' | 'flow';
+  basis: Basis;
+  label: string;
+  n: number;
+  paths?: string[];
+  flowKind?: FlowKind;
+  conflicts?: number;
+  handoffId?: string;
+}
 export interface Scene { items: Item[]; wires: Wire[]; width: number; height: number }
 
 // When the Agent panel leaves too little space for a single open line,
@@ -62,19 +74,20 @@ export function readingPositions(scene: Scene, width: number) {
   return positions;
 }
 export const sizes = {
-  // Compact graph-native node card: crisp header, optional stale strip, optional compact figure,
-  // and clean I/O metrics. Opens into the 4-column subgraph frame on click/double-click.
+  // Compact graph-native node card: tight content-hugging height with step sparkbar, clickable file chips,
+  // coordination badges, optional compact figure, and clean footer actions.
   line: {
-    width: 292, height: 94, stale: 24, said: 42, lead: 24, finding: 24,
-    titleWrap: 20, metaWrap: 18, live: 24, talks: 0, talk: 0, figure: 98,
+    width: 300, height: 86, stale: 22, said: 34, lead: 22, finding: 22,
+    titleWrap: 18, metaWrap: 0, live: 22, talks: 0, talk: 0, figure: 96,
+    files: 28, coord: 26, spark: 10,
   },
-  quiet: { width: 268, height: 76 },
+  quiet: { width: 268, height: 74 },
   // The protected resource is one look at the whole project. Up to this many lines of work, a
   // closed line carries its question and newest figure; past it, every closed line is its name
   // and counts, so that all of them still read at once. Each opens the same way.
-  roomy: 8, brief: { width: 280, height: 94 },
-  // Topological rank column gap (room for labeled flow edges) and vertical sibling gap.
-  wrap: 1760, between: { x: 148, y: 56 }, quietGap: { x: 20, y: 28 },
+  roomy: 8, brief: { width: 284, height: 88 },
+  // Topological rank column gap (room for clickable labeled flow edges) and vertical sibling gap.
+  wrap: 1760, between: { x: 164, y: 42 }, quietGap: { x: 20, y: 24 },
   // The room above the first row for a line that builds on one further along, drawn over those between.
   arc: 56,
   head: 58, pad: 20, label: 24, gap: 10, column: 92, indent: 16,
@@ -402,22 +415,22 @@ function estimateLineCardSize(
   const lead = lineInquiry?.lead ?? null;
   const rawFinding = lineInquiry?.findings[0]?.title ?? claims.find(c => c.kind === 'finding')?.text ?? '';
   const hasLeadFinding = Boolean(rawFinding && rawFinding !== lead?.title);
-  const hasSaid = !lead && !hasFigure && Boolean(line.said && line.said !== line.title);
-  const wrapsTitle = visualCharWidth(line.title) > 26;
-  const madeCount = lineFiles(layers, line.id).made.length;
-  const talkCount = line.conversations?.length ?? 0;
-  const pivotCount = lineInquiry?.turningPoints.length ?? 0;
-  const metaParts = 1
-    + (pivotCount > 0 || talkCount > 1 ? 1 : 0)
-    + (madeCount > 0 ? 1 : 0)
-    + (claims.length > 0 ? 1 : 0)
-    + (line.failed > 0 ? 1 : 0);
+  const hasSaid = !lead && !hasFigure && Boolean(line.said && line.said !== line.title && !line.title.startsWith(line.said.slice(0, 24)));
+  const wrapsTitle = visualCharWidth(line.title) > 28;
+  const files = lineFiles(layers, line.id);
+  const hasFiles = files.made.length > 0 || files.used.length > 0;
+  const coord = lineCoordination(layers, line.id);
+  const explore = lineExploration(layers, line.id);
+  const hasCoordOrExplore = coord.conflicts > 0 || coord.blockedHandoffs > 0 || coord.takeovers > 0
+    || explore.scratchPaths.length > 0 || (explore.failedSteps > 0 && explore.runSteps >= 2);
   let height = S.line.height;
   if (wrapsTitle) height += S.line.titleWrap;
   if (lead) height += S.line.lead;
   if (hasLeadFinding) height += S.line.finding;
   if (hasSaid) height += S.line.said;
-  if (metaParts >= 3 || line.failed > 0) height += S.line.metaWrap;
+  if (line.steps > 0) height += S.line.spark;
+  if (hasFiles) height += S.line.files;
+  if (hasCoordOrExplore) height += S.line.coord;
   if (line.running) height += S.line.live;
   if (hasFigure) height += S.line.figure;
   if (hasStale) height += S.line.stale;
@@ -581,8 +594,28 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
   }
   const work = resolveTopLevelCollisions(items, mainIds, options.annotated, S.between.y);
 
-  for (const flow of mainFlows)
-    wires.push({ id: flow.from + '>' + flow.to, from: flow.from, to: flow.to, kind: 'flow', basis: 'reported', label: flow.paths.length === 1 ? 'builds on 1 file' : 'builds on ' + flow.paths.length + ' files', n: flow.paths.length, paths: flow.paths });
+  for (const flow of mainFlows) {
+    const label = flow.kind === 'takeover'
+      ? 'Takeover'
+      : flow.kind === 'conflict'
+        ? `${flow.conflicts ?? 1} ${(flow.conflicts ?? 1) === 1 ? 'conflict' : 'conflicts'}`
+        : flow.kind === 'cowrite'
+          ? (flow.paths.length === 1 ? 'co-wrote 1 file' : 'co-wrote ' + flow.paths.length + ' files')
+          : (flow.paths.length === 1 ? 'builds on 1 file' : 'builds on ' + flow.paths.length + ' files');
+    wires.push({
+      id: flow.from + '>' + flow.to,
+      from: flow.from,
+      to: flow.to,
+      kind: 'flow',
+      basis: 'reported',
+      label,
+      n: Math.max(1, flow.paths.length),
+      paths: flow.paths,
+      ...(flow.kind ? { flowKind: flow.kind } : {}),
+      ...(flow.conflicts ? { conflicts: flow.conflicts } : {}),
+      ...(flow.handoffId ? { handoffId: flow.handoffId } : {}),
+    });
+  }
   // A line that builds on one further along its row is drawn over the lines between; leave top room for that arc.
   const cards = items.filter(i => i.kind === 'line' || i.kind === 'frame'), card = (id: string) => cards.find(i => i.id === id);
   const over = wires.some(w => {
