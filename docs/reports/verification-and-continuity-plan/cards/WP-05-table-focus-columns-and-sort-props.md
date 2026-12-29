@@ -4,13 +4,13 @@ title: 非破坏性表格聚焦列（focusColumns）与排序视图属性
 track: T4
 wave: W1
 priority: P1
-status: pending
+status: verified
 owners: [Rho-plugins]
 depends_on: []
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp05
+worktree: local-main
+commits: [Rho-plugins@e32f1a2]
+updated_at: 2026-12-29
 locked_files:
   - Rho-plugins/plugins/tables/src/focus-columns.ts [NEW]
   - Rho-plugins/plugins/tables/src/contract.ts
@@ -44,3 +44,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp05` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho-plugins@e32f1a2`；实测证据: Rho-plugins build + table-focus-columns/boundaries/ui-language/owners/resources (56/56); Rho check:pack initial=744.5/750 KiB & check:engineering longFunctions=0 largeFiles=24。

@@ -4,13 +4,13 @@ title: 双路径 <=2,600 B 会话写作指引注入与 rho.clear-writing 技能�
 track: T5
 wave: W1
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: []
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp08
+worktree: local-main
+commits: [Rho@9b93a5a9]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/conversation/driver.ts
   - Rho/src/project-notes.ts
@@ -40,3 +40,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（零依赖，可随时并行派单）。
+- `2026-12-29`：由 `subagent-wp08` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@9b93a5a9`；实测证据: Rho build + check:contracts (190 ops) + test:contracts (19/19) + test:clear-writing (10/10) + writing-guidance-budget/acp-conversations (17/17); static<=2423B, dynamic<=2597B across all 8 configs。

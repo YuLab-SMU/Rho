@@ -4,13 +4,13 @@ title: HTML 选择通道按代次令牌重连与 Markdown/HTML 页码片段保�
 track: T4
 wave: W0
 priority: P0
-status: pending
+status: verified
 owners: [Rho-plugins]
 depends_on: []
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp02
+worktree: local-main
+commits: [Rho-plugins@e32f1a2]
+updated_at: 2026-12-29
 locked_files:
   - Rho-plugins/plugins/html/src/ui.tsx
   - Rho-plugins/plugins/html/src/page.ts
@@ -43,3 +43,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（零依赖，可随时并行派单）。
+- `2026-12-29`：由 `subagent-wp02` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho-plugins@e32f1a2`；实测证据: Rho-plugins build + html-selection-reconnect/html/markdown/ui-language tests (22/22) + real Chromium 3/3 split reconnect smoke test。

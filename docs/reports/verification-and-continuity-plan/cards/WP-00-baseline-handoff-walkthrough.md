@@ -4,13 +4,13 @@ title: 多类型真实交接现状基线走查（A/B/C 三类零改动观测）
 track: T6
 wave: W0
 priority: P0
-status: pending
+status: verified
 owners: [Rho-research]
 depends_on: []
-assigned_agent: unassigned
-worktree: none
+assigned_agent: subagent-wp00
+worktree: local-main
 commits: []
-updated_at: 2026-12-28
+updated_at: 2026-12-29
 locked_files:
   - Rho-research/work/baseline-handoff-walkthrough [NEW]
 shared_gate_files: []
@@ -38,3 +38,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（零依赖，可随时并行派单）。
+- `2026-12-29`：由 `subagent-wp00` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；实测证据: run-baseline.mjs exit 0 on untouched Rho 0.5.50 (8a9ae3d4): Type A 18 -0.0 false conflicts & 4-6 steps; Type B1 2/2 false freshness; Type B2 Ozone 116->117 miss + cross-project ID collision + June->May misbind + Bike partial coverage miss; Type C 3/5 false conflicts & 5/5 trailing-comment invalidation。

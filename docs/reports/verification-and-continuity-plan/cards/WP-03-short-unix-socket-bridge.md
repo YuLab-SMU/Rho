@@ -4,13 +4,13 @@ title: macOS / POSIX 短 Unix Socket 路径协同修复（Rho-core + Rho bridge�
 track: T7
 wave: W0
 priority: P1
-status: pending
+status: verified
 owners: [Rho-core, Rho]
 depends_on: []
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp03
+worktree: local-main
+commits: [Rho-core@dd1349e, Rho@9b93a5a9]
+updated_at: 2026-12-29
 locked_files:
   - Rho-core/src/bin/rho-core/ipc_unix.rs
   - Rho-core/src/bin/rho-core/host.rs
@@ -43,3 +43,6 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`（独立侧轨，可与其他非 Cargo 工作包并行）。
+- `2026-12-29`：由 `subagent-wp03` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho-core@dd1349e`；实测证据: Rho-core fmt + clippy -D warnings + cargo test --locked (88/88 incl. >140B UTF-8 relocation) + example; Rho build + acceptance:execution (14/14) + process-lifecycle/cancel-authority/service/short-unix-socket (11/11)。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@9b93a5a9`；实测证据: Paired Rho bridge.ts + processes.ts short Unix socket support verified with RHO_CORE_BINARY=Rho-core/target/debug/rho-core。
