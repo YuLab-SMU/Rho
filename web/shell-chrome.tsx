@@ -10,7 +10,7 @@ import type { useAgentSessionsNow } from './agent-now.js';
 import type { AgentTab } from './agent-tab.js';
 import { ProviderMark } from './brand-marks.js';
 import { processComposition, renameComposition, renameConversationTitle, type ServerFileTarget } from './canvas.js';
-import { ConnectTrigger, ExternalAgentsSection, type useConnectSummary } from './connection-status.js';
+import { ConnectTrigger, type useConnectSummary } from './connection-status.js';
 import type { Language } from './explore.js';
 import { projectName } from './home.js';
 import { Icon, type IconName } from './icons.js';
@@ -26,6 +26,7 @@ import { StudioToolbarButtons } from './studio-toolbar.js';
 import type { useLiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import type { useServerSources } from './studio-tools-context.js';
 
+const ExternalAgentsSection = lazy(() => import('./external-agents-section.js').then(m => ({ default: m.ExternalAgentsSection })));
 const PluginNavigation = lazy(() => import('./plugins.js').then(module => ({ default: module.PluginNavigation })));
 const ProjectNavigation = lazy(() => import('./project.js').then(module => ({ default: module.ProjectNavigation })));
 const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
@@ -123,16 +124,18 @@ export function ConnectionContextSections({
             {phase === 'offline' && error && <p className="access-problem">{error}</p>}
           </section>
           {activeSnapshot && client && (
-            <ExternalAgentsSection
-              client={client}
-              snapshot={activeSnapshot}
-              summary={connectSummary}
-              linked={!!link}
-              onOpenSession={onOpenSession}
-              onOpenFile={onOpenFile}
-              onOpenAgents={onOpenAgents}
-              onOpenGraph={onOpenGraph}
-            />
+            <Suspense fallback={<p className="loading-inline loading-state" role="status">{t.externalAgents}</p>}>
+              <ExternalAgentsSection
+                client={client}
+                snapshot={activeSnapshot}
+                summary={connectSummary}
+                linked={!!link}
+                onOpenSession={onOpenSession}
+                onOpenFile={onOpenFile}
+                onOpenAgents={onOpenAgents}
+                onOpenGraph={onOpenGraph}
+              />
+            </Suspense>
           )}
           <section className="context-section connect-section" aria-labelledby="tab-access-heading">
             <h3 className="caption visually-hidden" id="tab-access-heading">{t.thisTab}</h3>

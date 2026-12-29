@@ -75,6 +75,18 @@ There was one original turn, one unsuccessful read and one returned read.
 Replay sent no new prompt, choice, kernel run or document edit or save.
 The unsuccessful read adds no input dependency to the graph.
 
+## Initial load and connection details
+
+[Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/52554970192/job/162606982311)
+measured 768,148 bytes of initial JavaScript on `52785bf2`. We reproduced the
+148-byte overrun with `npm run check:pack`. The connection drawer loaded
+its external Agent details with the initial entry even when closed.
+Keeping the live summary available and loading those details on demand
+reduced the measured total to 763,204 bytes. The original 750 KiB limit
+and the 250 KiB gzip limit both passed. In the same project, Chrome made no
+request for that module on entry, one on opening the drawer and no further
+request after Escape and reopening.
+
 ## Repeat the exercise
 
 With the selected components, dependencies, a capture browser and Rscript

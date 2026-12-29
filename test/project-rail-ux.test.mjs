@@ -171,6 +171,7 @@ test('project rail uses clean neutral default icons, a single New project entry,
   assert.match(await connStrip.innerText(), /已连接/);
   await connStrip.click();
   await page.locator('.connect-service-strip.live').waitFor();
+  await page.getByRole('heading', { name: '外部 Agent', exact: true }).waitFor();
 
   assert.deepEqual(errors, []);
 });
