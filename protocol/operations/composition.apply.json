@@ -15,6 +15,57 @@
         "minimum": 0,
         "type": "integer"
       },
+      "meta": {
+        "additionalProperties": false,
+        "properties": {
+          "linkedSessionId": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linkedTaskId": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
       "operations": {
         "items": {
           "oneOf": [
@@ -155,6 +206,62 @@
                 "bindings"
               ],
               "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "linkedSessionId": {
+                  "anyOf": [
+                    {
+                      "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "linkedTaskId": {
+                  "anyOf": [
+                    {
+                      "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "op": {
+                  "const": "meta"
+                },
+                "purpose": {
+                  "anyOf": [
+                    {
+                      "maxLength": 240,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "title": {
+                  "anyOf": [
+                    {
+                      "maxLength": 120,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "op"
+              ],
+              "type": "object"
             }
           ]
         },
@@ -177,7 +284,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/applyOutput_8371cafd"
+    "$ref": "shared.json#/definitions/applyOutput_456fe859"
   },
   "description": null
 }

@@ -65,7 +65,23 @@ export class ProjectRuntime {
 
   async discovery(principal: Principal) {
     const bindings = await metadata(this.p).readJson<any[]>(path.join(await this.host.dataDir(this.p), 'bindings.json'), []);
-    return new Discovery(this.host.plugins, this.p, principal, await this.routing.read(), bindings, this.capabilities);
+    return new Discovery(this.host.plugins, this.p, principal, await this.routing.read(), bindings, this.capabilities, {
+      listWorkspaces: async () => {
+        const list = await this.base.workspace.compositions();
+        return list
+          .filter((c: any) => typeof c?.compositionId === 'string' && !c.compositionId.startsWith('conversation-'))
+          .map((c: any) => ({
+            compositionId: String(c.compositionId),
+            ...(typeof c.title === 'string' && c.title ? { title: c.title } : {}),
+            ...(typeof c.purpose === 'string' && c.purpose ? { purpose: c.purpose } : {}),
+            ...(typeof c.createdBy === 'string' && c.createdBy ? { createdBy: c.createdBy } : {}),
+            ...(typeof c.author === 'string' && c.author ? { author: c.author } : {}),
+            version: typeof c.version === 'number' && c.version > 0 ? c.version : 1,
+            views: Array.isArray(c.views) ? c.views.length : 0,
+          }));
+      },
+      activeWorkspaceId: () => this.host.visualLens.sessions.latest(this.p.id).record?.address.workspace ?? null,
+    });
   }
 }
 

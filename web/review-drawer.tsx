@@ -86,6 +86,7 @@ export function ReviewDrawer({
   onSelectId,
   onClearInitialAnchor,
   onOpenPath,
+  onOpenWorkspace,
   onClose,
 }: {
   client: BrowserClient;
@@ -98,6 +99,7 @@ export function ReviewDrawer({
   onSelectId: (id: string) => void;
   onClearInitialAnchor: () => void;
   onOpenPath?: (path: string) => void;
+  onOpenWorkspace?: (compositionId: string) => void;
   onClose: () => void;
 }) {
   const collab = useStudioCollab();
@@ -548,6 +550,7 @@ export function ReviewDrawer({
           liveActivity={resolveNoteLiveActivity(thread, collab)}
           failedDelivery={resolveNoteFailedDelivery(thread, collab)}
           onOpenConversation={collab.handoffContext?.openConversation}
+          onOpenWorkspace={onOpenWorkspace}
           replyText={replyText}
           setReplyText={setReplyText}
           editingMsgId={editingMsgId}

@@ -137,10 +137,23 @@ export async function preseedProjectContracts(
   return seeded;
 }
 
+export interface DiscoveryLiveContext {
+  listWorkspaces?: () => Promise<Array<{ compositionId: string; title?: string; purpose?: string; createdBy?: string; author?: string; version: number; views: number }>>;
+  activeWorkspaceId?: () => string | null;
+}
+
 // A projection of the existing selected descriptors and public contracts. No
 // second capability registry, persisted cache or invalidation daemon is created.
 export class Discovery {
-  constructor(public plugins: Plugins, public project: Project, public principal: Principal, public route: any, public bindings: any[], private capabilities = new Capabilities(plugins, project)) {}
+  constructor(
+    public plugins: Plugins,
+    public project: Project,
+    public principal: Principal,
+    public route: any,
+    public bindings: any[],
+    private capabilities = new Capabilities(plugins, project),
+    private liveContext?: DiscoveryLiveContext,
+  ) {}
   role() { return this.principal.kind === 'browser' ? 'browser' : this.principal.profile === 'layered-presentation' ? 'presentation' : this.principal.methods.includes('binding.activity.append') ? 'adapter' : 'business'; }
   async snapshot() {
     const capabilities = this.capabilities, state = await capabilities.state(), role = this.role();
@@ -159,9 +172,21 @@ export class Discovery {
       projectKind: projectKindOf(this.project),
       ...(externalSources.length ? { sources: externalSources } : {}),
     };
+    const workspaces = this.liveContext?.listWorkspaces
+      ? (await this.liveContext.listWorkspaces().catch(() => [])).slice(0, 16)
+      : [];
+    const activeWorkspaceId = this.liveContext?.activeWorkspaceId?.() ?? null;
     const scopeHint = {
       ...stableScope,
+      callerPrincipal: this.principal.id,
+      ...(this.principal.label ? { callerLabel: this.principal.label } : {}),
+      ...(activeWorkspaceId ? { activeWorkspaceId } : {}),
+      ...(workspaces.length ? { workspaces } : {}),
       rhoVersion: runningStamp.version,
+      rhoBuildId: runningStamp.buildId,
+      ...(runningStamp.gitCommit ? { rhoGitCommit: runningStamp.gitCommit } : {}),
+      ...(runningStamp.pluginsCommit ? { pluginsCommit: runningStamp.pluginsCommit } : {}),
+      rhoOrigin: runningStamp.origin,
       ...(diskStamp.buildId !== runningStamp.buildId ? { staleBuild: true } : {}),
       ...(cachedUpdate?.updateAvailable ? { updateAvailable: cachedUpdate.latestVersion } : {}),
     };

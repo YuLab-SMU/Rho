@@ -114,6 +114,7 @@
             "resource.list",
             "resource.read",
             "resource.register",
+            "resource.write",
             "selection.set",
             "skill.list",
             "skill.read",

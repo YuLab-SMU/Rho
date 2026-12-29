@@ -35,6 +35,9 @@
         "pattern": "^[a-f0-9]{64}$",
         "type": "string"
       },
+      "infer": {
+        "type": "boolean"
+      },
       "path": {
         "minLength": 1,
         "type": "string"

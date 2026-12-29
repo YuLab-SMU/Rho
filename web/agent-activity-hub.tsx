@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { ConnectSummary, ExternalOperationItem } from '../src/connection-activity.js';
 import { shortFileName } from '../src/connection-activity.js';
@@ -7,8 +7,9 @@ import type { StudioAgentFileRef, StudioAgentsSummary } from '../src/studio-agen
 import type { AgentNow } from './agent-now.js';
 import { money, tokens } from './agent-manage.js';
 import { AgentActivity } from './agent-activity.js';
+import { AgentStateDot, type AgentGlyphState } from './agent-state-dot.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
-import { customConversationTitle } from './canvas.js';
+import { compositionName, customConversationTitle } from './canvas.js';
 import { sessionAgent, sessionWhere, type ExternalSummary } from './external-conversations.js';
 import { uiLocale, uiText } from './i18n/messages.js';
 import { Icon } from './icons.js';
@@ -19,7 +20,9 @@ export type UnifiedSessionStatus =
   | 'waiting-input'
   | 'running'
   | 'open'
+  | 'idle'
   | 'connected'
+  | 'authorized'
   | 'completed'
   | 'failed'
   | 'stopped'
@@ -53,6 +56,7 @@ export interface UnifiedAgentSession {
   lastAt: string | null;
   conversationId: string | null;
   studioConversationId: string | null;
+  activeWorkspaceId?: string | null;
   canStop: boolean;
   model?: string | null;
   turns?: number;
@@ -77,18 +81,21 @@ export interface UnifiedFeedEvent {
   filePath: string | null;
   outcome: 'live' | 'ok' | 'rejected' | 'failed' | 'unknown';
   source: 'api' | 'session';
+  technical?: boolean;
 }
 
 const STATUS_PRIORITY: Record<UnifiedSessionStatus, number> = {
   'waiting-input': 0,
   running: 1,
   open: 2,
-  connected: 3,
-  failed: 4,
-  unknown: 5,
-  completed: 6,
-  stopped: 7,
-  ended: 8,
+  idle: 3,
+  connected: 4,
+  failed: 5,
+  unknown: 6,
+  authorized: 7,
+  completed: 8,
+  stopped: 9,
+  ended: 10,
 };
 
 function agentFamilyKey(raw: string): string {
@@ -97,34 +104,68 @@ function agentFamilyKey(raw: string): string {
   return brand ?? ('name:' + canonical.toLowerCase());
 }
 
-function relativeTime(iso: string | null | undefined, nowMs: number): string {
+function shortRelativeTime(iso: string | null | undefined, nowMs: number): string {
   if (!iso) return '';
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';
   const diff = Math.max(0, nowMs - ts);
-  if (diff < 10_000) return uiText("just now");
-  if (diff < 60_000) return uiText("{0}s ago", Math.floor(diff / 1000));
-  if (diff < 3_600_000) return uiText("{0}m ago", Math.floor(diff / 60_000));
-  if (diff < 86_400_000) return uiText("{0}h ago", Math.floor(diff / 3_600_000));
+  if (diff < 30_000) return uiText("now");
+  if (diff < 60_000) return `${Math.floor(diff / 1000)}s`;
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
   return new Date(iso).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
 }
 
 function clockTime(iso: string): string {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';
-  return new Date(ts).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  return new Date(ts).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 function statusText(status: UnifiedSessionStatus, sourceLabel?: string): string {
   if (status === 'waiting-input') return uiText("Needs choice");
   if (status === 'running') return uiText("Working");
   if (status === 'open') return sourceLabel ? uiText("Open in {0}", sourceLabel) : uiText("Open elsewhere");
+  if (status === 'idle') return uiText("Idle");
   if (status === 'connected') return uiText("Connected");
+  if (status === 'authorized') return uiText("Authorized");
   if (status === 'failed') return uiText("Failed");
   if (status === 'stopped') return uiText("Stopped");
-  if (status === 'unknown') return uiText("Outcome unknown");
-  if (status === 'ended') return uiText("Ended");
+  if (status === 'unknown') return uiText("Status unknown");
+  if (status === 'ended') return uiText("Disconnected");
   return uiText("Completed");
+}
+
+function glyphStateOf(status: UnifiedSessionStatus): AgentGlyphState {
+  if (status === 'waiting-input') return 'waiting';
+  if (status === 'running') return 'working';
+  if (status === 'open' || status === 'idle') return 'idle';
+  if (status === 'connected') return 'connected';
+  if (status === 'failed') return 'failed';
+  if (status === 'unknown') return 'unknown';
+  if (status === 'stopped') return 'stopped';
+  if (status === 'ended' || status === 'authorized') return 'disconnected';
+  return 'done';
+}
+
+function feedOutcomeGlyph(outcome: UnifiedFeedEvent['outcome']): AgentGlyphState {
+  if (outcome === 'live') return 'working';
+  if (outcome === 'rejected' || outcome === 'failed') return 'failed';
+  if (outcome === 'unknown') return 'unknown';
+  return 'done';
+}
+
+function cleanActionPreview(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw
+    .replace(/^Used\s+/i, '')
+    .replace(/\s*·\s*[a-z]+(?:\.[a-z0-9_-]+)+(?:\s*·\s*v\d+)?$/i, '')
+    .trim();
+  return trimmed || null;
+}
+
+function isRawRpcName(text: string): boolean {
+  return /^[a-z]+(?:\.[a-z0-9_-]+)+$/i.test(text.trim());
 }
 
 function summarizeLiveSessionAction(live: AgentNow | undefined): string | null {
@@ -167,7 +208,6 @@ export function buildUnifiedAgentSessions({
   const sessions: UnifiedAgentSession[] = [];
   const coveredAgentKeys = new Set<string>();
 
-  // 1. All non-trashed Rho-panel conversations (across all Agents and parallel sessions).
   for (const conv of conversations) {
     if (conv.trashedAt) continue;
     const rawAgent = conversationAgentName(conv);
@@ -198,12 +238,7 @@ export function buildUnifiedAgentSessions({
     for (const f of [...(live?.files ?? [])].reverse()) {
       if (seenPaths.has(f.path)) continue;
       seenPaths.add(f.path);
-      files.push({
-        path: f.path,
-        verb: f.verb,
-        live: f.outcome === 'requested',
-        outcome: f.outcome,
-      });
+      files.push({ path: f.path, verb: f.verb, live: f.outcome === 'requested', outcome: f.outcome });
     }
     for (const f of studioItem?.files ?? []) {
       if (seenPaths.has(f.path)) continue;
@@ -241,7 +276,6 @@ export function buildUnifiedAgentSessions({
     if (running || needsInput) coveredAgentKeys.add(agentKey);
   }
 
-  // 2. All external native sessions discovered in this project (excluding ones already continued in Rho).
   for (const ext of externalSessions) {
     if (ext.conversationId) continue;
     const rawAgent = sessionAgent(ext);
@@ -271,24 +305,20 @@ export function buildUnifiedAgentSessions({
     for (const f of [...(live?.files ?? [])].reverse()) {
       if (seenPaths.has(f.path)) continue;
       seenPaths.add(f.path);
-      files.push({
-        path: f.path,
-        verb: f.verb,
-        live: f.outcome === 'requested',
-        outcome: f.outcome,
-      });
+      files.push({ path: f.path, verb: f.verb, live: f.outcome === 'requested', outcome: f.outcome });
     }
     for (const f of studioItem?.files ?? []) {
       if (seenPaths.has(f.path)) continue;
       seenPaths.add(f.path);
       files.push({ path: f.path, verb: f.verb, live: f.live, outcome: f.outcome });
     }
+    const rawTitle = customConversationTitle(projectId, ext.id) || notesTitles?.get(ext.id) || ext.title || where;
     sessions.push({
       id: 'ext:' + ext.id,
       agentKey,
       agentName,
       markName: rawAgent,
-      title: customConversationTitle(projectId, ext.id) || notesTitles?.get(ext.id) || ext.title || where,
+      title: rawTitle.replace(/\s*\(MCP\)$/i, '').trim() || rawTitle,
       source: 'external-session',
       sourceLabel: where,
       status,
@@ -300,6 +330,7 @@ export function buildUnifiedAgentSessions({
       lastAt: ext.lastAt,
       conversationId: ext.id,
       studioConversationId: ext.id,
+      activeWorkspaceId: studioItem?.activeWorkspaceId ?? null,
       canStop: false,
       subagent: Boolean(ext.subagent),
       agentRole: ext.agentRole ?? null,
@@ -307,30 +338,39 @@ export function buildUnifiedAgentSessions({
     coveredAgentKeys.add(agentKey);
   }
 
-  // 3. Connected external MCP/CLI Agents that do not already have a matching native session row
-  // (e.g. Antigravity, WorkBuddy, Cursor, custom CLI tools calling Rho via MCP or `rho tool`).
   for (const agent of connectSummary?.agents ?? []) {
     const hasMatchingNative = Boolean(agent.sessionId && sessions.some(s => s.conversationId === agent.sessionId));
     if (hasMatchingNative) continue;
-    // If an ended grant belongs to an Agent family already represented by native/panel sessions, skip redundant noise.
-    if (agent.state === 'ended' && coveredAgentKeys.has(agent.key)) continue;
-    const status: UnifiedSessionStatus = agent.operating
+    if (agent.state === 'disconnected' && coveredAgentKeys.has(agent.familyKey)) continue;
+    const status: UnifiedSessionStatus = agent.state === 'working'
       ? 'running'
-      : agent.state === 'open'
-        ? 'open'
-        : agent.state === 'connected' || agent.state === 'waiting' || agent.state === 'rejected'
+      : agent.state === 'idle'
+        ? (agent.where ? 'open' : 'idle')
+        : agent.state === 'connected'
           ? 'connected'
-          : 'ended';
+          : agent.state === 'authorized'
+            ? 'authorized'
+            : agent.state === 'unknown'
+              ? 'unknown'
+              : 'ended';
+    const viaLabel = agent.where
+      ? agent.where
+      : agent.transport === 'mcp-stdio'
+        ? 'MCP'
+        : agent.transport === 'cli-oneshot'
+          ? 'CLI · rho tool'
+          : uiText("MCP · CLI");
+    const rawTitle = agent.taskSummary || agent.sessionTitle || agent.name;
     sessions.push({
       id: 'mcp:' + agent.key,
-      agentKey: agent.key,
-      agentName: agentDisplayName(agent.name),
+      agentKey: agent.familyKey,
+      agentName: agent.name,
       markName: agent.markName,
-      title: agent.sessionTitle || uiText("{0} (MCP / CLI)", agentDisplayName(agent.name)),
+      title: rawTitle.replace(/\s*\(MCP\)$/i, '').trim() || rawTitle,
       source: 'mcp-cli',
-      sourceLabel: agent.where || uiText("MCP · CLI"),
+      sourceLabel: viaLabel,
       status,
-      live: agent.operating || agent.state === 'connected' || agent.state === 'open',
+      live: agent.online,
       needsInput: false,
       waitingPrompt: null,
       currentAction: agent.detail || null,
@@ -343,20 +383,19 @@ export function buildUnifiedAgentSessions({
       lastAt: agent.lastAt,
       conversationId: agent.sessionId,
       studioConversationId: agent.sessionId,
+      activeWorkspaceId: agent.activeWorkspaceId,
       canStop: false,
       windowCount: agent.windowCount,
       methodCount: agent.methodCount,
     });
   }
 
-  // Sort: needs-input -> running -> open -> connected -> failed/unknown -> completed/ended, newest first within rank.
   sessions.sort((a, b) => {
     const rankDiff = STATUS_PRIORITY[a.status] - STATUS_PRIORITY[b.status];
     if (rankDiff !== 0) return rankDiff;
     return (b.lastAt ?? '').localeCompare(a.lastAt ?? '');
   });
 
-  // Number multiple sessions belonging to the SAME Agent software (#1, #2, #3...) so users can tell them apart.
   const countsByAgent = new Map<string, number>();
   for (const s of sessions) countsByAgent.set(s.agentKey, (countsByAgent.get(s.agentKey) ?? 0) + 1);
   const seenByAgent = new Map<string, number>();
@@ -381,33 +420,35 @@ export function buildUnifiedFeed({
   const events: UnifiedFeedEvent[] = [];
   const seen = new Set<string>();
 
-  // 1. Structured Rho API operations across all external & panel Agents.
   for (const op of operations) {
     const id = `op:${op.cursor}:${op.principal}:${op.method}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const linked = sessions.find(s => s.agentKey === op.agentKey && s.conversationId);
+    const linked = sessions.find(s => (s.id === 'mcp:' + op.agentKey || s.agentKey === op.agentKey) && s.conversationId);
     events.push({
       id,
       at: op.at,
-      agentKey: op.agentKey,
-      agentName: agentDisplayName(op.agentName),
+      agentKey: linked?.agentKey ?? agentFamilyKey(op.agentName),
+      agentName: op.agentName,
       markName: op.markName,
-      sessionTitle: linked?.title ?? agentDisplayName(op.agentName),
+      sessionTitle: linked?.title ?? op.agentName,
       conversationId: linked?.conversationId ?? null,
       verb: op.label,
       detail: op.target?.label && !op.label.includes(op.target.label) ? op.target.label : op.method,
       filePath: op.target?.path ?? null,
       outcome: op.outcome === 'rejected' ? 'rejected' : op.live ? 'live' : 'ok',
       source: 'api',
+      technical: op.technical,
     });
   }
 
-  // 2. Active & recent session activity + touched files from all sessions.
   const apiAgents = new Set(operations.map(op => op.agentKey));
+  const apiFamilies = new Set(operations.map(op => agentFamilyKey(op.agentName)));
   for (const session of sessions) {
     if (!session.lastAt) continue;
     if (session.source === 'mcp-cli' && apiAgents.has(session.agentKey)) continue;
+    // Projected MCP external sessions already have their real API operations in `operations`.
+    if (session.source === 'external-session' && session.id.startsWith('ext:mcp-') && apiFamilies.has(session.agentKey)) continue;
     if (session.files.length > 0) {
       for (const file of session.files.slice(0, 3)) {
         const dedup = `file:${session.agentKey}:${file.path}:${session.lastAt.slice(0, 16)}`;
@@ -429,6 +470,8 @@ export function buildUnifiedFeed({
         });
       }
     } else if (session.currentAction) {
+      const cleanedAction = cleanActionPreview(session.currentAction);
+      if (!cleanedAction) continue;
       const id = `sa:${session.id}:${session.lastAt}`;
       if (!seen.has(id)) {
         seen.add(id);
@@ -440,8 +483,8 @@ export function buildUnifiedFeed({
           markName: session.markName,
           sessionTitle: session.title,
           conversationId: session.conversationId,
-          verb: session.needsInput ? uiText("Needs choice") : statusText(session.status),
-          detail: session.currentAction,
+          verb: session.needsInput ? uiText("Needs choice") : cleanedAction,
+          detail: session.needsInput ? cleanedAction : '',
           filePath: null,
           outcome: session.live ? 'live' : session.status === 'failed' ? 'rejected' : 'ok',
           source: 'session',
@@ -452,6 +495,145 @@ export function buildUnifiedFeed({
 
   events.sort((a, b) => b.at.localeCompare(a.at));
   return events.slice(0, 120);
+}
+
+interface SessionThreadRowProps {
+  session: UnifiedAgentSession;
+  workspaceLabel: string | null;
+  nowMs: number;
+  stopping: boolean;
+  onStop: () => void;
+  onOpenPrimary: () => void;
+  onOpenWorkspace?: () => void;
+  onOpenStudio?: () => void;
+  onOpenChat?: () => void;
+  onOpenFile?: (path: string) => void;
+}
+
+function SessionThreadRow({
+  session, workspaceLabel, nowMs, stopping, onStop,
+  onOpenPrimary, onOpenWorkspace, onOpenStudio, onOpenChat, onOpenFile,
+}: SessionThreadRowProps) {
+  const glyph = glyphStateOf(session.status);
+  const label = statusText(session.status, session.source === 'external-session' ? session.sourceLabel : undefined);
+  const actionPreview = session.needsInput
+    ? (session.waitingPrompt || uiText("Waiting for permission choice"))
+    : cleanActionPreview(session.currentAction);
+  const shortModel = session.model ? session.model.split('/').at(-1) : null;
+  const norm = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, '');
+  const redundantAgent = norm(session.title).includes(norm(session.agentName));
+
+  return (
+    <article
+      className={'aah-card state-' + session.status + (session.live ? ' is-live' : '')}
+      data-agent-key={session.agentKey}
+      onClick={onOpenPrimary}
+    >
+      <span className="aah-row-glyph">
+        <AgentStateDot state={glyph} size="md" title={label} />
+      </span>
+
+      <div className="aah-row-body">
+        <div className="aah-row-top">
+          <button
+            type="button"
+            className="aah-row-title-btn"
+            title={session.title}
+            onClick={e => { e.stopPropagation(); onOpenPrimary(); }}
+          >
+            <strong className="aah-card-title">{session.title}</strong>
+          </button>
+          {session.sessionNumber !== undefined && (
+            <span className="aah-session-num" title={uiText("Session #{0} of {1}", session.sessionNumber, session.agentName)}>
+              #{session.sessionNumber}
+            </span>
+          )}
+          {session.subagent && (
+            <span className="aah-subagent-tag">{session.agentRole || uiText("Subagent")}</span>
+          )}
+          {session.lastAt && (
+            <span className="aah-time" title={new Date(session.lastAt).toLocaleString(uiLocale())}>
+              {shortRelativeTime(session.lastAt, nowMs)}
+            </span>
+          )}
+        </div>
+
+        {actionPreview && (
+          <p className={'aah-row-preview' + (session.needsInput ? ' is-warn' : '')} title={actionPreview}>
+            {actionPreview}
+          </p>
+        )}
+
+        <div className="aah-row-meta">
+          <span className="aah-row-identity">
+            <span className="aah-row-mark" title={session.agentName}>
+              <ProviderMark name={session.markName} size={13} />
+            </span>
+            {!redundantAgent && <span className="aah-row-agent">{session.agentName}</span>}
+            {workspaceLabel && (
+              <button
+                type="button"
+                className="aah-row-ws"
+                title={workspaceLabel}
+                onClick={e => { e.stopPropagation(); onOpenWorkspace?.(); }}
+              >
+                <Icon name="layout" size={11} />
+                <span>{workspaceLabel}</span>
+              </button>
+            )}
+            {!workspaceLabel && session.source !== 'panel' && (
+              <span className="aah-row-via">{session.sourceLabel}</span>
+            )}
+            {shortModel && <span className="aah-row-via" title={session.model ?? undefined}>{shortModel}</span>}
+            {session.usage && session.usage.size > 0 && (
+              <span className="aah-row-via">{tokens(session.usage.used)}/{tokens(session.usage.size)}</span>
+            )}
+            {session.costText && <span className="aah-row-via">{session.costText}</span>}
+          </span>
+
+          <div className={'aah-row-actions' + (session.canStop || session.needsInput ? ' always-visible' : '')} onClick={e => e.stopPropagation()}>
+            {session.needsInput && onOpenChat && (
+              <button type="button" className="aah-action-chip is-warn" onClick={onOpenChat}>
+                {uiText("Respond")}
+              </button>
+            )}
+            {session.canStop && (
+              <button type="button" className="aah-action-chip is-danger" disabled={stopping} onClick={onStop}>
+                {stopping ? uiText("Stopping…") : uiText("Stop")}
+              </button>
+            )}
+            {onOpenStudio && (
+              <button type="button" className="aah-icon-action" title={uiText("Studio")} aria-label={uiText("Studio")} onClick={onOpenStudio}>
+                <Icon name="layout" size={13} />
+              </button>
+            )}
+            {onOpenChat && !session.needsInput && (
+              <button type="button" className="aah-icon-action" title={session.live ? uiText("Follow") : uiText("Open chat")} aria-label={session.live ? uiText("Follow") : uiText("Open chat")} onClick={onOpenChat}>
+                <Icon name={session.live ? 'arrow-up-right' : 'chat'} size={13} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {session.files.length > 0 && (
+          <div className="aah-row-files" onClick={e => e.stopPropagation()}>
+            {session.files.slice(0, 3).map(file => (
+              <button
+                key={file.path}
+                type="button"
+                className={'aah-file-link' + (file.live ? ' is-live' : '') + (file.outcome === 'rejected' || file.outcome === 'failed' ? ' is-rejected' : '')}
+                title={`${file.verb}: ${file.path}`}
+                onClick={() => onOpenFile?.(file.path)}
+              >
+                <Icon name="file" size={11} />
+                <span>{shortFileName(file.path)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </article>
+  );
 }
 
 export function AgentActivityHub({
@@ -467,11 +649,14 @@ export function AgentActivityHub({
   const [groupByAgent, setGroupByAgent] = useState(false);
   const [agentFilter, setAgentFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'needs-input' | 'external'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [showTechnicalFeed, setShowTechnicalFeed] = useState(false);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   const [stopError, setStopError] = useState('');
   const [hostOpen, setHostOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 15_000);
@@ -482,8 +667,17 @@ export function AgentActivityHub({
     setAgentFilter('all');
     setStatusFilter('all');
     setQuery('');
+    setSearchOpen(false);
     setStopError('');
   }, [projectId]);
+
+  const workspaceTitles = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of snapshot.compositions ?? []) {
+      map.set(c.compositionId, compositionName(c.compositionId, projectId, c.title));
+    }
+    return map;
+  }, [snapshot.compositions, projectId]);
 
   const allSessions = useMemo(
     () => buildUnifiedAgentSessions({
@@ -516,7 +710,6 @@ export function AgentActivityHub({
     [allSessions, tools?.connectSummary?.operations],
   );
 
-  // Distinct Agent software list for filter chips (shows multi-session counts per Agent software).
   const agentFamilies = useMemo(() => {
     const map = new Map<string, { key: string; name: string; markName: string; total: number; live: number }>();
     for (const s of allSessions) {
@@ -534,7 +727,6 @@ export function AgentActivityHub({
   const activeCount = useMemo(() => allSessions.filter(s => s.status === 'running' || s.status === 'waiting-input').length, [allSessions]);
   const needsChoiceCount = useMemo(() => allSessions.filter(s => s.needsInput).length, [allSessions]);
   const externalCount = useMemo(() => allSessions.filter(s => s.source !== 'panel').length, [allSessions]);
-
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
   const filteredSessions = useMemo(() => allSessions.filter(s => {
@@ -549,7 +741,11 @@ export function AgentActivityHub({
     return true;
   }), [allSessions, agentFilter, statusFilter, words]);
 
+  const hasSubstantiveFeed = useMemo(() => allFeed.some(ev => !ev.technical), [allFeed]);
+  const technicalFeedCount = useMemo(() => allFeed.filter(ev => ev.technical).length, [allFeed]);
+
   const filteredFeed = useMemo(() => allFeed.filter(ev => {
+    if (!showTechnicalFeed && hasSubstantiveFeed && ev.technical) return false;
     if (agentFilter !== 'all' && ev.agentKey !== agentFilter) return false;
     if (statusFilter === 'active' && ev.outcome !== 'live') return false;
     if (words.length) {
@@ -557,7 +753,7 @@ export function AgentActivityHub({
       if (!words.every(w => hay.includes(w))) return false;
     }
     return true;
-  }), [allFeed, agentFilter, statusFilter, words]);
+  }), [allFeed, showTechnicalFeed, hasSubstantiveFeed, agentFilter, statusFilter, words]);
 
   const groupedSessions = useMemo(() => {
     if (!groupByAgent) return null;
@@ -587,274 +783,207 @@ export function AgentActivityHub({
     }
   }
 
-  function renderSessionCard(session: UnifiedAgentSession) {
+  function toggleSearch() {
+    setSearchOpen(open => {
+      if (open) { setQuery(''); return false; }
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+      return true;
+    });
+  }
+
+  function openSessionPrimary(session: UnifiedAgentSession) {
+    if (session.conversationId && tools) {
+      tools.conversation(session.conversationId);
+    } else if (session.activeWorkspaceId && tools?.openWorkspaceView) {
+      tools.openWorkspaceView(session.activeWorkspaceId);
+    } else if (tools?.openAgentsPage) {
+      tools.openAgentsPage('agents');
+    }
+  }
+
+  function renderSession(session: UnifiedAgentSession) {
+    const wsLabel = session.activeWorkspaceId ? (workspaceTitles.get(session.activeWorkspaceId) ?? null) : null;
     return (
-      <article key={session.id} className={'aah-card state-' + session.status + (session.live ? ' is-live' : '')} data-agent-key={session.agentKey}>
-        <div className="aah-card-head">
-          <span className="aah-card-mark" aria-hidden="true">
-            <ProviderMark name={session.markName} size={18} />
-          </span>
-          <div className="aah-card-title-col">
-            <div className="aah-card-title-row">
-              <strong className="aah-card-title" title={session.title}>{session.title}</strong>
-              {session.sessionNumber !== undefined && (
-                <span className="aah-session-num" title={uiText("Session #{0} of {1}", session.sessionNumber, session.agentName)}>
-                  #{session.sessionNumber}
-                </span>
-              )}
-              {session.subagent && (
-                <span className="aah-source-pill is-subagent">{session.agentRole || uiText("Subagent")}</span>
-              )}
-            </div>
-            <div className="aah-card-sub">
-              <span className="aah-agent-name">{session.agentName}</span>
-              <span className="aah-dot-sep" aria-hidden="true">·</span>
-              <span className={'aah-source-pill is-' + session.source}>{session.sourceLabel}</span>
-              {session.lastAt && (
-                <>
-                  <span className="aah-dot-sep" aria-hidden="true">·</span>
-                  <span className="aah-time" title={new Date(session.lastAt).toLocaleString(uiLocale())}>
-                    {relativeTime(session.lastAt, nowMs)}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-          <span className={'aah-status-pill state-' + session.status}>
-            {session.status === 'running' && <span className="aah-pulse" aria-hidden="true" />}
-            <span>{statusText(session.status, session.source === 'external-session' ? session.sourceLabel : undefined)}</span>
-          </span>
-        </div>
-
-        {session.needsInput && session.waitingPrompt && (
-          <div className="aah-waiting-bar" role="status">
-            <Icon name="info" size={13} />
-            <span>{session.waitingPrompt}</span>
-            {session.conversationId && tools && (
-              <button type="button" className="aah-mini-btn is-primary" onClick={() => tools.conversation(session.conversationId!)}>
-                {uiText("Respond")}
-              </button>
-            )}
-          </div>
-        )}
-
-        {!session.needsInput && session.currentAction && (
-          <p className={'aah-action-line' + (session.live ? ' is-live' : '')} title={session.currentAction}>
-            <Icon name={session.live ? 'spark' : 'tool'} size={12} />
-            <span>{session.currentAction}</span>
-          </p>
-        )}
-
-        {session.files.length > 0 && (
-          <div className="aah-files" role="list" aria-label={uiText("Recent files")}>
-            {session.files.slice(0, 4).map(file => (
-              <button
-                key={file.path}
-                type="button"
-                role="listitem"
-                className={'aah-file-chip' + (file.live ? ' is-live' : '') + (file.outcome === 'rejected' || file.outcome === 'failed' ? ' is-rejected' : '')}
-                title={`${file.verb}: ${file.path}`}
-                onClick={() => tools?.open(file.path)}
-              >
-                <Icon name="file" size={11} />
-                <span>{shortFileName(file.path)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="aah-card-foot">
-          <div className="aah-meta">
-            {session.model && <span className="aah-meta-item" title={session.model}>{session.model.split('/').at(-1)}</span>}
-            {typeof session.turns === 'number' && session.turns > 0 && (
-              <span className="aah-meta-item">{uiText("{0} turns", session.turns)}</span>
-            )}
-            {session.usage && session.usage.size > 0 && (
-              <span className="aah-meta-item">{tokens(session.usage.used)} / {tokens(session.usage.size)}</span>
-            )}
-            {session.costText && <span className="aah-meta-item">{session.costText}</span>}
-            {session.windowCount && session.windowCount > 1 && (
-              <span className="aah-meta-item">{uiText("{0} windows", session.windowCount)}</span>
-            )}
-          </div>
-          <div className="aah-card-actions">
-            {session.canStop && (
-              <button
-                type="button"
-                className="aah-btn is-danger"
-                disabled={stoppingId === session.id}
-                onClick={() => void stopSession(session)}
-              >
-                {stoppingId === session.id ? uiText("Stopping…") : uiText("Stop")}
-              </button>
-            )}
-            {session.studioConversationId && tools?.openConversationStudio && (
-              <button
-                type="button"
-                className="aah-btn"
-                onClick={() => tools.openConversationStudio!(session.studioConversationId!)}
-              >
-                {uiText("Studio")}
-              </button>
-            )}
-            {session.conversationId && tools ? (
-              <button
-                type="button"
-                className={'aah-btn' + (session.live ? ' is-primary' : '')}
-                onClick={() => tools.conversation(session.conversationId!)}
-              >
-                {session.live ? uiText("Follow") : uiText("Open chat")}
-              </button>
-            ) : tools?.openAgentsPage ? (
-              <button
-                type="button"
-                className="aah-btn"
-                onClick={() => tools.openAgentsPage!('agents')}
-              >
-                {uiText("Inspect")}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </article>
+      <SessionThreadRow
+        key={session.id}
+        session={session}
+        workspaceLabel={wsLabel}
+        nowMs={nowMs}
+        stopping={stoppingId === session.id}
+        onStop={() => void stopSession(session)}
+        onOpenPrimary={() => openSessionPrimary(session)}
+        onOpenWorkspace={session.activeWorkspaceId && tools?.openWorkspaceView ? () => tools.openWorkspaceView!(session.activeWorkspaceId!) : undefined}
+        onOpenStudio={session.studioConversationId && tools?.openConversationStudio ? () => tools.openConversationStudio!(session.studioConversationId!) : undefined}
+        onOpenChat={session.conversationId && tools ? () => tools.conversation(session.conversationId!) : undefined}
+        onOpenFile={tools?.open ? path => tools.open(path) : undefined}
+      />
     );
   }
 
+  const showFilterStrip = allSessions.length > 0 && (agentFamilies.length > 1 || statusFilter !== 'all' || agentFilter !== 'all' || externalCount > 0);
+
   return (
-    <section className="aah-pane" aria-label={uiText("Agent Activity")}>
-      <header className="aah-header">
-        <div className="aah-kpis" role="region" aria-label={uiText("Agent activity summary")}>
-          <button
-            type="button"
-            className={'aah-kpi' + (activeCount > 0 ? ' is-live' : '') + (statusFilter === 'active' ? ' is-selected' : '')}
-            onClick={() => setStatusFilter(s => s === 'active' ? 'all' : 'active')}
-          >
-            <strong>{activeCount}</strong>
-            <span>{uiText("Active")}</span>
-          </button>
-          <button
-            type="button"
-            className={'aah-kpi' + (needsChoiceCount > 0 ? ' is-warn' : '') + (statusFilter === 'needs-input' ? ' is-selected' : '')}
-            onClick={() => setStatusFilter(s => s === 'needs-input' ? 'all' : 'needs-input')}
-          >
-            <strong>{needsChoiceCount}</strong>
-            <span>{uiText("Needs choice")}</span>
-          </button>
-          <button
-            type="button"
-            className={'aah-kpi' + (statusFilter === 'all' && agentFilter === 'all' ? ' is-selected' : '')}
-            onClick={() => { setStatusFilter('all'); setAgentFilter('all'); }}
-          >
-            <strong>{allSessions.length}</strong>
+    <section
+      className="aah-pane"
+      aria-label={uiText("Agent Activity")}
+      onKeyDown={e => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          setSearchOpen(true);
+          requestAnimationFrame(() => searchInputRef.current?.focus());
+        }
+      }}
+    >
+      {/* Single sleek Orca-style toolbar */}
+      <header className="aah-toolbar">
+        <div className="aah-mode-tabs" role="tablist" aria-label={uiText("Activity view mode")}>
+          <button type="button" role="tab" aria-selected={viewMode === 'sessions'} className={viewMode === 'sessions' ? 'is-active' : ''} onClick={() => setViewMode('sessions')}>
             <span>{uiText("Sessions")}</span>
+            <span className="aah-tab-count">{filteredSessions.length}</span>
           </button>
-          <div className="aah-kpi is-static">
-            <strong>{agentFamilies.length}</strong>
-            <span>{uiText("Agents")}</span>
-          </div>
+          <button type="button" role="tab" aria-selected={viewMode === 'feed'} className={viewMode === 'feed' ? 'is-active' : ''} onClick={() => setViewMode('feed')}>
+            <span>{uiText("Live feed")}</span>
+            <span className="aah-tab-count">{filteredFeed.length}</span>
+          </button>
         </div>
 
-        <div className="aah-header-actions">
+        {(activeCount > 0 || needsChoiceCount > 0) && (
+          <button
+            type="button"
+            className={'aah-live-badge' + (needsChoiceCount > 0 ? ' is-warn' : '') + (statusFilter === 'active' || statusFilter === 'needs-input' ? ' is-selected' : '')}
+            onClick={() => setStatusFilter(cur => {
+              const target = needsChoiceCount > 0 ? 'needs-input' : 'active';
+              return cur === target ? 'all' : target;
+            })}
+          >
+            <AgentStateDot state={needsChoiceCount > 0 ? 'waiting' : 'working'} size="sm" title={null} />
+            <span>{needsChoiceCount > 0 ? `${needsChoiceCount} ${uiText("Needs choice")}` : `${activeCount} ${uiText("working")}`}</span>
+          </button>
+        )}
+
+        <div className="aah-toolbar-actions">
+          <button
+            type="button"
+            className={'aah-tool-icon' + (searchOpen || query ? ' is-active' : '')}
+            aria-label={uiText("Search Agent sessions and activity")}
+            aria-pressed={searchOpen}
+            title={uiText("Search sessions, Agents, files, or actions…")}
+            onClick={toggleSearch}
+          >
+            <Icon name="search" size={14} />
+          </button>
+          {viewMode === 'sessions' && agentFamilies.length > 0 && (
+            <button
+              type="button"
+              className={'aah-tool-icon' + (groupByAgent ? ' is-active' : '')}
+              aria-label={uiText("Group by Agent")}
+              aria-pressed={groupByAgent}
+              title={uiText("Group sessions by Agent software")}
+              onClick={() => setGroupByAgent(v => !v)}
+            >
+              <Icon name="layers" size={14} />
+            </button>
+          )}
           {tools?.openAgentsPage && (
-            <button type="button" className="aah-btn" onClick={() => tools.openAgentsPage!('agents')}>
-              <Icon name="settings" size={13} />
-              <span>{uiText("Manage Agents")}</span>
+            <button
+              type="button"
+              className="aah-tool-icon"
+              aria-label={uiText("Manage Agents")}
+              title={uiText("Manage Agents")}
+              onClick={() => tools.openAgentsPage!('agents')}
+            >
+              <Icon name="settings" size={14} />
             </button>
           )}
           {tools?.newConversation && (
-            <button type="button" className="aah-btn is-primary" onClick={() => tools.newConversation!()}>
-              <Icon name="plus" size={13} stroke={2} />
-              <span>{uiText("New session")}</span>
+            <button
+              type="button"
+              className="aah-tool-icon"
+              aria-label={uiText("New session")}
+              title={uiText("New session")}
+              onClick={() => tools.newConversation!()}
+            >
+              <Icon name="plus" size={14} stroke={2} />
             </button>
           )}
         </div>
       </header>
 
-      {stopError && <p className="aah-error" role="alert">{stopError}</p>}
-
-      <div className="aah-controls">
-        <label className="aah-search">
+      {searchOpen && (
+        <div className="aah-search-bar">
           <Icon name="search" size={13} />
           <input
+            ref={searchInputRef}
             type="search"
             value={query}
             aria-label={uiText("Search Agent sessions and activity")}
             placeholder={uiText("Search sessions, Agents, files, or actions…")}
             onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Escape') { setQuery(''); setSearchOpen(false); } }}
           />
-        </label>
-
-        <div className="aah-mode-tabs" role="tablist" aria-label={uiText("Activity view mode")}>
-          <button type="button" role="tab" aria-selected={viewMode === 'sessions'} className={viewMode === 'sessions' ? 'is-active' : ''} onClick={() => setViewMode('sessions')}>
-            {uiText("Sessions")}
-            <span className="aah-count">{filteredSessions.length}</span>
-          </button>
-          <button type="button" role="tab" aria-selected={viewMode === 'feed'} className={viewMode === 'feed' ? 'is-active' : ''} onClick={() => setViewMode('feed')}>
-            {uiText("Live feed")}
-            <span className="aah-count">{filteredFeed.length}</span>
-          </button>
-        </div>
-
-        {viewMode === 'sessions' && agentFamilies.length > 0 && (
-          <button
-            type="button"
-            className={'aah-group-toggle' + (groupByAgent ? ' is-active' : '')}
-            aria-pressed={groupByAgent}
-            title={uiText("Group sessions by Agent software")}
-            onClick={() => setGroupByAgent(v => !v)}
-          >
-            <Icon name="layers" size={12} />
-            <span>{uiText("Group by Agent")}</span>
-          </button>
-        )}
-      </div>
-
-      {/* Agent software filter bar + status pills */}
-      <div className="aah-filter-row">
-        <div className="aah-agent-pills" role="group" aria-label={uiText("Filter by Agent")}>
-          <button
-            type="button"
-            className={'aah-pill' + (agentFilter === 'all' ? ' is-active' : '')}
-            onClick={() => setAgentFilter('all')}
-          >
-            <span>{uiText("All Agents")}</span>
-            <span className="aah-pill-count">{allSessions.length}</span>
-          </button>
-          {agentFamilies.map(fam => (
-            <button
-              key={fam.key}
-              type="button"
-              className={'aah-pill' + (agentFilter === fam.key ? ' is-active' : '') + (fam.live > 0 ? ' is-live' : '')}
-              onClick={() => setAgentFilter(cur => cur === fam.key ? 'all' : fam.key)}
-            >
-              <ProviderMark name={fam.markName} size={13} />
-              <span>{fam.name}</span>
-              <span className="aah-pill-count">{fam.total}</span>
+          {query && (
+            <button type="button" className="aah-tool-icon" aria-label={uiText("Clear")} onClick={() => setQuery('')}>
+              <Icon name="close" size={12} />
             </button>
-          ))}
+          )}
         </div>
+      )}
 
-        {externalCount > 0 && (
-          <div className="aah-status-pills" role="group" aria-label={uiText("Filter by session state")}>
-            {(['all', 'active', 'external'] as const).map(st => (
+      {showFilterStrip && (
+        <div className="aah-filter-row">
+          <div className="aah-agent-pills" role="group" aria-label={uiText("Filter by Agent")}>
+            <button
+              type="button"
+              className={'aah-pill' + (agentFilter === 'all' ? ' is-active' : '')}
+              onClick={() => setAgentFilter('all')}
+            >
+              <span>{uiText("All Agents")}</span>
+              <span className="aah-pill-count">{allSessions.length}</span>
+            </button>
+            {agentFamilies.map(fam => (
               <button
-                key={st}
+                key={fam.key}
                 type="button"
-                className={'aah-status-chip' + (statusFilter === st ? ' is-active' : '')}
-                onClick={() => setStatusFilter(st)}
+                className={'aah-pill' + (agentFilter === fam.key ? ' is-active' : '') + (fam.live > 0 ? ' is-live' : '')}
+                onClick={() => setAgentFilter(cur => cur === fam.key ? 'all' : fam.key)}
               >
-                {st === 'all' ? uiText("All") : st === 'active' ? uiText("Active") : uiText("External ({0})", externalCount)}
+                <ProviderMark name={fam.markName} size={12} />
+                <span>{fam.name}</span>
+                <span className="aah-pill-count">{fam.total}</span>
               </button>
             ))}
           </div>
-        )}
-      </div>
 
-      {/* Main body */}
+          <div className="aah-status-pills" role="group" aria-label={uiText("Filter by session state")}>
+            {viewMode === 'feed' && technicalFeedCount > 0 && hasSubstantiveFeed ? (
+              <button
+                type="button"
+                className={'aah-status-chip' + (showTechnicalFeed ? ' is-active' : '')}
+                aria-pressed={showTechnicalFeed}
+                onClick={() => setShowTechnicalFeed(v => !v)}
+              >
+                {uiText("Technical calls ({0})", technicalFeedCount)}
+              </button>
+            ) : externalCount > 0 && externalCount < allSessions.length ? (
+              <button
+                type="button"
+                className={'aah-status-chip' + (statusFilter === 'external' ? ' is-active' : '')}
+                aria-pressed={statusFilter === 'external'}
+                onClick={() => setStatusFilter(s => s === 'external' ? 'all' : 'external')}
+              >
+                {uiText("External ({0})", externalCount)}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {stopError && <p className="aah-error" role="alert">{stopError}</p>}
+
       <div className="aah-body">
         {allSessions.length === 0 ? (
           <div className="aah-empty">
-            <span className="aah-empty-icon"><Icon name="spark" size={22} /></span>
+            <span className="aah-empty-icon"><Icon name="spark" size={20} /></span>
             <h3>{uiText("No Agent sessions in this project yet")}</h3>
             <p>{uiText("Start a conversation in the Agent panel or connect Claude Code, Codex, Antigravity, WorkBuddy, or OpenCode via MCP / CLI — every active session and its live actions appear here together.")}</p>
             <div className="aah-empty-actions">
@@ -883,19 +1012,19 @@ export function AgentActivityHub({
               {groupedSessions.map(group => (
                 <section key={group.key} className="aah-group" aria-label={group.name}>
                   <header className="aah-group-head">
-                    <ProviderMark name={group.markName} size={15} />
+                    <ProviderMark name={group.markName} size={13} />
                     <strong>{group.name}</strong>
-                    <span className="aah-count">{group.items.length}</span>
+                    <span className="aah-tab-count">{group.items.length}</span>
                   </header>
-                  <div className="aah-cards">
-                    {group.items.map(renderSessionCard)}
+                  <div className="aah-cards" role="list">
+                    {group.items.map(renderSession)}
                   </div>
                 </section>
               ))}
             </div>
           ) : (
-            <div className="aah-cards">
-              {filteredSessions.map(renderSessionCard)}
+            <div className="aah-cards" role="list">
+              {filteredSessions.map(renderSession)}
             </div>
           )
         ) : filteredFeed.length === 0 ? (
@@ -906,28 +1035,24 @@ export function AgentActivityHub({
           <ol className="aah-feed" aria-label={uiText("Unified Agent live activity feed")}>
             {filteredFeed.map(ev => (
               <li key={ev.id} className={'aah-feed-row is-' + ev.outcome}>
-                <span className="aah-feed-time" title={new Date(ev.at).toLocaleString(uiLocale())}>{clockTime(ev.at)}</span>
+                <AgentStateDot state={feedOutcomeGlyph(ev.outcome)} size="sm" title={null} />
                 <span className="aah-feed-agent" title={ev.sessionTitle}>
-                  <ProviderMark name={ev.markName} size={13} />
-                  <span>{ev.agentName}</span>
+                  <ProviderMark name={ev.markName} size={12} />
                 </span>
                 <span className="aah-feed-body">
                   <span className="aah-feed-verb">{ev.verb}</span>
                   {ev.filePath ? (
                     <button type="button" className="aah-feed-file" title={ev.filePath} onClick={() => tools?.open(ev.filePath!)}>
-                      {ev.filePath}
+                      {shortFileName(ev.filePath)}
                     </button>
-                  ) : (
+                  ) : ev.detail && !ev.verb.includes(ev.detail) && (showTechnicalFeed || !isRawRpcName(ev.detail)) ? (
                     <span className="aah-feed-detail" title={ev.detail}>{ev.detail}</span>
-                  )}
+                  ) : null}
                 </span>
-                <span className={'aah-feed-outcome is-' + ev.outcome}>
-                  {ev.outcome === 'live' ? uiText("Live") : ev.outcome === 'rejected' ? uiText("Unsuccessful")
-                    : ev.outcome === 'failed' ? uiText("Failed") : ev.outcome === 'unknown' ? uiText("Unknown") : uiText("OK")}
-                </span>
+                <span className="aah-feed-time" title={new Date(ev.at).toLocaleString(uiLocale())}>{clockTime(ev.at)}</span>
                 {ev.conversationId && tools && (
-                  <button type="button" className="aah-feed-open" title={ev.sessionTitle} onClick={() => tools.conversation(ev.conversationId!)}>
-                    {uiText("Chat")}
+                  <button type="button" className="aah-icon-action aah-feed-open" title={ev.sessionTitle} aria-label={uiText("Open chat")} onClick={() => tools.conversation(ev.conversationId!)}>
+                    <Icon name="arrow-up-right" size={12} />
                   </button>
                 )}
               </li>

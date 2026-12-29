@@ -50,20 +50,28 @@ export function parseAddress(hash = location.hash): HashAddress {
   };
 }
 // Addresses identify retained records, never credentials or an instruction to run work.
-export function address(projectId?: string | null, conversationId?: string | null, studio?: { workspace?: string; view?: string; panel?: HashAddress['panel'] }) {
+export function address(
+  projectId?: string | null,
+  conversationId?: string | null,
+  route?: { page?: string; workspace?: string; view?: string; panel?: HashAddress['panel'] },
+) {
   const url = new URL(location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
   if (projectId) fragment.set('project', projectId);
   else {
     fragment.delete('project'); fragment.delete('page'); fragment.delete('workspace');
-    fragment.delete('panel'); fragment.delete('replayAt');
+    fragment.delete('view'); fragment.delete('panel'); fragment.delete('replayAt');
+    fragment.delete('note'); fragment.delete('lines');
   }
-  if (studio) {
-    fragment.set('page', 'studio');
+  if (route) {
+    const nextPage = route.page ?? 'studio';
+    fragment.set('page', nextPage);
     for (const field of ['workspace', 'view', 'replayAt', 'note', 'lines']) fragment.delete(field);
-    if (studio.workspace) fragment.set('workspace', studio.workspace);
-    if (studio.view) fragment.set('view', studio.view);
-    if (studio.panel) fragment.set('panel', studio.panel);
+    if (nextPage === 'studio') {
+      if (route.workspace) fragment.set('workspace', route.workspace);
+      if (route.view) fragment.set('view', route.view);
+    }
+    if (route.panel) fragment.set('panel', route.panel);
   }
   if (projectId && conversationId) fragment.set('conversation', conversationId); else fragment.delete('conversation');
   url.hash = fragment.toString();

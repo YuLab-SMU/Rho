@@ -225,9 +225,11 @@ export function ShellMainStage(p: ShellMainStageProps) {
         )}
         {!windows.stageChrome && <Suspense fallback={null}><StudioAgentsBar
           projectId={p.snapshot.project.id} summary={p.studioAgents} shownProcess={playback.shownProcess} arrangeable={p.arrangeable}
+          activityPaneOpen={Boolean(playback.composition?.views.some(v => v.component === 'rho.agent-activity'))}
           runningSessions={p.agentSessions.runningCount} detailedSessions={p.agentSessions.all.filter(s => s.running).length}
           pendingSessions={p.agentSessions.pendingCount}
           onOpenConversationStudio={cid => routes.showProcess(processComposition(cid))} onShowTranscript={cid => p.openConversation(cid)}
+          onOpenWorkspace={routes.layout}
           onOpenFile={routes.showPath} onOpenNotebook={() => routes.showNotebook()} onOpenConsole={() => routes.showConsole()}
           onOpenGraph={routes.showGraph} onOpenSkills={() => routes.go('skills')}
           onOpenConnect={p.arrangeable ? p.showAgentActivity : p.toggleConnect}

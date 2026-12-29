@@ -2371,6 +2371,8 @@ button.rho-quick-note:hover {
 .review-card-state.tone-working { color: #047857; }
 .review-card-state.tone-waiting { color: #b45309; }
 .review-card-state.tone-failed { color: var(--color-failed); font-weight: 540; }
+.review-card-state.tone-expired,
+.review-receipt-pill.tone-expired { color: var(--color-amber-text); font-weight: 540; }
 :root[data-rho-scheme="dark"] .review-card-state.tone-working { color: #6ee7b7; }
 :root[data-rho-scheme="dark"] .review-card-state.tone-waiting { color: #fcd34d; }
 

@@ -22,23 +22,23 @@ test('empty project with only historical idle sessions keeps collapsed Connect i
 
   assert.equal(summary.badgeAgents.length, 0);
   assert.equal(summary.agents.length, 1);
-  assert.equal(summary.agents[0].state, 'ended');
+  assert.equal(summary.agents[0].state, 'disconnected');
   assert.equal(summary.operatingCount, 0);
   assert.equal(summary.headline, null);
 });
 
-test('multiple external Agents deduplicate per Agent family, rank operating first, and build live operations feed', () => {
+test('multiple external Agents keep per-instance identity, distinguish persistent MCP vs CLI, and build live operations feed', () => {
   const summary = buildConnectSummary({
     now: baseNow,
     agents: [
-      { principal: 'agent:claude-1', label: 'claude-code', profile: 'layered-business', methods: ['kernel.run', 'document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, last: { at: ago(6), method: 'kernel.run', outcome: 'returned' } },
-      { principal: 'agent:claude-2', label: 'claude-code', profile: 'layered-business', methods: ['graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, last: { at: ago(180), method: 'graph.read', outcome: 'returned' } },
-      { principal: 'agent:codex-1', label: 'codex', profile: 'layered-business', methods: ['document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'codex', version: '0.4.0' }, added: null, last: { at: ago(12), method: 'document.edit', outcome: 'rejected' } },
+      { principal: 'agent:claude-1', label: 'claude-pca', profile: 'layered-business', methods: ['kernel.run', 'document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, transport: 'mcp-stdio', activeConnections: 1, last: { at: ago(6), method: 'kernel.run', outcome: 'returned' } },
+      { principal: 'agent:claude-2', label: 'claude-review', profile: 'layered-business', methods: ['graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, transport: 'mcp-stdio', activeConnections: 1, last: { at: ago(180), method: 'graph.read', outcome: 'returned' } },
+      { principal: 'agent:codex-1', label: 'codex', profile: 'layered-business', methods: ['document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'codex', version: '0.4.0' }, added: null, transport: 'mcp-stdio', activeConnections: 1, last: { at: ago(12), method: 'document.edit', outcome: 'rejected' } },
       { principal: 'agent:hermes', label: 'hermes-agent', profile: 'layered-business', methods: ['graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'mcp', version: '1.0' }, added: null, last: null },
     ],
     externalSessions: [
       { id: 'x-agy', producer: 'antigravity', sessionId: 'agy-1', title: 'Live Ozone Review', lastAt: ago(3), observedAt: ago(1), state: 'running', turns: 1, sourceCursor: 512, omittedTurns: 0, where: 'Antigravity', open: { where: 'Antigravity' } },
-      // Same family as Claude Code MCP grant above -> merges into one badge entry!
+      // Separate native Claude Code session stays distinct from MCP grants rather than silently collapsing by brand.
       { id: 'x-claude', producer: 'claude-code', sessionId: 'cc-1', title: 'Terminal check', lastAt: ago(20), observedAt: ago(1), state: 'completed', turns: 1, sourceCursor: 256, omittedTurns: 0, where: 'Terminal', open: { where: 'Terminal', pid: 42 } },
     ],
     activity: [
@@ -48,32 +48,40 @@ test('multiple external Agents deduplicate per Agent family, rank operating firs
     ],
   });
 
-  // 4 distinct external Agents: Antigravity (operating), Claude Code (operating, 2 windows + 1 session merged), Codex (rejected), Hermes (waiting)
-  assert.equal(summary.badgeAgents.length, 4);
-  assert.deepEqual(summary.badgeAgents.map(a => [a.name, a.state]), [
-    ['Antigravity', 'operating'],
-    ['Claude Code', 'operating'],
-    ['Codex', 'rejected'],
-    ['Hermes Agent', 'waiting'],
-  ]);
-  const claude = summary.badgeAgents.find(a => a.key === 'claude-code');
-  assert.equal(claude.windowCount, 2);
-  assert.equal(claude.sessionCount, 1);
-  assert.equal(claude.sessionId, 'x-claude');
+  // 6 distinct external Agent instances — two Claude Code MCP grants + 1 native Claude Code window are NOT merged by brand.
+  assert.equal(summary.badgeAgents.length, 6);
+  const claudeInstances = summary.badgeAgents.filter(a => a.familyKey === 'claude-code');
+  assert.equal(claudeInstances.length, 3);
+  assert.deepEqual(
+    claudeInstances.map(a => [a.name, a.state, a.online]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    [
+      ['Claude Code · claude-pca', 'working', true],
+      ['Claude Code · claude-review', 'idle', true],
+      ['Claude Code · Terminal check', 'idle', true],
+    ],
+  );
+  const codex = summary.badgeAgents.find(a => a.familyKey === 'codex');
+  assert.equal(codex.state, 'idle');
+  assert.equal(codex.online, true);
+  assert.equal(codex.recentError?.method, 'document.edit');
+  assert.equal(codex.recentError?.errorKind, 'stale');
+  const hermes = summary.badgeAgents.find(a => a.brandName === 'Hermes Agent');
+  assert.equal(hermes.state, 'authorized');
+  assert.equal(hermes.online, false);
   assert.equal(summary.operatingCount, 2);
   assert.equal(summary.rejectedCount, 1);
+  assert.equal(summary.onlineCount, 5);
 
-  // Operations feed is newest-first with human-readable labels.
-  assert.deepEqual(summary.operations.map(o => [o.agentName, o.label, o.outcome, o.live]), [
-    ['Claude Code', 'Ran notebook cell', 'returned', true],
-    ['Codex', 'Edited document', 'rejected', true],
-    ['Claude Code', 'Read work graph', 'returned', false],
+  // Operations feed is newest-first with human-readable labels and technical-method classification.
+  assert.deepEqual(summary.operations.map(o => [o.agentName, o.label, o.outcome, o.live, o.technical]), [
+    ['Claude Code · claude-pca', 'Ran notebook cell', 'returned', true, false],
+    ['Codex', 'Edited document', 'rejected', true, false],
+    ['Claude Code · claude-review', 'Read work graph', 'returned', false, true],
   ]);
-  assert.equal(summary.headline?.agentName, 'Claude Code');
-  assert.equal(summary.headline?.text, 'Ran notebook cell');
+  assert.equal(summary.headline?.agentName, 'Antigravity');
+  assert.equal(summary.headline?.text, 'Live Ozone Review');
   assert.equal(summary.headline?.outcome, 'operating');
-  assert.equal(summary.nextDecayAt, Date.parse(ago(12)) + EXTERNAL_AGENT_ACTIVE_MS);
-  assert.equal(describeRhoMethod('composition.apply'), 'Updated Studio layout');
+  assert.equal(describeRhoMethod('composition.apply'), 'Updated Studio workspace');
 });
 
 test('activity entries resolve document and resource paths onto targets and recentFiles', () => {
@@ -101,14 +109,14 @@ test('activity entries resolve document and resource paths onto targets and rece
   assert.equal(summary.operations[1].label, 'Inspected ozone.csv');
 });
 
-test('operating and rejected states automatically decay after their windows elapse', () => {
+test('15s pulse decays honestly: live persistent MCP stays idle while unconfirmed CLI becomes unknown', () => {
   const staleNow = baseNow + EXTERNAL_AGENT_REJECTED_MS + 5_000;
   const summary = buildConnectSummary({
     now: staleNow,
     documents: [{ id: 'doc-1', path: 'scripts/analyze.R' }],
     agents: [
-      { principal: 'agent:claude', label: 'claude-code', profile: 'layered-business', methods: ['document.open'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, last: { at: ago(4), method: 'document.open', outcome: 'returned' } },
-      { principal: 'agent:codex', label: 'codex', profile: 'layered-business', methods: ['document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'codex', version: '0.4.0' }, added: null, last: { at: ago(4), method: 'document.edit', outcome: 'rejected' } },
+      { principal: 'agent:claude', label: 'claude-code', profile: 'layered-business', methods: ['document.open'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, transport: 'mcp-stdio', activeConnections: 1, last: { at: ago(4), method: 'document.open', outcome: 'returned' } },
+      { principal: 'agent:codex', label: 'codex', profile: 'layered-business', methods: ['document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'rho tool', version: '0.5.51' }, added: null, transport: 'cli-oneshot', activeConnections: 0, last: { at: ago(4), method: 'document.edit', outcome: 'rejected' } },
     ],
     activity: [
       { cursor: 1, principal: 'agent:claude', method: 'document.open', at: ago(4), outcome: 'returned', documentId: 'doc-1' },
@@ -116,13 +124,14 @@ test('operating and rejected states automatically decay after their windows elap
     ],
   });
 
-  // Both grants stay listed as connected in the Connect drawer, but neither stays stuck operating/rejected.
-  assert.deepEqual(summary.badgeAgents.map(a => [a.name, a.state, a.operating]), [
-    ['Claude Code', 'connected', false],
-    ['Codex', 'connected', false],
+  // Persistent MCP stays honestly online as `idle`; short-lived CLI call past its window becomes `unknown`.
+  assert.deepEqual(summary.badgeAgents.map(a => [a.name, a.state, a.operating, a.online]), [
+    ['Claude Code', 'idle', false, true],
+    ['Codex', 'unknown', false, false],
   ]);
   assert.equal(summary.operatingCount, 0);
   assert.equal(summary.rejectedCount, 0);
+  assert.equal(summary.onlineCount, 1);
   assert.equal(summary.badgeAgents[0].recentFiles[0].live, false);
   assert.equal(summary.nextDecayAt, null);
 });
@@ -134,10 +143,13 @@ test('a refusal with no target cannot borrow an older successful read of the sam
     { cursor: 2, principal, method, at, outcome: 'rejected', errorKind: 'invalid' },
   ];
   const summary = buildConnectSummary({ now: baseNow, documents: [{ id: 'doc-1', path: 'README.md' }], activity,
-    agents: [{ principal, methods: [method], label: 'reader', last: { method, at, outcome: 'rejected' } }],
+    agents: [{ principal, methods: [method], label: 'reader', transport: 'mcp-stdio', activeConnections: 1, last: { method, at, outcome: 'rejected' } }],
   });
   const reader = summary.badgeAgents[0];
-  assert.equal(reader.state, 'rejected');
+  assert.equal(reader.state, 'idle');
+  assert.equal(reader.operating, false);
+  assert.equal(reader.recentError?.method, method);
+  assert.equal(reader.recentError?.errorKind, 'invalid');
   assert.equal(reader.lastTarget, null);
   assert.equal(reader.detail, 'Refused · Read document');
   assert.deepEqual(reader.recentFiles.map(f => f.path), ['README.md']);

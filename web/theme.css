@@ -309,6 +309,9 @@ div.nav-files-note > .nav-more { display: block; margin: 4px 0 0 -8px; }
 .agent-chip.waiting .agent-chip-avatar { border-color: var(--color-amber); }
 .agent-chip.working { border-color: var(--color-hairline-strong); background: var(--color-surface); }
 .agent-chip.working:hover { border-color: var(--color-accent); }
+.agent-chip.connected { border-color: var(--color-hairline); background: var(--color-surface); }
+.agent-chip.connected:hover { border-color: var(--color-accent); }
+.agent-chip.connected .status-dot.live { width: 6px; height: 6px; border-radius: 50%; background: var(--color-verified); flex: none; }
 .agent-chip.waiting { border-color: var(--color-amber-line); background: var(--color-amber-soft); color: var(--color-amber-text); }
 .agent-chip.waiting .pulse-dot { background: var(--color-amber); animation: none; }
 .agent-chip.waiting .agent-chip-what { color: var(--color-amber-text); font-family: var(--font-ui); }

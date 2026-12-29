@@ -25,7 +25,7 @@ import type { RoutedAction } from './window-coordinator.js';
 import type { CommandGroup, Command } from './commands.js';
 import { type Prepared, savedForm, useLiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import { refreshKey } from '../src/observation.js';
-import { projectName as name, ProjectSheet } from './home.js';
+import { projectName as name } from './home.js';
 import { isDocumentImeCancelBlocked } from './platform.js';
 import { toolOn, canExplore, notebookOn, sessionViewOn } from './explore.js';
 import { type SourceItem, useProjectFiles, sourceRowOrder, sourceItems } from './sources.js';
@@ -50,7 +50,7 @@ import { useStudioCollab } from './shell-collab.js';
 import { useCaptureExport, CaptureExportBar } from './shell-capture.js';
 import { useProjectRemoval, RemoveProjectDialog, RemovedProjectBar } from './shell-project-remove.js';
 import type { buildShellCommandGroups } from './shell-commands.js';
-import { ConnectionContextSections, DisconnectConfirmDialog, SettingsToolsPopover, ShellNavigation, ShellTopbar } from './shell-chrome.js';
+import { DisconnectConfirmDialog, SettingsToolsPopover, ShellNavigation, ShellTopbar } from './shell-chrome.js';
 import { ClosedWorkspaceBar } from './shell-studio-bars.js';
 import { useWorkspaceActions } from './shell-workspace-actions.js';
 import { useProjectObservation, useShellChromeEffects } from './shell-observation.js';
@@ -71,6 +71,8 @@ const PageAdd = lazy(() => import('./page-add.js').then(m => ({ default: m.PageA
 const LayoutGalleryDialog = lazy(() => import('./layout-gallery.js').then(m => ({ default: m.LayoutGalleryDialog })));
 const StudioLayoutTemplateMenu = lazy(() => import('./layout-menu-section.js').then(m => ({ default: m.StudioLayoutTemplateMenu })));
 const LocalAppDialog = lazy(() => import('./app-dialog.js').then(m => ({ default: m.LocalAppDialog })));
+const ProjectSheet = lazy(() => import('./project-sheet.js').then(m => ({ default: m.ProjectSheet })));
+const ConnectionContextSections = lazy(() => import('./connection-context.js').then(m => ({ default: m.ConnectionContextSections })));
 
 initTheme();
 initDesktop();
@@ -260,17 +262,20 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const cannot = edits ? (runs ? [] : [t.runActions]) : [t.editDocuments, t.runActions];
   const linkFolder = link?.root ? (link.rootLabel ?? link.root).split(/[\\/]/).filter(Boolean).at(-1) ?? link.root : '';
   const contextSections = (
-    <ConnectionContextSections
-      setContextSlot={setContextSlot} feedbackContext={feedbackContext} phase={phase} readAt={readAt} offlineAt={offlineAt}
-      connectionNote={connectionNote} error={readFailureText(error)} reread={reread} link={link} openProcesses={openProcesses}
-      activeSnapshot={activeSnapshot} client={client} connectSummary={connectSummary} disconnectTrigger={disconnectTrigger}
-      can={can} cannot={cannot} linkFolder={linkFolder}
-      onOpenSession={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }}
-      onOpenFile={path => { setContext(false); showPath(path); }}
-      onOpenAgents={() => { setContext(false); showAgentPage('agents'); }}
-      onOpenGraph={() => { setContext(false); go('graph'); }}
-      onCloseContext={() => setContext(false)} onAskDisconnect={askDisconnect}
-    />
+    <Suspense fallback={<p className="loading-inline loading-state" role="status">{t.connection}</p>}>
+      <ConnectionContextSections
+        setContextSlot={setContextSlot} feedbackContext={feedbackContext} phase={phase} readAt={readAt} offlineAt={offlineAt}
+        connectionNote={connectionNote} error={readFailureText(error)} reread={reread} link={link} openProcesses={openProcesses}
+        activeSnapshot={activeSnapshot} client={client} connectSummary={connectSummary} disconnectTrigger={disconnectTrigger}
+        can={can} cannot={cannot} linkFolder={linkFolder}
+        onOpenSession={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }}
+        onOpenWorkspace={id => { setContext(false); layout(id); }}
+        onOpenFile={path => { setContext(false); showPath(path); }}
+        onOpenAgents={() => { setContext(false); showAgentPage('agents'); }}
+        onOpenGraph={() => { setContext(false); go('graph'); }}
+        onCloseContext={() => setContext(false)} onAskDisconnect={askDisconnect}
+      />
+    </Suspense>
   );
   const askFigure = useRef<(ask: FigureAsk) => void>(() => {});
   const draftAgent = useRef<(projectId: string, message: string) => void>(() => {});
@@ -336,7 +341,13 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     : section === 'settings' ? { label: t.projectSettings, icon: 'context' }
     : null;
   const projectList = listedProjects(projects, pinnedIds), projectStates = { ...useProjectStates(client, projectList, !link && chrome !== 'stage' && (navigation || screen === 'home')) };
-  if (project && agentNow) { if (agentNow.running) projectStates[project.id] = agentNow.waiting ? 'waiting' : 'working'; else delete projectStates[project.id]; }
+  if (project) {
+    if (agentNow?.running) projectStates[project.id] = agentNow.waiting ? 'waiting' : 'working';
+    else if (studioAgents.waitingItem) projectStates[project.id] = 'waiting';
+    else if (studioAgents.operatingItems.length > 0) projectStates[project.id] = 'working';
+    else if (studioAgents.onlineItems.length > 0 || connectSummary.activeCount > 0) projectStates[project.id] = 'connected';
+    else delete projectStates[project.id];
+  }
   const toggleConnect = () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); setAgentOpen(false); };
   const processAttn = (processSummary?.staleBuild ?? 0) + (processSummary?.orphaned ?? 0) + (processSummary?.staleRecords ?? 0) + (processSummary?.orphanSockets ?? 0);
   const closeTools = (run: () => void) => () => { setToolsMenuOpen(false); pick(run)(); };
@@ -442,9 +453,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     />
   );
   const notesContents = snapshot && !link ? <Suspense fallback={<Loading text={t.openingNotes} />}><NotesPanel notes={notes} snapshot={snapshot} client={client} principalId={connection.principalId} section={shownProcess ? notes.titles.get(shownProcess) ?? null : null} onClose={() => { showNotes(false); notesTrigger.current?.focus(); }} onAbout={about} /></Suspense> : null;
-  const reviewContents = snapshot && !link ? <Suspense fallback={<Loading text={uiText("Opening sticky notes…")} />}><ReviewDrawer key={snapshot.project.id} client={client} snapshot={snapshot} principalId={connection.principalId} selectedId={reviewId} initialAnchor={reviewAnchor} activeFilePath={studioOpen ? activeStudioPath : null} canReview={canReview} onSelectId={setReviewId} onClearInitialAnchor={() => setReviewAnchor(null)} onOpenPath={showPath} onClose={() => { showReview(false); reviewTrigger.current?.focus(); }} /></Suspense> : null;
+  const reviewContents = snapshot && !link ? <Suspense fallback={<Loading text={uiText("Opening sticky notes…")} />}><ReviewDrawer key={snapshot.project.id} client={client} snapshot={snapshot} principalId={connection.principalId} selectedId={reviewId} initialAnchor={reviewAnchor} activeFilePath={studioOpen ? activeStudioPath : null} canReview={canReview} onSelectId={setReviewId} onClearInitialAnchor={() => setReviewAnchor(null)} onOpenPath={showPath} onOpenWorkspace={id => layout(id)} onClose={() => { showReview(false); reviewTrigger.current?.focus(); }} /></Suspense> : null;
   const placeName = screen === 'processes' ? t.processes : !project || !inProject ? t.projects : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
-    : section === 'skills' ? t.skills : section === 'rho-skills' ? t.rhoSkills : section === 'mcp' ? t.mcpServers : isNewAgentWorkspace ? uiText("New Agent workspace") : studioOpen ? (shownProcess ? t.studio : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
+    : section === 'skills' ? t.skills : section === 'rho-skills' ? t.rhoSkills : section === 'mcp' ? t.mcpServers : isNewAgentWorkspace ? uiText("New Agent workspace") : studioOpen ? (shownProcess ? t.studio : compositionName(composition?.compositionId ?? compositionId, project.id, composition?.title)) : name(project);
   const followingHere = following && shownId === followTarget.current;
   function handleRoutedAction(action: RoutedAction) {
     if (action.type === 'draft-agent') draftAgent.current(action.projectId, action.message);
@@ -509,9 +520,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     {tableText && tableText.projectId === snapshot?.project.id &&
       <Suspense fallback={null}><TableText client={client} projectId={tableText.projectId} request={tableText} close={() => setTableText(null)} /></Suspense>}
     {createProjectOpen && (
-      <ProjectSheet client={client} folder={folder} projects={projects} onOpened={opened}
-        onAccessEnded={() => { setCreateProjectOpen(false); useLocalAccess(getLanguage().t.accessEnded); }}
-        onClose={() => { setCreateProjectOpen(false); createProjectReturn.current?.focus(); }} />
+      <Suspense fallback={null}>
+        <ProjectSheet client={client} folder={folder} projects={projects} onOpened={opened}
+          onAccessEnded={() => { setCreateProjectOpen(false); useLocalAccess(getLanguage().t.accessEnded); }}
+          onClose={() => { setCreateProjectOpen(false); createProjectReturn.current?.focus(); }} />
+      </Suspense>
     )}
     {apps.appDialog.open && !link && (
       <Suspense fallback={null}>
@@ -554,7 +567,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
             onToggleNavigation={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}
             onOpenCommands={() => setCommands(true)}
             onSelectWaitingAgent={cid => { if (cid) setSelectedConversation(cid); setAgentOpen(true); setContext(false); }}
-            onFollowAgent={cid => follow(cid, studioOpen)} onShowPath={showPath} onStudio={studio}
+            onFollowAgent={cid => follow(cid, studioOpen)} onOpenWorkspace={id => layout(id)} onShowPath={showPath} onStudio={studio}
             onToggleConnect={toggleConnect} onNewWorkspace={newWorkspace}
             onToggleNotes={() => { showNotes(!notesOpen); setContext(false); }}
             onToggleReview={() => { showReview(!reviewOpen); setContext(false); }}

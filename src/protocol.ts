@@ -176,6 +176,17 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   'capability.configure': obj({ ...project, expectedVersion: integer, changeId: text, enabled: { type: 'array', items: text, maxItems: 32, uniqueItems: true } }),
   'skill.list': obj(project),
   'skill.read': obj({ ...project, skillId: text, expectedDigest: { anyOf: [ref.properties.version, { type: 'null' }] } }, ['projectId', 'skillId']),
+  'resource.write': obj({
+    ...project,
+    path: { type: 'string', minLength: 1, maxLength: 1024 },
+    content: { type: 'string', maxLength: 16 * 1024 * 1024 },
+    expectedDigest: { anyOf: [{ type: 'string', pattern: '^([a-f0-9]{64}|none|any)$' }, { type: 'null' }] },
+    mode: { enum: ['replace', 'append'] },
+    changeId,
+    sessionId: { type: 'string', minLength: 1, maxLength: 160 },
+    agent: { type: 'string', minLength: 1, maxLength: 80 },
+    ensureNewline: { type: 'boolean' },
+  }, ['projectId', 'path', 'content', 'expectedDigest']),
   'data.plot': obj({ ...project, resource: ref, x: text, y: text, maxPoints: positive, keyColumn: text }, ['projectId', 'resource', 'x', 'y']),
   'data.compare': obj({ ...project, left: ref, right: ref, options: obj({ leftKey: text, rightKey: text, leftNamespace: text, rightNamespace: text, mapping: { const: 'equal-string' }, leftField: text, rightField: text, join: { enum: ['left', 'inner', 'full'] } }) }),
   'media.describe': obj({ ...project, resource: ref }),
@@ -226,15 +237,26 @@ view.properties.bindings = { type: 'object', additionalProperties: { oneOf: [ref
 operations['composition.put'].properties.views.items = view;
 view.properties.presentation = obj({ emphasis: { enum: ['normal', 'highlight'] } });
 const node = { oneOf: [obj({ id: changeId, kind: { const: 'group' }, children: { ...array(changeId), maxItems: 256, uniqueItems: true }, presentation: presentationSchemas.GroupPresentation }, ['id', 'kind', 'children']), obj({ ...view.properties, kind: { const: 'view' }, protected: { type: 'boolean' } }, [...view.required, 'kind'])] };
+const compositionMetaFields = {
+  title: { anyOf: [{ type: 'string', maxLength: 120 }, { type: 'null' }] },
+  purpose: { anyOf: [{ type: 'string', maxLength: 240 }, { type: 'null' }] },
+  linkedSessionId: { anyOf: [changeId, { type: 'null' }] },
+  linkedTaskId: { anyOf: [changeId, { type: 'null' }] },
+};
 const applyOperation = { oneOf: [
   obj({ op: { const: 'replace' }, rootId: changeId, nodes: { ...array(node), minItems: 1, maxItems: 256 } }),
   obj({ op: { const: 'insert' }, parentId: changeId, index: integer, node }),
   obj({ op: { const: 'move' }, id: changeId, parentId: changeId, index: integer }),
   obj({ op: { const: 'remove' }, id: changeId }),
   obj({ op: { const: 'props' }, id: changeId, props: record }),
-  obj({ op: { const: 'bind' }, id: changeId, bindings: view.properties.bindings })
+  obj({ op: { const: 'bind' }, id: changeId, bindings: view.properties.bindings }),
+  obj({ op: { const: 'meta' }, ...compositionMetaFields }, ['op']),
 ] };
-operations['composition.apply'] = obj({ ...condition, operations: { ...array(applyOperation), minItems: 1, maxItems: 256 } });
+operations['composition.apply'] = obj({
+  ...condition,
+  operations: { ...array(applyOperation), minItems: 1, maxItems: 256 },
+  meta: obj(compositionMetaFields, []),
+}, ['projectId', 'compositionId', 'expectedVersion', 'changeId', 'operations']);
 operations['composition.undo'] = obj(condition);
 operations['composition.delete'] = obj(condition);
 operations['view.protection.set'] = obj({ ...condition, viewId: changeId, protected: { type: 'boolean' } });
@@ -486,6 +508,23 @@ const observationSnapshot = response({
     added: { anyOf: [addedTo, { type: 'null' }] },
     // The MCP client that used this grant, as it named itself (its initialize clientInfo).
     client: { anyOf: [{ type: 'null' }, response({ name: text, version: text }, ['name'])] },
+    // Observed transport and live persistent MCP connections for this grant (separate from historical calls).
+    transport: { enum: ['mcp-stdio', 'cli-oneshot', 'unknown'] },
+    activeConnections: integer,
+    connections: {
+      type: 'array',
+      maxItems: 16,
+      items: response({
+        connectionId: text,
+        transport: { enum: ['mcp-stdio', 'cli-oneshot'] },
+        status: { enum: ['connected', 'stale', 'disconnected', 'oneshot'] },
+        client: { anyOf: [{ type: 'null' }, response({ name: text, version: text }, ['name'])] },
+        connectedAt: text,
+        lastSeenAt: text,
+        lastCallAt: { anyOf: [text, { type: 'null' }] },
+        disconnectedAt: { anyOf: [text, { type: 'null' }] },
+      }, ['connectionId', 'transport', 'status', 'connectedAt', 'lastSeenAt']),
+    },
     last: { anyOf: [{ type: 'null' }, response({ at: text, method: text, outcome: { enum: ['returned', 'rejected'] }, operationId: text }, ['at', 'method', 'outcome'])] } }, ['principal', 'label', 'profile', 'methods', 'expiresAt', 'ended', 'last']) },
   // Conversations started in Rho, for the person at this machine; empty for anyone else.
   conversations: { type: 'array', maxItems: 64, items: conversationSummary },
@@ -688,6 +727,9 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     notesText: { type: 'string' },
     notesModifiedAt: { anyOf: [{ type: 'number' }, { type: 'null' }] },
     claims: array(record),
+    coordinationEvents: array(record),
+    coordinationTruncated: { type: 'boolean' },
+    sceneSignals: record,
   }, ['revision', 'turns', 'files', 'cells', 'scriptAst', 'notesText', 'notesModifiedAt', 'claims'])] },
   'project.graph.synthesize': response({
     state: { type: 'string', enum: ['idle', 'running', 'ready', 'empty', 'unavailable', 'failed'] },
@@ -717,6 +759,10 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   // The application's resource view accepts every registered kind and keeps the
   // owner's provenance/coverage as open, bounded payloads.
   'resource.register': resourceSchema, 'resource.list': artifactFacts, 'artifact.check': artifactFacts,
+  'resource.write': { anyOf: [
+    response({ ok: { const: true }, status: { enum: ['written', 'idempotent'] }, path: text, previousDigest: { anyOf: [digest, { type: 'null' }] }, digest, bytes: integer, changeId: { anyOf: [text, { type: 'null' }] }, receiptId: text }, ['ok', 'status', 'path', 'digest', 'bytes', 'receiptId']),
+    response({ ok: { const: false }, status: { const: 'conflict' }, reason: { enum: ['stale_digest', 'unsaved_buffer', 'exists', 'lock_timeout'] }, path: text, expectedDigest: { anyOf: [digest, { type: 'null' }] }, actualDigest: { anyOf: [digest, { type: 'null' }] }, bytes: { anyOf: [integer, { type: 'null' }] }, lastWriter: { anyOf: [text, { type: 'null' }] }, receiptId: text, message: text }, ['ok', 'status', 'reason', 'path', 'receiptId', 'message']),
+  ] },
   'resource.read': { ...ownerResponses['resource.read'], properties: { ...ownerResponses['resource.read'].properties, resource: resourceSchema, maxReadBytes: integer } },
   'data.page': { ...ownerResponses['data.page'], properties: { ...ownerResponses['data.page'].properties, resource: resourceSchema, namespace: { type: ['string', 'null'] }, columns: array(response({ name: text, type: { enum: ['string', 'number', 'boolean'] }, nullValues: { type: 'array', items: { type: 'string' }, maxItems: 16 } })), rows: array(contract.rowSchema), openAnnotations: openAnnotationsField } },
   'document.read': { ...ownerResponses['document.read'], properties: { ...ownerResponses['document.read'].properties, openAnnotations: openAnnotationsField } },
@@ -928,6 +974,7 @@ export const descriptions = {
   'notes.merge': 'Decide the current notes review with preview, changeId and reason. Independent lines combine automatically. For each conflict send a choice with line and branchId, current: true or a custom replacement in text. To leave the notes unchanged and close the review use dismiss: true. Check the returned save status.',
   'notes.append': 'Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode="extend" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported.',
   'resource.register': 'Declare scoped existing bytes and their type/schema at the supplied digest. This read and registration starts no runtime.',
+  'resource.write': 'Conditionally replace or append a project file using an expected SHA-256 digest (or "none" for new files), guarded by an atomic cross-process file lock and open editor unsaved-buffer checks. Version mismatches refuse without partial writes and record a durable conflict receipt observable in the work graph.',
   'project.remove': 'Person at this machine or operator only: take a project off Rho\'s list. Its folder, its files and the records Rho keeps in it are not touched, and opening the folder again lists it as it was. Rho leaves nothing of its own running in a folder it no longer lists: while an Agent answers there, or a live session, terminal or command of the person runs there, the request is refused with their counts, and with stop: true each is stopped by its owner\'s own stop, as the person\'s, before the project is removed; an Agent\'s idle connection to the project ends with it. No file of the project is read, so one whose folder is gone from disk is removed too. Managed runs belong to Core and are not stopped.',
   'project.reveal': 'Person at this machine only: reveal a listed project\'s folder in the operating system file manager (Finder on macOS, File Explorer on Windows, default file manager on Linux). Starts no runtime and accepts only an existing projectId.',
   'project.restore': 'Person at this machine or operator only: list a project removed during this run of the service again, as it was, with the access each tab had to it. It starts nothing; what was stopped stays stopped.',

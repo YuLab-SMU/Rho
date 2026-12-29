@@ -21,10 +21,18 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "sessionId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
               "ttlMs": {
                 "maximum": 900000,
                 "minimum": 1000,
                 "type": "integer"
+              },
+              "workspaceId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
               }
             },
             "required": [],
@@ -151,7 +159,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_08e43213"
+    "$ref": "shared.json#/definitions/createOutput_72d5e3c2"
   },
   "description": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message."
 }

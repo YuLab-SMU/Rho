@@ -73,10 +73,54 @@ export class Compositions {
     requireThat((current?.version ?? 0) === body.expectedVersion, 'stale', 'Composition version changed. Missing receipts do not authorize replay.', { actualVersion: current?.version ?? 0, retainedFromVersion: current?.retainedFromVersion });
     const previous = current?.format === format ? current : { format, rootId: '', nodes: [] };
     let next = structuredClone(previous);
-    const snapshot = (c: any) => ({ rootId: c.rootId, nodes: c.nodes, ...(c.deleted ? { deleted: true } : {}) });
+    const snapshot = (c: any) => ({
+      rootId: c.rootId,
+      nodes: c.nodes,
+      ...(c.deleted ? { deleted: true } : {}),
+      ...(typeof c.title === 'string' ? { title: c.title } : {}),
+      ...(typeof c.purpose === 'string' ? { purpose: c.purpose } : {}),
+      ...(typeof c.linkedSessionId === 'string' ? { linkedSessionId: c.linkedSessionId } : {}),
+      ...(typeof c.linkedTaskId === 'string' ? { linkedTaskId: c.linkedTaskId } : {}),
+    });
+    const applyMetaPatch = (target: any, patch: any) => {
+      if (!patch || typeof patch !== 'object') return;
+      if (patch.title !== undefined) {
+        if (patch.title === null || String(patch.title).trim() === '') delete target.title;
+        else {
+          const clean = String(patch.title).trim();
+          requireThat(clean.length <= 120, 'invalid', 'Workspace title must be at most 120 characters.');
+          target.title = clean;
+        }
+      }
+      if (patch.purpose !== undefined) {
+        if (patch.purpose === null || String(patch.purpose).trim() === '') delete target.purpose;
+        else {
+          const clean = String(patch.purpose).trim();
+          requireThat(clean.length <= 240, 'invalid', 'Workspace purpose must be at most 240 characters.');
+          target.purpose = clean;
+        }
+      }
+      if (patch.linkedSessionId !== undefined) {
+        if (patch.linkedSessionId === null || String(patch.linkedSessionId).trim() === '') delete target.linkedSessionId;
+        else {
+          const clean = String(patch.linkedSessionId).trim();
+          requireThat(identity(clean), 'invalid', 'Invalid linkedSessionId.');
+          target.linkedSessionId = clean;
+        }
+      }
+      if (patch.linkedTaskId !== undefined) {
+        if (patch.linkedTaskId === null || String(patch.linkedTaskId).trim() === '') delete target.linkedTaskId;
+        else {
+          const clean = String(patch.linkedTaskId).trim();
+          requireThat(identity(clean), 'invalid', 'Invalid linkedTaskId.');
+          target.linkedTaskId = clean;
+        }
+      }
+    };
     let history = current?.history ?? [];
     if (kind === 'undo') {
       requireThat(history.length, 'condition', 'No retained layout transaction can be undone.');
+      delete next.title; delete next.purpose; delete next.linkedSessionId; delete next.linkedTaskId;
       next = { ...next, deleted: false, ...structuredClone(history.at(-1).snapshot) }; history = history.slice(0, -1);
       for (const n of next.nodes) {
         const existing = previous.nodes.find((v: any) => v.id === n.id);
@@ -99,6 +143,11 @@ export class Compositions {
       next.deleted = false;
       requireThat(Array.isArray(body.operations) && body.operations.length > 0 && body.operations.length <= this.limits.maxNodes, 'invalid', 'Supply a bounded atomic operation batch.');
       for (const op of body.operations) {
+        if (op.op === 'meta') {
+          requireThat(next.nodes.length > 0 && !!next.rootId, 'condition', 'Create the workspace layout before updating its metadata.');
+          applyMetaPatch(next, op);
+          continue;
+        }
         const node = next.nodes.find((n: any) => n.id === op.id);
         const containsProtected = node && [node.id, ...next.nodes.filter((n: any) => this.ancestors(next, n.id).includes(node.id)).map((n: any) => n.id)].some(id => next.nodes.find((n: any) => n.id === id)?.protected);
         if (['move', 'remove', 'bind'].includes(op.op)) requireThat(!containsProtected, 'condition', 'A protected view or its ancestor cannot be moved, closed or rebound.');
@@ -130,6 +179,7 @@ export class Compositions {
         } else requireThat(false, 'invalid', 'Unknown composition operation.');
         this.validate(next);
       }
+      if (body.meta) applyMetaPatch(next, body.meta);
       if (previous.nodes.length) history = [...history, { version: current.version, snapshot: snapshot(previous) }].slice(-this.limits.maxUndo);
     }
     this.validate(next);
@@ -138,7 +188,58 @@ export class Compositions {
     const availability = await this.validateViews(views, [...(previous.views ?? []), ...(kind === 'undo' ? current.history.flatMap((h: any) => h.snapshot.nodes.filter((n: any) => n.kind === 'view')) : [])]);
     const receipt = { changeId: body.changeId, author, version: (current?.version ?? 0) + 1, requestDigest, at: now(), kind };
     const receipts = [...(current?.receipts ?? []), receipt].slice(-this.limits.maxReceipts);
-    const result = { format, compositionId: body.compositionId, rootId: next.rootId, nodes: next.nodes, views, availability, ...(next.deleted ? { deleted: true } : {}), version: receipt.version, author, acknowledgedAt: receipt.at, history, receipts, retainedFromVersion: receipts[0].version, undoRetainedFromVersion: history[0]?.version ?? receipt.version, receipt };
+    const createdBy: string = typeof current?.createdBy === 'string' && current.createdBy
+      ? current.createdBy
+      : (typeof current?.receipts?.[0]?.author === 'string' ? current.receipts[0].author : (typeof current?.author === 'string' ? current.author : author));
+    const createdAt: string = typeof current?.createdAt === 'string' && current.createdAt
+      ? current.createdAt
+      : (typeof current?.receipts?.[0]?.at === 'string' ? current.receipts[0].at : (typeof current?.acknowledgedAt === 'string' ? current.acknowledgedAt : receipt.at));
+    const collabMap = new Map<string, { principal: string; role: 'creator' | 'collaborator'; firstAt: string; lastAt: string }>();
+    const noteCollaborator = (principal: string, at: string) => {
+      if (!principal) return;
+      const role = principal === createdBy ? 'creator' : 'collaborator';
+      const prev = collabMap.get(principal);
+      if (!prev) collabMap.set(principal, { principal, role, firstAt: at, lastAt: at });
+      else {
+        if (at < prev.firstAt) prev.firstAt = at;
+        if (at > prev.lastAt) prev.lastAt = at;
+      }
+    };
+    noteCollaborator(createdBy, createdAt);
+    for (const c of Array.isArray(current?.collaborators) ? current.collaborators : []) {
+      if (c && typeof c.principal === 'string' && typeof c.firstAt === 'string' && typeof c.lastAt === 'string') {
+        noteCollaborator(c.principal, c.firstAt);
+        noteCollaborator(c.principal, c.lastAt);
+      }
+    }
+    for (const r of receipts) {
+      if (typeof r.author === 'string' && typeof r.at === 'string') noteCollaborator(r.author, r.at);
+    }
+    const collaborators = [...collabMap.values()].slice(0, 32);
+    const result = {
+      format,
+      compositionId: body.compositionId,
+      rootId: next.rootId,
+      nodes: next.nodes,
+      views,
+      availability,
+      ...(next.deleted ? { deleted: true } : {}),
+      ...(typeof next.title === 'string' ? { title: next.title } : {}),
+      ...(typeof next.purpose === 'string' ? { purpose: next.purpose } : {}),
+      ...(typeof next.linkedSessionId === 'string' ? { linkedSessionId: next.linkedSessionId } : {}),
+      ...(typeof next.linkedTaskId === 'string' ? { linkedTaskId: next.linkedTaskId } : {}),
+      createdBy,
+      createdAt,
+      collaborators,
+      version: receipt.version,
+      author,
+      acknowledgedAt: receipt.at,
+      history,
+      receipts,
+      retainedFromVersion: receipts[0].version,
+      undoRetainedFromVersion: history[0]?.version ?? receipt.version,
+      receipt,
+    };
     requireThat(Buffer.byteLength(JSON.stringify(result) + '\n') <= this.limits.maxBytes, 'limit', 'Composition byte budget reached; existing state is preserved.', { limit: 'maxBytes', maximum: this.limits.maxBytes });
     await metadata(this.project).atomicJson(file, result); return result;
   }

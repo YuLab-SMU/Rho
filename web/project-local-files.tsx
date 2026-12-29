@@ -11,8 +11,8 @@ export const sidebarFiles = 40;
 // The files of one kind, adapting cleanly from tiny projects to hundreds of files:
 // small lists open directly; large groups add an inline filter, collapsible folder
 // buckets when multi-folder, and progressive slices with a link to the full Files view.
-export function SourceFiles({ id, kind, label, items, versionCounts, partial, current, rootInline = false, onFile, onAll }: {
-  id: string; kind: SourceRow; label: string; items: SourceItem[] | null; versionCounts?: ReadonlyMap<string, number>; partial: boolean; current: string; rootInline?: boolean; onFile: (item: SourceItem) => void; onAll: () => void;
+export function SourceFiles({ id, kind, label, items, versionCounts, touchedFiles, partial, current, rootInline = false, onFile, onAll }: {
+  id: string; kind: SourceRow; label: string; items: SourceItem[] | null; versionCounts?: ReadonlyMap<string, number>; touchedFiles?: ReadonlyMap<string, { verb: string; live: boolean; agentName: string }>; partial: boolean; current: string; rootInline?: boolean; onFile: (item: SourceItem) => void; onAll: () => void;
 }) {
   const { t } = useLanguage();
   const list = useRef<HTMLUListElement>(null);
@@ -67,8 +67,13 @@ export function SourceFiles({ id, kind, label, items, versionCounts, partial, cu
   const cap = Math.min(flatLimit, sidebarFileLimits.maxSidebarSlice);
   function fileButton(item: SourceItem) {
     const vers = versionCounts?.get(item.path);
-    return <button className="nav-file" title={vers ? uiText("{0} · {1} kept versions", item.path, vers) : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
+    const touched = touchedFiles?.get(item.path);
+    const tipParts = [item.path];
+    if (touched) tipParts.push(`${touched.agentName} · ${touched.verb}`);
+    if (vers) tipParts.push(uiText("{0} kept versions", vers));
+    return <button className="nav-file" title={tipParts.join(' · ')} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
       <Icon name={fileIcon(item)} size={14} stroke={1.7} /><span>{item.name}</span>
+      {touched && <small className={'nav-file-touched' + (touched.live ? ' live' : '')}>{touched.verb}</small>}
       {vers && <small className="nav-file-ver">v{vers}</small>}
     </button>;
   }

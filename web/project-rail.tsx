@@ -42,6 +42,7 @@ interface RailTooltipState {
 const stateWords: Record<ProjectState, string> = {
   get working() { return getLanguage().t.working; },
   get waiting() { return getLanguage().t.waiting; },
+  get connected() { return getLanguage().t.connectedProject; },
 };
 
 export function ProjectRail({
@@ -196,7 +197,7 @@ export function ProjectRail({
           {expanded && (
             isCopied ? <span className="nav-copied-mark" role="status" aria-label={uiText("Copied")}><Icon name="check" size={13} stroke={2.2} /></span>
               : project.missingRoot ? <span className="nav-missing-dot" aria-hidden="true">!</span>
-              : state ? <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
+              : state ? <span className={state === 'working' ? 'pulse-dot' : 'state-dot ' + state} aria-hidden="true" />
               : pinned ? <span className="nav-pin-mark" aria-hidden="true"><Icon name="pin" size={12} /></span>
               : null
           )}

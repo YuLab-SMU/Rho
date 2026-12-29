@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { shortFileName } from '../src/connection-activity.js';
 import type { StudioAgentItem, StudioAgentsSummary } from '../src/studio-agents.js';
 import { ProviderMark } from './brand-marks.js';
+import { AgentStateDot, type AgentGlyphState } from './agent-state-dot.js';
 import { Icon } from './icons.js';
 import { AnchoredPopover, RollingNumber, ScrollSnapRail } from './ui/index.js';
 import './studio.css';
@@ -20,16 +21,28 @@ function relativeTime(iso: string | null, now: number): string {
 
 function statusLabel(status: StudioAgentItem['status']): string {
   if (status === 'waiting-input') return uiText("Needs choice");
-  if (status === 'operating') return uiText("Operating");
+  if (status === 'operating') return uiText("Working");
   if (status === 'rejected') return uiText("Call refused");
-  if (status === 'open') return uiText("Open");
+  if (status === 'idle') return uiText("Idle");
   if (status === 'connected') return uiText("Connected");
-  return uiText("Waiting");
+  if (status === 'unknown') return uiText("Status unknown");
+  return uiText("Authorized");
 }
 
-function sourceLabel(source: StudioAgentItem['source']): string {
-  if (source === 'both') return uiText("Live session & MCP/CLI");
-  if (source === 'session') return uiText("Observed session");
+function glyphOf(status: StudioAgentItem['status']): AgentGlyphState {
+  if (status === 'waiting-input' || status === 'rejected') return 'waiting';
+  if (status === 'operating') return 'working';
+  if (status === 'idle') return 'idle';
+  if (status === 'connected') return 'connected';
+  if (status === 'unknown') return 'unknown';
+  return 'disconnected';
+}
+
+function sourceLabel(item: StudioAgentItem): string {
+  if (item.source === 'both') return uiText("Live session & MCP");
+  if (item.source === 'session') return uiText("Observed session");
+  if (item.transport === 'mcp-stdio') return uiText("Connected via MCP");
+  if (item.transport === 'cli-oneshot') return uiText("CLI · rho tool");
   return uiText("Connected via MCP/CLI");
 }
 
@@ -47,8 +60,10 @@ export function StudioAgentsBar({
   runningSessions, detailedSessions, pendingSessions,
   shownProcess,
   arrangeable,
+  activityPaneOpen = false,
   onOpenConversationStudio,
   onShowTranscript,
+  onOpenWorkspace,
   onOpenFile,
   onOpenNotebook,
   onOpenConsole,
@@ -63,8 +78,10 @@ export function StudioAgentsBar({
   pendingSessions: number;
   shownProcess: string | null;
   arrangeable: boolean;
+  activityPaneOpen?: boolean;
   onOpenConversationStudio: (conversationId: string) => void;
   onShowTranscript: (conversationId: string) => void;
+  onOpenWorkspace?: (compositionId: string) => void;
   onOpenFile: (path: string) => void;
   onOpenNotebook: () => void;
   onOpenConsole: () => void;
@@ -92,7 +109,12 @@ export function StudioAgentsBar({
   const limited = runningSessions > detailedSessions;
   const operatingCount = visibleAgents.filter(a => a.status === 'operating').length;
   const rejectedCount = visibleAgents.filter(a => a.status === 'rejected').length;
+  const onlineCount = visibleAgents.filter(a => a.online).length;
   const totalOps = Object.values(summary.operationsByAgent).reduce((sum, list) => sum + list.length, 0);
+
+  // When the unified Agent Activity view is already open beside the canvas, stay quiet
+  // unless an Agent needs immediate human input or a call was refused.
+  if (activityPaneOpen && waitingCount === 0 && rejectedCount === 0) return null;
 
   function toggleAgent(agent: StudioAgentItem, button: HTMLButtonElement) {
     if (selectedId === agent.id) {
@@ -105,20 +127,26 @@ export function StudioAgentsBar({
     setSelectedId(agent.id);
   }
 
-  const selectedOps = selected ? (summary.operationsByAgent[selected.key] ?? []).slice(0, 4) : [];
+  const allSelectedOps = selected ? (summary.operationsByAgent[selected.key] ?? []) : [];
+  const substantiveOps = allSelectedOps.filter(op => !op.technical).slice(0, 5);
+  const technicalOps = allSelectedOps.filter(op => op.technical).slice(0, 6);
   const viewingSelected = !!(selected?.conversationId && shownProcess === selected.conversationId);
 
   return (
     <div ref={barRef} className="studio-agents-bar" role="region" aria-label={uiText("Active Agents in Studio")}>
-      <div className={'studio-agents-lead' + (waitingCount || !operatingCount ? ' warn' : ' operating')}>
-        {waitingCount > 0 && <span className="status-dot warn" aria-hidden="true" />}
-        {!waitingCount && operatingCount > 0 && <span className="pulse-dot" aria-hidden="true" />}
+      <div className={'studio-agents-lead' + (waitingCount || rejectedCount > 0 ? ' warn' : operatingCount > 0 ? ' operating' : ' connected')}>
+        <AgentStateDot
+          state={waitingCount > 0 || rejectedCount > 0 ? 'waiting' : operatingCount > 0 ? 'working' : 'connected'}
+          size="sm"
+          title={null}
+        />
         <span>
           {waitingCount > 0 && uiText("{0} awaiting input", waitingCount)}
           {waitingCount > 0 && (operatingCount > 0 || limited) && ' · '}
           {limited ? uiText("Session details {0}/{1}", detailedSessions, runningSessions)
-            : operatingCount > 0 ? <><RollingNumber value={operatingCount} /> {uiText("operating")}</>
-            : !waitingCount && <><RollingNumber value={rejectedCount} /> {uiText("refused")}</>}
+            : operatingCount > 0 ? <><RollingNumber value={operatingCount} /> {uiText("working")}</>
+            : rejectedCount > 0 ? <><RollingNumber value={rejectedCount} /> {uiText("refused")}</>
+            : !waitingCount && <><RollingNumber value={onlineCount || visibleAgents.length} /> {uiText("connected")}</>}
         </span>
       </div>
 
@@ -141,9 +169,8 @@ export function StudioAgentsBar({
               title={`${agent.name} (${statusLabel(agent.status)}) · ${agent.detail}`}
               onClick={e => toggleAgent(agent, e.currentTarget)}
             >
-              <span className={'studio-agent-avatar state-' + agent.status} aria-hidden="true">
-                <ProviderMark name={agent.markName} size={14} />
-              </span>
+              <AgentStateDot state={glyphOf(agent.status)} size="sm" title={null} />
+              <ProviderMark name={agent.markName} size={13} />
               <span className="studio-agent-name">{agent.name}</span>
               <span className="studio-agent-act">{agent.action}</span>
             </button>
@@ -157,8 +184,8 @@ export function StudioAgentsBar({
         title={uiText("Open unified Agent Activity window to monitor all Agents and parallel sessions")}
         onClick={() => { setSelectedId(null); setAnchorEl(null); onOpenConnect(); }}
       >
-        <span>{uiText("Activity")}{totalOps > 0 ? <> (<RollingNumber value={totalOps} />)</> : ''}</span>
-        <Icon name="chevron" size={12} />
+        <span>{uiText("Activity")}{totalOps > 0 ? <> · <RollingNumber value={totalOps} /></> : ''}</span>
+        <Icon name="chevron" size={11} />
       </button>
 
       <AnchoredPopover
@@ -185,7 +212,7 @@ export function StudioAgentsBar({
                 </span>
               </div>
               <small>
-                {selected.conversationTitle ? selected.conversationTitle : sourceLabel(selected.source)}
+                {selected.conversationTitle ? selected.conversationTitle : sourceLabel(selected)}
                 {selected.lastAt ? ` · ${relativeTime(selected.lastAt, now)}` : ''}
               </small>
             </div>
@@ -222,11 +249,17 @@ export function StudioAgentsBar({
             </div>
           )}
 
-          {selectedOps.length > 0 && (
+          {selected.recentError && (
+            <p className="studio-agent-pop-note warn">
+              {selected.recentError.label}{selected.recentError.errorKind ? ` (${selected.recentError.errorKind})` : ''}
+            </p>
+          )}
+
+          {substantiveOps.length > 0 && (
             <div className="studio-agent-pop-section">
-              <div className="studio-agent-pop-label">{uiText("Recent Rho calls")}</div>
+              <div className="studio-agent-pop-label">{uiText("Recent actions")}</div>
               <ul className="studio-agent-pop-ops">
-                {selectedOps.map(op => {
+                {substantiveOps.map(op => {
                   const canOpenPath = !!op.target?.path;
                   return (
                     <li key={op.cursor} className={'studio-agent-pop-op ' + op.outcome}>
@@ -255,19 +288,46 @@ export function StudioAgentsBar({
             </div>
           )}
 
-          {selected.files.length === 0 && selectedOps.length === 0 && (
+          {technicalOps.length > 0 && (
+            <details className="studio-agent-pop-tech">
+              <summary>{uiText("Technical calls ({0})", technicalOps.length)}</summary>
+              <ul className="studio-agent-pop-ops">
+                {technicalOps.map(op => (
+                  <li key={op.cursor} className={'studio-agent-pop-op ' + op.outcome}>
+                    <div className="studio-agent-pop-op-text">
+                      <span><strong>{op.label}</strong></span>
+                      <code>{op.method}</code>
+                    </div>
+                    <time dateTime={op.at}>{relativeTime(op.at, now)}</time>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          {selected.files.length === 0 && allSelectedOps.length === 0 && (
             <p className="studio-agent-pop-note">
-              {selected.status === 'waiting'
-                ? uiText("Connected to this project and waiting for its first Rho operation.")
+              {selected.status === 'idle' || selected.status === 'connected'
+                ? uiText("Connected to this project and standing by.")
                 : selected.detail}
             </p>
           )}
 
           <div className="studio-agent-pop-actions">
-            {selected.conversationId && !viewingSelected && (
+            {selected.activeWorkspaceId && onOpenWorkspace && (
               <button
                 type="button"
                 className="small-button primary"
+                onClick={() => { setSelectedId(null); onOpenWorkspace(selected.activeWorkspaceId!); }}
+              >
+                <Icon name="layout" size={13} />
+                {uiText("Open workspace")}
+              </button>
+            )}
+            {selected.conversationId && !viewingSelected && (
+              <button
+                type="button"
+                className={'small-button' + (selected.activeWorkspaceId ? '' : ' primary')}
                 onClick={() => { setSelectedId(null); onOpenConversationStudio(selected.conversationId!); }}
               >
                 <Icon name="layout" size={13} />

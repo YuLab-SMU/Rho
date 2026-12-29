@@ -33,7 +33,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/readOutput_2b0f5102"
+    "$ref": "shared.json#/definitions/readOutput_416a64e9"
   },
   "description": null
 }

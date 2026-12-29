@@ -45,7 +45,8 @@ export function useLayoutSave({
       || '';
     setSourceWorkspaceId(preferred);
     if (preferred && snapshot) {
-      const wsTitle = compositionName(preferred, snapshot.project.id);
+      const prefComp = manualWorkspaces.find(c => c.compositionId === preferred);
+      const wsTitle = compositionName(preferred, snapshot.project.id, prefComp?.title);
       const cleanName = /^(Untitled workspace|未命名工作区)/i.test(wsTitle) ? uiText('My Workbench') : wsTitle;
       setSaveName(cleanName);
       setSaveId(slugifyTemplateId(cleanName, 'my-workbench'));
@@ -112,7 +113,7 @@ export function useLayoutSave({
                     <select value={sourceWorkspaceId} onChange={e => setSourceWorkspaceId(e.target.value)}>
                       {manualWorkspaces.map(c => (
                         <option key={c.compositionId} value={c.compositionId}>
-                          {compositionName(c.compositionId, snapshot.project.id)} ({c.views.length})
+                          {compositionName(c.compositionId, snapshot.project.id, c.title)} ({c.views.length})
                         </option>
                       ))}
                     </select>

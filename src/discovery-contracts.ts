@@ -405,7 +405,30 @@ discoverySchemas.IndexOutput.properties.groups = {
 Object.assign(discoverySchemas.IndexOutput.properties.scopeHint.properties, {
   projectRoot: { type: 'string', minLength: 1, maxLength: 1024 },
   projectKind: { enum: ['folder', 'managed-workspace'] },
+  callerPrincipal: { type: 'string', minLength: 1, maxLength: 128 },
+  callerLabel: { anyOf: [{ type: 'string', minLength: 1, maxLength: 128 }, { type: 'null' }] },
+  activeWorkspaceId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 128 }, { type: 'null' }] },
+  workspaces: {
+    type: 'array', maxItems: 16,
+    items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        compositionId: { type: 'string', minLength: 1, maxLength: 128 },
+        title: { type: 'string', minLength: 1, maxLength: 120 },
+        purpose: { type: 'string', minLength: 1, maxLength: 240 },
+        createdBy: { type: 'string', minLength: 1, maxLength: 128 },
+        author: { type: 'string', minLength: 1, maxLength: 128 },
+        version: { type: 'integer', minimum: 1 },
+        views: { type: 'integer', minimum: 0 },
+      },
+      required: ['compositionId', 'version', 'views'],
+    },
+  },
   rhoVersion: { type: 'string', minLength: 1, maxLength: 64 },
+  rhoBuildId: { type: 'string', minLength: 1, maxLength: 64 },
+  rhoGitCommit: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
+  pluginsCommit: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
+  rhoOrigin: { enum: ['desktop-app', 'source-checkout', 'global-npm', 'local-package'] },
   staleBuild: { type: 'boolean' },
   updateAvailable: { type: 'string', minLength: 1, maxLength: 64 },
   sources: {

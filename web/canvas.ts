@@ -44,21 +44,31 @@ export function subscribeCustomNames(projectId: string | undefined, onChange: ()
 export function defaultCompositionName(id: string) {
   return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? uiText("Untitled workspace ") + id.slice('workspace-'.length) : id);
 }
-export function hasCustomCompositionName(id: string, projectId?: string | null) {
-  return !!(projectId && readNameMap(workspaceNames(projectId))[id]);
+export function hasCustomCompositionName(id: string, projectId?: string | null, serverTitle?: string | null) {
+  return !!(serverTitle?.trim() || (projectId && readNameMap(workspaceNames(projectId))[id]));
 }
-// The person's own pages after the first are numbered (see createWorkspace), unless renamed in place.
-export function compositionName(id: string, projectId?: string | null) {
+// Server-persisted composition.title (set by an Agent or person) takes priority over generic default slugs,
+// while local browser overrides remain supported for legacy/unsaved layouts.
+export function compositionName(id: string, projectId?: string | null, serverTitle?: string | null) {
   const custom = projectId ? readNameMap(workspaceNames(projectId))[id] : undefined;
-  return custom || defaultCompositionName(id);
+  return serverTitle?.trim() || custom || defaultCompositionName(id);
 }
-export function renameComposition(projectId: string, id: string, nextTitle: string) {
+export function renameComposition(projectId: string, id: string, nextTitle: string, serverSync?: { client: BrowserClient; version: number }) {
   const trimmed = nextTitle.trim().slice(0, 60);
   if (!trimmed) return;
   const key = workspaceNames(projectId), map = { ...readNameMap(key) };
   if (trimmed === defaultCompositionName(id)) delete map[id];
   else map[id] = trimmed;
   writeNameMap(key, map);
+  if (serverSync && serverSync.version > 0) {
+    void serverSync.client.call('composition.apply', {
+      projectId,
+      compositionId: id,
+      expectedVersion: serverSync.version,
+      changeId: 'rename-' + crypto.randomUUID(),
+      operations: [{ op: 'meta', title: trimmed }],
+    } as never).catch(() => { /* local override stays intact if read-only or stale */ });
+  }
 }
 export function customConversationTitle(projectId: string | null | undefined, conversationId: string): string | null {
   if (!projectId) return null;

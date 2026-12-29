@@ -267,13 +267,23 @@ export function useShellRoutes(opts: {
     }
   }
 
+  const currentPanel = (): HashAddress['panel'] => (side === 'agent' || side === 'notes' ? side : 'none');
+
   function place(id: string, view?: string | FilePlacement, followed = false) {
     fileNavigation.current++;
     if (project && id !== draftAgentWorkspace) {
       sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id);
       sessionStorage.setItem('rho.layout.v1:' + connection?.principalId + ':' + project.id, id);
       sessionStorage.setItem(studioKey(project.id), id);
-      if (!processConversation(id)) sessionStorage.setItem(workspaceKey(project.id), id);
+      const convId = processConversation(id);
+      if (!convId) sessionStorage.setItem(workspaceKey(project.id), id);
+      const viewId = typeof view === 'string' ? view : view?.viewId;
+      address(project.id, convId ?? (agentOpen ? panelConversation : null), {
+        page: 'studio',
+        ...(convId ? {} : { workspace: id }),
+        ...(viewId ? { view: viewId } : {}),
+        panel: currentPanel(),
+      });
     }
     setCompositionId(id); setOpenView(view ?? ''); setOpenFollowed(followed); setOverview(false); setScreen('project');
   }
@@ -308,11 +318,22 @@ export function useShellRoutes(opts: {
     } else layout(page?.compositionId ?? sharedWorkspace());
   }
 
-  function showOverview() { fileNavigation.current++; if (project) sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); setFollowing(false); setSection('overview'); if (project) sessionStorage.removeItem('rho.layout.v1:' + connection?.principalId + ':' + project.id); setOverview(true); setScreen('project'); }
+  function showOverview(syncAddress = true) {
+    fileNavigation.current++;
+    if (project) sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id);
+    setFollowing(false); setSection('overview');
+    if (project) sessionStorage.removeItem('rho.layout.v1:' + connection?.principalId + ':' + project.id);
+    setOverview(true); setScreen('project');
+    if (syncAddress && project) address(project.id, agentOpen ? panelConversation : null, { page: 'overview', panel: currentPanel() });
+  }
   function showAgentPage(tab: AgentTab) { setAgentTab(tab); storeAgentTab(tab); showSection('agent'); }
   function showSection(next: Section) {
     if (next === 'review') { envRef.current.openReview(undefined, undefined); return; }
-    showOverview(); setScreen('project'); setSection(next);
+    showOverview(false); setScreen('project'); setSection(next);
+    if (project) {
+      const hashPage = next === 'overview' || next === 'graph' || next === 'skills' || next === 'agent' || next === 'settings' || next === 'console' || next === 'notebook' || next === 'rho-skills' || next === 'files' || next === 'mcp' ? next : 'overview';
+      address(project.id, agentOpen ? panelConversation : null, { page: hashPage, panel: currentPanel() });
+    }
   }
   function showGraph() { setGraphResource(null); setGraphPath(null); const was = following; showSection('graph'); if (was) setFollowing(true); }
   function showFileHistory(path: string) { setGraphResource(null); setGraphPath(prev => ({ path, seq: (prev?.seq ?? 0) + 1 })); showSection('graph'); }
@@ -415,8 +436,8 @@ export function useShellRoutes(opts: {
     setFollowing(true);
   }
 
-  function plugins() { setFollowing(false); setPluginId(''); setPluginReturn(false); setScreen('plugins'); }
-  function openProcesses() { remember(); setFollowing(false); setScreen('processes'); setMainFocus(true); }
+  function plugins() { setFollowing(false); setPluginId(''); setPluginReturn(false); setScreen('plugins'); if (project) address(project.id, null, { page: 'plugins' }); }
+  function openProcesses() { remember(); setFollowing(false); setScreen('processes'); setMainFocus(true); address(null, null, { page: 'processes' }); }
   function about(id: string) { setPluginId(id); setPluginReturn(true); setScreen('plugins'); }
   function goHome() { remember(); setFollowing(false); setScreen('home'); setHomeFocus(true); address(); }
   function choosePlugin(id: string) { setPluginId(id); if (!id) setPluginReturn(false); }

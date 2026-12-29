@@ -633,7 +633,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
     for (const page of snapshot.compositions as CompositionSummary[]) {
       if (!processConversation(page.compositionId) && page.views.length) {
         toolbarGroups.push({
-          label: compositionName(page.compositionId, projectId),
+          label: compositionName(page.compositionId, projectId, page.title),
           items: page.views.map(v => ({
             id: v.id,
             label: viewTitle(v),

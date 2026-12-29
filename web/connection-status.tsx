@@ -25,11 +25,14 @@ export function useConnectSummary(
       externalSessions,
       documents: snapshot?.documents ?? [],
       resources: snapshot?.resources ?? [],
+      compositions: snapshot?.compositions ?? [],
+      annotations: snapshot?.annotations ?? [],
+      taskMap: snapshot?.taskMap ?? null,
       now: tick,
       resolveBrand: brandOf,
       resolveName: agentDisplayName,
     }),
-    [snapshot?.agents, snapshot?.activity?.entries, snapshot?.documents, snapshot?.resources, externalSessions, tick],
+    [snapshot?.agents, snapshot?.activity?.entries, snapshot?.documents, snapshot?.resources, snapshot?.compositions, snapshot?.annotations, snapshot?.taskMap, externalSessions, tick],
   );
   useEffect(() => {
     if (summary.nextDecayAt === null) return;
@@ -58,12 +61,12 @@ function triggerTooltip(phase: ConnectionPhase, connectionNote: string, summary:
 
 export function agentStateWord(agent: ConnectedExternalAgent): string {
   const { t } = getLanguage();
-  if (agent.state === 'operating') return t.operating;
-  if (agent.state === 'rejected') return t.refused;
-  if (agent.state === 'open') return t.openState;
+  if (agent.state === 'working') return t.workingState;
+  if (agent.state === 'idle') return t.idleState;
   if (agent.state === 'connected') return t.connected;
-  if (agent.state === 'waiting') return t.waitingState;
-  return t.ended;
+  if (agent.state === 'authorized') return t.authorizedState;
+  if (agent.state === 'unknown') return t.unknownState;
+  return t.disconnectedState;
 }
 
 /**
@@ -162,12 +165,12 @@ export function ConnectTrigger({
     const only = agents[0]!;
     const extraCount = only.windowCount + only.sessionCount;
     const subline = only.operating
-      ? (summary.headline?.text || only.detail || t.operatingNow)
-      : only.state === 'rejected'
+      ? (only.taskSummary || summary.headline?.text || only.detail || t.operatingNow)
+      : only.recentError
         ? (only.detail || t.lastRefused)
-        : only.state === 'open'
-          ? (only.where ? t.openedIn(only.where) : t.openState)
-          : only.detail || t.connected;
+        : only.where
+          ? t.openedIn(only.where)
+          : only.taskSummary || only.detail || agentStateWord(only);
     return <button
       ref={buttonRef}
       type="button"
@@ -187,7 +190,7 @@ export function ConnectTrigger({
         </span>
         <span className={'connect-card-pill ' + tone}>
           {only.operating ? <span className="pulse-dot" aria-hidden="true" /> : <span className={'status-dot ' + tone} aria-hidden="true" />}
-          <span>{only.operating ? t.live : agentStateWord(only)}</span>
+          <span>{only.operating ? t.live : only.recentError ? t.refused : agentStateWord(only)}</span>
         </span>
       </div>
       <div className="connect-card-sub">{subline}</div>
@@ -201,7 +204,9 @@ export function ConnectTrigger({
     ? t.operatingCount(summary.operatingCount)
     : warned
       ? t.refusedCount(summary.rejectedCount)
-      : t.connected;
+      : summary.activeCount > 0
+        ? t.connectedCount(summary.activeCount)
+        : t.connected;
   return <button
     ref={buttonRef}
     type="button"

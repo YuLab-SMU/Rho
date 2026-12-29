@@ -100,6 +100,33 @@ export interface LocalAppSummary {
   embedUrl?: string;
 }
 
+export interface BrowserRuntimeInfo {
+  pid: number;
+  url: string;
+  stateDir: string;
+  version: string;
+  buildId: string;
+  gitCommit: string | null;
+  pluginsCommit: string | null;
+  origin: 'desktop-app' | 'source-checkout' | 'global-npm' | 'local-package';
+  packageRoot: string;
+  startedAt: string | null;
+  staleBuild: boolean;
+  originMismatch: boolean;
+  currentVersion: string;
+  currentBuildId: string;
+  currentGitCommit: string | null;
+  plugins: Record<string, string>;
+}
+
+export interface BrowserProjectActivityState {
+  state: 'working' | 'waiting' | 'connected' | null;
+  runningConversations: number;
+  waitingConversations: number;
+  connectedExternal: number;
+  workingExternal: number;
+}
+
 export interface SaveLocalAppInput {
   id?: string;
   name: string;

@@ -173,6 +173,18 @@
       "scopeHint": {
         "additionalProperties": false,
         "properties": {
+          "activeWorkspaceId": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "callerBindingId": {
             "anyOf": [
               {
@@ -184,10 +196,39 @@
               }
             ]
           },
+          "callerLabel": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "callerPrincipal": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
           "compositionId": {
             "anyOf": [
               {
                 "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pluginsCommit": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -209,6 +250,31 @@
             "maxLength": 1024,
             "minLength": 1,
             "type": "string"
+          },
+          "rhoBuildId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rhoGitCommit": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rhoOrigin": {
+            "enum": [
+              "desktop-app",
+              "source-checkout",
+              "global-npm",
+              "local-package"
+            ]
           },
           "rhoVersion": {
             "maxLength": 64,
@@ -269,6 +335,54 @@
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
+          },
+          "workspaces": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "author": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "compositionId": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "createdBy": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "purpose": {
+                  "maxLength": 240,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "title": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "version": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "views": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "compositionId",
+                "version",
+                "views"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "type": "array"
           }
         },
         "required": [

@@ -64,6 +64,7 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
       traces: meaning.traces,
       projectFiles: graphFiles,
       ...(serverProj.supported ? { scriptAst: serverProj.scriptAst } : {}),
+      coordinationEvents: serverProj.coordinationEvents,
       now: agentNow?.running ? now : Date.now(),
     });
     // Strict canonical claimId / ClaimSelector alignment (never silently binds ambiguous or edited quotes).
@@ -74,7 +75,7 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
       });
     }
     return built;
-  }, [turns, process, graphFiles, snapshot.project, effectiveNotes, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims]);
+  }, [turns, process, graphFiles, snapshot.project, effectiveNotes, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.coordinationEvents]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
   const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
   const [smartFold, setSmartFold] = useState(true);

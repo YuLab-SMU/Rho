@@ -77,7 +77,7 @@ export function CompanionWindowBar({
         <Icon name="monitor" size={14} stroke={1.9} />
         <span>{name(project)}</span>
         <span className="companion-bar-sep" aria-hidden="true">·</span>
-        <span className="companion-bar-place">{compositionName(composition?.compositionId ?? compositionId, project.id)}</span>
+        <span className="companion-bar-place">{compositionName(composition?.compositionId ?? compositionId, project.id, composition?.title)}</span>
         <span className="companion-bar-badge">{uiText("Companion")}</span>
       </span>
       {studioAgents.operatingItems.length > 0 && (

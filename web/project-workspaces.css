@@ -233,10 +233,138 @@
   background: var(--color-surface);
   box-shadow: 0 0 0 1px var(--color-hairline);
 }
+.nav-ws-collab.second {
+  right: -4px;
+  bottom: auto;
+  top: -3px;
+  width: 11px;
+  height: 11px;
+}
+.nav-file-touched {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+.nav-file-touched.live {
+  background: var(--color-verified-soft);
+  color: var(--color-verified-text);
+}
 
 /* Unnamed default workspace subtly invites renaming */
 .nav-workspace.unnamed:not([aria-current=page]) .nav-row-name {
   color: var(--color-meta);
+}
+
+/* Orca-style workspace card housing nested compact Agent sub-rows */
+.nav-ws-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.nav-ws-card.is-current {
+  border-color: var(--color-hairline);
+  background: color-mix(in srgb, var(--color-selected) 55%, var(--color-surface));
+}
+.nav-ws-card:not(.is-current):hover {
+  background: color-mix(in srgb, var(--color-hover) 65%, transparent);
+}
+.nav-ws-card > .nav-ws-row > .nav-row[aria-current=page] {
+  background: transparent;
+}
+.nav-ws-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 1px 4px 1px 18px;
+}
+.nav-ws-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 23px;
+  height: 23px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 11.75px;
+  font-weight: 450;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+.nav-ws-agent-row:hover {
+  background: var(--color-chrome-hover);
+  color: var(--color-ink);
+}
+.nav-ws-agent-row.is-current {
+  background: var(--color-selected);
+  color: var(--color-ink);
+  font-weight: 520;
+}
+.nav-ws-agent-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.nav-ws-agent-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-ws-agent-name {
+  color: var(--color-ink);
+  font-weight: 480;
+}
+.nav-ws-agent-trail {
+  color: var(--color-meta);
+  font-weight: 400;
+}
+.nav-ws-agent-time {
+  flex: none;
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--color-meta);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.nav-ws-agents-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  min-height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-meta);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nav-ws-agents-toggle:hover {
+  background: var(--color-chrome-hover);
+  color: var(--color-ink);
+}
+.nav-ws-agents-more {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }
 
 /* Subtle inline tag for Agent-coauthored manual workspaces */

@@ -13,6 +13,72 @@ import type {
 import type { TableProfile, WorkbookProfile } from './table-profile.js';
 import type { ScriptAstSummary } from '../work-graph.js';
 import type { RecordedDigestBaseline, PersonPerspectiveInput } from '../perspective.js';
+import type {
+  CoordinationEvent,
+  HandoffReceipt,
+  WriteReceipt,
+  SceneSignals,
+  GraphLensKind,
+  ContestedFileSignal,
+} from './coordination-store.js';
+
+export type {
+  CoordinationEvent,
+  HandoffReceipt,
+  WriteReceipt,
+  SceneSignals,
+  GraphLensKind,
+  ContestedFileSignal,
+};
+
+export interface GraphCoordinationState {
+  events: CoordinationEvent[];
+  truncated: boolean;
+  signals: SceneSignals;
+}
+
+export interface GraphOverviewCoordinationConflict {
+  id: string;
+  at: string;
+  path: string;
+  actor: string;
+  reason: WriteReceipt['reason'];
+  expectedDigest: string | null;
+  actualDigest: string | null;
+  lastWriter?: string | null;
+}
+
+export interface GraphOverviewCoordinationHandoff {
+  id: string;
+  at: string;
+  targetAgent: string;
+  status: HandoffReceipt['status'];
+  heldBy?: string | null;
+  sourceRef: string;
+  path?: string;
+  reroutedTo?: string | null;
+}
+
+export interface GraphOverviewCoordination {
+  recommendedLens: GraphLensKind;
+  recommendedReason?: string;
+  writeConflicts: number;
+  acceptedCasWrites: number;
+  blockedHandoffs: number;
+  reroutedHandoffs: number;
+  contestedFiles: ContestedFileSignal[];
+  recentConflicts?: GraphOverviewCoordinationConflict[];
+  recentBlockedHandoffs?: GraphOverviewCoordinationHandoff[];
+  truncated?: boolean;
+}
+
+export interface GraphReadOverviewOutput {
+  mode: 'overview';
+  revision: string;
+  topology: string;
+  coordination?: GraphOverviewCoordination | GraphCoordinationState;
+  [key: string]: unknown;
+}
 
 export type TableTransitionStatus =
   | 'computed'
@@ -182,4 +248,5 @@ export interface HotGraphExtras {
   personPerspective?: PersonPerspectiveInput | null;
   filesTruncated?: boolean;
   truncatedDirs?: ReadonlyArray<string>;
+  coordination?: GraphCoordinationState;
 }

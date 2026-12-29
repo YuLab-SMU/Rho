@@ -144,7 +144,7 @@ export function ReviewNoteCard({
                 )
                 : replyCount > 0
                   ? (replyCount === 1 ? uiText("1 reply") : uiText("{0} replies", replyCount))
-                  : receipt.tone === 'failed' || receipt.tone === 'read' || receipt.tone === 'handed'
+                  : receipt.tone === 'failed' || receipt.tone === 'expired' || receipt.tone === 'read' || receipt.tone === 'handed'
                     ? receipt.shortText
                     : uiText("Pending")}
           </span>
@@ -168,6 +168,7 @@ export function ReviewNoteDetail({
   liveActivity = null,
   failedDelivery = null,
   onOpenConversation,
+  onOpenWorkspace,
   replyText,
   setReplyText,
   editingMsgId,
@@ -200,6 +201,7 @@ export function ReviewNoteDetail({
   liveActivity?: NoteLiveActivity | null;
   failedDelivery?: NoteFailedDelivery | null;
   onOpenConversation?: (conversationId: string) => void;
+  onOpenWorkspace?: (compositionId: string) => void;
   replyText: string;
   setReplyText: (next: string) => void;
   editingMsgId: string | null;
@@ -228,6 +230,10 @@ export function ReviewNoteDetail({
   const isAgentThread = typeof firstAuthor === 'string' && firstAuthor.startsWith('agent:');
   const isReadOnly = thread.stance === 'protect';
   const receipt = deliveryReceipt(thread, agentInfo, null, liveActivity, failedDelivery);
+  const linkedWorkspaceId = liveActivity?.workspaceId
+    || receipt.workspaceId
+    || [...(thread.messages ?? [])].reverse().find((m: any) => typeof m?.workspaceId === 'string')?.workspaceId
+    || null;
   return (
     <>
       <div className="review-drawer-body review-drawer-detail">
@@ -241,6 +247,11 @@ export function ReviewNoteDetail({
             {onJump && (
               <button type="button" className="text-button" onClick={onJump}>
                 {getLanguage().t.openInStudio} <Icon name="arrow-up-right" size={12} />
+              </button>
+            )}
+            {linkedWorkspaceId && onOpenWorkspace && (
+              <button type="button" className="text-button" onClick={() => onOpenWorkspace(linkedWorkspaceId)}>
+                {uiText("Open workspace")} <Icon name="layout" size={12} />
               </button>
             )}
             {threadRef && (
@@ -468,9 +479,15 @@ export function ReviewNoteDetail({
                     <AgentMarkdown text={rawText} streaming={false} />
                   </div>
                 )}
-                {Array.isArray(msg.resources) && msg.resources.length > 0 && (
+                {((Array.isArray(msg.resources) && msg.resources.length > 0) || (msg.workspaceId && onOpenWorkspace)) && (
                   <div className="review-msg-resources">
-                    {msg.resources.map((r: Ref) => (
+                    {msg.workspaceId && onOpenWorkspace && (
+                      <button type="button" className="review-res-chip" onClick={() => onOpenWorkspace(msg.workspaceId)}>
+                        <Icon name="layout" size={11} />
+                        <span>{uiText("Open workspace")}</span>
+                      </button>
+                    )}
+                    {(msg.resources ?? []).map((r: Ref) => (
                       <button key={r.id + r.version} type="button" className="review-res-chip" onClick={() => onOpenSnapshot(r)}>
                         <Icon name="file" size={11} />
                         <span>{uiText("Result ·")} {r.version.slice(0, 7)}</span>

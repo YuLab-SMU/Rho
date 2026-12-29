@@ -24,6 +24,9 @@ import { Icon } from './icons.js';
 import { claimHistoryNote } from './graph-findings.js';
 import { ReplayUpdateInspector } from './graph-updates.js';
 import { AgentLensDrawer } from './agent-lens-drawer.js';
+import { GraphSwimlane } from './graph-swimlane.js';
+import { GraphHotspots } from './graph-hotspots.js';
+import { GraphLensBar, useGraphLensState } from './graph-lens-bar.js';
 import { clock } from './timeline-kinds.js';
 export { WorkStrip } from './graph-filters.js';
 
@@ -50,6 +53,16 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
   } = model;
   const agentOf = (conversationId: string) => process.turns.find(t => t.conversationId === conversationId)?.agent;
   const [hovered, setHovered] = useState<string | null>(null);
+  const { activeLens, isAuto, swimlanePath, chooseLens, drillSwimlane } = useGraphLensState(
+    snapshot.project.id,
+    serverProj.sceneSignals,
+    Boolean(initialResource || initialPath),
+  );
+  const revealInFlow = (id: string) => {
+    chooseLens('lineage');
+    setQuery('');
+    reveal(id);
+  };
 
   const target = useMemo(() => targetOf(layers, selected, mapNotes.inquiry), [layers, selected, mapNotes.inquiry]);
   const focus = useMemo(() => {
@@ -226,7 +239,8 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
       {uiText("Check the folders in Files.")}
     </details> : <>{folderCoverage(partialFolders[0] ?? '.')} {uiText("Check the folders in Files.")}</>}
   </div>}</>;
-  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? uiText("Rho couldn't load work history") : issues.length ? uiText("Some history is unreadable") : uiText("Nothing recorded yet")}</h2>
+  const hasCoordination = (serverProj.coordinationEvents?.length ?? 0) > 0;
+  if (!loading && !nbLoading && !scene.items.length && !marks.length && !hasCoordination) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? uiText("Rho couldn't load work history") : issues.length ? uiText("Some history is unreadable") : uiText("Nothing recorded yet")}</h2>
     <p>{graphProblem ? uiText("Earlier records stay on disk; Rho will retry.") : issues.length ? uiText("Check the original records before repeating any work.") : uiText("Recorded sessions and file changes appear here once work starts.")}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>{uiText("Ask Agent")}</span></button></div></div></section>;
@@ -244,7 +258,8 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     <FileMapHost key={grantKey} layers={layers} onReveal={id => { setQuery(''); reveal(id); }}>
     <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       <div ref={toolsPopoverRef} className="graph-tool-pills">
-        {cursor === null && <ConnectionsButton layers={layers} />}
+        {cursor === null && <GraphLensBar activeLens={activeLens} isAuto={isAuto} signals={serverProj.sceneSignals} onSelect={chooseLens} />}
+        {cursor === null && activeLens === 'lineage' && <ConnectionsButton layers={layers} />}
         {cursor === null && pivots.length > 0 && <div className="graph-pivot-stepper" role="group" aria-label={uiText("Step through turning points")}>
           <button type="button" aria-label={uiText("Previous turning point")} onClick={() => stepPivot(-1)}><Icon name="back" size={12} /></button>
           <button type="button" className="graph-pivot-label" onClick={() => stepPivot(1)}>
@@ -416,7 +431,23 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     </GraphHead>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
-    <div className={'graph-body' + (inspectorOpen ? ' inspecting' : '')}>
+    <div className={'graph-body' + (inspectorOpen && activeLens === 'lineage' ? ' inspecting' : '')}>
+      {activeLens === 'swimlane' && cursor === null ? (
+        <GraphSwimlane
+          layers={layers}
+          sceneSignals={serverProj.sceneSignals}
+          initialPath={swimlanePath}
+          onRevealNode={revealInFlow}
+          onSwitchLens={chooseLens}
+        />
+      ) : activeLens === 'hotspot' && cursor === null ? (
+        <GraphHotspots
+          layers={layers}
+          sceneSignals={serverProj.sceneSignals}
+          onDrillSwimlane={drillSwimlane}
+          onRevealNode={revealInFlow}
+        />
+      ) : <>
       <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan}
         onKeyDown={e => { if (e.key === 'Escape' && !isImeComposing(e) && cognitive.handleEscape()) { e.preventDefault(); return; } keys(e); }}
         onScroll={e => { const el = e.currentTarget, dx = el.scrollLeft, dy = el.scrollTop; if (!dx && !dy) return; el.scrollLeft = 0; el.scrollTop = 0; const v = viewNow.current; setView({ ...v, x: v.x - dx, y: v.y - dy }); }}>
@@ -597,8 +628,9 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
           onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onToggleLine={toggle} onOpenAll={openAll}
           onClose={() => setReplayReaderHidden(true)} />
       ) : null}
+      </>}
     </div>
-    {(process.events.length > 0 || marks.length > 0) && <Timeline graph={process} marks={marks}
+    {activeLens === 'lineage' && (process.events.length > 0 || marks.length > 0) && <Timeline graph={process} marks={marks}
       milestones={timelineMilestones}
       selectedMilestoneId={selected}
       onSelectMilestone={m => { setCursor(null); reveal(m.targetId); }}

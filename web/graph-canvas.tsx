@@ -10,6 +10,7 @@ import type { Item, Wire, Scene } from '../src/layers-layout.js';
 import type { InquiryNode } from '../src/graph/map-notes.js';
 import type { LineInquirySummary } from '../src/graph/inquiry-binding.js';
 import { type WorkLayers, type WorkNode, talksOf, lineFiles, type Claim } from '../src/work-layers.js';
+import { cleanSessionDisplayName } from '../src/graph/file-sessions.js';
 import { brandOf, BrandMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { clock } from './timeline-kinds.js';
@@ -85,13 +86,17 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
   const talks = talksOf(layers, node.id), brand = node.agents?.length === 1 ? brandOf(node.agents[0]!) : null;
   const claims = layers.claims.filter(c => c.line === node.id);
   const madeCount = lineFiles(layers, node.id).made.length;
-  const name = lineName(node);
+  const rawName = lineName(node);
+  const name = cleanSessionDisplayName(rawName, node.agents?.[0]);
   const lead = !node.quiet && !item.brief ? lineInquiry?.lead ?? null : null;
   const rawFinding = !node.quiet && !item.brief
     ? (lineInquiry?.findings[0]?.title ?? plainText(claims.find(c => c.kind === 'finding')?.text ?? ''))
     : '';
   const leadFinding = rawFinding && rawFinding !== lead?.title ? rawFinding : '';
   const pivotCount = lineInquiry?.turningPoints.length ?? 0;
+  const saidDupesTitle = Boolean(node.said && (
+    node.said === rawName || rawName.startsWith(node.said.slice(0, 28)) || node.said.startsWith(rawName.slice(0, 28))
+  ));
   const compactMeta = [
     daysOf(node.start, node.end),
     pivotCount > 0 ? uiText("{0} pivots", pivotCount) : (talks.length > 1 ? plural(talks.length, 'talk') : ''),
@@ -111,7 +116,7 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
         <span>{node.terminal ? getLanguage().t.terminal : node.quiet ? uiText("Conversation") : uiText("Line of work")}</span>
         {node.steps > 0 && <small>{plural(node.steps, 'step')}</small>}
       </span>
-      <span className="lg-line-head"><strong className="graph-node-title" title={name}>{name}</strong></span>
+      <span className="lg-line-head"><strong className="graph-node-title" title={rawName}>{name}</strong></span>
       {lead && <span className={'lg-lead-whisper kind-' + lead.kind} title={lead.summary}>
         <i className={'lg-milestone-dot kind-' + lead.kind} aria-hidden="true" />
         <span>{lead.title}</span>
@@ -120,7 +125,7 @@ export function LineCard({ item, node, layers, lineInquiry, figure, client, snap
         <i className="lg-milestone-dot kind-finding" aria-hidden="true" />
         <span>{leadFinding}</span>
       </span>}
-      {!lead && !figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
+      {!lead && !figure && !node.quiet && !item.brief && node.said && !saidDupesTitle && <span className="lg-said">{node.said}</span>}
       <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={node.failed && f === uiText("Step issues · {0}", node.failed) ? 'bad' : ''}>{f}</span>)}</span>
       {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? uiText("Needs your choice") : flag}</span>}
       {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}

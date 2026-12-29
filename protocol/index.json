@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 370157,
-    "sha256": "cfbd94db938a207591b210da228fb26dc10d1cf16cecf4bd7f9f53d626f35700"
+    "bytes": 375091,
+    "sha256": "ecee4d073788ce7d6d701f686958502df622af5d6ffd81dc0c93e756b8004444"
   },
   "operations": {
     "action.cancel": {
@@ -103,13 +103,13 @@
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
       "bytes": 1666,
-      "sha256": "253bd993662d8954f06f0338ed4832a95307413fade535d27b41ae8e3ac4fe30"
+      "sha256": "215e12533a0281878864424a0edc548d1d888bd9f12d9dcb9a2f797609b23d25"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
       "bytes": 1412,
-      "sha256": "3f822a51a44d1d879a1aef02e7d90173f25de3f203c451fd45a5725940afa21b"
+      "sha256": "15b04f031968e0ea13f89cbcbec95ef8c0ab3405a5eeca1945da768b19180aca"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
@@ -121,25 +121,25 @@
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
       "bytes": 269,
-      "sha256": "9738579917f58cfc2222a55d8a47769244a50356c7cac5f57612f30488504132"
+      "sha256": "db39c44f78f4ce2b7c10877a4babcba796d7208989d316108312f764f1e8ac35"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
       "bytes": 225,
-      "sha256": "d1bd1cd9fb6b18464e0ad098fa38950d38c95a18ee407952a0d3cc8e92ca9022"
+      "sha256": "28c3be53a7f436ac3df9c52cd7cb6283ae8adb666a3e3d0d4bb7e3beb3d51439"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 1499,
-      "sha256": "dc6a7ea26a24b2211c5fc2fff681571d47a8e7829631cbff82e520da5504e273"
+      "bytes": 1707,
+      "sha256": "ff338312eeb2b0591e533cd42e585aa8a00ca5871bc1491bade55ff8304e4aec"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
-      "bytes": 3618,
-      "sha256": "b123ce7c1db71549a2c2878dabdb44de362661178a265afec42d089d7314fa6b"
+      "bytes": 3890,
+      "sha256": "0954880133fd62fe6ad39e3534a0556c3a1a285314ba7b56e6aea199a95751b6"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
@@ -186,8 +186,8 @@
     "capability.index": {
       "summary": "Read a small role-narrowed index of currently authorized, enabled operations and immutable Skill/contract references.",
       "path": "operations/capability.index.json",
-      "bytes": 6914,
-      "sha256": "a8a5f7fa74efda3f25d26ef4121188084ccdb04de0bc69b9841d002067ca16df"
+      "bytes": 9843,
+      "sha256": "119b2424e3a9eee5ebbf91269612dda880184b185c3aba35c2fe61332e8c6c4e"
     },
     "capability.list": {
       "summary": "Read registered actions and components. Does not start R or a Core Host.",
@@ -210,14 +210,14 @@
     "composition.apply": {
       "summary": "composition.apply",
       "path": "operations/composition.apply.json",
-      "bytes": 4818,
-      "sha256": "f49eb350754e94d3bf5e140a50a93d3c1c48734c25217096f1e62fff72526e27"
+      "bytes": 7521,
+      "sha256": "556682e9c0b086389842fd694dd444e69ba9d9074a5ee85d4dc423e5b7a7e8e1"
     },
     "composition.delete": {
       "summary": "Delete a Studio workspace layout with its views, as closing each would, never the project directory, documents or their unsaved buffers, resources, conversations or running sessions. Requires its observed expectedVersion and a stable changeId. The same request returns its original receipt without deleting a recreated workspace. Layouts holding a protected view, conversation and active-task layouts are refused. The deleted layout and its history remain readable with composition.read and recoverable with composition.undo; it is omitted from active workspace lists. Recreating it uses a conditional composition.apply replacement at its retained version.",
       "path": "operations/composition.delete.json",
       "bytes": 883,
-      "sha256": "53e19f4fefbf34652e1ed2ef01423386f47979e3245d8e36d673f03bffcf862a"
+      "sha256": "4b148672d38be29ccf3c2d460db8c4e60ccf71b925ef9d844a6455e1fe3e6faa"
     },
     "composition.put": {
       "summary": "composition.put",
@@ -229,13 +229,13 @@
       "summary": "composition.read",
       "path": "operations/composition.read.json",
       "bytes": 524,
-      "sha256": "a9d8349ada5bcc064ed793d43a429a2a5edefa5da89797cd2ba1fa42dd4f7c44"
+      "sha256": "2c1ffc06abd58e88288b1f70ca634fe2a6c7a95839251500c5a7c98e11861010"
     },
     "composition.undo": {
       "summary": "composition.undo",
       "path": "operations/composition.undo.json",
       "bytes": 227,
-      "sha256": "d64055de05a63ecc59a0926c5bbb33aa4ce30d30f0cfeda2ddf9b7ed72e19212"
+      "sha256": "e7e2ebf5f729085ba2765be8d88fab1415b4fca4e7e49524aa9ccd00a3427aec"
     },
     "console.events": {
       "summary": "Who ran each Console command and when, newest first, for the timeline: the folder, how it ended and its first line. No output.",
@@ -799,7 +799,7 @@
       "summary": "Read the full project by default. Select parts or use after with a knownCatalogDigest to cover all visible changes since a cursor. A gap requires the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.",
       "path": "operations/observation.snapshot.json",
       "bytes": 12443,
-      "sha256": "69b4f6873a1d67d98df89c88c12b0004c364f56cc1851ef8c2660e0ec221ec1a"
+      "sha256": "24a81a447be689caf10a5944967c6cf01b4d1f624ab73fce9c2d840632dd4705"
     },
     "project.create": {
       "summary": "project.create",
@@ -828,8 +828,8 @@
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 5049,
-      "sha256": "b5e2f5b7f1cc7ecd604d04b3d0bc33076d19cd08f6c4c850313a23dd1b385b59"
+      "bytes": 5343,
+      "sha256": "73d1464fd1356f2aaa452d7ef49340199276a0352757a1dff3b650c2fcb20af2"
     },
     "project.graph.synthesize": {
       "summary": "Person at this machine or operator only: check statusOnly or schedule an asynchronous background sub-agent to distill completed project work into the causal Inquiry Web and branch notes in graph-notes.json without creating a foreground chat workspace or touching raw records.",
@@ -853,7 +853,7 @@
       "summary": "Open one text file from the selected project as a document and place it in the person's own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.",
       "path": "operations/project.openFile.json",
       "bytes": 1475,
-      "sha256": "85522f34ad9ff301db572a9b8db421e70c36e966dc939a68a0944e8d02e66e92"
+      "sha256": "376f06ed0bbf0f4d6f6ca13ffab6e6c8ec1948e4ab826743b5572a2e5517ac02"
     },
     "project.paths": {
       "summary": "Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.",
@@ -942,8 +942,8 @@
     "resource.capture": {
       "summary": "resource.capture",
       "path": "operations/resource.capture.json",
-      "bytes": 2360,
-      "sha256": "7201d97a1fcef838be6af5f0894422956cbcf4c1bedd3e1f8596766caabbb72d"
+      "bytes": 2412,
+      "sha256": "a8b3df129fe9d2e4cdc1953ae6fb54b76dfb8dd49b7d8666c4af19da09f69e8a"
     },
     "resource.list": {
       "summary": "resource.list",
@@ -962,6 +962,12 @@
       "path": "operations/resource.register.json",
       "bytes": 742,
       "sha256": "1007a4826ae6d4970ae322695fe203f2e206f11df7fa91443201d35d886b4180"
+    },
+    "resource.write": {
+      "summary": "Conditionally replace or append a project file using an expected SHA-256 digest (or \"none\" for new files), guarded by an atomic cross-process file lock and open editor unsaved-buffer checks. Version mismatches refuse without partial writes and record a durable conflict receipt observable in the work graph.",
+      "path": "operations/resource.write.json",
+      "bytes": 4719,
+      "sha256": "e61b66fc66da368c17eb2d99b7225b114768c8e37f25c56b0ecd183940c1b524"
     },
     "selection.set": {
       "summary": "selection.set",
@@ -990,8 +996,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5448,
-      "sha256": "b14d0e74f119f305735b799bd6810d835427a6e0baf3c1d2bd0d8090024f64d9"
+      "bytes": 5478,
+      "sha256": "e2034576624c83b13c210b9a771f0ecc98dbe8f05fb4ca1f72a31e515d870458"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",
@@ -1075,7 +1081,7 @@
       "summary": "view.close",
       "path": "operations/view.close.json",
       "bytes": 845,
-      "sha256": "19a25db76ad8472b96f6ac4519cd9af7d5dd1e89907106ffa7dd95fc25c52635"
+      "sha256": "74d9c87b9236fd652326c28d9adf76323e9345f8830bfe2a1aa1368af28db480"
     },
     "view.observations.read": {
       "summary": "view.observations.read",
@@ -1093,7 +1099,7 @@
       "summary": "view.protection.set",
       "path": "operations/view.protection.set.json",
       "bytes": 948,
-      "sha256": "316138637df4c08f5328e4717cf233a29ec8e6aa77777dfb731c54699ce142c6"
+      "sha256": "c05e8bf2875bd28264e55a27e5479cc5e9c088ec0eb4615171758774d39280ae"
     },
     "visual.read": {
       "summary": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual tree and/or screenshot, OR call mode=\"scan\" (preset: delta|integrity|gallery|empathy) to receive a zero-chrome, high-density Agent Visual Contact Sheet with [A1..D4] fiducials, S0->S1 baseline visual diff, mechanical figure-integrity badges, unrolled table strips and K-set read-only locks (dual-track Chromium + zero-browser Pillow/Node fallback). Never starts Core Hosts, kernels or Agents.",

@@ -102,6 +102,35 @@ function clientOf(header: string | string[] | undefined) {
     return ok(name, 128) ? { name, ...(ok(version, 64) ? { version } : {}) } : null;
   } catch { return null; }
 }
+const LIVE_MCP_TTL_MS = 55_000;
+const MAX_LIVE_CONNECTIONS_PER_PROJECT = 64;
+const CONNECTION_ID_RE = /^[A-Za-z0-9._:-]{4,64}$/;
+type AgentTransport = 'mcp-stdio' | 'cli-oneshot';
+interface LiveAgentConnection {
+  connectionId: string;
+  principal: string;
+  projectId: string;
+  transport: AgentTransport;
+  client: { name: string; version?: string } | null;
+  pid: number | null;
+  connectedAt: string;
+  lastSeenAt: string;
+  lastCallAt: string | null;
+  disconnectedAt: string | null;
+  explicitDisconnect: boolean;
+}
+function transportOf(header: string | string[] | undefined): AgentTransport | null {
+  return header === 'cli-oneshot' ? 'cli-oneshot' : header === 'mcp-stdio' ? 'mcp-stdio' : null;
+}
+function connectionIdOf(header: string | string[] | undefined): string | null {
+  return typeof header === 'string' && CONNECTION_ID_RE.test(header) ? header : null;
+}
+function connectionStatusOf(conn: LiveAgentConnection, nowMs: number): 'connected' | 'stale' | 'disconnected' | 'oneshot' {
+  if (conn.transport === 'cli-oneshot') return 'oneshot';
+  if (conn.explicitDisconnect) return 'disconnected';
+  const seenMs = Date.parse(conn.lastSeenAt);
+  return Number.isFinite(seenMs) && nowMs - seenMs <= LIVE_MCP_TTL_MS ? 'connected' : 'stale';
+}
 export class RhoService {
   extensions: Extensions; localApps: LocalApps; layoutTemplates: LayoutTemplates; plugins: Plugins; state: State; bridge: CoreBridge; url = ''; adminToken = ''; server: http.Server;
   // What the start did about the project Rho ships, if anything.
@@ -113,6 +142,7 @@ export class RhoService {
   folderPicker: NativeFolderPicker;
   private pickingFolder = false;
   private nativeAdapters = new Map<string, NativeAdapterRegistration>();
+  private liveConnections = new Map<string, LiveAgentConnection>();
   private closing = false;
   private closed = false;
   private feedbackTransports = new Map<string, FeedbackTransport>();
@@ -637,6 +667,10 @@ export class RhoService {
       pid: process.pid,
       version: buildStamp.version,
       buildId: buildStamp.buildId,
+      gitCommit: buildStamp.gitCommit,
+      pluginsCommit: buildStamp.pluginsCommit,
+      origin: buildStamp.origin,
+      packageRoot: buildStamp.packageRoot,
       startedAt: new Date().toISOString(),
     });
     // An Agent's connection holds the address it was given. When the address changed, each one
@@ -754,6 +788,115 @@ export class RhoService {
     const connection = { url: this.url, token, projectId, externalSessionId, methods: connectionMethods, ...(profile ? { profile } : {}), ...(pluginFilter ? { pluginFilter } : {}), apiVersion: '2.0' as const };
     await atomicJson(file, connection); return connection;
   }
+  private authenticateExternalAgent(req: http.IncomingMessage): Principal {
+    requireThat(req.headers.host === new URL(this.url).host, 'origin', 'Host header does not match the local service.');
+    if (req.headers.origin) requireThat(req.headers.origin === this.url, 'origin', 'Origin is not authorized for this service.');
+    const site = req.headers['sec-fetch-site'];
+    if (site && site !== 'same-origin' && site !== 'none') requireThat(false, 'origin', 'Cross-site requests are not authorized for this service.');
+    const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+    const principal = bearer
+      ? this.state.principals.find(p => p.tokenHash.length === 64 && timingSafeEqual(Buffer.from(p.tokenHash, 'hex'), Buffer.from(digest(bearer), 'hex')))
+      : undefined;
+    requireThat(principal && principal.projectId && principal.kind !== 'browser' && principal.id !== 'operator', 'unauthorized', 'A valid project-scoped Agent credential is required.');
+    requireThat(!principal.expiresAt || Date.parse(principal.expiresAt) > Date.now(), 'unauthorized', 'Agent session credential expired.');
+    return principal;
+  }
+  private pruneProjectConnections(projectId: string) {
+    const mine = [...this.liveConnections.entries()].filter(([, c]) => c.projectId === projectId);
+    if (mine.length <= MAX_LIVE_CONNECTIONS_PER_PROJECT) return;
+    const nowMs = Date.now();
+    mine.sort(([, a], [, b]) => {
+      const aLive = connectionStatusOf(a, nowMs) === 'connected' ? 1 : 0;
+      const bLive = connectionStatusOf(b, nowMs) === 'connected' ? 1 : 0;
+      if (aLive !== bLive) return aLive - bLive;
+      return a.lastSeenAt.localeCompare(b.lastSeenAt);
+    });
+    for (let i = 0; i < mine.length - MAX_LIVE_CONNECTIONS_PER_PROJECT; i++) {
+      this.liveConnections.delete(mine[i]![0]);
+    }
+  }
+  private observeAgentTransport(
+    principal: Principal,
+    connectionId: string | null,
+    transport: AgentTransport | null,
+    client: { name: string; version?: string } | null,
+    opts: { isCall?: boolean; presenceState?: 'connected' | 'heartbeat' | 'disconnected'; pid?: number | null } = {},
+  ): boolean {
+    if (!principal.projectId || principal.kind === 'browser' || principal.id === 'operator') return false;
+    const effectiveTransport: AgentTransport | null = transport ?? (connectionId ? 'mcp-stdio' : null);
+    if (!connectionId || !effectiveTransport) return false;
+    const key = `${principal.projectId}:${principal.id}:${connectionId}`;
+    const existing = this.liveConnections.get(key);
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.parse(nowIso);
+    const prevStatus = existing ? connectionStatusOf(existing, nowMs) : null;
+    const explicitDisconnect = opts.presenceState === 'disconnected'
+      ? true
+      : opts.presenceState === 'connected' || opts.presenceState === 'heartbeat' || opts.isCall
+        ? false
+        : existing?.explicitDisconnect ?? false;
+    const next: LiveAgentConnection = {
+      connectionId,
+      principal: principal.id,
+      projectId: principal.projectId,
+      transport: effectiveTransport,
+      client: client ?? existing?.client ?? principal.client ?? null,
+      pid: opts.pid ?? existing?.pid ?? null,
+      connectedAt: existing?.connectedAt ?? nowIso,
+      lastSeenAt: nowIso,
+      lastCallAt: opts.isCall ? nowIso : (existing?.lastCallAt ?? null),
+      disconnectedAt: explicitDisconnect ? nowIso : null,
+      explicitDisconnect,
+    };
+    this.liveConnections.set(key, next);
+    this.pruneProjectConnections(principal.projectId);
+    const nextStatus = connectionStatusOf(next, nowMs);
+    return prevStatus !== nextStatus;
+  }
+  private async projectsActivitySummary(filterIds?: unknown) {
+    const allowed = Array.isArray(filterIds) ? new Set(filterIds.filter((x): x is string => typeof x === 'string')) : null;
+    const nowMs = Date.now();
+    const out: Record<string, { state: 'working' | 'waiting' | 'connected' | null; runningConversations: number; waitingConversations: number; connectedExternal: number; workingExternal: number }> = {};
+    for (const p of this.state.projects) {
+      if (allowed && !allowed.has(p.id)) continue;
+      const convs = await this.conversations.list(p, {}).catch(() => []);
+      let runningConversations = 0;
+      let waitingConversations = 0;
+      for (const c of convs) {
+        if (c.trashedAt) continue;
+        if (c.waitingPermission) waitingConversations++;
+        if (c.state === 'running') runningConversations++;
+      }
+      const externalPrincipals = new Set(
+        this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator' && !x.conversationId).map(x => x.id),
+      );
+      let connectedExternal = 0;
+      let workingExternal = 0;
+      const workingPrincipals = new Set<string>();
+      for (const conn of this.liveConnections.values()) {
+        if (conn.projectId !== p.id || !externalPrincipals.has(conn.principal)) continue;
+        const status = connectionStatusOf(conn, nowMs);
+        if (status === 'connected') connectedExternal++;
+        if (conn.lastCallAt && nowMs - Date.parse(conn.lastCallAt) < 15_000) workingPrincipals.add(conn.principal);
+      }
+      const existingKernel = this.hosts.existingKernel(p.id);
+      if (existingKernel) {
+        for (const cell of existingKernel.activeCells()) {
+          if (typeof cell.by === 'string' && externalPrincipals.has(cell.by)) workingPrincipals.add(cell.by);
+        }
+      }
+      workingExternal = workingPrincipals.size;
+      const state = waitingConversations > 0
+        ? 'waiting'
+        : (runningConversations > 0 || workingExternal > 0)
+          ? 'working'
+          : connectedExternal > 0
+            ? 'connected'
+            : null;
+      out[p.id] = { state, runningConversations, waitingConversations, connectedExternal, workingExternal };
+    }
+    return { projects: out };
+  }
   private authenticate(req: http.IncomingMessage, method: string) {
     requireThat(req.headers.host === new URL(this.url).host, 'origin', 'Host header does not match the local service.');
     if (req.headers.origin) requireThat(req.headers.origin === this.url, 'origin', 'Origin is not authorized for this service.');
@@ -802,6 +945,7 @@ export class RhoService {
           return await manageProcesses(route.action, body, this.config, this.url, reply);
         }
         if (route.group === 'projects') {
+          if (route.action === 'activity') return reply(await this.projectsActivitySummary(body.projectIds));
           return reply(await manageProjects(route.action, this.config));
         }
         if (route.group === 'notes') {
@@ -826,6 +970,27 @@ export class RhoService {
         reply(route.group === 'apps'
           ? await manageApps(route.action, body, this.localApps, projectRoot, timeout)
           : await manageMcp(route.action, body, await projectRoot(), fn => this.serial('local-mcp', fn), timeout));
+        return;
+      }
+      if (url.pathname === '/api/agent/presence') {
+        const principal = this.authenticateExternalAgent(req);
+        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Agent presence uses bounded JSON POST.');
+        const body = await this.readBody(req, 4096);
+        requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Presence payload must be a JSON object.');
+        requireThat(body.projectId === principal.projectId, 'scope', 'Presence projectId must match the authenticated project.');
+        const connectionId = connectionIdOf(body.connectionId ?? req.headers['x-rho-connection']);
+        const transport = transportOf(body.transport ?? req.headers['x-rho-transport']);
+        const state = body.state === 'connected' || body.state === 'heartbeat' || body.state === 'disconnected' ? body.state : null;
+        requireThat(!!connectionId && !!transport && !!state, 'invalid', 'Valid connectionId, transport and state are required.');
+        const named = clientOf(req.headers['x-rho-client']);
+        if (named) void this.state.markClient(principal.id, named).catch(() => {});
+        const pid = typeof body.pid === 'number' && Number.isInteger(body.pid) && body.pid > 0 ? body.pid : null;
+        const transitioned = this.observeAgentTransport(principal, connectionId, transport, named, { presenceState: state, pid });
+        if (transitioned) {
+          const project = this.state.projects.find(p => p.id === principal.projectId);
+          if (project) void this.emit(project, 'activity.changed', 'agent.presence').catch(() => {});
+        }
+        this.json(res, 200, { apiVersion: '2.0', ok: true, value: { acknowledged: true, state, connectionId } });
         return;
       }
       if (url.pathname.startsWith('/api/adapter/feedback.')) {
@@ -869,6 +1034,19 @@ export class RhoService {
       // An Agent's MCP bridge names the client that started it; the person's screen shows it.
       const named = principal.projectId && principal.kind !== 'browser' ? clientOf(req.headers['x-rho-client']) : null;
       if (named) void this.state.markClient(principal.id, named).catch(() => {});
+      if (principal.projectId && principal.kind !== 'browser' && principal.id !== 'operator') {
+        const transitioned = this.observeAgentTransport(
+          principal,
+          connectionIdOf(req.headers['x-rho-connection']),
+          transportOf(req.headers['x-rho-transport']),
+          named,
+          { isCall: true },
+        );
+        if (transitioned) {
+          const proj = this.state.projects.find(item => item.id === principal.projectId);
+          if (proj) void this.emit(proj, 'activity.changed', 'agent.presence').catch(() => {});
+        }
+      }
       if (method === 'events') { requireThat(req.method === 'GET', 'invalid', 'Events use GET.'); await this.subscribe(url, principal, res); return; }
       requireThat(req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Use POST with application/json.');
       requireThat(method === 'events' || isRhoMethod(method), 'not_found', 'Unknown API operation.');
@@ -1001,6 +1179,35 @@ export class RhoService {
     const ownedConversationPrincipals = new Set<string>(
       conversations.map(c => c.principal).filter((v): v is string => typeof v === 'string' && v.length > 0),
     );
+    const nowMs = Date.now();
+    const activeConnectionPrincipals = new Set<string>();
+    const disconnectedPrincipals = new Set<string>();
+    const oneshotPrincipals = new Set<string>();
+    const byPrincipalConns = new Map<string, LiveAgentConnection[]>();
+    for (const conn of this.liveConnections.values()) {
+      if (conn.projectId !== p.id) continue;
+      const list = byPrincipalConns.get(conn.principal) ?? [];
+      list.push(conn);
+      byPrincipalConns.set(conn.principal, list);
+    }
+    for (const [pid, list] of byPrincipalConns) {
+      const statuses = list.map(c => connectionStatusOf(c, nowMs));
+      if (statuses.includes('connected')) activeConnectionPrincipals.add(pid);
+      else if (statuses.length > 0 && statuses.every(s => s === 'disconnected')) disconnectedPrincipals.add(pid);
+      else if (list.every(c => c.transport === 'cli-oneshot')) oneshotPrincipals.add(pid);
+    }
+    const owners = this.plugins.project(p.root, p.id);
+    const [documents, resources, compositions, annotations, taskMap] = await Promise.all([
+      owners.documentSummaries().catch(() => []),
+      owners.retainedResources().then(rs => rs.map(r => ({
+        id: r.id,
+        version: r.version,
+        path: (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path ?? null,
+      }))).catch(() => []),
+      this.runtimes.get(p).base.workspace.compositions().catch(() => []),
+      owners.retainedAnnotations().catch(() => []),
+      this.runtimes.get(p).taskMap.read().catch(() => null),
+    ]);
     return {
       projectId: p.id,
       principals: this.state.principals,
@@ -1009,6 +1216,15 @@ export class RhoService {
       notesText,
       existingSessions,
       ownedConversationPrincipals,
+      documents,
+      resources,
+      compositions,
+      annotations,
+      taskMap,
+      activeConnectionPrincipals,
+      disconnectedPrincipals,
+      oneshotPrincipals,
+      nowMs,
     };
   }
   private async agentSessions(p: Project, options: { includeSubagents?: boolean } = {}) {
@@ -1082,10 +1298,41 @@ export class RhoService {
   // The Agent sessions with access to this project, as a person needs them: which session,
   // what it may call, its latest recorded call, and whether its access has ended.
   private agentSummaries(p: Project, activity: Awaited<ReturnType<RhoService['projectActivity']>>) {
+    const nowMs = Date.now();
     return this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator').map(x => {
       const last = activity.entries.filter(e => e.principal === x.id).at(-1);
-      return { principal: x.id, label: x.label ?? null, profile: x.profile ?? null, methods: x.methods, expiresAt: x.expiresAt ?? null, ended: !!x.expiresAt && Date.parse(x.expiresAt) <= Date.now(), conversationId: x.conversationId ?? null, client: x.client ?? null, added: x.added ?? null,
-        last: last ? { at: String(last.at), method: String(last.method), outcome: last.outcome === 'rejected' ? 'rejected' as const : 'returned' as const, ...(last.operationId ? { operationId: String(last.operationId) } : {}) } : null };
+      const rawConns = [...this.liveConnections.values()]
+        .filter(c => c.projectId === p.id && c.principal === x.id)
+        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
+        .slice(0, 16);
+      const connections = rawConns.map(c => ({
+        connectionId: c.connectionId,
+        transport: c.transport,
+        status: connectionStatusOf(c, nowMs),
+        client: c.client ?? null,
+        connectedAt: c.connectedAt,
+        lastSeenAt: c.lastSeenAt,
+        lastCallAt: c.lastCallAt,
+        disconnectedAt: c.disconnectedAt,
+      }));
+      const activeConnections = connections.filter(c => c.status === 'connected').length;
+      const transport: 'mcp-stdio' | 'cli-oneshot' | 'unknown' = connections[0]?.transport
+        ?? (x.client?.name?.toLowerCase() === 'rho tool' ? 'cli-oneshot' : 'unknown');
+      return {
+        principal: x.id,
+        label: x.label ?? null,
+        profile: x.profile ?? null,
+        methods: x.methods,
+        expiresAt: x.expiresAt ?? null,
+        ended: !!x.expiresAt && Date.parse(x.expiresAt) <= Date.now(),
+        conversationId: x.conversationId ?? null,
+        client: x.client ?? null,
+        added: x.added ?? null,
+        transport,
+        activeConnections,
+        connections,
+        last: last ? { at: String(last.at), method: String(last.method), outcome: last.outcome === 'rejected' ? 'rejected' as const : 'returned' as const, ...(last.operationId ? { operationId: String(last.operationId) } : {}) } : null,
+      };
     });
   }
   private async dataDir(p: Project) { return metadata(p).directory(p.root); }

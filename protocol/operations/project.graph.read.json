@@ -103,6 +103,15 @@
             },
             "type": "array"
           },
+          "coordinationEvents": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "coordinationTruncated": {
+            "type": "boolean"
+          },
           "files": {
             "items": {
               "type": "object"
@@ -135,6 +144,9 @@
           "revision": {
             "minLength": 1,
             "type": "string"
+          },
+          "sceneSignals": {
+            "type": "object"
           },
           "scriptAst": {
             "type": "object"

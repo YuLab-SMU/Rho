@@ -142,7 +142,7 @@ export function buildShellCommandGroups(opts: {
               ? [{ id: 'save-layout', label: uiText("Save current layout…"), icon: 'bookmark' as IconName, meta: t.studio, run: () => opts.openLayoutGallery!('save') }]
               : []),
           ] satisfies Command[] : []),
-          ...(studioOpen && composition && !shownProcess ? [{ id: 'close-workspace', label: t.closeWorkspace, icon: 'close', meta: compositionName(composition.compositionId, project.id), run: () => opts.closeWorkspace(composition.compositionId) }] satisfies Command[] : []),
+          ...(studioOpen && composition && !shownProcess ? [{ id: 'close-workspace', label: t.closeWorkspace, icon: 'close', meta: compositionName(composition.compositionId, project.id, composition.title), run: () => opts.closeWorkspace(composition.compositionId) }] satisfies Command[] : []),
         ] satisfies Command[] : []),
         ...(project && snapshot && !link && snapshot.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available') ? [
           { id: 'export-shot', label: t.exportSnapshot, icon: 'download', meta: t.captureWindow, run: () => void opts.runCaptureExport('shot') },

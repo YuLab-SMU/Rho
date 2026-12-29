@@ -78,7 +78,7 @@ test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Age
       ['OpenCode', 'operating', 'Ran notebook cell'],
       ['Claude Code', 'operating', 'Opened analyze.R'],
       ['Codex', 'rejected', 'Refused · Edited project-notes.md'],
-      ['Hermes Agent', 'waiting', 'Waiting for first call'],
+      ['Hermes Agent', 'authorized', 'Authorized · waiting to connect'],
     ],
   );
 

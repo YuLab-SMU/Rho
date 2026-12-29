@@ -1,4 +1,5 @@
 import { canonical, digest, publicResource, requireThat } from '@rho-workspace/plugin-contracts';
+import { conditionalWriteProjectFile } from '../../graph/coordination-store.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function resourceRead(this: ServicePorts, { method, principal, b, owners, capabilities }: ProjectCall) {
@@ -33,7 +34,26 @@ export async function resourceCapture(this: ServicePorts, { b, p, owners }: Proj
       snapshot.source,
       b.expectedDigest,
     );
-  } else result = await files.capture(b.path, { expectedDigest: b.expectedDigest, declaration: b.declaration });
+  } else {
+    let describe: ((data: Buffer, relative: string) => any) | undefined;
+    if (b.infer === true && !b.declaration) {
+      const agent = this.plugins.optional('agent');
+      const tables = owners.tables ? this.plugins.optional('tables') : undefined;
+      const maximum = Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes);
+      describe = (data: Buffer, relative: string) => {
+        const mimeType = agent?.activityMediaType?.(relative);
+        if (mimeType && owners.media) return { path: relative, kind: 'media', format: { mimeType } };
+        if (/\.(csv|tsv|tab)$/i.test(relative) && tables?.lexicalCsvDeclaration) {
+          try { return tables.lexicalCsvDeclaration(data, relative, maximum); } catch { /* fall back to raw file */ }
+        }
+        return { path: relative, kind: 'file', format: { mimeType: /\.(R|r|py|md|txt|json|csv|tsv|qmd|Rmd|sh|sql)$/.test(relative) ? 'text/plain' : 'application/octet-stream' } };
+      };
+    }
+    const maxBytes = b.infer === true && !b.declaration && /\.(csv|tsv|tab)$/i.test(String(b.path ?? ''))
+      ? Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes)
+      : undefined;
+    result = await files.capture(b.path, { expectedDigest: b.expectedDigest, declaration: b.declaration, ...(describe ? { describe } : {}), ...(maxBytes ? { maxBytes } : {}) });
+  }
   await this.emit(p, 'resource.changed', result.id);
   return result;
 }
@@ -58,4 +78,27 @@ export async function resourceRegister(this: ServicePorts, { principal, b, p, ow
   );
   await this.emit(p, 'resource.changed', registered.id);
   return registered;
+}
+
+export async function resourceWrite(this: ServicePorts, { principal, b, p, owners }: ProjectCall) {
+  const checkDirtyBuffer = owners.documents
+    ? async (relPath: string) => {
+        const d = await owners.documents!.peek(relPath).catch(() => null);
+        return d?.dirty ? { dirty: true, holder: 'open-editor-buffer' } : null;
+      }
+    : undefined;
+  const result = await conditionalWriteProjectFile(p.root, {
+    path: b.path,
+    content: b.content,
+    mode: b.mode ?? 'replace',
+    expectedDigest: b.expectedDigest ?? null,
+    changeId: b.changeId,
+    principalId: principal.id,
+    sessionId: b.sessionId ?? principal.conversationId ?? null,
+    agent: b.agent ?? principal.label ?? null,
+    ...(typeof b.ensureNewline === 'boolean' ? { ensureNewline: b.ensureNewline } : {}),
+    checkDirtyBuffer,
+  });
+  await this.emit(p, result.ok ? 'resource.changed' : 'project.files.changed', result.path);
+  return result;
 }

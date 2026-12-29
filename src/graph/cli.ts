@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { confined } from '@rho-workspace/plugin-contracts';
 import {
   readAnnotationThreadCold,
   readOpenAnnotationSummaries,
@@ -16,6 +17,17 @@ import { peekDocument } from '@rho-workspace/plugin-documents';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import { WorkLayersService } from './service.js';
 import { createProjectGraphPorts } from './ports.js';
+import {
+  COORDINATION_LIMITS,
+  computeSceneSignals,
+  readCoordinationEvents,
+  sha256Bytes,
+  type ContestedFileSignal,
+  type CoordinationEvent,
+  type HandoffReceipt,
+  type SceneSignals,
+  type WriteReceipt,
+} from './coordination-store.js';
 import { detectScriptLanguage, parseScriptAstLineage } from './ast-lineage.js';
 import { findingChecks, findingLimits, type FindingCheck } from './finding-check.js';
 import { computeClaimId } from './hash.js';
@@ -56,6 +68,7 @@ export async function discoverProjectRecord(folder: string, explicitStateDir?: s
           .map(s => ({ id: s.id, ...(typeof s.name === 'string' && s.name ? { name: s.name } : {}), root: s.root }))
       : [];
 
+  const hasOwnRho = await fs.stat(path.join(folder, '.rho')).then(s => s.isDirectory(), () => false);
   for (const stateDir of candidates) {
     const projects = await fs.readFile(path.join(stateDir, 'projects.json'), 'utf8')
       .then(text => JSON.parse(text) as Array<{ id?: unknown; name?: unknown; root?: unknown; workspace?: unknown; sources?: unknown }>)
@@ -77,6 +90,9 @@ export async function discoverProjectRecord(folder: string, explicitStateDir?: s
         stateDir,
       };
       if (isWithinFolder(folder, root)) {
+        // Never shadow an explicit nested project folder that has its own `.rho/` state
+        // with a strictly shallower ancestor project from another state directory.
+        if (hasOwnRho && root !== folder) continue;
         if (!bestRoot || root.length > bestRoot.root.length) {
           bestRoot = { ...baseRecord, matchedVia: 'root' };
         }
@@ -117,10 +133,11 @@ async function readColdAgentLabels(stateDir?: string, projectId?: string): Promi
   }
 }
 
-export const graphCliUsage = `Inspect a project's layered work graph, emit a bounded SessionStart digest, or run a one-shot Stop handoff check without starting any runtime:
+export const graphCliUsage = `Inspect a project's layered work graph, coordination state, bounded SessionStart digest, or one-shot Stop handoff check without starting any runtime:
   rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--max-tokens 350] [--json] [--hook-json] [--read-only]
   rho graph stop-check [PROJECT_FOLDER] [--project FOLDER] [--hook-json]
   rho graph read [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--mode overview|node|support|search] [--node ID] [--claim ID] [--path FILE] [--query TEXT] [--before ISO] [--limit 50] [--cursor TOKEN] [--json] [--read-only]
+  rho graph coordination [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--limit 50] [--json]
   --read-only observes claim history without recording a baseline. Hooks always use this mode.
 `;
 
@@ -519,6 +536,218 @@ export async function evaluateStopCheck(
   };
 }
 
+interface CoordinationFileReport extends ContestedFileSignal {
+  diskExists: boolean;
+  diskBytes: number | null;
+}
+
+export interface CoordinationCliReport {
+  project: { name: string; root: string; id?: string };
+  recommendedLens: SceneSignals['recommendedLens'];
+  recommendedReason: string;
+  writeConflicts: number;
+  acceptedCasWrites: number;
+  blockedHandoffs: number;
+  reroutedHandoffs: number;
+  contestedFiles: CoordinationFileReport[];
+  recentFiles: CoordinationFileReport[];
+  conflicts: Array<{
+    id: string;
+    at: string;
+    path: string;
+    actor: string;
+    reason: WriteReceipt['reason'];
+    expectedDigest: string | null;
+    actualDigest: string | null;
+    lastWriter: string | null;
+  }>;
+  handoffs: Array<{
+    id: string;
+    at: string;
+    targetAgent: string;
+    status: HandoffReceipt['status'];
+    heldBy: string | null;
+    sourceRef: string;
+    path: string | null;
+    reroutedTo: string | null;
+    reason: string | null;
+    unresolved: boolean;
+  }>;
+  signals: SceneSignals;
+  truncated: boolean;
+}
+
+async function statProjectFileDigest(
+  root: string,
+  relPath: string,
+): Promise<{ exists: boolean; digest: string | null; bytes: number | null }> {
+  try {
+    const abs = await confined(root, relPath, false);
+    const st = await fs.lstat(abs);
+    if (!st.isFile() || st.isSymbolicLink() || st.size > COORDINATION_LIMITS.maxWriteBytes) {
+      return { exists: true, digest: null, bytes: st.isFile() ? st.size : null };
+    }
+    const buf = await fs.readFile(abs);
+    return { exists: true, digest: sha256Bytes(buf), bytes: buf.length };
+  } catch {
+    return { exists: false, digest: null, bytes: null };
+  }
+}
+
+async function buildCoordinationFileEntries(
+  root: string,
+  events: readonly CoordinationEvent[],
+  signals: SceneSignals,
+  limit: number,
+): Promise<{ contestedFiles: CoordinationFileReport[]; recentFiles: CoordinationFileReport[] }> {
+  const byPath = new Map<string, { sessions: Set<string>; writes: number; conflicts: number; lastWriter: string | null; lastAt: string | null }>();
+  for (const ev of events) {
+    if (ev.kind !== 'write-accepted' && ev.kind !== 'write-conflict') continue;
+    let row = byPath.get(ev.path);
+    if (!row) { row = { sessions: new Set(), writes: 0, conflicts: 0, lastWriter: null, lastAt: null }; byPath.set(ev.path, row); }
+    row.sessions.add(ev.sessionId || ev.principalId);
+    if (ev.kind === 'write-accepted') {
+      row.writes++;
+      row.lastWriter = ev.lastWriter ?? ev.agent ?? ev.principalId;
+    } else {
+      row.conflicts++;
+      if (!row.lastWriter && ev.lastWriter) row.lastWriter = ev.lastWriter;
+    }
+    if (!row.lastAt || ev.at >= row.lastAt) row.lastAt = ev.at;
+  }
+  const recentOrder = [...byPath.entries()]
+    .sort((a, b) => (b[1].lastAt ?? '').localeCompare(a[1].lastAt ?? ''))
+    .slice(0, limit);
+  const pathsToStat = new Set<string>([
+    ...signals.contestedFiles.map(f => f.path),
+    ...recentOrder.map(([p]) => p),
+  ]);
+  const diskByPath = new Map<string, { exists: boolean; digest: string | null; bytes: number | null }>();
+  for (const relPath of pathsToStat) {
+    diskByPath.set(relPath, await statProjectFileDigest(root, relPath));
+  }
+  const contestedFiles: CoordinationFileReport[] = signals.contestedFiles.slice(0, limit).map(cf => {
+    const disk = diskByPath.get(cf.path) ?? { exists: false, digest: null, bytes: null };
+    return { ...cf, latestDigest: disk.exists ? disk.digest : null, diskExists: disk.exists, diskBytes: disk.bytes };
+  });
+  const recentFiles: CoordinationFileReport[] = recentOrder.map(([relPath, row]) => {
+    const disk = diskByPath.get(relPath) ?? { exists: false, digest: null, bytes: null };
+    return {
+      path: relPath,
+      sessions: row.sessions.size,
+      writes: row.writes,
+      conflicts: row.conflicts,
+      latestDigest: disk.exists ? disk.digest : null,
+      lastWriter: row.lastWriter,
+      lastAt: row.lastAt,
+      diskExists: disk.exists,
+      diskBytes: disk.bytes,
+    };
+  });
+  return { contestedFiles, recentFiles };
+}
+
+function collectCoordinationHandoffs(events: readonly CoordinationEvent[], limit: number): CoordinationCliReport['handoffs'] {
+  const latestResolvedIdx = new Map<string, number>();
+  events.forEach((ev, idx) => {
+    if (ev.kind === 'handoff' && (ev.status === 'accepted' || ev.status === 'superseded')) {
+      latestResolvedIdx.set(ev.sourceRef, idx);
+    }
+  });
+  const blockedStatuses = new Set<HandoffReceipt['status']>(['busy_held', 'offline', 'claim_expired', 'failed']);
+  return events
+    .map((ev, idx) => ({ ev, idx }))
+    .filter((item): item is { ev: HandoffReceipt; idx: number } => item.ev.kind === 'handoff')
+    .map(({ ev, idx }) => {
+      const reroutedTo = ev.reroutedToAgent ?? ev.reroutedToConversationId ?? ev.reroutedToSessionId ?? null;
+      const resolvedLater = (latestResolvedIdx.get(ev.sourceRef) ?? -1) > idx;
+      const unresolved = !resolvedLater && ev.status !== 'accepted' && ev.status !== 'superseded' && !reroutedTo;
+      return { ev, reroutedTo, unresolved, keep: blockedStatuses.has(ev.status) || Boolean(reroutedTo) || (ev.status === 'requested' && unresolved) };
+    })
+    .filter(item => item.keep)
+    .slice(-limit)
+    .reverse()
+    .map(({ ev, reroutedTo, unresolved }) => ({
+      id: ev.id, at: ev.at, targetAgent: ev.targetAgent, status: ev.status,
+      heldBy: ev.heldBy ?? null, sourceRef: ev.sourceRef, path: ev.path ?? null,
+      reroutedTo, reason: ev.reason ?? null, unresolved,
+    }));
+}
+
+export async function collectCoordinationReport(
+  root: string,
+  projectName: string,
+  limit = 50,
+  projectId?: string,
+): Promise<CoordinationCliReport> {
+  const { events, truncated } = await readCoordinationEvents(root);
+  const baseSignals = computeSceneSignals({
+    sessions: [], touchedFiles: [], events, claimCount: 0, staleClaimCount: 0, workspaceCount: 0,
+  });
+  const { contestedFiles, recentFiles } = await buildCoordinationFileEntries(root, events, baseSignals, limit);
+  const signals: SceneSignals = {
+    ...baseSignals,
+    contestedFiles: contestedFiles.map(({ diskExists: _e, diskBytes: _b, ...cf }) => cf),
+  };
+  const conflicts = events
+    .filter((ev): ev is WriteReceipt => ev.kind === 'write-conflict')
+    .slice(-limit)
+    .reverse()
+    .map(ev => ({
+      id: ev.id, at: ev.at, path: ev.path,
+      actor: ev.agent ? `${ev.agent} (${ev.principalId})` : ev.principalId,
+      reason: ev.reason, expectedDigest: ev.expectedDigest, actualDigest: ev.actualDigest,
+      lastWriter: ev.lastWriter ?? null,
+    }));
+  const handoffs = collectCoordinationHandoffs(events, limit);
+  return {
+    project: { name: projectName, root, ...(projectId ? { id: projectId } : {}) },
+    recommendedLens: signals.recommendedLens, recommendedReason: signals.recommendedReason,
+    writeConflicts: signals.writeConflicts, acceptedCasWrites: signals.acceptedCasWrites,
+    blockedHandoffs: signals.blockedHandoffs, reroutedHandoffs: signals.reroutedHandoffs,
+    contestedFiles, recentFiles, conflicts, handoffs, signals, truncated,
+  };
+}
+
+function formatCoordinationReportText(report: CoordinationCliReport): string {
+  const lines: string[] = [
+    `Coordination status for ${report.project.name} (${report.project.root})`,
+    `Recommended lens: ${report.recommendedLens} — ${report.recommendedReason}`,
+    `Summary: ${report.acceptedCasWrites} CAS writes, ${report.writeConflicts} conflicts, ${report.blockedHandoffs} blocked handoffs (${report.reroutedHandoffs} rerouted), ${report.contestedFiles.length} contested files${report.truncated ? ' [truncated]' : ''}`,
+  ];
+  const formatFile = (f: CoordinationFileReport) =>
+    `  - ${f.path}  digest=${f.latestDigest ?? 'none'}  writes=${f.writes}  conflicts=${f.conflicts}  lastWriter=${f.lastWriter ?? 'unknown'}`;
+  const contestedSet = new Set(report.contestedFiles.map(f => f.path));
+  const extraRecent = report.recentFiles.filter(f => !contestedSet.has(f.path));
+  if (report.contestedFiles.length) {
+    lines.push('', 'Contested files (live disk --expect-digest):', ...report.contestedFiles.map(formatFile));
+  }
+  if (extraRecent.length) {
+    lines.push('', 'Recently written files (live disk --expect-digest):', ...extraRecent.map(formatFile));
+  }
+  if (!report.contestedFiles.length && !extraRecent.length) {
+    lines.push('', 'No contested or recently written files.');
+  }
+  if (report.conflicts.length) {
+    lines.push('', 'Recent write conflicts:');
+    for (const c of report.conflicts) {
+      lines.push(`  - [${c.at}] ${c.actor} on ${c.path} (${c.reason}): ${c.expectedDigest ?? 'none'} -> ${c.actualDigest ?? 'missing'}`);
+    }
+  } else {
+    lines.push('', 'No write conflicts recorded.');
+  }
+  if (report.handoffs.length) {
+    lines.push('', 'Blocked or unresolved handoffs:');
+    for (const h of report.handoffs) {
+      const reroutePart = h.reroutedTo ? ` reroutedTo=${h.reroutedTo}` : '';
+      lines.push(`  - [${h.at}] target=${h.targetAgent} status=${h.status} heldBy=${h.heldBy ?? 'none'} source=${h.sourceRef}${reroutePart}${h.unresolved ? ' [awaiting takeover]' : ''}`);
+    }
+  } else {
+    lines.push('', 'No blocked or unresolved handoffs.');
+  }
+  return lines.join('\n') + '\n';
+}
+
 export async function graphCli(args: string[]): Promise<number> {
   const sub = args[0] && !args[0].startsWith('-') ? args[0] : 'digest';
   const rest = args[0] && !args[0].startsWith('-') ? args.slice(1) : args;
@@ -559,8 +788,8 @@ export async function graphCli(args: string[]): Promise<number> {
     process.stdout.write(graphCliUsage);
     return 0;
   }
-  if (!['digest', 'read', 'stop-check'].includes(sub)) {
-    return fail(2, `Unknown graph subcommand "${sub}". Use "digest", "read" or "stop-check".\n\n` + graphCliUsage);
+  if (!['digest', 'read', 'stop-check', 'coordination'].includes(sub)) {
+    return fail(2, `Unknown graph subcommand "${sub}". Use "digest", "read", "stop-check" or "coordination".\n\n` + graphCliUsage);
   }
 
   const rawFolder = values.project ?? positionals[0] ?? process.cwd();
@@ -574,6 +803,15 @@ export async function graphCli(args: string[]): Promise<number> {
   }
   const discovered = await discoverProjectRecord(folder, values['state-dir']).catch(() => null);
   const root = discovered?.root ?? folder;
+  if (sub === 'coordination') {
+    const limit = values.limit ? Number.parseInt(values.limit, 10) : 50;
+    if (!Number.isFinite(limit) || limit < 1 || limit > COORDINATION_LIMITS.maxEvents) {
+      return fail(2, `Choose --limit between 1 and ${COORDINATION_LIMITS.maxEvents}.`);
+    }
+    const report = await collectCoordinationReport(root, discovered?.name ?? path.basename(root), limit, discovered?.id);
+    process.stdout.write(values.json ? JSON.stringify(report) + '\n' : formatCoordinationReportText(report));
+    return 0;
+  }
   let layout: RecordLayout | undefined;
   try {
     if (discovered && root !== folder && sub === 'stop-check') await paths({ root: folder });

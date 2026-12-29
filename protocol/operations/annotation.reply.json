@@ -53,9 +53,17 @@
       "resources": {
         "$ref": "shared.json#/definitions/resources_e60e39d9"
       },
+      "sessionId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
       "text": {
         "maxLength": 32768,
         "minLength": 1,
+        "type": "string"
+      },
+      "workspaceId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       }
     },
@@ -68,7 +76,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_08e43213"
+    "$ref": "shared.json#/definitions/createOutput_72d5e3c2"
   },
   "description": null
 }

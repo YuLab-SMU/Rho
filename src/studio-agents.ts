@@ -3,6 +3,8 @@ import type {
   ActivityTarget,
   ConnectedExternalAgent,
   ConnectSummary,
+  ExternalAgentError,
+  ExternalAgentTransport,
   ExternalOperationItem,
 } from './connection-activity.js';
 import { shortFileName } from './connection-activity.js';
@@ -20,9 +22,10 @@ export type StudioAgentStatus =
   | 'waiting-input'
   | 'operating'
   | 'rejected'
-  | 'open'
+  | 'idle'
   | 'connected'
-  | 'waiting';
+  | 'unknown'
+  | 'authorized';
 
 export interface StudioAgentFileRef {
   path: string;
@@ -62,20 +65,32 @@ export interface RunningSessionNow {
 }
 
 export interface StudioAgentItem {
-  /** Stable React/lookup key (unique even when two sessions of the same brand run simultaneously). */
+  /** Stable React/lookup key (unique per session/principal even when two Codex windows run simultaneously). */
   id: string;
-  /** Normalized Agent family key (matches ConnectedExternalAgent.key when linked). */
+  /** Per-instance key (matches ConnectedExternalAgent.key when linked). */
   key: string;
-  /** Human-readable Agent name (e.g. 'Antigravity', 'Claude Code', 'OpenCode'). */
+  /** Normalized Agent brand family key (e.g. 'codex', 'claude-code'). */
+  familyKey: string;
+  /** Human-readable Agent name (disambiguated across multiple windows of the same brand). */
   name: string;
   /** Brand token for ProviderMark. */
   markName: string;
   status: StudioAgentStatus;
   /** True when actively executing a turn or calling Rho now. */
   live: boolean;
-  /** Concise phrase for the Studio pill chip (e.g. 'Read analyze.R', 'Opened analyze.R', 'Refused edit'). */
+  /** True when confirmed online (working, idle persistent MCP, or open native window). */
+  online: boolean;
+  /** Transport channel when observed. */
+  transport: ExternalAgentTransport;
+  /** Recent error details (orthogonal to connection status). */
+  recentError: ExternalAgentError | null;
+  /** Underlying external principals owned by this item. */
+  principals: string[];
+  /** Latest Studio workspace created or touched by this Agent. */
+  activeWorkspaceId: string | null;
+  /** Concise human-first phrase for the Studio pill chip. */
   action: string;
-  /** Longer hover detail combining session title or method info. */
+  /** Longer hover detail combining session/task title or method info. */
   detail: string;
   /** Latest ISO timestamp across session and Rho API calls. */
   lastAt: string | null;
@@ -98,6 +113,7 @@ export interface StudioAgentItem {
 export interface StudioAgentsSummary {
   items: StudioAgentItem[];
   operatingItems: StudioAgentItem[];
+  onlineItems: StudioAgentItem[];
   attentionItems: StudioAgentItem[];
   waitingItem: StudioAgentItem | null;
   operationsByAgent: Record<string, ExternalOperationItem[]>;
@@ -118,9 +134,10 @@ const STATUS_RANK: Record<StudioAgentStatus, number> = {
   'waiting-input': 0,
   operating: 1,
   rejected: 2,
-  open: 3,
+  idle: 3,
   connected: 4,
-  waiting: 5,
+  unknown: 5,
+  authorized: 6,
 };
 
 function stripProjectRoot(text: string, root?: string): string {
@@ -171,8 +188,6 @@ function sessionFiles(session: RunningSessionNow): StudioAgentFileRef[] {
     const f = session.files[i]!;
     if (seen.has(f.path)) continue;
     seen.add(f.path);
-    // While the turn is running, only the actively in-flight file (or the single newest file if
-    // the Agent is now thinking after reading/editing it) counts as live on a workspace tab.
     const isLatest = f.key === latestKey;
     const outcome = f.outcome === 'denied' ? 'rejected'
       : f.outcome === 'failed' || f.outcome === 'rejected' || f.outcome === 'requested' || f.outcome === 'returned' ? f.outcome : 'unknown';
@@ -217,20 +232,47 @@ function normalizeAgentKey(name: string, resolveBrand?: (name: string) => string
 }
 
 function statusFromExternal(agent: ConnectedExternalAgent): StudioAgentStatus {
-  if (agent.state === 'operating') return 'operating';
-  if (agent.state === 'rejected') return 'rejected';
-  if (agent.state === 'open') return 'open';
+  if (agent.recentError && !agent.operating) return 'rejected';
+  if (agent.state === 'working') return 'operating';
+  if (agent.state === 'idle') return 'idle';
   if (agent.state === 'connected') return 'connected';
-  return 'waiting';
+  if (agent.state === 'unknown') return 'unknown';
+  return 'authorized';
 }
 
-function conciseExternalAction(agent: ConnectedExternalAgent): string {
-  if (agent.detail) return agent.detail;
-  if (agent.state === 'operating') return 'Operating';
-  if (agent.state === 'rejected') return 'Call refused';
-  if (agent.state === 'open') return agent.where ? `Open in ${agent.where}` : 'Open';
-  if (agent.state === 'waiting') return 'Waiting';
-  return 'Connected';
+function cleanExternalDetail(raw: string | null | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/^Used\s+/i, '')
+    .replace(/\s*·\s*[a-z]+(?:\.[a-z0-9_-]+)+(?:\s*·\s*v\d+)?$/i, '')
+    .trim();
+}
+
+function isEchoSummary(summary: string, agentName: string): boolean {
+  const norm = (v: string) => v.replace(/\s*\(MCP\)$/i, '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const s = norm(summary);
+  const n = norm(agentName);
+  if (!s) return true;
+  if (s === n) return true;
+  const tail = norm(agentName.split(/\s*·\s*/).at(-1) ?? agentName);
+  return s === tail;
+}
+
+function conciseExternalAction(agent: ConnectedExternalAgent, latestOp?: ExternalOperationItem): string {
+  const opLabel = cleanExternalDetail(latestOp?.label);
+  const rawDetail = cleanExternalDetail(agent.detail);
+  const detail = rawDetail && !isEchoSummary(rawDetail, agent.name) ? rawDetail : '';
+  const summary = agent.taskSummary && !isEchoSummary(agent.taskSummary, agent.name) ? agent.taskSummary.trim() : '';
+  if (agent.state === 'working' && (detail || opLabel)) return detail || opLabel;
+  if (summary) return summary;
+  if (detail) return detail;
+  if (opLabel && (agent.operating || agent.online)) return opLabel;
+  if (agent.state === 'working') return 'Working';
+  if (agent.recentError) return `Refused · ${agent.recentError.label}`;
+  if (agent.state === 'idle') return agent.where ? `Idle · ${agent.where}` : 'Idle';
+  if (agent.state === 'connected') return 'Connected';
+  if (agent.state === 'unknown') return 'Status unknown';
+  return 'Authorized';
 }
 
 export interface BuildStudioAgentsOptions {
@@ -242,7 +284,8 @@ export interface BuildStudioAgentsOptions {
 
 /**
  * Unifies all concurrent Agents visible to Studio: running in-Rho conversations, live external
- * native sessions, and connected/operating external MCP/CLI Agents.
+ * native sessions, and connected/working external MCP/CLI Agents — preserving per-instance
+ * identity so multiple Codex or Claude windows remain distinct.
  */
 export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgentsSummary {
   const { connectSummary, runningSessions = [], projectRoot, resolveBrand } = options;
@@ -250,7 +293,7 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
   const operationsByAgent: Record<string, ExternalOperationItem[]> = {};
   for (const op of connectSummary.operations) {
     const list = operationsByAgent[op.agentKey] ?? (operationsByAgent[op.agentKey] = []);
-    if (list.length < 8) list.push(op);
+    if (list.length < 12) list.push(op);
   }
 
   const items: StudioAgentItem[] = connectSummary.badgeAgents.map(ext => {
@@ -262,16 +305,24 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
       outcome: f.outcome,
       at: f.at,
     }));
-    const action = conciseExternalAction(ext);
+    const ops = operationsByAgent[ext.key] ?? [];
+    const latestOp = ops.find(op => !op.technical) ?? ops[0];
+    const action = conciseExternalAction(ext, latestOp);
     return {
       id: `ext:${ext.key}`,
       key: ext.key,
+      familyKey: ext.familyKey,
       name: ext.name,
       markName: ext.markName,
       status: statusFromExternal(ext),
       live: ext.operating,
+      online: ext.online,
+      transport: ext.transport,
+      recentError: ext.recentError,
+      principals: ext.principals,
+      activeWorkspaceId: ext.activeWorkspaceId,
       action,
-      detail: ext.lastMethod ? `${action} · ${ext.lastMethod}` : action,
+      detail: ext.lastMethod && !ext.taskSummary ? `${action} · ${ext.lastMethod}` : action,
       lastAt: ext.lastAt,
       conversationId: ext.sessionId,
       conversationTitle: ext.sessionTitle,
@@ -287,16 +338,13 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
 
   for (const session of runningSessions) {
     if (!session.running) continue;
-    const key = normalizeAgentKey(session.agent, resolveBrand);
+    const familyKey = normalizeAgentKey(session.agent, resolveBrand);
     const sFiles = sessionFiles(session);
     const sAction = conciseSessionAction(session, projectRoot);
     const sTarget = sessionTarget(session);
 
-    // Match an existing external Agent row by exact sessionId first, else unclaimed external row of the same family.
-    let matchIndex = items.findIndex((item, idx) => !claimedExtIndices.has(idx) && item.conversationId === session.conversationId);
-    if (matchIndex < 0 && session.external) {
-      matchIndex = items.findIndex((item, idx) => !claimedExtIndices.has(idx) && item.key === key && item.source !== 'api');
-    }
+    // Match ONLY by exact conversationId/sessionId so separate sessions of the same brand never collide.
+    const matchIndex = items.findIndex((item, idx) => !claimedExtIndices.has(idx) && item.conversationId === session.conversationId);
 
     if (matchIndex >= 0) {
       claimedExtIndices.add(matchIndex);
@@ -310,6 +358,7 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
         id: `session:${session.conversationId}`,
         status: nextStatus,
         live: true,
+        online: true,
         action,
         detail: session.title ? `${session.title} · ${action}` : action,
         lastAt: session.lastAt && (!existing.lastAt || session.lastAt > existing.lastAt) ? session.lastAt : existing.lastAt,
@@ -323,11 +372,17 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
     } else {
       items.push({
         id: `session:${session.conversationId}`,
-        key,
+        key: `session:${session.conversationId}`,
+        familyKey,
         name: session.agent,
         markName: session.agent,
         status: session.waiting ? 'waiting-input' : 'operating',
         live: true,
+        online: true,
+        transport: session.external ? 'native' : 'unknown',
+        recentError: null,
+        principals: [],
+        activeWorkspaceId: null,
         action: sAction,
         detail: session.title ? `${session.title} · ${sAction}` : sAction,
         lastAt: session.lastAt ?? null,
@@ -352,12 +407,22 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
   });
 
   const operatingItems = items.filter(i => i.status === 'waiting-input' || i.status === 'operating');
-  const attentionItems = items.filter(i => i.status === 'waiting-input' || i.status === 'operating' || i.status === 'rejected');
+  const onlineItems = items.filter(i => i.online);
+  // Keep genuinely online persistent MCP / open native Agents visible calmly in StudioAgentsBar
+  // even after the 15s recent-activity pulse decays, alongside active/waiting/refused items.
+  const attentionItems = items.filter(i =>
+    i.status === 'waiting-input'
+    || i.status === 'operating'
+    || i.status === 'rejected'
+    || i.status === 'idle'
+    || i.status === 'connected',
+  );
   const waitingItem = items.find(i => i.status === 'waiting-input') ?? null;
 
   return {
     items,
     operatingItems,
+    onlineItems,
     attentionItems,
     waitingItem,
     operationsByAgent,
@@ -407,7 +472,7 @@ function findViewForFile(
 
 /**
  * Resolves multi-Agent presence badges onto open Workspace views, supporting multiple concurrent
- * Agents on different tabs as well as multiple Agents touching the same tab simultaneously.
+ * Agents (including two distinct windows of the same brand) on different tabs or the same tab.
  */
 export function resolveWorkspacePresences(options: ResolvePresencesOptions): ViewAgentPresence[] {
   const { agents, views, documents = [], resources = [], viewKeysForPath } = options;
@@ -438,8 +503,6 @@ export function resolveWorkspacePresences(options: ResolvePresencesOptions): Vie
   };
 
   for (const agent of agents) {
-    // Only show tab presence badges for Agents actively touching that view RIGHT NOW
-    // (or whose recent refused edit on that file is still within the active window).
     if (!agent.live && agent.status !== 'rejected') continue;
     let matchedAny = false;
 
@@ -529,7 +592,7 @@ export function collectLiveSubLoci(
     if (!session.running) continue;
     const activeFile = session.files.at(-1);
     if (!activeFile) continue;
-    const key = normalizeAgentKey(session.agent);
+    const key = `session:${session.conversationId}`;
     const dedup = `${key}::document::${activeFile.path}`;
     if (seen.has(dedup)) continue;
     seen.add(dedup);

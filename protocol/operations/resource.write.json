@@ -1,0 +1,212 @@
+{
+  "method": "resource.write",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "agent": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "content": {
+        "maxLength": 16777216,
+        "type": "string"
+      },
+      "ensureNewline": {
+        "type": "boolean"
+      },
+      "expectedDigest": {
+        "anyOf": [
+          {
+            "pattern": "^([a-f0-9]{64}|none|any)$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "mode": {
+        "enum": [
+          "replace",
+          "append"
+        ]
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "sessionId": {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "path",
+      "content",
+      "expectedDigest"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "anyOf": [
+      {
+        "additionalProperties": true,
+        "properties": {
+          "bytes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "changeId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "ok": {
+            "const": true
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "previousDigest": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "receiptId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "written",
+              "idempotent"
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "status",
+          "path",
+          "digest",
+          "bytes",
+          "receiptId"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": true,
+        "properties": {
+          "actualDigest": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedDigest": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastWriter": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "ok": {
+            "const": false
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "stale_digest",
+              "unsaved_buffer",
+              "exists",
+              "lock_timeout"
+            ]
+          },
+          "receiptId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "const": "conflict"
+          }
+        },
+        "required": [
+          "ok",
+          "status",
+          "reason",
+          "path",
+          "receiptId",
+          "message"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "description": "Conditionally replace or append a project file using an expected SHA-256 digest (or \"none\" for new files), guarded by an atomic cross-process file lock and open editor unsaved-buffer checks. Version mismatches refuse without partial writes and record a durable conflict receipt observable in the work graph."
+}

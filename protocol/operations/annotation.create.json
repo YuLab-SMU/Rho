@@ -78,7 +78,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_08e43213"
+    "$ref": "shared.json#/definitions/createOutput_72d5e3c2"
   },
   "description": null
 }

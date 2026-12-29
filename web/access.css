@@ -146,16 +146,22 @@
   border-top: 1px solid var(--color-divider); border-radius: 7px;
 }
 .connect-agent-row:first-child { border-top: 0; }
-.connect-agent-row.state-operating { background: color-mix(in srgb, var(--color-verified-soft) 45%, transparent); }
-.connect-agent-row.state-rejected { background: color-mix(in srgb, var(--color-amber-soft) 50%, transparent); }
-.connect-agent-row.state-ended { opacity: .65; }
+.connect-agent-row.state-working { background: color-mix(in srgb, var(--color-verified-soft) 45%, transparent); }
+.connect-agent-row.state-unknown { background: color-mix(in srgb, var(--color-amber-soft) 40%, transparent); }
+.connect-agent-row.state-disconnected { opacity: .62; }
 .connect-row-icon {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
   width: 30px; height: 30px; border-radius: 8px; background: var(--color-well);
   border: 1px solid var(--color-hairline);
 }
-.connect-row-icon.state-operating { background: var(--color-surface); border-color: var(--color-verified); }
-.connect-row-icon.state-rejected { background: var(--color-surface); border-color: var(--color-amber); }
+.connect-row-icon.state-working { background: var(--color-surface); border-color: var(--color-verified); }
+.connect-row-icon.state-idle,
+.connect-row-icon.state-connected { background: var(--color-surface); border-color: var(--color-accent-line); }
+.connect-row-icon.state-unknown { background: var(--color-surface); border-color: var(--color-amber); }
+.connect-row-via {
+  padding: 0 5px; border-radius: 4px; font-size: 9.5px; font-weight: 600;
+  background: var(--color-well); color: var(--color-meta); letter-spacing: .02em;
+}
 .connect-row-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .connect-row-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .connect-row-top strong { font-size: 13px; font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -204,7 +210,11 @@
 .connect-op-sub { font-size: 11px; color: var(--color-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .connect-op-sub code { font-size: 10.5px; color: var(--color-muted); }
 .connect-op-time { font-size: 10.5px; color: var(--color-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.connect-ops-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .connect-ops-more { align-self: flex-start; min-height: 0; padding: 2px 2px; font-size: 11.5px; }
+.connect-runtime-strip { padding-top: 8px; border-top: 1px solid var(--color-divider); font-size: 11px; color: var(--color-meta); display: flex; flex-direction: column; gap: 2px; }
+.connect-runtime-line, .connect-runtime-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.connect-runtime-strip code { font-size: 10.5px; color: var(--color-muted); }
 
 @media (prefers-reduced-motion: reduce) {
   .connect-service-strip.connecting .connect-service-mark svg, .connect-signal-icon.connecting svg { animation: none; }

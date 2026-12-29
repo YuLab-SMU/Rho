@@ -61,6 +61,7 @@ For an Agent:
   rho connect [PROJECT_FOLDER] --as NAME     add Rho's tools to your MCP client (rho connect --help)
   rho tool index --as NAME                   call the same tools from your shell now (rho tool --help)
   rho graph digest [PROJECT_FOLDER]          print the bounded work-graph digest or inspect lineage (rho graph --help)
+  rho file stat|write PATH --expect-digest   read SHA-256 or conditionally write a shared file with conflict receipts (rho file --help)
   rho visual tree [PROJECT_FOLDER]           inspect live or rendered WebUI visual tree and screenshots (rho visual --help)
   rho skills list|get [ID] [--reference R]   read version-matched Rho Skills and references locally (zero-daemon)
   rho --install-skill SKILL_DIRECTORY [--full|--stub]  install Rho's thin anti-drift Skill stub (or --full static copy)
@@ -174,6 +175,8 @@ if (command === 'storage') {
   process.exitCode = await (await import('./open-cli.js')).toolCli(process.argv.slice(3));
 } else if (process.argv[2] === 'graph') {
   process.exitCode = await (await import('./graph/cli.js')).graphCli(process.argv.slice(3));
+} else if (process.argv[2] === 'file') {
+  process.exitCode = await (await import('./file-cli.js')).runFileCli(process.argv.slice(3));
 } else if (process.argv[2] === 'visual') {
   process.exitCode = await (await import('./visual/cli.js')).visualCli(process.argv.slice(3));
 } else if (process.argv[2] === 'skills') {
@@ -219,7 +222,24 @@ if (values['verify-evidence']) {
 }
 if (values.help) { process.stdout.write(usage); process.exit(0); }
 const version = () => fs.readFile(new URL('../package.json', import.meta.url), 'utf8').then(text => String(JSON.parse(text).version));
-if (values.version) { process.stdout.write(await version() + '\n'); process.exit(0); }
+if (values.version) {
+  if (values.json) {
+    const { currentBuildStamp } = await import('./build-stamp.js');
+    const stamp = await currentBuildStamp();
+    process.stdout.write(JSON.stringify({
+      version: stamp.version,
+      buildId: stamp.buildId,
+      gitCommit: stamp.gitCommit,
+      pluginsCommit: stamp.pluginsCommit,
+      origin: stamp.origin,
+      packageRoot: stamp.packageRoot,
+      plugins: stamp.plugins,
+    }) + '\n');
+  } else {
+    process.stdout.write(await version() + '\n');
+  }
+  process.exit(0);
+}
 if (values.status) {
   const { serviceStatus } = await import('./background.js');
   process.stdout.write(JSON.stringify(await serviceStatus(await configuredState(values))) + '\n');

@@ -23,6 +23,7 @@
 .nav-pin-mark { flex: none; display: inline-flex; color: var(--color-meta); opacity: 0.72; }
 .nav-copied-mark { flex: none; display: inline-flex; color: var(--color-verified); }
 .state-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
+.state-dot.connected { background: var(--color-accent); }
 .state-dot.waiting { background: var(--color-amber); }
 .state-dot.other { opacity: .55; }
 

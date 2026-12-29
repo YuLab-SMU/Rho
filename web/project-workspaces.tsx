@@ -1,5 +1,5 @@
 import { uiText } from './i18n/messages.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectSummary, WorkspaceSnapshot, CompositionSummary } from '../src/browser.js';
 import type { StudioAgentItem } from '../src/studio-agents.js';
 import { classifyManualWorkspace, savedConversationViewCount, sortManualWorkspaces, type WorkspaceFilter } from '../src/workspace-kinds.js';
@@ -8,6 +8,7 @@ import { Icon } from './icons.js';
 import { getLanguage, useLanguage } from './i18n/index.js';
 import { when } from './home.js';
 import { useImeGuard } from './platform.js';
+import { AgentStateDot, type AgentGlyphState } from './agent-state-dot.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { AnchoredPopover, menuKeyDown } from './ui/index.js';
 import './project-workspaces.css';
@@ -15,7 +16,7 @@ import './project-workspaces.css';
 export function views(composition: CompositionSummary) { return getLanguage().t.viewCount(composition.views.length); }
 
 // Each Agent session with its derived/saved Studio workspace.
-export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string; canTrash?: boolean }
+export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; state?: string; when: string; canTrash?: boolean }
 // How many conversation workspaces the sidebar lists before the rest are reached from the Agent page.
 export const sessionRows = 8;
 // How long ago a task last moved, short enough to sit beside its title: 11m, 3h, 2d, then the
@@ -40,6 +41,347 @@ function readFilter(projectId: string): WorkspaceFilter {
 }
 
 const filterLabels: Record<WorkspaceFilter, string> = { get all() { return uiText("All"); }, agent: 'Agent', get personal() { return uiText("Personal"); } };
+
+type ClassifiedManualWorkspace = ReturnType<typeof classifyManualWorkspace>;
+
+interface WorkspaceChildAgent {
+  key: string;
+  lead: string;
+  trail: string | null;
+  markName: string;
+  glyph: AgentGlyphState;
+  when: string | null;
+  sessionId: string | null;
+  conversationId: string | null;
+  tooltip: string;
+}
+
+function studioStatusGlyph(status: StudioAgentItem['status']): AgentGlyphState {
+  if (status === 'waiting-input' || status === 'rejected') return 'waiting';
+  if (status === 'operating') return 'working';
+  if (status === 'idle') return 'idle';
+  if (status === 'connected') return 'connected';
+  if (status === 'unknown') return 'unknown';
+  return 'disconnected';
+}
+
+function sessionRowGlyph(s: SessionRow): AgentGlyphState {
+  if (s.waiting) return 'waiting';
+  if (s.running) return 'working';
+  if (s.state === 'failed') return 'failed';
+  if (s.state === 'stopped') return 'stopped';
+  if (s.state === 'unknown') return 'unknown';
+  return 'done';
+}
+
+function shortAgentLabel(raw: string): string {
+  const cleaned = raw.replace(/\s*\(MCP\)$/i, '').trim();
+  const parts = cleaned.split(/\s*·\s*/).filter(Boolean);
+  return parts.length >= 2 ? parts.slice(1).join(' · ') : cleaned;
+}
+
+function cleanChildTrail(raw: string | null | undefined, lead: string, agentName: string): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/^Used\s+/i, '')
+    .replace(/\s*\(MCP\)$/i, '')
+    .replace(/\s*·\s*[a-z]+(?:\.[a-z0-9_-]+)+(?:\s*·\s*v\d+)?$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  const low = cleaned.toLowerCase();
+  if (low === lead.toLowerCase() || low === agentName.toLowerCase() || low === 'working' || low === 'idle' || low === 'connected' || low === 'status unknown' || low === 'authorized') return null;
+  return cleaned;
+}
+
+function buildWorkspaceChildren(
+  items: readonly ClassifiedManualWorkspace[],
+  sessions: readonly SessionRow[],
+  studioAgents: readonly StudioAgentItem[],
+  projectId: string,
+): { childrenByWorkspace: Map<string, WorkspaceChildAgent[]>; nestedSessionIds: Set<string> } {
+  const childrenByWorkspace = new Map<string, WorkspaceChildAgent[]>();
+  const nestedSessionIds = new Set<string>();
+  const sessionByConvId = new Map<string, SessionRow>();
+  for (const s of sessions) {
+    const cid = processConversation(s.id);
+    if (cid) sessionByConvId.set(cid, s);
+  }
+
+  for (const item of items) {
+    const wsId = item.composition.compositionId;
+    const wsTitle = compositionName(wsId, projectId, item.composition.title).trim().toLowerCase();
+    const rows: WorkspaceChildAgent[] = [];
+    const seenKeys = new Set<string>();
+    const collabPrincipals = new Set(item.collaborators.map(c => c.principal).filter((p): p is string => !!p));
+    const collabNames = new Set(item.collaborators.flatMap(c => [c.name.toLowerCase(), shortAgentLabel(c.name).toLowerCase()]));
+
+    const pushRow = (row: WorkspaceChildAgent) => {
+      if (seenKeys.has(row.key)) return;
+      seenKeys.add(row.key);
+      rows.push(row);
+      if (row.sessionId) nestedSessionIds.add(row.sessionId);
+    };
+
+    // 1. Live / observed Studio Agents bound to this workspace or matching a recorded collaborator principal.
+    for (const agent of studioAgents) {
+      const principalHit = Boolean(agent.principals?.some(p => collabPrincipals.has(p)));
+      const wsHit = agent.activeWorkspaceId === wsId || (item.linkedSessionId && agent.conversationId === item.linkedSessionId);
+      if (!principalHit && !wsHit) continue;
+      const linkedSession = agent.conversationId ? sessionByConvId.get(agent.conversationId) : undefined;
+      const lead = linkedSession?.title && !linkedSession.title.toLowerCase().includes(wsTitle)
+        ? shortAgentLabel(linkedSession.title)
+        : shortAgentLabel(agent.name);
+      const trail = cleanChildTrail(agent.action, lead, agent.name) ?? cleanChildTrail(agent.detail, lead, agent.name);
+      const rawGlyph = studioStatusGlyph(agent.status);
+      const glyph = rawGlyph === 'unknown' && linkedSession && !linkedSession.running && !linkedSession.waiting && linkedSession.state !== 'unknown' && linkedSession.state !== 'failed'
+        ? sessionRowGlyph(linkedSession)
+        : rawGlyph;
+      pushRow({
+        key: agent.principals?.[0] ? `p:${agent.principals[0]}` : `a:${agent.key}`,
+        lead,
+        trail,
+        markName: agent.markName,
+        glyph,
+        when: agent.lastAt || linkedSession?.when || null,
+        sessionId: linkedSession?.id ?? null,
+        conversationId: agent.conversationId ?? null,
+        tooltip: `${agent.name}${trail ? ` · ${trail}` : ''}`,
+      });
+    }
+
+    // 2. External/linked sessions whose linkedSessionId, title, or MCP collaborator label belongs to this workspace.
+    for (const s of sessions) {
+      if (nestedSessionIds.has(s.id)) continue;
+      const cid = processConversation(s.id);
+      const sTitleLower = s.title.trim().toLowerCase();
+      const sShortLower = shortAgentLabel(s.title).toLowerCase();
+      const isLinked = Boolean(item.linkedSessionId && cid === item.linkedSessionId);
+      const isTitleMatch = !s.canTrash && wsTitle.length >= 2 && (sTitleLower === wsTitle || sTitleLower.startsWith(wsTitle + ' |') || sTitleLower.startsWith(wsTitle + ' ·'));
+      const isCollabSession = !s.canTrash && (collabNames.has(sTitleLower) || collabNames.has(sShortLower));
+      if (!isLinked && !isTitleMatch && !isCollabSession) continue;
+      const lead = isTitleMatch
+        ? (s.title.slice(wsTitle.length).replace(/^[\s|·:—-]+/, '').trim() || s.agent)
+        : shortAgentLabel(s.title);
+      pushRow({
+        key: `s:${s.id}`,
+        lead,
+        trail: null,
+        markName: s.agent,
+        glyph: sessionRowGlyph(s),
+        when: s.when || null,
+        sessionId: s.id,
+        conversationId: cid,
+        tooltip: `${s.agent} · ${s.title}`,
+      });
+    }
+
+    // 3. Recorded Agent collaborators on the workspace that aren't currently matched by a live session.
+    for (const collab of item.collaborators) {
+      const pKey = collab.principal ? `p:${collab.principal}` : `c:${collab.key}`;
+      if (seenKeys.has(pKey)) continue;
+      const short = shortAgentLabel(collab.name);
+      if (rows.some(r => r.lead.toLowerCase() === short.toLowerCase() || r.tooltip.toLowerCase().includes(short.toLowerCase()))) continue;
+      pushRow({
+        key: pKey,
+        lead: short,
+        trail: null,
+        markName: collab.markName,
+        glyph: collab.live ? 'working' : 'done',
+        when: null,
+        sessionId: null,
+        conversationId: null,
+        tooltip: collab.role === 'creator' ? uiText("Created by {0}", collab.name) : collab.name,
+      });
+    }
+
+    const rank = (g: AgentGlyphState) => (g === 'waiting' ? 0 : g === 'working' ? 1 : g === 'idle' || g === 'connected' ? 2 : g === 'unknown' ? 3 : 4);
+    rows.sort((a, b) => rank(a.glyph) - rank(b.glyph) || (b.when ?? '').localeCompare(a.when ?? ''));
+    if (rows.length > 0) childrenByWorkspace.set(wsId, rows);
+  }
+
+  return { childrenByWorkspace, nestedSessionIds };
+}
+
+interface ManualWorkspaceRowProps {
+  item: ClassifiedManualWorkspace;
+  childAgents: readonly WorkspaceChildAgent[];
+  expanded: boolean;
+  onToggleExpand: () => void;
+  projectId: string;
+  current: string;
+  talking: string | null;
+  isEditing: boolean;
+  menuOpen: boolean;
+  selecting: boolean;
+  canSelect: boolean;
+  isSelected: boolean;
+  canRename: boolean;
+  hasMenu: boolean;
+  renameInput: ReactNode;
+  setMenuAnchor: (el: HTMLElement | null) => void;
+  onLayout: (id: string) => void;
+  onActivateChild: (child: WorkspaceChildAgent) => void;
+  onToggleSelect: (shiftKey: boolean) => void;
+  onStartEdit: (title: string) => void;
+  onOpenMenu: () => void;
+  onToggleMenu: () => void;
+}
+
+function ManualWorkspaceRow({
+  item, childAgents, expanded, onToggleExpand, projectId, current, talking, isEditing, menuOpen, selecting, canSelect, isSelected,
+  canRename, hasMenu, renameInput, setMenuAnchor, onLayout, onActivateChild, onToggleSelect,
+  onStartEdit, onOpenMenu, onToggleMenu,
+}: ManualWorkspaceRowProps) {
+  const c = item.composition;
+  const wsName = compositionName(c.compositionId, projectId, c.title);
+  const unnamed = !hasCustomCompositionName(c.compositionId, projectId, c.title) && (c.compositionId === 'workspace' || /^workspace-\d+$/.test(c.compositionId));
+  const isAgent = item.ownership === 'agent';
+  const isActiveWs = !selecting && current === 'studio:' + c.compositionId;
+  const hasChildren = !selecting && childAgents.length > 0;
+  const folded = hasChildren && childAgents.length > 3 && !expanded;
+  const shownChildren = folded ? childAgents.slice(0, 2) : childAgents;
+  const hiddenCount = childAgents.length - shownChildren.length;
+  const leadGlyph: AgentGlyphState | null = childAgents.some(a => a.glyph === 'waiting')
+    ? 'waiting'
+    : childAgents.some(a => a.glyph === 'working')
+      ? 'working'
+      : item.live
+        ? 'working'
+        : null;
+  const collabNames = item.collaborators.map(x => x.name).join(', ');
+  const creatorDesc = item.creator
+    ? (item.creator.isAgent ? uiText("Created by {0}", item.creator.name) : uiText("Created by you"))
+    : (isAgent ? uiText("Agent workspace") : uiText("Personal workspace"));
+  const extraCollabs = item.collaborators.filter(x => !item.creator || x.key !== item.creator.key);
+  const actionCount = selecting ? 0 : (canRename ? 1 : 0) + (hasMenu ? 1 : 0);
+  const rowClass = 'nav-closing nav-ws-row ' + item.ownership
+    + (menuOpen ? ' menu-open' : '')
+    + (isSelected ? ' selected' : '')
+    + (selecting && !canSelect ? ' unselectable' : '')
+    + (!isEditing && actionCount === 1 ? ' has-one-action' : !isEditing && actionCount === 2 ? ' has-two-actions' : '');
+
+  const headerRow = (
+    <div
+      className={rowClass}
+      onContextMenu={!selecting && hasMenu && !isEditing ? event => { event.preventDefault(); onOpenMenu(); } : undefined}
+    >
+      {isEditing ? (
+        <div className="nav-row nav-workspace nav-editing" aria-current={isActiveWs ? 'page' : undefined}>
+          <Icon name="layout" size={16} />
+          {renameInput}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={'nav-row nav-workspace ' + item.ownership + (unnamed ? ' unnamed' : '')}
+          disabled={selecting && !canSelect}
+          aria-pressed={selecting ? isSelected : undefined}
+          title={
+            selecting
+              ? (canSelect ? uiText("Select {0} · Shift-click for range", wsName) : uiText("{0} holds a protected view and cannot be closed", wsName))
+              : wsName + ' · ' + views(c)
+                + ' · ' + creatorDesc
+                + (extraCollabs.length > 0 ? ` · ${uiText("Collaborators: {0}", extraCollabs.map(x => x.name).join(', '))}` : (isAgent && collabNames && !item.creator ? ` (${collabNames})` : ''))
+                + (item.purpose ? `\n${item.purpose}` : '')
+                + (canRename ? uiText("\nClick pencil or double-click to rename") : '')
+          }
+          aria-current={isActiveWs ? 'page' : undefined}
+          onClick={event => {
+            if (selecting) { onToggleSelect(event.shiftKey); return; }
+            onLayout(c.compositionId);
+          }}
+          onDoubleClick={!selecting && canRename ? e => { e.preventDefault(); e.stopPropagation(); onStartEdit(wsName); } : undefined}
+          onKeyDown={!selecting && canRename ? e => { if (e.key === 'F2') { e.preventDefault(); onStartEdit(wsName); } } : undefined}
+        >
+          {selecting ? (
+            <span className="nav-ws-check" aria-hidden="true">
+              {isSelected && <Icon name="check" size={11} stroke={2.6} />}
+            </span>
+          ) : (
+            <span className="nav-ws-mark" aria-hidden="true">
+              {leadGlyph ? <AgentStateDot state={leadGlyph} size="sm" title={null} /> : <Icon name="layout" size={15} />}
+            </span>
+          )}
+          <span className="nav-row-name">{wsName}</span>
+          <span className="nav-row-count" aria-hidden="true">{c.views.length}</span>
+        </button>
+      )}
+      {!isEditing && actionCount > 0 && (
+        <div className="nav-ws-actions">
+          {canRename && (
+            <button
+              type="button"
+              className="icon-button nav-ws-action-btn"
+              aria-label={uiText("Rename ") + wsName}
+              title={uiText("Rename workspace")}
+              onClick={event => {
+                event.stopPropagation();
+                onStartEdit(wsName);
+              }}
+            >
+              <Icon name="pencil" size={13} />
+            </button>
+          )}
+          {hasMenu && (
+            <button
+              ref={setMenuAnchor}
+              type="button"
+              className="icon-button nav-ws-action-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={uiText("Actions for ") + wsName}
+              title={uiText("Workspace actions")}
+              onClick={event => {
+                event.stopPropagation();
+                onToggleMenu();
+              }}
+            >
+              <Icon name="more-vertical" size={14} />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (!hasChildren) return headerRow;
+
+  return (
+    <div className={'nav-ws-card' + (isActiveWs ? ' is-current' : '') + (leadGlyph ? ' is-live' : '')}>
+      {headerRow}
+      <div className="nav-ws-agents" role="group" aria-label={uiText("Agents")}>
+        {shownChildren.map(child => {
+          const isChildCurrent = Boolean(child.sessionId && (current === 'studio:' + child.sessionId || talking === child.sessionId));
+          return (
+            <button
+              key={child.key}
+              type="button"
+              className={'nav-ws-agent-row' + (isChildCurrent ? ' is-current' : '')}
+              title={child.tooltip}
+              onClick={() => onActivateChild(child)}
+            >
+              <AgentStateDot state={child.glyph} size="sm" title={null} />
+              <span className="nav-ws-agent-mark" aria-hidden="true">
+                <ProviderMark name={child.markName} size={13} />
+              </span>
+              <span className="nav-ws-agent-label">
+                <span className="nav-ws-agent-name">{child.lead}</span>
+                {child.trail && <span className="nav-ws-agent-trail"> · {child.trail}</span>}
+              </span>
+              {child.when && <span className="nav-ws-agent-time">{shortWhen(child.when)}</span>}
+            </button>
+          );
+        })}
+        {childAgents.length > 3 && (
+          <button type="button" className="nav-ws-agents-toggle" onClick={onToggleExpand}>
+            <span>{expanded ? uiText("Hide") : uiText("{0} Agents", childAgents.length)}</span>
+            {hiddenCount > 0 && <span className="nav-ws-agents-more">+{hiddenCount}</span>}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export interface WorkspaceNavigation {
   project: ProjectSummary;
@@ -76,6 +418,7 @@ export function ProjectWorkspaces({
   const [batchBusy, setBatchBusy] = useState(false);
   const lastPickedKey = useRef<string | null>(null);
   const [editing, setEditing] = useState<{ kind: 'workspace' | 'session'; id: string; draft: string } | null>(null);
+  const [expandedWsIds, setExpandedWsIds] = useState<string[]>([]);
 
   const filterBtnRef = useRef<HTMLButtonElement>(null);
   const addBtnRef = useRef<HTMLButtonElement>(null);
@@ -160,8 +503,18 @@ export function ProjectWorkspaces({
     };
   }, [snapshot, studioAgents]);
 
-  const shownSessions = sessions.filter((s, i) => i < sessionRows || current === 'studio:' + s.id || talking === s.id);
-  const agentTotal = agentManual.length + sessions.length;
+  const { childrenByWorkspace, nestedSessionIds } = useMemo(
+    () => buildWorkspaceChildren(agentManual, sessions, studioAgents, project.id),
+    [agentManual, sessions, studioAgents, project.id],
+  );
+  const dedupedSessions = sessions.filter(s => {
+    if (current === 'studio:' + s.id || talking === s.id) return true;
+    // External/MCP sessions already nested inside their owning Agent workspace card stay grouped there.
+    if (nestedSessionIds.has(s.id)) return false;
+    return true;
+  });
+  const shownSessions = dedupedSessions.filter((s, i) => i < sessionRows || current === 'studio:' + s.id || talking === s.id);
+  const agentTotal = agentManual.length + dedupedSessions.length;
   const personalTotal = personalManual.length;
   const allTotal = agentTotal + personalTotal;
 
@@ -253,115 +606,39 @@ export function ProjectWorkspaces({
 
   function renderManualRow(item: typeof agentManual[number]) {
     const c = item.composition;
-    const wsName = compositionName(c.compositionId, project.id);
-    const unnamed = !hasCustomCompositionName(c.compositionId, project.id) && (c.compositionId === 'workspace' || /^workspace-\d+$/.test(c.compositionId));
+    const wsName = compositionName(c.compositionId, project.id, c.title);
     const isEditing = editing?.kind === 'workspace' && editing.id === c.compositionId;
-    const isAgent = item.ownership === 'agent';
-    const leadCollab = item.collaborators[0];
-    const collabNames = item.collaborators.map(x => x.name).join(', ');
     const menuKey = 'manual:' + c.compositionId;
-    const menuOpen = rowMenu?.kind === 'manual' && rowMenu.id === c.compositionId;
-    const canSelect = canCloseManual(c);
-    const isSelected = selecting && selectedSet.has(menuKey);
-    const hasMenu = !!(onRenameLayout || onAskInWorkspace || onCloseLayout);
-    const actionCount = selecting ? 0 : (onRenameLayout ? 1 : 0) + (hasMenu ? 1 : 0);
-    const rowClass = 'nav-closing nav-ws-row ' + item.ownership
-      + (menuOpen ? ' menu-open' : '')
-      + (isSelected ? ' selected' : '')
-      + (selecting && !canSelect ? ' unselectable' : '')
-      + (!isEditing && actionCount === 1 ? ' has-one-action' : !isEditing && actionCount === 2 ? ' has-two-actions' : '');
-
+    const childAgents = childrenByWorkspace.get(c.compositionId) ?? [];
     return (
-      <div
+      <ManualWorkspaceRow
         key={c.compositionId}
-        className={rowClass}
-        onContextMenu={!selecting && hasMenu && !isEditing ? event => { event.preventDefault(); setRowMenu({ kind: 'manual', id: c.compositionId }); } : undefined}
-      >
-        {isEditing ? (
-          <div className="nav-row nav-workspace nav-editing" aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined}>
-            <Icon name="layout" size={16} />
-            {renameField(wsName)}
-          </div>
-        ) : (
-          <button
-            type="button"
-            className={'nav-row nav-workspace ' + item.ownership + (unnamed ? ' unnamed' : '')}
-            disabled={selecting && !canSelect}
-            aria-pressed={selecting ? isSelected : undefined}
-            title={
-              selecting
-                ? (canSelect ? uiText("Select {0} · Shift-click for range", wsName) : uiText("{0} holds a protected view and cannot be closed", wsName))
-                : wsName + ' · ' + views(c)
-                  + (isAgent ? ` · Agent (${collabNames || 'Agent'})` : ' · Personal workspace')
-                  + (onRenameLayout ? uiText("\nClick pencil or double-click to rename") : '')
-            }
-            aria-current={!selecting && current === 'studio:' + c.compositionId ? 'page' : undefined}
-            onClick={event => {
-              if (selecting) { toggleSelectKey(menuKey, event.shiftKey); return; }
-              onLayout(c.compositionId);
-            }}
-            onDoubleClick={!selecting && onRenameLayout ? e => { e.preventDefault(); e.stopPropagation(); startEdit('workspace', c.compositionId, wsName); } : undefined}
-            onKeyDown={!selecting && onRenameLayout ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('workspace', c.compositionId, wsName); } } : undefined}
-          >
-            {selecting ? (
-              <span className="nav-ws-check" aria-hidden="true">
-                {isSelected && <Icon name="check" size={11} stroke={2.6} />}
-              </span>
-            ) : (
-              <span className="nav-ws-mark" aria-hidden="true">
-                <Icon name="layout" size={16} />
-                {isAgent && leadCollab && (
-                  <span className="nav-ws-collab">
-                    <ProviderMark name={leadCollab.markName} size={10} />
-                  </span>
-                )}
-              </span>
-            )}
-            <span className="nav-row-name">{wsName}</span>
-            {!selecting && isAgent && !item.live && <span className="nav-ws-role-pill">Agent</span>}
-            {!selecting && item.live ? (
-              <span className="pulse-dot" aria-label={uiText("Agent active")} />
-            ) : (
-              <span className="nav-row-count" aria-hidden="true">{c.views.length}</span>
-            )}
-          </button>
-        )}
-        {!isEditing && actionCount > 0 && (
-          <div className="nav-ws-actions">
-            {onRenameLayout && (
-              <button
-                type="button"
-                className="icon-button nav-ws-action-btn"
-                aria-label={uiText("Rename ") + wsName}
-                title={uiText("Rename workspace")}
-                onClick={event => {
-                  event.stopPropagation();
-                  startEdit('workspace', c.compositionId, wsName);
-                }}
-              >
-                <Icon name="pencil" size={13} />
-              </button>
-            )}
-            {hasMenu && (
-              <button
-                ref={el => { rowMenuAnchors.current.set(menuKey, el); }}
-                type="button"
-                className="icon-button nav-ws-action-btn"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                aria-label={uiText("Actions for ") + wsName}
-                title={uiText("Workspace actions")}
-                onClick={event => {
-                  event.stopPropagation();
-                  setRowMenu(prev => (prev?.kind === 'manual' && prev.id === c.compositionId ? null : { kind: 'manual', id: c.compositionId }));
-                }}
-              >
-                <Icon name="more-vertical" size={14} />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+        item={item}
+        childAgents={childAgents}
+        expanded={expandedWsIds.includes(c.compositionId)}
+        onToggleExpand={() => setExpandedWsIds(prev => prev.includes(c.compositionId) ? prev.filter(id => id !== c.compositionId) : [...prev, c.compositionId])}
+        projectId={project.id}
+        current={current}
+        talking={talking}
+        isEditing={isEditing}
+        menuOpen={rowMenu?.kind === 'manual' && rowMenu.id === c.compositionId}
+        selecting={selecting}
+        canSelect={canCloseManual(c)}
+        isSelected={selecting && selectedSet.has(menuKey)}
+        canRename={!!onRenameLayout}
+        hasMenu={!!(onRenameLayout || onAskInWorkspace || onCloseLayout)}
+        renameInput={isEditing ? renameField(wsName) : null}
+        setMenuAnchor={el => { rowMenuAnchors.current.set(menuKey, el); }}
+        onLayout={onLayout}
+        onActivateChild={child => {
+          if (child.conversationId && onOpenChatOnly) onOpenChatOnly(child.conversationId);
+          else onLayout(c.compositionId);
+        }}
+        onToggleSelect={shiftKey => toggleSelectKey(menuKey, shiftKey)}
+        onStartEdit={title => startEdit('workspace', c.compositionId, title)}
+        onOpenMenu={() => setRowMenu({ kind: 'manual', id: c.compositionId })}
+        onToggleMenu={() => setRowMenu(prev => (prev?.kind === 'manual' && prev.id === c.compositionId ? null : { kind: 'manual', id: c.compositionId }))}
+      />
     );
   }
 
@@ -426,16 +703,17 @@ export function ProjectWorkspaces({
               {isSelected && <Icon name="check" size={11} stroke={2.6} />}
             </span>
           ) : (
-            <span className="nav-session-mark" aria-hidden="true">
-              <ProviderMark name={s.agent} size={15} />
-              {crossOrigin && <span className="nav-session-origin"><ProviderMark name={crossOrigin} size={9} /></span>}
-            </span>
+            <>
+              <AgentStateDot state={sessionRowGlyph(s)} size="sm" title={null} />
+              <span className="nav-session-mark" aria-hidden="true">
+                <ProviderMark name={s.agent} size={14} />
+                {crossOrigin && <span className="nav-session-origin"><ProviderMark name={crossOrigin} size={9} /></span>}
+              </span>
+            </>
           )}
-          <span className="nav-row-name">{s.title}</span>
+          <span className="nav-row-name">{shortAgentLabel(s.title)}</span>
           {s.waiting ? (
             <span className="nav-badge waiting">{t.needsYou}</span>
-          ) : s.running ? (
-            <span className="pulse-dot" aria-label={t.workingNow} />
           ) : (
             <span className="nav-ws-meta" aria-hidden="true">
               {savedViews !== null && savedViews > 0 && <span className="nav-ws-views-pill">{savedViews}</span>}
@@ -704,15 +982,15 @@ export function ProjectWorkspaces({
             {showAgent && agentManual.map(renderManualRow)}
             {showAgent && shownSessions.map(renderSessionRow)}
             {showPersonal && personalManual.map(renderManualRow)}
-            {showAgent && sessions.length > shownSessions.length && (
+            {showAgent && dedupedSessions.length > shownSessions.length && (
               <button
                 type="button"
                 className="nav-more"
-                aria-label={'All ' + sessions.length + ' conversations'}
+                aria-label={'All ' + dedupedSessions.length + ' conversations'}
                 title={getLanguage().t.allChatsHint}
                 onClick={() => onSection('agent')}
               >
-                {uiText("All")} {sessions.length} {uiText("conversations")}<Icon name="chevron" size={11} stroke={2} />
+                {uiText("All")} {dedupedSessions.length} {uiText("conversations")}<Icon name="chevron" size={11} stroke={2} />
               </button>
             )}
           </>
@@ -757,7 +1035,7 @@ export function ProjectWorkspaces({
 
       {activeManualMenu && (() => {
         const c = activeManualMenu.composition;
-        const wsName = compositionName(c.compositionId, project.id);
+        const wsName = compositionName(c.compositionId, project.id, c.title);
         const anchor = rowMenuAnchors.current.get('manual:' + c.compositionId) ?? null;
         return (
           <AnchoredPopover

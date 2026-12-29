@@ -12,7 +12,7 @@ import './project-list.css';
 // The sidebar names at most this many unpinned projects (plus any pinned ones),
 // so the tasks and files of the open project stay in sight under them.
 export const listLimits = { maxProjects: 8, readEveryMs: 5000 };
-export type ProjectState = 'working' | 'waiting';
+export type ProjectState = 'working' | 'waiting' | 'connected';
 
 const PINNED_STORAGE_KEY = 'rho.projects.pinned.v1';
 const COLLAPSED_STORAGE_KEY = 'rho.sidebar.projects.collapsed.v1';
@@ -128,8 +128,22 @@ export function useProjectStates(client: BrowserClient, projects: ProjectSummary
     const unreachable = new Set<string>();
     const read = async () => {
       if (document.hidden) return;
+      const ids = pollableIds.split(',').filter(id => !unreachable.has(id));
+      if (!ids.length) { if (live) setStates({}); return; }
       const next: Record<string, ProjectState> = {};
-      await Promise.all(pollableIds.split(',').filter(id => !unreachable.has(id)).map(projectId => client.call('conversation.list', { projectId }, controller.signal)
+      try {
+        const report = await client.projectsActivity(ids, controller.signal);
+        for (const [projectId, item] of Object.entries(report.projects)) {
+          if (item.state === 'waiting') next[projectId] = 'waiting';
+          else if (item.state === 'working') next[projectId] = 'working';
+          else if (item.state === 'connected') next[projectId] = 'connected';
+        }
+        if (live) setStates(next);
+        return;
+      } catch {
+        // Fall back to bounded conversation.list polling on older servers.
+      }
+      await Promise.all(ids.map(projectId => client.call('conversation.list', { projectId }, controller.signal)
         .then(list => { if (list.conversations.some(c => c.state === 'running')) next[projectId] = 'working'; }, (err: unknown) => {
           const kind = (err as { error?: { kind?: string }; kind?: string })?.error?.kind ?? (err as { kind?: string })?.kind;
           if (kind === 'not_found' || kind === 'scope' || kind === 'unauthorized') unreachable.add(projectId);
@@ -246,7 +260,11 @@ export function ProjectActionMenu({
   );
 }
 
-const stateWords: Record<ProjectState, string> = { get working() { return getLanguage().t.working; }, get waiting() { return getLanguage().t.waiting; } };
+const stateWords: Record<ProjectState, string> = {
+  get working() { return getLanguage().t.working; },
+  get waiting() { return getLanguage().t.waiting; },
+  get connected() { return getLanguage().t.connectedProject; },
+};
 
 // Collapsible project list at the top of the sidebar: expanded by default so projects can be
 // switched, pinned, created and acted on in one click, and foldable down to the active project.
@@ -421,7 +439,7 @@ export function ProjectList({
                       ) : project.missingRoot ? (
                         <span className="nav-missing-dot" title={getLanguage().t.missingFolder} aria-hidden="true">!</span>
                       ) : state ? (
-                        <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
+                        <span className={state === 'working' ? 'pulse-dot' : 'state-dot ' + state} aria-hidden="true" />
                       ) : pinned ? (
                         <span className="nav-pin-mark" aria-hidden="true"><Icon name="pin" size={12} /></span>
                       ) : null}
@@ -517,7 +535,7 @@ export function ProjectSwitcher({
       <button ref={triggerRef} type="button" className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={open} title={currentName + ' · Switch project'} onClick={() => setOpen(v => !v)}>
         <ProjectAvatar project={project} size="tiny" mark={marks.get(project.id)} />
         <span className="project-switcher-name">{currentName}</span>
-        {currentState ? <span className={currentState === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
+        {currentState ? <span className={currentState === 'working' ? 'pulse-dot' : 'state-dot ' + currentState} aria-hidden="true" />
           : otherBusy ? <span className="state-dot other" title={t.otherActive} aria-hidden="true" /> : null}
         <span className="project-switcher-caret" aria-hidden="true"><Icon name="updown" size={14} /></span>
       </button>
@@ -550,7 +568,7 @@ export function ProjectSwitcher({
                   {item.missingRoot && <small>{t.folderMissing}</small>}
                 </span>
                 {pinned && !state && !active && <span className="nav-pin-mark" aria-hidden="true"><Icon name="pin" size={12} /></span>}
-                {state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
+                {state && <span className={state === 'working' ? 'pulse-dot' : 'state-dot ' + state} aria-hidden="true" />}
                 {active && <span className="project-switcher-check" aria-hidden="true"><Icon name="check" size={14} /></span>}
               </button>
             );

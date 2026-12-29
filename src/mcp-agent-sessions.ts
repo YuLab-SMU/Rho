@@ -1,5 +1,6 @@
 import { externalSessionId, externalSessionLimits, type ExternalResult, type ExternalSessionSummary, type ExternalTool, type ExternalTurn } from '@rho-workspace/plugin-agent/external-session';
 import type { RhoOutput } from './contracts/contract.generated.js';
+import { describeRhoOperation, EXTERNAL_AGENT_ACTIVE_MS, isTechnicalRhoMethod, shortFileName } from './connection-activity.js';
 import { MCP_SESSION_WHERE } from './external-work.js';
 import type { Principal } from './state.js';
 
@@ -17,31 +18,39 @@ export interface ObservedActivityEntry {
   returnedVersion?: number;
   operationId?: string;
   documentId?: string;
+  resource?: { id?: string; version?: string };
+  compositionId?: string;
+  annotationId?: string;
   contextId?: string;
 }
 
-const SUBSTANTIVE_METHODS = new Set([
-  'kernel.run',
-  'notes.append',
-  'notes.propose',
-  'skills.change',
-  'skills.undo',
-  'document.write',
-  'document.edit',
-  'document.save',
-  'r.run',
-  'console.run',
-  'composition.apply',
-  'resource.capture',
-  'annotation.create',
-  'annotation.reply',
-  'task.map.declare',
-]);
+export interface McpSessionWorkspaceRef {
+  compositionId: string;
+  title?: string;
+  purpose?: string;
+  createdBy?: string;
+  author?: string;
+  acknowledgedAt?: string;
+}
+
+export interface McpSessionAnnotationRef {
+  annotationId?: string;
+  status?: string;
+  intent?: string;
+  claim?: { principal?: string; label?: string; expiresAt?: string; claimedAt?: string } | null;
+  messages?: ReadonlyArray<{ author?: string; at?: string; draft?: { text?: string } }>;
+}
+
+export interface McpSessionTaskMapRef {
+  goal?: string;
+  items?: ReadonlyArray<{ id?: string; title?: string; label?: string; state?: string; status?: string; author?: string; updatedBy?: string }>;
+}
 
 const cut = (text: string, max: number) =>
   text.length <= max ? text : text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 
-const GENERIC_CLIENTS = new Set(['rho-tool', 'rho-mcp', 'mcp', 'cli', 'agent', 'rho']);
+const GENERIC_CLIENTS = new Set(['rho-tool', 'rho tool', 'rho-mcp', 'mcp', 'cli', 'agent', 'rho']);
+const ACTIVE_TASK_STATE_RE = /^(?:in[-_\s]?progress|running|active|working|doing|current)$/i;
 
 export function normalizeMcpProducer(principal: Pick<Principal, 'label' | 'client'>): string {
   const clientName = typeof principal.client === 'string'
@@ -249,21 +258,70 @@ export interface McpSessionProjectionInput {
   notesText?: string | null;
   existingSessions: readonly Pick<ExternalSessionSummary, 'id' | 'producer' | 'sessionId'>[];
   ownedConversationPrincipals?: ReadonlySet<string>;
+  documents?: ReadonlyArray<{ id: string; path: string }>;
+  resources?: ReadonlyArray<{ id: string; version?: string; path?: string | null }>;
+  compositions?: ReadonlyArray<McpSessionWorkspaceRef>;
+  annotations?: ReadonlyArray<McpSessionAnnotationRef>;
+  taskMap?: McpSessionTaskMapRef | null;
+  /** Principals currently holding a confirmed live persistent MCP stdio connection. */
+  activeConnectionPrincipals?: ReadonlySet<string>;
+  /** Principals whose persistent MCP connection explicitly disconnected or grant ended. */
+  disconnectedPrincipals?: ReadonlySet<string>;
+  /** Principals whose observed transport is short-lived `rho tool` CLI calls. */
+  oneshotPrincipals?: ReadonlySet<string>;
+  nowMs?: number;
+}
+
+function resolveEntryPath(
+  entry: ObservedActivityEntry,
+  docsById: ReadonlyMap<string, string>,
+  resourcesByRef: ReadonlyMap<string, string>,
+  resourcesById: ReadonlyMap<string, string>,
+): string | null {
+  if (entry.documentId) {
+    const p = docsById.get(entry.documentId);
+    if (p) return p;
+  }
+  if (entry.resource?.id) {
+    const p = (entry.resource.version ? resourcesByRef.get(`${entry.resource.id}@${entry.resource.version}`) : undefined)
+      ?? resourcesById.get(entry.resource.id);
+    if (p) return p;
+  }
+  if (entry.method === 'notes.append' || entry.method === 'notes.propose') return 'project-notes.md';
+  return null;
 }
 
 /**
  * Project honest ExternalSessionSummary entries for external Agents that connected via
- * Rho CLI / MCP (`rho tool` / `rho connect`) and performed real work in this project
- * without a native cwd-matched transcript or Rho-owned conversation.
+ * Rho CLI / MCP (`rho tool` / `rho connect`) and performed real work in this project.
+ *
+ * Key guarantees (P0-4):
+ * - Never suppresses an external MCP principal merely because an older native session shares its brand (`producer`).
+ * - Captures all non-plumbing work operations (reads, inspections, figures, workspaces, sticky notes, tasks, code), not a narrow 15-method allowlist.
+ * - Never prematurely marks a live connected or mid-task Agent as `completed` solely because no Notebook cell is running.
+ * - Preserves honest `unknown` status when a one-shot CLI tool or disconnected Agent leaves work without a recorded conclusion.
  */
 export function listMcpAgentSessions(input: McpSessionProjectionInput): ExternalSessionSummary[] {
-  const nowIso = new Date().toISOString();
+  const nowMs = input.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   const coveredPrincipals = new Set<string>(input.ownedConversationPrincipals ?? []);
-  const coveredProducers = new Set<string>();
   const existingIds = new Set(input.existingSessions.map(s => s.id));
   for (const s of input.existingSessions) {
+    // Only skip a principal if an existing session explicitly owns THAT exact principal identity,
+    // never because another session happens to share the same brand (e.g. another Codex window).
     if (s.sessionId) coveredPrincipals.add(s.sessionId);
-    if (s.producer) coveredProducers.add(s.producer.toLowerCase());
+  }
+
+  const docsById = new Map<string, string>();
+  for (const d of input.documents ?? []) if (d.id && d.path) docsById.set(d.id, d.path);
+  const resourcesByRef = new Map<string, string>();
+  const resourcesById = new Map<string, string>();
+  for (const r of input.resources ?? []) {
+    const orig = (r as { provenance?: { originalPath?: string } }).provenance?.originalPath;
+    const p = (typeof orig === 'string' && orig) || r.path;
+    if (!r.id || !p) continue;
+    if (r.version) resourcesByRef.set(`${r.id}@${r.version}`, p);
+    if (!resourcesById.has(r.id)) resourcesById.set(r.id, p);
   }
 
   const out: ExternalSessionSummary[] = [];
@@ -273,17 +331,46 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
     if (coveredPrincipals.has(principal.id)) continue;
 
     const producer = normalizeMcpProducer(principal);
-    if (coveredProducers.has(producer.toLowerCase())) continue;
     const id = mcpAgentSessionId(producer, principal.id);
     if (existingIds.has(id)) continue;
 
     const cells = input.kernelCells.filter(c => c.by === principal.id);
-    const substantive = input.activityEntries.filter(
-      e => e.principal === principal.id && SUBSTANTIVE_METHODS.has(e.method),
-    );
+    const allCalls = input.activityEntries.filter(e => e.principal === principal.id);
+    const workCalls = allCalls.filter(e => !isTechnicalRhoMethod(e.method));
     const notes = parseNotesSessionBody(input.notesText, principal.id);
+    const ownedWorkspaces = (input.compositions ?? []).filter(
+      c => c.createdBy === principal.id || c.author === principal.id,
+    );
+    const activeClaim = (input.annotations ?? []).find(t => {
+      if (!t || t.status === 'resolved' || t.claim?.principal !== principal.id) return false;
+      const exp = t.claim.expiresAt ? Date.parse(t.claim.expiresAt) : 0;
+      return Number.isFinite(exp) && exp > nowMs;
+    }) ?? null;
+    const agentReplies = (input.annotations ?? []).flatMap(t =>
+      (t.messages ?? []).filter(m => m.author === principal.id).map(m => ({ thread: t, message: m })),
+    );
+    const activeTask = (input.taskMap?.items ?? []).find(item => {
+      const st = String(item?.state ?? item?.status ?? '');
+      const who = item?.updatedBy ?? item?.author;
+      return who === principal.id && ACTIVE_TASK_STATE_RE.test(st);
+    }) ?? null;
+    const isConnectedLive = Boolean(input.activeConnectionPrincipals?.has(principal.id));
+    const isDisconnected = Boolean(
+      input.disconnectedPrincipals?.has(principal.id)
+      || (principal.expiresAt && Date.parse(principal.expiresAt) <= nowMs),
+    );
+    const isOneshot = Boolean(input.oneshotPrincipals?.has(principal.id));
 
-    if (cells.length === 0 && substantive.length === 0 && !notes) continue;
+    if (
+      cells.length === 0
+      && workCalls.length === 0
+      && !notes
+      && ownedWorkspaces.length === 0
+      && !activeClaim
+      && agentReplies.length === 0
+    ) {
+      continue;
+    }
 
     const addedAt = typeof principal.added === 'string'
       ? principal.added
@@ -292,15 +379,57 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
         : null;
     const timestamps: string[] = [
       ...cells.map(cellTimestamp),
-      ...substantive.map(e => e.at),
+      ...allCalls.map(e => e.at),
+      ...ownedWorkspaces.map(w => w.acknowledgedAt ?? ''),
+      ...agentReplies.map(r => r.message.at ?? ''),
       ...(addedAt ? [addedAt] : []),
     ].filter(Boolean).sort();
     const lastAt = timestamps.at(-1) ?? nowIso;
-    const running = cells.some(c => c.state === 'queued' || c.state === 'running');
-    const maxCursor = substantive.reduce((m, e) => Math.max(m, e.cursor), 0);
-    const fallbackTitle = cells[0]?.purpose?.trim()
-      || `${principal.label || producer} workspace session`;
-    const title = cut(notes?.title || fallbackTitle, 160);
+    const lastCallMs = allCalls.length ? Date.parse(allCalls.at(-1)!.at) : NaN;
+    const recentCall = Number.isFinite(lastCallMs) && nowMs - lastCallMs < EXTERNAL_AGENT_ACTIVE_MS;
+
+    const cellRunning = cells.some(c => c.state === 'queued' || c.state === 'running');
+    const hasCompletedConclusion = Boolean(
+      notes?.keyResults
+      || agentReplies.length > 0
+      || (cells.length > 0 && !cellRunning && cells.every(c => c.state === 'done' || c.state === 'error')),
+    );
+    const activelyWorking = cellRunning || recentCall || Boolean(activeClaim) || Boolean(activeTask);
+
+    let state: ExternalSessionSummary['state'];
+    if (activelyWorking) {
+      state = 'running';
+    } else if (isConnectedLive) {
+      // A live persistent MCP Agent that has produced a recorded conclusion shows as completed
+      // while remaining visibly `open: { where: 'MCP' }`; one with unfinished work stays `unknown`
+      // rather than falsely pulsing `running` when idle or falsely claiming `completed`.
+      state = hasCompletedConclusion ? 'completed' : 'unknown';
+    } else if (hasCompletedConclusion) {
+      state = 'completed';
+    } else if (isOneshot || isDisconnected || workCalls.length > 0) {
+      // Observed work without a recorded conclusion and without an active connection: keep status honestly unknown.
+      state = 'unknown';
+    } else {
+      state = 'unknown';
+    }
+
+    const maxCursor = allCalls.reduce((m, e) => Math.max(m, e.cursor), 0);
+    const primaryWorkspace = ownedWorkspaces.at(-1);
+    const claimTitle = activeClaim
+      ? (activeClaim.intent?.trim() || String(activeClaim.messages?.[0]?.draft?.text ?? '').replace(/\s+/g, ' ').trim())
+      : '';
+    const firstTouchedPath = workCalls
+      .map(e => resolveEntryPath(e, docsById, resourcesByRef, resourcesById))
+      .find((p): p is string => Boolean(p));
+    const fallbackTitle = notes?.title
+      || (claimTitle ? `Sticky note: ${claimTitle}` : '')
+      || String(activeTask?.title ?? activeTask?.label ?? '').trim()
+      || primaryWorkspace?.title?.trim()
+      || primaryWorkspace?.purpose?.trim()
+      || cells.at(-1)?.purpose?.trim()
+      || (firstTouchedPath ? `${principal.label || producer} · ${shortFileName(firstTouchedPath)}` : '')
+      || `${principal.label || producer} (${isOneshot ? 'CLI' : 'MCP'})`;
+    const title = cut(fallbackTitle, 160);
 
     out.push({
       id,
@@ -309,13 +438,13 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
       title,
       lastAt,
       observedAt: nowIso,
-      state: running ? 'running' : 'completed',
+      state,
       turns: 1,
       sourceCursor: maxCursor || cells.length,
       omittedTurns: 0,
       inputOwner: 'external',
       where: MCP_SESSION_WHERE,
-      open: null,
+      open: isConnectedLive ? { where: 'MCP' } : null,
       resume: '',
       continueWith: null,
     });
@@ -327,7 +456,7 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
 /**
  * Reconstruct an honest ExternalTurn record for a connected MCP/CLI external Agent
  * from Rho's actual retained observations (live Notebook cells, recorded activity calls,
- * and the Agent's own `project-notes.md` session section).
+ * workspaces, sticky note replies, and the Agent's own `project-notes.md` session section).
  */
 export function readMcpAgentSession(
   input: McpSessionProjectionInput & { session: string },
@@ -337,13 +466,35 @@ export function readMcpAgentSession(
   if (!summary) return null;
 
   const principalId = summary.sessionId;
+  const docsById = new Map<string, string>();
+  for (const d of input.documents ?? []) if (d.id && d.path) docsById.set(d.id, d.path);
+  const resourcesByRef = new Map<string, string>();
+  const resourcesById = new Map<string, string>();
+  for (const r of input.resources ?? []) {
+    const orig = (r as { provenance?: { originalPath?: string } }).provenance?.originalPath;
+    const p = (typeof orig === 'string' && orig) || r.path;
+    if (!r.id || !p) continue;
+    if (r.version) resourcesByRef.set(`${r.id}@${r.version}`, p);
+    if (!resourcesById.has(r.id)) resourcesById.set(r.id, p);
+  }
+  const compTitleById = new Map<string, string>();
+  for (const c of input.compositions ?? []) {
+    if (c.compositionId && c.title) compTitleById.set(c.compositionId, c.title);
+  }
+
   const cells = input.kernelCells
     .filter(c => c.by === principalId)
     .sort((a, b) => cellTimestamp(a).localeCompare(cellTimestamp(b)));
-  const substantive = input.activityEntries
-    .filter(e => e.principal === principalId && SUBSTANTIVE_METHODS.has(e.method))
+  const workCalls = input.activityEntries
+    .filter(e => e.principal === principalId && !isTechnicalRhoMethod(e.method))
     .sort((a, b) => a.at.localeCompare(b.at));
   const notes = parseNotesSessionBody(input.notesText, principalId);
+  const ownedWorkspaces = (input.compositions ?? []).filter(
+    c => c.createdBy === principalId || c.author === principalId,
+  );
+  const agentReplies = (input.annotations ?? []).flatMap(t =>
+    (t.messages ?? []).filter(m => m.author === principalId).map(m => ({ thread: t, message: m })),
+  );
 
   const tools: ExternalTool[] = [];
   const resultsMap = new Map<string, ExternalResult>();
@@ -372,16 +523,21 @@ export function readMcpAgentSession(
     }
   }
 
-  // 2. Add non-kernel substantive Rho tool calls (notes.append, skills.change, document edits, etc.).
-  for (const entry of substantive) {
+  // 2. Add non-kernel, non-plumbing Rho tool calls with resolved human descriptions and file paths.
+  const touchedPaths = new Set<string>();
+  for (const entry of workCalls) {
     if (entry.method === 'kernel.run') continue;
     if (tools.length >= externalSessionLimits.maxTools) break;
-    const detailParts = [entry.method];
-    if (entry.method === 'notes.append' || entry.method === 'notes.propose') {
-      detailParts.push(`project-notes.md${entry.returnedVersion ? ` (v${entry.returnedVersion})` : ''}`);
-    } else if (entry.returnedVersion !== undefined) {
-      detailParts.push(`v${entry.returnedVersion}`);
-    }
+    const resolvedPath = resolveEntryPath(entry, docsById, resourcesByRef, resourcesById);
+    if (resolvedPath) touchedPaths.add(resolvedPath);
+    const target = resolvedPath
+      ? { kind: 'document' as const, path: resolvedPath, label: shortFileName(resolvedPath) }
+      : entry.compositionId
+        ? { kind: 'workspace' as const, compositionId: entry.compositionId, label: compTitleById.get(entry.compositionId) ?? entry.compositionId }
+        : null;
+    const humanLabel = describeRhoOperation(entry.method, target);
+    const detailParts = [humanLabel, entry.method];
+    if (entry.returnedVersion !== undefined) detailParts.push(`v${entry.returnedVersion}`);
     tools.push({
       id: `act-${entry.cursor}`,
       at: entry.at,
@@ -389,7 +545,7 @@ export function readMcpAgentSession(
       detail: detailParts.join(' · '),
       output: entry.outcome === 'rejected' ? (entry.errorKind ?? 'rejected') : '',
       outcome: entry.outcome === 'rejected' ? 'failed' : 'returned',
-      paths: entry.method === 'notes.append' || entry.method === 'notes.propose' ? ['project-notes.md'] : [],
+      paths: resolvedPath ? [resolvedPath] : [],
     });
   }
 
@@ -423,10 +579,24 @@ export function readMcpAgentSession(
   if (notes?.keyResults) replyParts.push(notes.keyResults);
   if (notes?.files) replyParts.push(`**Files**\n${notes.files}`);
   if (notes?.todo) replyParts.push(`**Open next steps**\n${notes.todo}`);
-  const fallbackReply = `Observed ${cells.length} Notebook cell${cells.length === 1 ? '' : 's'} and ${substantive.length} Rho tool call${substantive.length === 1 ? '' : 's'} from ${summary.producer} via ${MCP_SESSION_WHERE}.`;
+  if (!replyParts.length && agentReplies.length > 0) {
+    const latestReply = agentReplies.at(-1)!;
+    const text = String(latestReply.message.draft?.text ?? '').trim();
+    if (text) replyParts.push(text);
+  }
+  const wsName = ownedWorkspaces.at(-1)?.title || ownedWorkspaces.at(-1)?.compositionId;
+  const filesList = [...touchedPaths].slice(0, 4).map(shortFileName).join(', ');
+  const fallbackReply = summary.state === 'running'
+    ? `Working${wsName ? ` in workspace “${wsName}”` : ''}${filesList ? ` (${filesList})` : ''}. Native tool steps outside Rho remain unobserved.`
+    : summary.state === 'unknown'
+      ? `Observed external work${wsName ? ` in workspace “${wsName}”` : ''}${filesList ? ` (${filesList})` : ''}; current external Agent status is unknown.`
+      : `Completed observed work${wsName ? ` in workspace “${wsName}”` : ''}${cells.length ? ` (${cells.length} Notebook cell${cells.length === 1 ? '' : 's'})` : ''}${filesList ? ` · ${filesList}` : ''}.`;
   const reply = cut(replyParts.length ? replyParts.join('\n\n') : fallbackReply, externalSessionLimits.maxTextChars);
-  const cleanPrompt = (notes?.question || `Work performed by ${summary.producer} via ${MCP_SESSION_WHERE}`)
-    .replace(/\[([^\]\n]+)\]\((?:[^)\n]+)\)/g, '$1');
+  const cleanPrompt = (
+    notes?.question
+    || ownedWorkspaces.at(-1)?.purpose
+    || `External session: ${summary.title}`
+  ).replace(/\[([^\]\n]+)\]\((?:[^)\n]+)\)/g, '$1');
   const prompt = cut(cleanPrompt, externalSessionLimits.maxTextChars);
 
   const turn: ExternalTurn = {
@@ -439,7 +609,7 @@ export function readMcpAgentSession(
     messages,
     tools,
     results: [...resultsMap.values()].slice(0, 64),
-    omittedTools: Math.max(0, cells.length + substantive.filter(e => e.method !== 'kernel.run').length - tools.length),
+    omittedTools: Math.max(0, cells.length + workCalls.filter(e => e.method !== 'kernel.run').length - tools.length),
     omittedChars: 0,
     where: MCP_SESSION_WHERE,
   };

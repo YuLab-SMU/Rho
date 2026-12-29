@@ -124,11 +124,11 @@ test('listMcpAgentSessions & readMcpAgentSession surface connected external Agen
   assert.equal(turn.results.some(r => r.path === 'data/raw_counts_mouseKO.csv'), false, 'read-only input cited in Question must not be reported as a written result');
   assert.match(turn.reply, /766 down/);
 
-  // Deduplication: when a native session for the same producer already exists in this project,
-  // do not synthesize a second MCP session beside it.
-  const deduped = listMcpAgentSessions({
+  // Per-instance isolation (P0-4): an unrelated native session sharing the same Agent brand
+  // MUST NOT suppress a distinct MCP principal's observed work.
+  const alongside = listMcpAgentSessions({
     ...input,
     existingSessions: [{ id: 'x-' + 'a'.repeat(64), producer: 'antigravity', sessionId: 'native-ag-1' }],
   });
-  assert.equal(deduped.length, 0, 'existing native session for the same producer suppresses duplicate MCP fallback');
+  assert.equal(alongside.length, 1, 'same-brand native session must not suppress a separate MCP principal');
 });

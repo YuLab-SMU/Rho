@@ -14,6 +14,7 @@ import type {
   Trace,
 } from './notes-meaning.js';
 import { computeClaimId } from './graph/hash.js';
+import type { CoordinationEvent } from './graph/coordination-store.js';
 
 export type {
   CheckedAssertionRef,
@@ -134,7 +135,8 @@ export interface Claim {
 }
 export interface WorkLayers { root: string; nodes: Map<string, WorkNode>; touches: Touch[]; artifacts: Map<string, Artifact>; claims: Claim[];
   // What a message's record says happened to a file on disk while it ran, by ask and path.
-  changes: Map<string, 'added' | 'modified' | 'removed'> }
+  changes: Map<string, 'added' | 'modified' | 'removed'>;
+  coordinationEvents?: CoordinationEvent[] }
 export interface LayersInput {
   turns: GraphTurn[];
   // The behaviour graph of the same turns (work-graph.ts), folded or not.
@@ -146,6 +148,7 @@ export interface LayersInput {
   selectors?: ReadonlyMap<Statement, ClaimSelector>;
   scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
   projectFiles?: readonly GraphFile[];
+  coordinationEvents?: readonly CoordinationEvent[];
   now: number;
 }
 
@@ -255,7 +258,7 @@ function activityTitle(kind: ActivityKind, steps: Raw[], first: boolean) {
 
 const people = (all: string[]) => all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all.at(-1) : all[0] ?? 'someone';
 
-export function buildWorkLayers(input: LayersInput): WorkLayers {
+export function buildWorkLayers(input: LayersInput, coordinationEvents?: readonly CoordinationEvent[]): WorkLayers {
   const { graph, project } = input, meanings = input.meanings ?? [], traces = input.traces ?? new Map<Statement, Trace>();
   const nodes = new Map<string, WorkNode>(), touches: Touch[] = [], artifacts = new Map<string, Artifact>();
   const root: WorkNode = { id: 'w', level: 'workspace', parent: null, children: [], title: 'Workspace', start: Infinity, end: 0, running: false, steps: 0, failed: 0 };
@@ -623,14 +626,37 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
       const ch = nodes.get(id)!;
       return ch.level === 'talk' ? ch.children.map(aid => nodes.get(aid)!) : [ch];
     });
+  const resolvedCoordination = coordinationEvents ?? input.coordinationEvents ?? [];
+  const coordSessionIds = new Set<string>();
+  const coordTimes: number[] = [];
+  for (const ev of resolvedCoordination) {
+    const t = Date.parse(ev.at);
+    if (Number.isFinite(t)) coordTimes.push(t);
+    if (ev.kind === 'handoff') {
+      if (ev.targetSessionId) coordSessionIds.add(ev.targetSessionId);
+      if (ev.targetConversationId) coordSessionIds.add(ev.targetConversationId);
+      if (ev.reroutedToSessionId) coordSessionIds.add(ev.reroutedToSessionId);
+      if (ev.reroutedToConversationId) coordSessionIds.add(ev.reroutedToConversationId);
+    } else if (ev.sessionId) {
+      coordSessionIds.add(ev.sessionId);
+    }
+  }
+  const hasCoordinatedWork = (node: WorkNode, lineAsks: WorkNode[]): boolean => {
+    if (!resolvedCoordination.length) return false;
+    if (node.conversations?.some(c => coordSessionIds.has(c))) return true;
+    return lineAsks.some(a =>
+      (a.conversationId && coordSessionIds.has(a.conversationId)) ||
+      (Number.isFinite(a.start) && Number.isFinite(a.end) && coordTimes.some(t => t >= a.start - 1500 && t <= a.end + 2500)),
+    );
+  };
   for (const node of lines.values()) {
     const lineAskNodes = asksUnderLine(node);
-    node.quiet = !claimed.has(node.id) && !lineAskNodes.some(a => madeBy.get(a.id)?.size);
+    node.quiet = !claimed.has(node.id) && !lineAskNodes.some(a => madeBy.get(a.id)?.size) && !hasCoordinatedWork(node, lineAskNodes);
     if (lineAskNodes.length && lineAskNodes.every(a => a?.terminal)) node.terminal = true;
     if (!Number.isFinite(node.start)) { const at = claims.filter(c => c.line === node.id).map(c => c.trace?.written?.at ?? 0).filter(Boolean); node.start = at.length ? Math.min(...at) : 0; node.end = at.length ? Math.max(...at) : 0; }
   }
   if (!Number.isFinite(root.start)) root.start = 0;
-  return { root: root.id, nodes, touches, artifacts, claims, changes };
+  return { root: root.id, nodes, touches, artifacts, claims, changes, coordinationEvents: [...resolvedCoordination] };
 }
 
 // A node and everything above it, nearest first.

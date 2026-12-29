@@ -1,4 +1,7 @@
 import * as fs from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pluginIds } from '../../dist/plugins.js';
 import { packageFacts, pluginListing } from '../../dist/plugin-inventory.js';
 // A finite, descriptive build inventory. Reduced installations keep this copy
@@ -11,3 +14,27 @@ for (const id of pluginIds) {
     listing: pluginListing(plugin, facts) });
 }
 await fs.writeFile(new URL('../../dist/plugin-inventory.json', import.meta.url), JSON.stringify({ schemaVersion: 1, plugins }, null, 2) + '\n');
+
+const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const gitShortHead = (cwd) => {
+  try {
+    const out = execFileSync('git', ['-C', cwd, 'rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+    return /^[a-f0-9]{7,40}$/.test(out) ? out : null;
+  } catch { return null; }
+};
+const gitDirty = (cwd) => {
+  try {
+    const out = execFileSync('git', ['-C', cwd, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
+    return out.length > 0;
+  } catch { return null; }
+};
+const pluginsRepo = path.resolve(repoRoot, '..', 'Rho-plugins');
+const buildInfo = {
+  schemaVersion: 1,
+  builtAt: new Date().toISOString(),
+  gitCommit: gitShortHead(repoRoot),
+  gitDirty: gitDirty(repoRoot),
+  pluginsCommit: gitShortHead(pluginsRepo),
+  plugins: Object.fromEntries(plugins.map(p => [p.id, p.packageVersion ?? p.version])),
+};
+await fs.writeFile(new URL('../../dist/build-info.json', import.meta.url), JSON.stringify(buildInfo, null, 2) + '\n');

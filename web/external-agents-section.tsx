@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import type { BrowserClient, BrowserRuntimeInfo, WorkspaceSnapshot } from '../src/browser.js';
 import type { ConnectedExternalAgent, ConnectSummary } from '../src/connection-activity.js';
 import { ProviderMark } from './brand-marks.js';
 import { agentStateWord } from './connection-status.js';
@@ -19,13 +19,20 @@ function relativeTime(iso: string | null, now: number): string {
 }
 
 const STATE_TONE: Record<ConnectedExternalAgent['state'], string> = {
-  operating: 'operating',
-  rejected: 'warn',
-  open: 'verified',
+  working: 'operating',
+  idle: 'verified',
   connected: 'verified',
-  waiting: 'muted',
-  ended: 'ended',
+  authorized: 'muted',
+  unknown: 'warn',
+  disconnected: 'ended',
 };
+
+function transportLabel(transport: ConnectedExternalAgent['transport']): string | null {
+  if (transport === 'mcp-stdio') return 'MCP';
+  if (transport === 'cli-oneshot') return 'CLI';
+  if (transport === 'native') return 'Native';
+  return null;
+}
 
 export function ExternalAgentsSection({
   client,
@@ -33,6 +40,7 @@ export function ExternalAgentsSection({
   summary,
   linked,
   onOpenSession,
+  onOpenWorkspace,
   onOpenFile,
   onOpenAgents,
   onOpenGraph,
@@ -42,6 +50,7 @@ export function ExternalAgentsSection({
   summary: ConnectSummary;
   linked: boolean;
   onOpenSession: (sessionId: string) => void;
+  onOpenWorkspace?: (compositionId: string) => void;
   onOpenFile?: (path: string) => void;
   onOpenAgents: () => void;
   onOpenGraph: () => void;
@@ -49,13 +58,27 @@ export function ExternalAgentsSection({
   const { t } = useLanguage();
   const [now] = useState(() => Date.now());
   const [showAllOps, setShowAllOps] = useState(false);
+  const [showTechnical, setShowTechnical] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'loading' | 'copied' | 'error'>('idle');
+  const [runtime, setRuntime] = useState<BrowserRuntimeInfo | null>(null);
   const currentNow = Math.max(now, Date.now());
 
   useEffect(() => {
     setCopyState('idle');
     setShowAllOps(false);
+    setShowTechnical(false);
   }, [snapshot.project.id]);
+
+  useEffect(() => {
+    if (linked) return;
+    let live = true;
+    const controller = new AbortController();
+    client.runtimeInfo(controller.signal).then(
+      info => { if (live) setRuntime(info); },
+      () => {},
+    );
+    return () => { live = false; controller.abort(); };
+  }, [client, linked]);
 
   async function copySetupPrompt() {
     setCopyState('loading');
@@ -69,7 +92,10 @@ export function ExternalAgentsSection({
     }
   }
 
-  const visibleOps = showAllOps ? summary.operations : summary.operations.slice(0, 6);
+  const substantiveOps = summary.operations.filter(op => !op.technical);
+  const technicalOps = summary.operations.filter(op => op.technical);
+  const activeOps = showTechnical || substantiveOps.length === 0 ? summary.operations : substantiveOps;
+  const visibleOps = showAllOps ? activeOps : activeOps.slice(0, 6);
   const pillText = summary.operatingCount > 0
     ? t.operatingCount(summary.operatingCount)
     : summary.activeCount > 0
@@ -90,13 +116,15 @@ export function ExternalAgentsSection({
       {summary.agents.length > 0 ? (
         <ul className="connect-agent-list" aria-label={t.connectedAgents}>
           {summary.agents.map(agent => {
-            const tone = STATE_TONE[agent.state];
+            const tone = agent.recentError && !agent.operating ? 'warn' : STATE_TONE[agent.state];
             const subParts: string[] = [];
-            if (agent.detail) subParts.push(agent.detail);
-            else if (agent.sessionTitle) subParts.push(agent.sessionTitle);
+            if (agent.taskSummary) subParts.push(agent.taskSummary);
+            if (agent.detail && agent.detail !== agent.taskSummary) subParts.push(agent.detail);
+            else if (!subParts.length && agent.sessionTitle) subParts.push(agent.sessionTitle);
             if (agent.windowCount > 1) subParts.push(t.windowCount(agent.windowCount));
-            const detailLine = subParts.join(' · ') || t.connected;
+            const detailLine = subParts.join(' · ') || agentStateWord(agent);
             const targetPath = agent.lastTarget?.path;
+            const via = transportLabel(agent.transport);
             return <li key={agent.key} className={'connect-agent-row state-' + agent.state}>
               <span className={'connect-row-icon state-' + agent.state}>
                 <ProviderMark name={agent.markName} size={18} />
@@ -104,6 +132,7 @@ export function ExternalAgentsSection({
               <div className="connect-row-body">
                 <div className="connect-row-top">
                   <strong>{agent.name}</strong>
+                  {via && <span className="connect-row-via">{via}</span>}
                   <span className={'connect-row-status ' + tone}>
                     {agent.operating ? <span className="pulse-dot" aria-hidden="true" /> : <span className="status-dot" aria-hidden="true" />}
                     {agentStateWord(agent)}
@@ -111,12 +140,14 @@ export function ExternalAgentsSection({
                 </div>
                 <p className="connect-row-detail" title={agent.lastMethod ? `${detailLine} (${agent.lastMethod})` : detailLine}>
                   <span>{detailLine}</span>
-                  {agent.lastMethod && <> · <code>{agent.lastMethod}</code></>}
+                  {agent.recentError && <> · <em className="connect-op-err">{agent.recentError.errorKind || t.refused}</em></>}
                 </p>
               </div>
               <div className="connect-row-end">
                 {agent.lastAt && <time className="connect-row-time" dateTime={agent.lastAt}>{relativeTime(agent.lastAt, currentNow)}</time>}
-                {agent.sessionId ? (
+                {agent.activeWorkspaceId && onOpenWorkspace ? (
+                  <button type="button" className="text-button connect-row-link" onClick={() => onOpenWorkspace(agent.activeWorkspaceId!)}>{t.workspace}</button>
+                ) : agent.sessionId ? (
                   <button type="button" className="text-button connect-row-link" onClick={() => onOpenSession(agent.sessionId!)}>{t.open}</button>
                 ) : onOpenFile && targetPath ? (
                   <button type="button" className="text-button connect-row-link" title={t.openFileInStudio(targetPath)} onClick={() => onOpenFile(targetPath)}>{t.file}</button>
@@ -150,7 +181,7 @@ export function ExternalAgentsSection({
     {summary.operations.length > 0 && (
       <section className="context-section connect-section" aria-labelledby="external-ops-heading">
         <div className="connect-section-head">
-          <h3 className="caption" id="external-ops-heading">{t.recentOps} <span className="connect-ops-count">{summary.operations.length}</span></h3>
+          <h3 className="caption" id="external-ops-heading">{t.recentOps} <span className="connect-ops-count">{activeOps.length}</span></h3>
           <button type="button" className="text-button connect-manage-link" onClick={onOpenGraph}>{t.openGraph}</button>
         </div>
         <ul className="connect-ops-feed" aria-label={t.agentOps}>
@@ -165,6 +196,10 @@ export function ExternalAgentsSection({
                     <button type="button" className="text-button connect-op-link" title={t.openFileInStudio(op.target.path)} onClick={() => onOpenFile(op.target!.path!)}>
                       <strong>{op.label}</strong>
                     </button>
+                  ) : op.target?.compositionId && onOpenWorkspace ? (
+                    <button type="button" className="text-button connect-op-link" onClick={() => onOpenWorkspace(op.target!.compositionId!)}>
+                      <strong>{op.label}</strong>
+                    </button>
                   ) : (
                     <strong>{op.label}</strong>
                   )}
@@ -176,11 +211,33 @@ export function ExternalAgentsSection({
             </li>
           ))}
         </ul>
-        {summary.operations.length > 6 && (
-          <button type="button" className="text-button connect-ops-more" onClick={() => setShowAllOps(v => !v)}>
-            {showAllOps ? t.fewer : t.showAll(summary.operations.length)}
-          </button>
-        )}
+        <div className="connect-ops-controls">
+          {activeOps.length > 6 && (
+            <button type="button" className="text-button connect-ops-more" onClick={() => setShowAllOps(v => !v)}>
+              {showAllOps ? t.fewer : t.showAll(activeOps.length)}
+            </button>
+          )}
+          {technicalOps.length > 0 && substantiveOps.length > 0 && (
+            <button type="button" className="text-button connect-ops-more" onClick={() => setShowTechnical(v => !v)}>
+              {showTechnical ? t.hideTechnical : t.showTechnical(technicalOps.length)}
+            </button>
+          )}
+        </div>
+      </section>
+    )}
+
+    {runtime && (
+      <section className="context-section connect-section connect-runtime-strip" aria-label={t.runtimeLabel}>
+        <div className="connect-runtime-line">
+          <span>{t.runtimeLabel}</span>
+          <code>v{runtime.version} · {runtime.origin}{runtime.gitCommit ? ` · ${runtime.gitCommit.slice(0, 7)}` : ''}</code>
+        </div>
+        <div className="connect-runtime-sub">
+          <code>build {runtime.buildId.slice(0, 8)} · PID {runtime.pid}</code>
+          {(runtime.staleBuild || runtime.originMismatch) && (
+            <span className="connect-op-err">{runtime.originMismatch ? 'origin mismatch' : 'stale build'}</span>
+          )}
+        </div>
       </section>
     )}
   </>;

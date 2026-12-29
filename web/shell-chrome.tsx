@@ -16,7 +16,7 @@ import { projectName } from './home.js';
 import { Icon, type IconName } from './icons.js';
 import { shortcut } from './platform.js';
 import type { PlaceRow, Section, SourceRow } from './project.js';
-import { ProjectActionMenu, ProjectList } from './project-list.js';
+import { ProjectActionMenu, ProjectList, type ProjectState } from './project-list.js';
 import { clock, until, type Phase } from './shell-address.js';
 import type { CaptureExportKind, CaptureExportState } from './shell-capture.js';
 import type { ShellConversationItem } from './shell-commands.js';
@@ -26,163 +26,9 @@ import { StudioToolbarButtons } from './studio-toolbar.js';
 import type { useLiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import type { useServerSources } from './studio-tools-context.js';
 
-const ExternalAgentsSection = lazy(() => import('./external-agents-section.js').then(m => ({ default: m.ExternalAgentsSection })));
 const PluginNavigation = lazy(() => import('./plugins.js').then(module => ({ default: module.PluginNavigation })));
 const ProjectNavigation = lazy(() => import('./project.js').then(module => ({ default: module.ProjectNavigation })));
 const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
-
-export function ConnectionContextSections({
-  setContextSlot,
-  feedbackContext,
-  phase,
-  readAt,
-  offlineAt,
-  connectionNote,
-  error,
-  reread,
-  link,
-  openProcesses,
-  activeSnapshot,
-  client,
-  connectSummary,
-  disconnectTrigger,
-  can,
-  cannot,
-  linkFolder,
-  onOpenSession,
-  onOpenFile,
-  onOpenAgents,
-  onOpenGraph,
-  onCloseContext,
-  onAskDisconnect,
-}: {
-  setContextSlot: (el: HTMLDivElement | null) => void;
-  feedbackContext: boolean;
-  phase: Phase;
-  readAt: Date | null;
-  offlineAt: Date | null;
-  connectionNote: string;
-  error: string;
-  reread: () => void;
-  link: BrowserConnection | null;
-  openProcesses: () => void;
-  activeSnapshot: WorkspaceSnapshot | null;
-  client: BrowserClient;
-  connectSummary: ReturnType<typeof useConnectSummary>;
-  disconnectTrigger: RefObject<HTMLButtonElement | null>;
-  can: string[];
-  cannot: string[];
-  linkFolder: string;
-  onOpenSession: (id: string) => void;
-  onOpenFile: (path: string) => void;
-  onOpenAgents: () => void;
-  onOpenGraph: () => void;
-  onCloseContext: () => void;
-  onAskDisconnect: (trigger: HTMLElement | null) => void;
-}) {
-  const { t } = useLanguage();
-  return (
-    <>
-      <div ref={setContextSlot} className="context-slot" />
-      {!feedbackContext && (
-        <>
-          <section className="context-section connect-section" aria-labelledby="connection-heading">
-            <h3 className="caption visually-hidden" id="connection-heading">{t.connection}</h3>
-            <div className={'connect-service-strip ' + phase}>
-              <span className="connect-service-mark" aria-hidden="true">
-                <Icon name={phase === 'offline' ? 'offline' : phase === 'live' ? 'signal' : 'refresh'} size={15} />
-              </span>
-              <div className="connect-service-title">
-                <strong>{phase === 'live' ? t.updated : phase === 'offline' ? t.unreachable : t.connecting}</strong>
-                <small title={connectionNote}>
-                  {phase === 'live' ? (readAt ? t.synced(clock(readAt)) : t.liveUpdates)
-                    : phase === 'offline' ? (offlineAt ? t.offlineSince(clock(offlineAt)) : t.notReached)
-                    : t.reading}
-                </small>
-              </div>
-              <div className="connect-service-actions">
-                <button
-                  className={phase === 'offline' ? 'small-button primary' : 'icon-button'}
-                  aria-label={phase === 'offline' ? t.reconnect : t.refresh}
-                  title={phase === 'offline' ? t.reconnect : t.refresh + ' · ' + connectionNote}
-                  onClick={reread}
-                >
-                  {phase === 'offline' ? t.reconnect : <Icon name="refresh" size={14} />}
-                </button>
-                {!link && (
-                  <button
-                    className="icon-button"
-                    aria-label={t.manageProcesses}
-                    title={t.manageProcesses}
-                    onClick={() => { onCloseContext(); openProcesses(); }}
-                  >
-                    <Icon name="server" size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-            {phase === 'offline' && error && <p className="access-problem">{error}</p>}
-          </section>
-          {activeSnapshot && client && (
-            <Suspense fallback={<p className="loading-inline loading-state" role="status">{t.externalAgents}</p>}>
-              <ExternalAgentsSection
-                client={client}
-                snapshot={activeSnapshot}
-                summary={connectSummary}
-                linked={!!link}
-                onOpenSession={onOpenSession}
-                onOpenFile={onOpenFile}
-                onOpenAgents={onOpenAgents}
-                onOpenGraph={onOpenGraph}
-              />
-            </Suspense>
-          )}
-          <section className="context-section connect-section" aria-labelledby="tab-access-heading">
-            <h3 className="caption visually-hidden" id="tab-access-heading">{t.thisTab}</h3>
-            <details className="access-disclosure" open={!!link}>
-              <summary>
-                <span className="access-mark" aria-hidden="true"><Icon name={link ? 'link' : 'monitor'} size={14} /></span>
-                <div className="access-title">
-                  <strong>{link ? t.fromLink : t.machine}</strong>
-                  <small>
-                    {link
-                      ? (link.expiresAt ? t.expires(until(link.expiresAt)) : t.scoped)
-                      : t.fullAccess}
-                  </small>
-                </div>
-                <span className="access-disclosure-caret" aria-hidden="true"><Icon name="chevron" size={13} /></span>
-              </summary>
-              <div className="access-disclosure-body">
-                <p className="access-scope" title={link?.root}>
-                  <Icon name="folder" size={14} />
-                  <span>
-                    {link
-                      ? (linkFolder ? <><strong>{linkFolder}</strong>{t.subfolders}</> : t.chosenFolder)
-                      : t.everyProject}
-                  </span>
-                </p>
-                <ul className="access-can" aria-label={t.tabRights}>
-                  {can.map(item => <li key={item}><Icon name="check" size={13} stroke={2.2} /><span>{item}</span></li>)}
-                  {cannot.map(item => (
-                    <li key={item} className="not">
-                      <Icon name="minus" size={13} stroke={2.2} />
-                      <span>{item}<span className="visually-hidden">{t.denied}</span></span>
-                    </li>
-                  ))}
-                </ul>
-                {link && (
-                  <button ref={disconnectTrigger} className="access-leave" onClick={() => onAskDisconnect(disconnectTrigger.current)}>
-                    <Icon name="unlink" size={14} />{t.useLocalInstead}
-                  </button>
-                )}
-              </div>
-            </details>
-          </section>
-        </>
-      )}
-    </>
-  );
-}
 
 export function DisconnectConfirmDialog({
   dialogRef,
@@ -480,7 +326,7 @@ export function ShellNavigation({
   project: ProjectSummary | null;
   projects: ProjectSummary[];
   projectList: ProjectSummary[];
-  projectStates: Record<string, 'working' | 'waiting'>;
+  projectStates: Record<string, ProjectState>;
   pinnedProjectIds: readonly string[];
   projectsCollapsed: boolean;
   pickingProjectFolder: boolean;
@@ -703,7 +549,7 @@ export function ShellNavigation({
                 const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
                 const running = c.state === 'running' || !!live;
                 const owned = !link && !!snapshot?.conversations?.some(sc => sc.conversationId === c.conversationId);
-                return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt, canTrash: owned && !running };
+                return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, state: c.state, when: c.lastAt, canTrash: owned && !running };
               })}
               talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
               agentState={agentNow?.waiting ? t.needsYourInput : agentNow?.running ? t.workingSuffix : ''}
@@ -715,7 +561,10 @@ export function ShellNavigation({
               onNewLayout={arrangeable ? pick(onNewWorkspace) : undefined}
               onCloseLayout={arrangeable ? onCloseWorkspace : undefined}
               onBatchRemove={arrangeable || !link ? onBatchRemoveWorkspaces : undefined}
-              onRenameLayout={arrangeable ? (id, nextTitle) => renameComposition(project.id, id, nextTitle) : undefined}
+              onRenameLayout={arrangeable ? (id, nextTitle) => {
+                const version = snapshot?.compositions.find(c => c.compositionId === id)?.version;
+                renameComposition(project.id, id, nextTitle, client && version ? { client, version } : undefined);
+              } : undefined}
               onRenameSession={!link ? (cid, nextTitle) => renameConversationTitle(project.id, cid, nextTitle) : undefined}
               onLayout={id => pick(() => onShowProcess(id))()}
               onSection={next => pick(() => onGo(next))()}
@@ -815,6 +664,7 @@ export function ShellTopbar({
   onOpenCommands,
   onSelectWaitingAgent,
   onFollowAgent,
+  onOpenWorkspace,
   onShowPath,
   onStudio,
   onToggleConnect,
@@ -862,6 +712,7 @@ export function ShellTopbar({
   onOpenCommands: () => void;
   onSelectWaitingAgent: (conversationId?: string) => void;
   onFollowAgent: (conversationId: string) => void;
+  onOpenWorkspace?: (compositionId: string) => void;
   onShowPath: (path: string) => void;
   onStudio: () => void;
   onToggleConnect: () => void;
@@ -917,10 +768,11 @@ export function ShellTopbar({
         {projectVisible && (() => {
           const waiting = studioAgents.waitingItem;
           const operating = studioAgents.operatingItems;
-          // When the sidebar is hidden, ConnectTrigger compact already displays operating external Agents in the topbar.
+          const online = studioAgents.onlineItems;
+          // When the sidebar is hidden, ConnectTrigger compact already displays external Agents in the topbar.
           // On Studio, StudioAgentsBar already renders full live external Agent status directly below the topbar,
           // so keep the topbar quiet (only surfacing urgent waiting-for-input alerts) to prevent narrow-screen collisions.
-          if (!waiting && (!operating.length || !navigation || studioOpen)) return null;
+          if (!waiting && ((!operating.length && !online.length) || !navigation || studioOpen)) return null;
           if (waiting) {
             return (
               <button className="agent-chip waiting" title={waiting.detail} onClick={() => onSelectWaitingAgent(waiting.conversationId ?? undefined)}>
@@ -939,6 +791,7 @@ export function ShellTopbar({
                 title={`${only.name} · ${only.detail}`}
                 onClick={() => {
                   if (only.conversationId) onFollowAgent(only.conversationId);
+                  else if (only.activeWorkspaceId && onOpenWorkspace) onOpenWorkspace(only.activeWorkspaceId);
                   else if (only.files[0]) onShowPath(only.files[0].path);
                   else onToggleConnect();
                 }}
@@ -950,13 +803,53 @@ export function ShellTopbar({
               </button>
             );
           }
-          const shownMarks = operating.slice(0, 3);
-          const tip = operating.map(a => `${a.name} · ${a.action}`).join('\n');
+          if (operating.length > 1) {
+            const shownMarks = operating.slice(0, 3);
+            const tip = operating.map(a => `${a.name} · ${a.action}`).join('\n');
+            return (
+              <button
+                className="agent-chip working multi"
+                title={tip}
+                onClick={() => { if (!studioOpen) onStudio(); else onToggleConnect(); }}
+              >
+                <span className="agent-chip-stack multi" aria-hidden="true">
+                  {shownMarks.map((a, idx) => (
+                    <span key={a.id} className="agent-chip-avatar" style={{ zIndex: shownMarks.length - idx }}>
+                      <ProviderMark name={a.markName} size={13} />
+                    </span>
+                  ))}
+                </span>
+                <span className="pulse-dot" aria-hidden="true" />
+                <strong><RollingNumber value={operating.length} />{t.activeSuffix}</strong>
+              </button>
+            );
+          }
+          // Calm online external Agents (e.g. persistent MCP connected & idle past 15s pulse)
+          if (online.length === 1) {
+            const only = online[0]!;
+            return (
+              <button
+                className="agent-chip connected"
+                title={`${only.name} · ${only.detail}`}
+                onClick={() => {
+                  if (only.activeWorkspaceId && onOpenWorkspace) onOpenWorkspace(only.activeWorkspaceId);
+                  else onToggleConnect();
+                }}
+              >
+                <span className="agent-chip-stack" aria-hidden="true"><span className="agent-chip-avatar"><ProviderMark name={only.markName} size={13} /></span></span>
+                <span className="status-dot live" aria-hidden="true" />
+                <strong>{only.name}</strong>
+                <span className="agent-chip-what">{only.action}</span>
+              </button>
+            );
+          }
+          const shownMarks = online.slice(0, 3);
+          const tip = online.map(a => `${a.name} · ${a.action}`).join('\n');
           return (
             <button
-              className="agent-chip working multi"
+              className="agent-chip connected multi"
               title={tip}
-              onClick={() => { if (!studioOpen) onStudio(); else onToggleConnect(); }}
+              onClick={onToggleConnect}
             >
               <span className="agent-chip-stack multi" aria-hidden="true">
                 {shownMarks.map((a, idx) => (
@@ -965,8 +858,8 @@ export function ShellTopbar({
                   </span>
                 ))}
               </span>
-              <span className="pulse-dot" aria-hidden="true" />
-              <strong><RollingNumber value={operating.length} />{t.activeSuffix}</strong>
+              <span className="status-dot live" aria-hidden="true" />
+              <strong>{t.connectedCount(online.length)}</strong>
             </button>
           );
         })()}

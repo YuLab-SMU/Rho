@@ -51,6 +51,37 @@ Studio layout operations never mutate graph history.
   `rho visual shot`, then save a privacy-scrubbed template with
   `layout.template.manage { action: "save", template }`.
 
+## Creating a named workspace as an external Agent
+
+When the user asks you to create a new Studio workspace (for example: *"create a
+workspace called PCA 样本检查 and open the data, script and PCA plot"*), ALWAYS
+create it directly through your own authorized Rho MCP / `rho tool` identity —
+**never** click "New personal workspace" in a browser on the user's behalf, which
+loses your Agent creator attribution and collaborator record.
+
+1. Check `scopeHint.workspaces` and `scopeHint.activeWorkspaceId` from `rho_index`
+   (or `composition.read`) to avoid colliding with an existing `compositionId`.
+2. Prepare view bindings for the files you want open:
+   - Scripts / Markdown / text: `document.open({ path })` -> bind `{ document: { kind: "live-document", documentId } }` in `rho.editor` (`0.2.0`), `markdown.reader` (`0.2.0`), or `html.reader` (`0.2.0`).
+   - CSV / TSV tables or PNG / JPEG / SVG / PDF figures: `resource.capture({ path, infer: true })` -> bind `{ data: { id, version } }` in `rho.table` (`0.2.0`) or `rho.media` (`0.2.0`).
+   - Live R/Python Notebook: view component `rho.notebook` (`version: "1"`, `props: { title: "Notebook" }`, `bindings: {}`).
+3. Create the workspace in one atomic `composition.apply` call with `expectedVersion: 0`,
+   a descriptive ASCII slug `compositionId` (e.g. `pca-sample-check`), a stable `changeId`,
+   `meta: { title: "PCA 样本检查", purpose: "Check KO1 & KO2 PCA label overlap" }`, and
+   `operations: [{ op: "replace", rootId: "root", nodes: [...] }]`. Every container node has
+   `kind: "group"`, `children: [...]`, and `presentation: { mode: "split", axis: "horizontal" | "vertical", weights: [...] }` or `{ mode: "tabs" }`; every leaf has `kind: "view"`, `component`, `version`, `props`, and `bindings`:
+   ```json
+   [
+     { "id": "root", "kind": "group", "children": ["left", "right"], "presentation": { "mode": "split", "axis": "horizontal", "weights": [1.2, 1] } },
+     { "id": "left", "kind": "group", "children": ["v-plot"], "presentation": { "mode": "tabs" } },
+     { "id": "right", "kind": "group", "children": ["v-table", "v-script"], "presentation": { "mode": "tabs" } },
+     { "id": "v-plot", "kind": "view", "component": "rho.media", "version": "0.2.0", "props": { "title": "pca_qc.png" }, "bindings": { "data": { "id": "<id>", "version": "<ver>" } } }
+   ]
+   ```
+4. To rename or update task purpose later without touching panes, call `composition.apply`
+   with `operations: [{ op: "meta", title, purpose }]`. Rho records your immutable
+   `createdBy` identity separately from later human or multi-Agent `collaborators`.
+
 ## Native-first & focus-safe curation
 
 - **Prefer `project-notes.md` over manual tree rewrites**: Leading `keyResults` in

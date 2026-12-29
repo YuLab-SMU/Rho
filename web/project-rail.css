@@ -233,6 +233,9 @@
 .rail-badge.working {
   background: var(--color-verified);
 }
+.rail-badge.connected {
+  background: var(--color-accent);
+}
 .rail-badge.waiting {
   background: var(--color-amber);
 }

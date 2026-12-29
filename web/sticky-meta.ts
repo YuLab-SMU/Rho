@@ -59,6 +59,7 @@ export interface NoteLiveActivity {
   agentName: string;
   markName: string;
   conversationId: string | null;
+  workspaceId?: string | null;
   stepText: string | null;
   hasRead: boolean;
   startedAt: string | null;
@@ -70,12 +71,13 @@ export interface NoteFailedDelivery {
 }
 
 export interface StickyReceipt {
-  tone: 'agent' | 'working' | 'waiting' | 'failed' | 'replied' | 'read' | 'handed' | 'open';
+  tone: 'agent' | 'working' | 'waiting' | 'failed' | 'expired' | 'replied' | 'read' | 'handed' | 'open';
   shortText: string;
   title: string;
   who: { name: string; markName: string; isAgent: boolean } | null;
   live?: NoteLiveActivity | null;
   failed?: NoteFailedDelivery | null;
+  workspaceId?: string | null;
 }
 
 // Ephemeral in-tab memory mapping annotationId -> started/dispatched conversationId so newly
@@ -289,6 +291,7 @@ export function resolveNoteLiveActivity(
       agentName: activeClaim.label || who.name,
       markName: who.markName,
       conversationId: null,
+      workspaceId: typeof activeClaim.workspaceId === 'string' ? activeClaim.workspaceId : null,
       stepText: hasRead ? uiText("Analyzing note…") : null,
       hasRead,
       startedAt: activeClaim.claimedAt ?? null,
@@ -382,6 +385,7 @@ export function deliveryReceipt(
         : uiText("{0} is currently working on this note", liveActivity.agentName),
       who,
       live: liveActivity,
+      workspaceId: liveActivity.workspaceId ?? null,
     };
   }
   if (failedDelivery) {
@@ -412,6 +416,7 @@ export function deliveryReceipt(
       shortText: uiText("Replied · {0}", shortClock(agentReply.at)),
       title: uiText("Replied by {0}", who.name),
       who,
+      workspaceId: typeof agentReply.workspaceId === 'string' ? agentReply.workspaceId : null,
     };
   }
   const activeClaim = thread.claim && typeof thread.claim.expiresAt === 'string' && Date.parse(thread.claim.expiresAt) > Date.now()
@@ -424,6 +429,21 @@ export function deliveryReceipt(
       shortText: uiText("Working · {0}", activeClaim.label || who.name),
       title: uiText("{0} is currently handling this note ({1})", activeClaim.label || who.name, shortClock(activeClaim.claimedAt)),
       who,
+      workspaceId: typeof activeClaim.workspaceId === 'string' ? activeClaim.workspaceId : null,
+    };
+  }
+  const expiredClaim = thread.expiredClaim && typeof thread.expiredClaim.principal === 'string'
+    ? thread.expiredClaim
+    : (thread.claim && typeof thread.claim.expiresAt === 'string' && Date.parse(thread.claim.expiresAt) <= Date.now() ? thread.claim : null);
+  if (expiredClaim && parseIsoMs(expiredClaim.claimedAt) >= parseIsoMs(thread.handoff?.requestedAt)) {
+    const who = agentInfo(expiredClaim.label || expiredClaim.principal);
+    const label = expiredClaim.label || who.name;
+    return {
+      tone: 'expired',
+      shortText: uiText("Claim expired · {0}", label),
+      title: uiText("{0} claimed this note ({1}) and the lease expired — status unknown", label, shortClock(expiredClaim.claimedAt)),
+      who,
+      workspaceId: typeof expiredClaim.workspaceId === 'string' ? expiredClaim.workspaceId : null,
     };
   }
   const reads: Array<{ principal: string; at: string; versionRead: number }> = Array.isArray(thread.reads) ? thread.reads : [];

@@ -1,6 +1,7 @@
 import { createReadStream, readFileSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendCoordinationEvent, readCoordinationEvents, type HandoffReceipt } from './graph/coordination-store.js';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
@@ -21,6 +22,104 @@ export { resolveClaudePreferred, type DescribePolicy, resolveDescribePolicy } fr
 export { conversationLimits, type ConversationConfig, type DecisionBasis, type Conversation, type Summary, type Index, type ConversationPorts, type ContinueSession, type DescribeRequest } from './conversation-types.js';
 export { locateProducerAcpCommand } from './agent-commands.js';
 export { earlierQuestions, packExternalContinuation } from './conversation-context.js';
+
+const loggedHandoffErrors = new WeakSet<object>();
+const RECENT_BLOCKED_TAKEOVER_MS = 5 * 60_000;
+
+export function markHandoffReceiptLogged(err: unknown): void {
+  if (err && typeof err === 'object') loggedHandoffErrors.add(err);
+}
+
+export function hasLoggedHandoffReceipt(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && loggedHandoffErrors.has(err));
+}
+
+function uiContextRelPath(uiContext?: { path?: string } | null): string | undefined {
+  const raw = typeof uiContext?.path === 'string' ? uiContext.path.trim().replace(/\\/g, '/').replace(/^\.\//, '') : '';
+  return raw || undefined;
+}
+
+function busyOrHeldDetails(err: any): { heldBy: string | null } | null {
+  if (!err || typeof err !== 'object') return null;
+  if (typeof err.details?.heldBy === 'string' && err.details.heldBy) return { heldBy: err.details.heldBy };
+  if (err.details?.reason === 'orphan_agent_alive') {
+    return { heldBy: err.details.pid ? `pid:${err.details.pid}` : 'orphan-agent' };
+  }
+  if (err.kind === 'busy') return { heldBy: 'busy' };
+  if ((err.kind === 'conflict' || err.kind === 'condition') && /still answering|open in|is active in/i.test(String(err.message ?? ''))) {
+    return { heldBy: err.details?.heldBy ?? 'active-turn' };
+  }
+  return null;
+}
+
+function isBlockedHandoffReceipt(ev: HandoffReceipt): boolean {
+  return ev.status === 'busy_held' || ev.status === 'offline' || ev.status === 'claim_expired' || ev.status === 'failed';
+}
+
+async function recordStartTakeover(
+  projectRoot: string,
+  callerId: string,
+  input: Parameters<typeof start>[2] & { handoffFromId?: string; reroutedFrom?: string },
+  started: { conversation: { conversationId: string; client?: string } },
+): Promise<void> {
+  const explicitFromId = typeof input.handoffFromId === 'string' && input.handoffFromId.trim() ? input.handoffFromId.trim() : null;
+  const explicitRerouted = typeof input.reroutedFrom === 'string' && input.reroutedFrom.trim() ? input.reroutedFrom.trim() : null;
+  const relPath = uiContextRelPath(input.uiContext);
+  const { events } = await readCoordinationEvents(projectRoot, { limit: 64 });
+  const handoffs = events.filter((e): e is HandoffReceipt => e.kind === 'handoff');
+  const resolvedRefs = new Set<string>();
+  const resolvedTargets = new Set<string>();
+  for (const h of handoffs) {
+    if (h.status === 'accepted' || h.reroutedToConversationId || h.reroutedToSessionId) {
+      if (h.sourceRef) resolvedRefs.add(h.sourceRef);
+      if (h.targetSessionId) resolvedTargets.add(h.targetSessionId);
+      if (h.targetConversationId) resolvedTargets.add(h.targetConversationId);
+    }
+  }
+  const nowMs = Date.now();
+  let matched: HandoffReceipt | undefined;
+  if (explicitFromId) {
+    matched = [...handoffs].reverse().find(h => h.id === explicitFromId);
+  } else if (explicitRerouted) {
+    matched = [...handoffs].reverse().find(
+      h => isBlockedHandoffReceipt(h) && (h.targetSessionId === explicitRerouted || h.targetConversationId === explicitRerouted),
+    );
+  } else {
+    matched = [...handoffs].reverse().find(h => {
+      if (!isBlockedHandoffReceipt(h)) return false;
+      if (h.reroutedToConversationId || h.reroutedToSessionId) return false;
+      if (resolvedRefs.has(h.id)) return false;
+      if (h.targetSessionId && resolvedTargets.has(h.targetSessionId)) return false;
+      if (h.targetConversationId && resolvedTargets.has(h.targetConversationId)) return false;
+      const atMs = Date.parse(h.at);
+      if (!Number.isFinite(atMs) || nowMs - atMs > RECENT_BLOCKED_TAKEOVER_MS) return false;
+      if (relPath && h.path && h.path !== relPath) return false;
+      return true;
+    });
+  }
+  if (!matched && !explicitFromId && !explicitRerouted) return;
+  const startedId = started.conversation.conversationId;
+  const receipt: HandoffReceipt = {
+    kind: 'handoff',
+    id: 'ho_' + randomUUID().slice(0, 12),
+    at: new Date().toISOString(),
+    callerId,
+    sourceKind: 'conversation-continue',
+    sourceRef: matched?.id ?? explicitFromId ?? explicitRerouted ?? startedId,
+    ...(relPath ?? matched?.path ? { path: relPath ?? matched?.path } : {}),
+    ...(matched?.targetSessionId ?? explicitRerouted ? { targetSessionId: matched?.targetSessionId ?? explicitRerouted ?? undefined } : {}),
+    ...(matched?.targetConversationId ? { targetConversationId: matched.targetConversationId } : {}),
+    targetAgent: matched?.targetAgent ?? 'agent',
+    status: 'accepted',
+    heldBy: matched?.heldBy ?? null,
+    reason: 'Takeover conversation started after blocked handoff.',
+    reroutedToConversationId: startedId,
+    reroutedToSessionId: startedId,
+    reroutedToAgent: started.conversation.client ?? 'agent',
+    noteText: input.text ? String(input.text).slice(0, 180) : null,
+  };
+  await appendCoordinationEvent(projectRoot, receipt);
+}
 
 export interface DriftedFile {
   path: string;
@@ -364,10 +463,76 @@ export class Conversations {
   }
   private sessionObservation = sessionObservation.bind(this.operations);
   work = work.bind(this.operations);
-  start = start.bind(this.operations);
+  private startRaw = start.bind(this.operations);
+  async start(
+    project: Project,
+    by: string,
+    input: Parameters<typeof start>[2] & { handoffFromId?: string; reroutedFrom?: string },
+  ) {
+    try {
+      const res = await this.startRaw(project, by, input);
+      if (!input.continue || input.handoffFromId || input.reroutedFrom) {
+        await recordStartTakeover(project.root, by, input, res).catch(() => {});
+      }
+      return res;
+    } catch (err: any) {
+      const busy = input.continue ? busyOrHeldDetails(err) : null;
+      if (busy && input.continue && !hasLoggedHandoffReceipt(err)) {
+        const relPath = uiContextRelPath(input.uiContext);
+        await appendCoordinationEvent(project.root, {
+          kind: 'handoff',
+          id: 'ho_' + randomUUID().slice(0, 12),
+          at: new Date().toISOString(),
+          callerId: by,
+          sourceKind: 'conversation-continue',
+          sourceRef: input.changeId || input.continue.externalId || input.continue.sessionId,
+          ...(relPath ? { path: relPath } : {}),
+          targetSessionId: input.continue.externalId ?? input.continue.sessionId,
+          targetAgent: input.continue.producer,
+          status: 'busy_held',
+          heldBy: busy.heldBy,
+          reason: typeof err?.message === 'string' ? err.message : String(err),
+          noteText: input.text ? String(input.text).slice(0, 180) : null,
+        }).catch(() => {});
+        markHandoffReceiptLogged(err);
+      }
+      throw err;
+    }
+  }
   owns = owns.bind(this.operations);
   private notHeld = notHeld.bind(this.operations);
-  send = send.bind(this.operations);
+  private sendRaw = send.bind(this.operations);
+  async send(project: Project, by: string, input: Parameters<typeof send>[2]) {
+    try {
+      return await this.sendRaw(project, by, input);
+    } catch (err: any) {
+      const busy = busyOrHeldDetails(err);
+      if (busy && !hasLoggedHandoffReceipt(err)) {
+        const liveEntry = [...this.live.values()].find(
+          l => l.project.id === project.id && l.conversation.id === input.conversationId,
+        );
+        const relPath = uiContextRelPath(input.uiContext);
+        await appendCoordinationEvent(project.root, {
+          kind: 'handoff',
+          id: 'ho_' + randomUUID().slice(0, 12),
+          at: new Date().toISOString(),
+          callerId: by,
+          sourceKind: 'conversation-send',
+          sourceRef: input.changeId || input.conversationId,
+          ...(relPath ? { path: relPath } : {}),
+          targetConversationId: input.conversationId,
+          ...(liveEntry?.conversation.acpSessionId ? { targetSessionId: liveEntry.conversation.acpSessionId } : {}),
+          targetAgent: liveEntry?.conversation.client ?? 'agent',
+          status: 'busy_held',
+          heldBy: busy.heldBy,
+          reason: typeof err?.message === 'string' ? err.message : String(err),
+          noteText: input.text ? String(input.text).slice(0, 180) : null,
+        }).catch(() => {});
+        markHandoffReceiptLogged(err);
+      }
+      throw err;
+    }
+  }
   configure = configure.bind(this.operations);
   private choices = choices.bind(this.operations);
   private offers = offers.bind(this.operations);

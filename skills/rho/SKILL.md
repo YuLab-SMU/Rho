@@ -40,12 +40,15 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
 - **Rho's tools are loaded** (`rho_graph_read`, `rho_index`, or `mcp__rho-<folder>__rho_index`): start with `rho_graph_read {}` on an existing project to orient on project paths (`paths.root`, attached `@<sourceId>` `sources`), work lines, stale notes claims and file lineage before scanning directories, then use `rho_index` (whose `scopeHint` also carries `projectRoot`, `projectKind` and `sources`) / `rho_resolve` / `rho_call` / `rho_read`. Call `project.paths` (or cold `rho paths --project [FOLDER]`) whenever unsure which local folders or remote compute places belong to the project, and write generated outputs inside `projectRoot` using project-relative paths.
 - **They are not loaded in this session**, as in clients that load MCP servers only when a session
   starts: call the same tools and Skills from your shell, now, with `rho tool index|resolve|call|read|graph_read|visual_read|kernel_run|skills`
-  `--as NAME` (`rho tool --help`; `rho tool list --as NAME` gives their inputs), read version-matched local Skills and reference pages without waking a service via `rho skills list` / `rho skills get <id> [--reference <topic>]`, inspect the work graph cold with `rho graph digest|read [PROJECT_FOLDER]` (never wakes a service or kernel), or inspect the live/rendered WebUI with `rho visual tree|shot|live|doctor [PROJECT_FOLDER]`. Do not read Rho's source or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
+  `--as NAME` (`rho tool --help`; `rho tool list --as NAME` gives their inputs), read version-matched local Skills and reference pages without waking a service via `rho skills list` / `rho skills get <id> [--reference <topic>]`, inspect the work graph or coordination status cold with `rho graph digest|read|coordination [PROJECT_FOLDER]` (never wakes a service or kernel), or inspect the live/rendered WebUI with `rho visual tree|shot|live|doctor [PROJECT_FOLDER]`. Do not read Rho's source or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
 - **Inspect live or rendered WebUI visuals (Agent Visual Lens)**: call `rho_visual_read({ mode: "tree" })` (sub-20ms synced DOM/Shadow-DOM/iframe tree when the person's tab is open) or `rho_visual_read({})` (structured tree + multimodal WebP image), or `rho visual tree|shot|live` from shell (canonical Skill `rho.visual-lens`).
 - **Capture archival WebUI screens, storyboards, motion or replays**: run `rho capture doctor` then `rho capture shot|script|motion|replay` ([capture](references/capture.md), canonical Skill `rho.capture`).
 - Run R and Python as cells in the project's Notebook (`kernel.run`), not with a separate
   `Rscript` or `python`, so the person sees each step, value and figure on the page and can
   select points in a figure ([analysis](references/analysis.md)).
+- **Workspaces & Sticky Notes (keep your Agent identity!)**:
+  - When asked to create or arrange a named Studio workspace (e.g. opening scripts, tables, figures, and a Notebook together), ALWAYS use `composition.apply` directly through your own Rho MCP / `rho tool` identity with `expectedVersion: 0`, `meta: { title, purpose }`, `document.open` (for scripts/notes), and `resource.capture({ path, infer: true })` (for CSV/TSV tables and PNG/PDF figures) — read `rho.studio-layout` for the exact recipe. Never click browser UI buttons to create a workspace on the user's behalf.
+  - When handling a sticky note, first read it (`annotation.read`), claim it with `annotation.update` (`claim: { label: "<your name>", ttlMs: 300000 }`) so the user sees you are actively investigating that specific note, keep `task.map.declare` updated for multi-step work, and finish with `annotation.reply` (passing `intent` and concrete findings/evidence; pass `resolve: true` only if the user asked to resolve it).
 - Once connected, read the immutable operation Skill matching the work (via `rho_resolve`, `skills/list` & `skills/get`, `skill.list` / `skill.read`, or `rho tool skills [ID] --as NAME`):
   - `rho.work-graph`: orient on work lines, multi-session history, stale claims and file provenance (`rho_graph_read` / `graph.read` / `rho graph`).
   - `rho.visual-lens`: inspect the live browser tab or deep-linked WebUI visual tree and multimodal screenshots (`rho_visual_read` / `visual.read` / `rho visual`).
@@ -61,6 +64,26 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
 - When you report, say where to look: the project's page in their browser, with its address
   (`rho open --no-browser` prints it; without the flag it also opens the page). "The notebook"
   alone can read as some other notebook.
+
+## Multi-Agent Coordination & Safe Concurrent File Writes
+
+When multiple Agents (or a person and an Agent) edit the same project folder, coordinate writes and handoffs through Rho's built-in coordination ledger and conditional file writes instead of racing on disk or writing ad-hoc per-project lock/publish scripts:
+
+1. **Check active contention and blocked handoffs cold** before editing shared files or taking over a colleague's blocked handoff:
+   ```sh
+   rho graph coordination [PROJECT_FOLDER] [--json] [--limit 50]
+   ```
+   This cold-reads `.rho/coordination/events.jsonl` and live disk SHA-256 digests without starting any daemon or runtime, returning contested/recently written files with their current `--expect-digest`, recent write conflicts, blocked or unresolved handoffs awaiting takeover, and the recommended visual lens (`swimlane` | `lineage` | `hotspot`).
+2. **Read the current digest before writing conditionally**:
+   ```sh
+   rho file stat <path> --json
+   rho file write <path> --expect-digest <sha256|none> --mode replace|append --change-id <unique-id>
+   ```
+   Pass `--expect-digest none` when creating a new file or the exact 64-character SHA-256 digest returned by `rho file stat` / `rho graph coordination` when updating an existing file. Use a fresh `--change-id` for each distinct write (reusing the same `changeId` safely recovers a lost reply without writing twice).
+3. **Handle version conflicts cleanly (exit code `3`)**:
+   If `rho file write` exits with code `3`, another writer modified the file (or an editor holds an unsaved buffer). Re-read the latest file on disk, merge your changes with the latest version, and retry with a new `--change-id` and the returned `actualDigest` (for `unsaved_buffer`, coordinate via `document.edit` instead of overwriting disk). Never blindly overwrite a conflict with `--expect-digest any`.
+4. **Do not build ad-hoc lock or publish scripts**:
+   Always use Rho's built-in `rho file write` (which enforces project path confinement, per-file locking, unsaved-buffer protection, idempotent retries, and coordination receipts) rather than custom `.lock` files or shell wrappers.
 
 ## Keep Rho up to date
 

@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
-import { checkServiceBuildFreshness } from './build-stamp.js';
+import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
 import { defaultProjectFolder, foundationPathsForState } from './foundation.js';
 import type { LocalApps } from './local-apps.js';
 import type { LocalMcpSourceId } from './local-mcp/types.js';
@@ -132,6 +132,40 @@ export async function manageProcesses(action: string, body: Body, config: { stat
   const paths = foundationPathsForState(config.stateDir, config.root);
   const options = typeof body.scanOs === 'boolean' ? { scanOs: body.scanOs } : {};
   const current = { currentPid: process.pid, currentStateDir: stateDir, currentUrl: url };
+  if (action === 'runtime') {
+    const running = await processBuildStamp();
+    const conn = await readJson<{ pid?: unknown; version?: unknown; buildId?: unknown; gitCommit?: unknown; pluginsCommit?: unknown; origin?: unknown; packageRoot?: unknown; startedAt?: unknown } | null>(path.join(stateDir, 'connection.json'), null);
+    const lock = await readJson<{ pid?: number; startedAt?: string; process?: string } | null>(path.join(stateDir, 'service.lock'), null);
+    const freshness = await checkServiceBuildFreshness(stateDir, {
+      ...conn,
+      pid: process.pid,
+      version: running.version,
+      buildId: running.buildId,
+      gitCommit: running.gitCommit,
+      pluginsCommit: running.pluginsCommit,
+      origin: running.origin,
+      packageRoot: running.packageRoot,
+    }, lock);
+    reply({
+      pid: process.pid,
+      url,
+      stateDir,
+      version: running.version,
+      buildId: running.buildId,
+      gitCommit: running.gitCommit,
+      pluginsCommit: running.pluginsCommit,
+      origin: running.origin,
+      packageRoot: running.packageRoot,
+      startedAt: freshness.startedAt ?? null,
+      staleBuild: freshness.staleBuild,
+      originMismatch: freshness.originMismatch,
+      currentVersion: freshness.currentVersion,
+      currentBuildId: freshness.currentBuildId,
+      currentGitCommit: freshness.currentGitCommit,
+      plugins: running.plugins,
+    });
+    return;
+  }
   if (action === 'list') {
     reply({ ...await inspectRhoProcesses(paths, options), ...current });
     return;

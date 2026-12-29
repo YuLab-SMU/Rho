@@ -77,10 +77,9 @@ const STORAGE_PREFIX = 'rho.sticky.handoffTarget.v1:';
 const CHANGE_EVENT = 'rho:sticky-handoff-target-changed';
 
 function isExternalAgentOnline(a: ConnectedExternalAgent): boolean {
-  // Only treat an external Agent as genuinely online when Rho observes either:
-  // - a live OS process holding its session open (`state === 'open'`), or
-  // - an actively running session / live MCP call within the active window (`operating`).
-  return a.operating || a.state === 'open';
+  // Only treat an external Agent as genuinely online when Rho observes confirmed live connectivity
+  // (working, idle persistent MCP / open native window, or newly connected MCP session).
+  return a.online;
 }
 
 function cleanConversationTitle(raw: string, fallback: string): string {
@@ -235,7 +234,7 @@ export function buildStickyHandoffCatalog(
     if (!s.open) continue;
     const name = agentDisplayName(s.producer);
     const key = `session:${s.id}`;
-    if (externalAgents.some(e => e.sessionId === s.id || e.agentName === name)) continue;
+    if (externalAgents.some(e => e.sessionId === s.id)) continue;
     if (seenExternalKeys.has(key)) continue;
     seenExternalKeys.add(key);
     externalAgents.push({
@@ -374,7 +373,7 @@ export function buildStickyWakeupPrompt(thread: {
   if (thread.stance === 'protect') tags.push('READ-ONLY / DO NOT EDIT ANCHORED FILE');
   if (thread.intent) tags.push(`Intent: ${thread.intent}`);
   const meta = tags.length ? ` [${tags.join(' · ')}]` : '';
-  return `Please check sticky note ${thread.annotationId} (${anchorText}${meta}): "${firstText}". Use annotation.read to inspect its anchor and annotation.reply to respond (include a concise "intent" summarizing the concrete action if missing or refined).`;
+  return `Please check sticky note ${thread.annotationId} (${anchorText}${meta}): "${firstText}". Use annotation.read to inspect its anchor, annotation.update (claim, with your workspaceId if working in a Studio workspace) while investigating, and annotation.reply to respond (include workspaceId and a concise "intent").`;
 }
 
 export async function dispatchStickyHandoff({

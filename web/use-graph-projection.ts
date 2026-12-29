@@ -5,6 +5,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { GraphFile, GraphTurn, KernelCellFiles, ScriptAstSummary } from '../src/work-graph.js';
 import type { PerspectiveSummary } from '../src/perspective.js';
+import type { CoordinationEvent, SceneSignals } from '../src/graph/coordination-store.js';
 
 // Optional coverage from the local projection. Older servers omit it.
 export type ServerGraphProjection = Extract<RhoOutput<'project.graph.read'>, { turns: unknown }> & {
@@ -84,6 +85,9 @@ export interface BrowserGraphProjectionState {
   claimsById: Map<string, ServerClaimSummary>;
   perspective: PerspectiveSummary | null;
   agentDigest: string;
+  coordinationEvents: CoordinationEvent[];
+  coordinationTruncated: boolean;
+  sceneSignals: SceneSignals | null;
 }
 
 // Single-request homogeneous browser graph loader (`project.graph.read`).
@@ -194,12 +198,15 @@ export function useGraphProjection(
     requestRefreshRef.current?.();
   }, [supported, cursor]);
 
-  // Periodic refresh while an Agent is actively running.
+  // Periodic refresh while Graph is visible: fast (1.2s) during active turns, gentle (4s)
+  // while idle so external CLI `rho file write` conflicts and handoff receipts surface live
+  // via cheap `knownRevision` -> `{ unchanged: true }` checks without reloading.
   useEffect(() => {
-    if (!supported || !agentRunning) return;
+    if (!supported) return;
+    const intervalMs = agentRunning ? 1200 : 4000;
     const timer = setInterval(() => {
       if (!document.hidden) requestRefreshRef.current?.();
-    }, 1200);
+    }, intervalMs);
     return () => clearInterval(timer);
   }, [supported, agentRunning]);
 
@@ -243,6 +250,9 @@ export function useGraphProjection(
     claimsById,
     perspective: ((current as any)?.perspective ?? null) as PerspectiveSummary | null,
     agentDigest: typeof (current as any)?.agentDigest === 'string' ? (current as any).agentDigest : '',
+    coordinationEvents: Array.isArray((current as any)?.coordinationEvents) ? ((current as any).coordinationEvents as CoordinationEvent[]) : [],
+    coordinationTruncated: Boolean((current as any)?.coordinationTruncated),
+    sceneSignals: ((current as any)?.sceneSignals ?? null) as SceneSignals | null,
   };
 }
 

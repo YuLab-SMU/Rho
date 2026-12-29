@@ -555,10 +555,14 @@
         }
       ]
     },
-    "agents_96a29edf": {
+    "agents_f28f1290": {
       "items": {
         "additionalProperties": true,
         "properties": {
+          "activeConnections": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "added": {
             "anyOf": [
               {
@@ -570,14 +574,75 @@
             ]
           },
           "client": {
-            "anyOf": [
-              {
-                "type": "null"
+            "$ref": "shared.json#/definitions/client_93ab58eb"
+          },
+          "connections": {
+            "items": {
+              "additionalProperties": true,
+              "properties": {
+                "client": {
+                  "$ref": "shared.json#/definitions/client_93ab58eb"
+                },
+                "connectedAt": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "connectionId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "disconnectedAt": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "lastCallAt": {
+                  "anyOf": [
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "lastSeenAt": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "connected",
+                    "stale",
+                    "disconnected",
+                    "oneshot"
+                  ]
+                },
+                "transport": {
+                  "enum": [
+                    "mcp-stdio",
+                    "cli-oneshot"
+                  ]
+                }
               },
-              {
-                "$ref": "shared.json#/definitions/schema_ecb4a428"
-              }
-            ]
+              "required": [
+                "connectionId",
+                "transport",
+                "status",
+                "connectedAt",
+                "lastSeenAt"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "type": "array"
           },
           "conversationId": {
             "anyOf": [
@@ -671,6 +736,13 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "transport": {
+            "enum": [
+              "mcp-stdio",
+              "cli-oneshot",
+              "unknown"
             ]
           }
         },
@@ -1110,7 +1182,7 @@
       ],
       "type": "object"
     },
-    "applyOutput_8371cafd": {
+    "applyOutput_456fe859": {
       "additionalProperties": false,
       "properties": {
         "acknowledgedAt": {
@@ -1146,12 +1218,54 @@
           },
           "type": "object"
         },
+        "collaborators": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "firstAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "lastAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "principal": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "creator",
+                  "collaborator"
+                ]
+              }
+            },
+            "required": [
+              "principal",
+              "role",
+              "firstAt",
+              "lastAt"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
         "commitVersion": {
           "minimum": 1,
           "type": "integer"
         },
         "compositionId": {
           "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "createdBy": {
+          "minLength": 1,
           "type": "string"
         },
         "currentVersion": {
@@ -1174,11 +1288,27 @@
                   "deleted": {
                     "type": "boolean"
                   },
+                  "linkedSessionId": {
+                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                    "type": "string"
+                  },
+                  "linkedTaskId": {
+                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                    "type": "string"
+                  },
                   "nodes": {
                     "$ref": "shared.json#/definitions/nodes_c5ae7c3b"
                   },
+                  "purpose": {
+                    "maxLength": 240,
+                    "type": "string"
+                  },
                   "rootId": {
                     "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 120,
                     "type": "string"
                   }
                 },
@@ -1202,8 +1332,20 @@
           "maxItems": 256,
           "type": "array"
         },
+        "linkedSessionId": {
+          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
+        "linkedTaskId": {
+          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
         "nodes": {
           "$ref": "shared.json#/definitions/nodes_c5ae7c3b"
+        },
+        "purpose": {
+          "maxLength": 240,
+          "type": "string"
         },
         "receipt": {
           "additionalProperties": false,
@@ -1298,6 +1440,10 @@
         },
         "rootId": {
           "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 120,
           "type": "string"
         },
         "undoRetainedFromVersion": {
@@ -2889,6 +3035,54 @@
       },
       "type": "object"
     },
+    "claim_a27792a5": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "claimedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "expiresAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "principal": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "sessionId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "ttlMs": {
+              "maximum": 900000,
+              "minimum": 1000,
+              "type": "integer"
+            },
+            "workspaceId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "principal",
+            "claimedAt",
+            "expiresAt"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "cli_4c4cd571": {
       "additionalProperties": false,
       "properties": {
@@ -2907,6 +3101,16 @@
         "reply"
       ],
       "type": "object"
+    },
+    "client_93ab58eb": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "shared.json#/definitions/schema_ecb4a428"
+        }
+      ]
     },
     "clonedFrom_d9a65b97": {
       "additionalProperties": false,
@@ -3234,9 +3438,9 @@
       ],
       "type": "object"
     },
-    "compositions_40b584a2": {
+    "compositions_c5f6a436": {
       "items": {
-        "$ref": "shared.json#/definitions/readOutput_2b0f5102"
+        "$ref": "shared.json#/definitions/readOutput_416a64e9"
       },
       "type": "array"
     },
@@ -3580,7 +3784,46 @@
       ],
       "type": "object"
     },
-    "createOutput_08e43213": {
+    "createOutput_4af08682": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
+        "missingRoot": {
+          "type": "boolean"
+        },
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "nativeSelected": {
+          "type": "boolean"
+        },
+        "openedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "root": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sources": {
+          "$ref": "shared.json#/definitions/sources_4e05e3ff"
+        },
+        "workspace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "root",
+        "openedAt"
+      ],
+      "type": "object"
+    },
+    "createOutput_72d5e3c2": {
       "additionalProperties": false,
       "properties": {
         "anchor": {
@@ -3591,44 +3834,7 @@
           "type": "string"
         },
         "claim": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "claimedAt": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "expiresAt": {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                "label": {
-                  "maxLength": 128,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "principal": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "ttlMs": {
-                  "maximum": 900000,
-                  "minimum": 1000,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "principal",
-                "claimedAt",
-                "expiresAt"
-              ],
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "shared.json#/definitions/claim_a27792a5"
         },
         "decisions": {
           "items": {
@@ -3688,6 +3894,9 @@
           },
           "maxItems": 256,
           "type": "array"
+        },
+        "expiredClaim": {
+          "$ref": "shared.json#/definitions/claim_a27792a5"
         },
         "handoff": {
           "anyOf": [
@@ -3828,6 +4037,14 @@
               },
               "resources": {
                 "$ref": "shared.json#/definitions/resources_e60e39d9"
+              },
+              "sessionId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              "workspaceId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
               }
             },
             "required": [
@@ -4093,45 +4310,6 @@
         "messages",
         "receipts",
         "retainedFromVersion"
-      ],
-      "type": "object"
-    },
-    "createOutput_4af08682": {
-      "additionalProperties": true,
-      "properties": {
-        "id": {
-          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-          "type": "string"
-        },
-        "missingRoot": {
-          "type": "boolean"
-        },
-        "name": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "nativeSelected": {
-          "type": "boolean"
-        },
-        "openedAt": {
-          "format": "date-time",
-          "type": "string"
-        },
-        "root": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "sources": {
-          "$ref": "shared.json#/definitions/sources_4e05e3ff"
-        },
-        "workspace": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "id",
-        "root",
-        "openedAt"
       ],
       "type": "object"
     },
@@ -9798,45 +9976,6 @@
       ],
       "type": "object"
     },
-    "readOutput_2b0f5102": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "acknowledgedAt": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "availability": {
-              "type": "object"
-            },
-            "compositionId": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "layout": {
-              "type": "object"
-            },
-            "version": {
-              "minimum": 1,
-              "type": "integer"
-            },
-            "views": {
-              "$ref": "shared.json#/definitions/views_6d51db61"
-            }
-          },
-          "required": [
-            "compositionId",
-            "version",
-            "views"
-          ],
-          "type": "object"
-        },
-        {
-          "$ref": "shared.json#/definitions/applyOutput_8371cafd"
-        }
-      ]
-    },
     "readOutput_35c2dfee": {
       "additionalProperties": false,
       "properties": {
@@ -9909,6 +10048,50 @@
         "selection"
       ],
       "type": "object"
+    },
+    "readOutput_416a64e9": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "acknowledgedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "availability": {
+              "type": "object"
+            },
+            "compositionId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "layout": {
+              "type": "object"
+            },
+            "title": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "views": {
+              "$ref": "shared.json#/definitions/views_6d51db61"
+            }
+          },
+          "required": [
+            "compositionId",
+            "version",
+            "views"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "shared.json#/definitions/applyOutput_456fe859"
+        }
+      ]
     },
     "receipt_40c3d01c": {
       "additionalProperties": false,

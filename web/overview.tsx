@@ -446,12 +446,20 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
           {(snapshot.compositions.length > 0 || workAllowed) && <section className="project-section"><div className="section-heading"><h2>{uiText("Continue working")}</h2>{onOpenLayoutGallery && <button className="text-button" onClick={onOpenLayoutGallery}>{uiText("Layouts")}</button>}</div>
             <div className="workspace-grid">{sortManualWorkspaces(snapshot.compositions.filter(c => !processConversation(c.compositionId)).map(c => classifyManualWorkspace(c, snapshot, [], { name: agentDisplayName, key: brandOf }))).map(item => {
               const c = item.composition, lead = item.collaborators[0];
-              return <button key={c.compositionId} className="workspace-card" onClick={() => onLayout(c.compositionId)}>
+              const wsTitle = compositionName(c.compositionId, project.id, c.title);
+              const badgeLabel = item.ownership === 'personal'
+                ? uiText("Personal")
+                : item.collaborators.length > 1
+                  ? uiText("{0} Agents", item.collaborators.length)
+                  : item.creator && !item.creator.isAgent
+                    ? uiText("Shared")
+                    : (lead?.name ?? 'Agent');
+              return <button key={c.compositionId} className="workspace-card" title={item.purpose ?? undefined} onClick={() => onLayout(c.compositionId)}>
                 <span className="workspace-card-head">
-                  <strong>{compositionName(c.compositionId, project.id)}</strong>
+                  <strong>{wsTitle}</strong>
                   <span className={'workspace-card-kind ' + item.ownership} title={item.ownership === 'agent' ? uiText("Agent workspace · {0}", item.collaborators.map(x => x.name).join(', ')) : uiText("Personal workspace")}>
                     {lead && <ProviderMark name={lead.markName} size={11} />}
-                    <span>{item.ownership === 'agent' ? 'Agent' : uiText("Personal")}</span>
+                    <span>{badgeLabel}</span>
                   </span>
                   <small>{c.views.length} {c.views.length === 1 ? uiText("view") : uiText("views")}</small>
                   <Icon name="chevron" size={14} />

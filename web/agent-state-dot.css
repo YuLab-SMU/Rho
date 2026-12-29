@@ -1,0 +1,95 @@
+/* Shared compact semantic Agent state glyph across Sidebar, Activity, and Studio. */
+.agent-state-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 0;
+}
+
+.agent-state-dot.is-sm {
+  width: 12px;
+  height: 12px;
+}
+
+.agent-state-dot.is-md {
+  width: 14px;
+  height: 14px;
+}
+
+.agent-state-dot.is-working {
+  color: var(--color-verified);
+}
+
+.agent-state-dot.is-done {
+  color: var(--color-verified);
+}
+
+.agent-state-dot.is-waiting {
+  color: var(--color-amber-text);
+}
+
+.agent-state-dot.is-unknown {
+  color: var(--color-amber);
+}
+
+.agent-state-dot.is-connected,
+.agent-state-dot.is-idle {
+  color: var(--color-accent);
+}
+
+.agent-state-dot.is-failed {
+  color: var(--color-failed);
+}
+
+.agent-state-dot.is-stopped,
+.agent-state-dot.is-disconnected {
+  color: var(--color-meta);
+}
+
+.agent-state-spinner {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.75px solid color-mix(in srgb, var(--color-verified) 18%, transparent);
+  border-top-color: var(--color-verified);
+  border-right-color: var(--color-verified);
+  box-sizing: border-box;
+  animation: rho-agent-spin 0.8s linear infinite;
+}
+
+.agent-state-dot.is-md .agent-state-spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 1.85px;
+}
+
+@keyframes rho-agent-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-state-spinner {
+    animation: none;
+    border-color: var(--color-verified);
+  }
+}
+
+.agent-state-solid {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.agent-state-dot.is-md .agent-state-solid {
+  width: 7px;
+  height: 7px;
+}
+
+.agent-state-dot.is-stopped .agent-state-solid,
+.agent-state-dot.is-disconnected .agent-state-solid {
+  opacity: 0.45;
+}

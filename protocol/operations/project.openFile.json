@@ -38,7 +38,7 @@
     "additionalProperties": true,
     "properties": {
       "composition": {
-        "$ref": "shared.json#/definitions/applyOutput_8371cafd"
+        "$ref": "shared.json#/definitions/applyOutput_456fe859"
       },
       "document": {
         "$ref": "shared.json#/definitions/document"

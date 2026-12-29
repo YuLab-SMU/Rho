@@ -48,6 +48,13 @@ export type GroupPresentation = NonNullable<Extract<RhoOutput<'composition.apply
 // contract value rather than a second definition of it.
 export type CompositionSummary = {
   compositionId: string; version: number; availability?: Record<string, unknown>; author?: string; acknowledgedAt?: string;
+  title?: string;
+  purpose?: string;
+  linkedSessionId?: string;
+  linkedTaskId?: string;
+  createdBy?: string;
+  createdAt?: string;
+  collaborators?: Array<{ principal: string; role: 'creator' | 'collaborator'; firstAt: string; lastAt: string }>;
   views: ViewDescription[];
   rootId?: string;
   nodes?: Extract<RhoOutput<'composition.apply'>['nodes'][number], { kind: 'group' | 'view' }>[];
@@ -64,9 +71,11 @@ export type ProjectEntries = RhoOutput<'project.entries'>;
 export type DoctorReport = RhoOutput<'project.doctor'>;
 
 import type {
+  BrowserProjectActivityState, BrowserRuntimeInfo,
   LocalAppIcon, LocalAppSummary, SaveLocalAppInput as AppInput, RhoProcessReport, PruneReport,
 } from './browser-management-types.js';
 export type {
+  BrowserProjectActivityState, BrowserRuntimeInfo,
   LocalAppIcon, LocalAppSummary,
   RhoProcessRole as BrowserProcessRole, RhoProcessHealth as BrowserProcessHealth, RhoProcessEntry as BrowserProcessEntry,
   StaleRecordEntry as BrowserProcessStaleRecord, PruneAction as BrowserProcessAction,
@@ -194,6 +203,12 @@ export class BrowserClient {
   }
   async localMcpTest(input: { projectId?: string; sourceId: LocalMcpSourceId; name: string }, signal?: AbortSignal): Promise<TestLocalMcpResult> {
     return this.browserPost('/api/browser/mcp/test', input, signal);
+  }
+  async runtimeInfo(signal?: AbortSignal): Promise<BrowserRuntimeInfo> {
+    return this.browserPost('/api/browser/processes/runtime', {}, signal);
+  }
+  async projectsActivity(projectIds?: string[], signal?: AbortSignal): Promise<{ projects: Record<string, BrowserProjectActivityState> }> {
+    return this.browserPost('/api/browser/projects/activity', projectIds ? { projectIds } : {}, signal);
   }
   async synthesizeStickyIntents(
     input: { projectId: string; notes: StickyIntentInputNote[]; locale?: string; backend?: string },

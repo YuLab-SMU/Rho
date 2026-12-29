@@ -54,11 +54,21 @@ export async function lockRecord(stateDirectory: string) {
 }
 export async function connection(stateDirectory: string) {
   return fs.readFile(path.join(stateDirectory, 'connection.json'), 'utf8')
-    .then(text => JSON.parse(text) as { url?: unknown; pid?: unknown; version?: unknown; buildId?: unknown; startedAt?: unknown }).catch(() => null);
+    .then(text => JSON.parse(text) as {
+      url?: unknown;
+      pid?: unknown;
+      version?: unknown;
+      buildId?: unknown;
+      gitCommit?: unknown;
+      pluginsCommit?: unknown;
+      origin?: unknown;
+      packageRoot?: unknown;
+      startedAt?: unknown;
+    }).catch(() => null);
 }
 
 // Emits a one-line warning to stderr (never stdout) when a local running Rho service is serving
-// an older build than the CLI on disk. Purely read-only: never creates locks or wakes a service.
+// an older build or a different installation than the CLI on disk. Purely read-only: never creates locks or wakes a service.
 export async function warnIfStaleService(stateDirectory: string): Promise<boolean> {
   const state = path.resolve(stateDirectory);
   const found = await connection(state);
@@ -68,7 +78,7 @@ export async function warnIfStaleService(stateDirectory: string): Promise<boolea
   if (!lock || pid === null || !processAlive(pid)) return false;
   const freshness = await checkServiceBuildFreshness(state, found, lock);
   let warned = false;
-  if (freshness.staleBuild && freshness.warning) {
+  if ((freshness.staleBuild || freshness.originMismatch) && freshness.warning) {
     process.stderr.write(`Warning: ${freshness.warning}\n`);
     warned = true;
   }
@@ -107,7 +117,7 @@ export async function serviceStatus(stateDirectory: string) {
   const cachedUpdate = await readCachedUpdate(foundationPaths(), freshness?.currentVersion).catch(() => null);
   let note: string;
   if (up) note = answers
-    ? (freshness?.staleBuild && freshness.warning ? freshness.warning : 'Running.')
+    ? ((freshness?.staleBuild || freshness?.originMismatch) && freshness.warning ? freshness.warning : 'Running.')
     : pidAlive === false ? `Stale lock record for exited process ${recordedPid}. Run ${rhoCommand} doctor --repair to clean it up.`
     : `Its process holds the state folder, but the address does not answer. Check with ${rhoCommand} doctor --repair if the previous process exited unexpectedly.`;
   else {
@@ -132,7 +142,16 @@ export async function serviceStatus(stateDirectory: string) {
         ...(freshness.startedAt ? { startedAt: freshness.startedAt } : {}),
         ...(freshness.runningBuildId ? { buildId: freshness.runningBuildId } : {}),
         currentBuildId: freshness.currentBuildId,
+        ...(freshness.runningGitCommit ? { gitCommit: freshness.runningGitCommit } : {}),
+        ...(freshness.currentGitCommit ? { currentGitCommit: freshness.currentGitCommit } : {}),
+        ...(freshness.runningPluginsCommit ? { pluginsCommit: freshness.runningPluginsCommit } : {}),
+        ...(freshness.currentPluginsCommit ? { currentPluginsCommit: freshness.currentPluginsCommit } : {}),
+        ...(freshness.runningOrigin ? { origin: freshness.runningOrigin } : {}),
+        currentOrigin: freshness.currentOrigin,
+        ...(freshness.runningPackageRoot ? { packageRoot: freshness.runningPackageRoot } : {}),
+        currentPackageRoot: freshness.currentPackageRoot,
         staleBuild: freshness.staleBuild,
+        originMismatch: freshness.originMismatch,
       } : {}),
       ...(cachedUpdate?.updateAvailable ? { updateAvailable: true, latestVersion: cachedUpdate.latestVersion } : {}),
       ...(log ? { log } : {}),

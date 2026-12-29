@@ -50,6 +50,7 @@ import type { PersonPerspectiveInput, PerspectiveSummary, RecordedDigestBaseline
 import { sha256Hex, type ClaimSelector } from './hash.js';
 import {
   attachHotClaimExtras,
+  checkPathAccess,
   clipDigestTextForPolicy,
   clipGraphReadForPolicy,
   clipProjectionForPolicy,
@@ -58,6 +59,9 @@ import {
   type CallerPermissionPolicy,
   type ClaimEvidenceDependencyResult,
 } from './evidence-deps.js';
+import { readCoordinationEvents, type CoordinationEvent, type SceneSignals } from './coordination-store.js';
+import { attachOverviewCoordination, deriveSceneSignals } from './graph-overview.js';
+import type { GraphOverviewCoordination } from './graph-read-types.js';
 
 import {
   classifyFileKind, mapBounded, ProjectWatch, WALK_STAT_CONCURRENCY, type DirectoryListing, type GraphWatchOptions, type ProjectWalkResult,
@@ -164,6 +168,9 @@ export interface ProjectGraphProjection {
   claimDependencySigs?: Record<string, string>;
   perspective?: PerspectiveSummary;
   agentDigest?: string;
+  coordinationEvents?: CoordinationEvent[];
+  coordinationTruncated?: boolean;
+  sceneSignals?: SceneSignals;
   filesTruncated?: boolean;
   truncatedDirs?: string[];
   truncationDetails?: ProjectWalkResult['truncationDetails'];
@@ -188,6 +195,31 @@ interface ProjectCacheEntry {
   lastNativeDiscoveryAt: number;
   knownNativeFiles: NativeSessionFileEntry[];
   evictTimer?: ReturnType<typeof setTimeout>;
+}
+
+function coordinationFingerprint(events: readonly CoordinationEvent[], truncated: boolean): string {
+  if (!events.length && !truncated) return '';
+  const last = events.at(-1);
+  return `${events.length}:${last?.id ?? ''}:${last?.at ?? ''}:${truncated ? 1 : 0}`;
+}
+
+function clipOverviewCoordination(coord: GraphOverviewCoordination, policy: CallerPermissionPolicy): GraphOverviewCoordination {
+  const ok = (p?: string | null) => !p || checkPathAccess(policy, p) === 'allow';
+  return {
+    ...coord,
+    contestedFiles: coord.contestedFiles.filter(f => ok(f.path)),
+    ...(coord.recentConflicts ? { recentConflicts: coord.recentConflicts.filter(c => ok(c.path)) } : {}),
+    ...(coord.recentBlockedHandoffs ? { recentBlockedHandoffs: coord.recentBlockedHandoffs.filter(h => ok(h.path)) } : {}),
+  };
+}
+
+function clipProjectionCoordination(proj: ProjectGraphProjection, policy: CallerPermissionPolicy): ProjectGraphProjection {
+  const ok = (p?: string | null) => !p || checkPathAccess(policy, p) === 'allow';
+  return {
+    ...proj,
+    ...(proj.coordinationEvents ? { coordinationEvents: proj.coordinationEvents.filter(ev => ok(ev.path)) } : {}),
+    ...(proj.sceneSignals ? { sceneSignals: { ...proj.sceneSignals, contestedFiles: proj.sceneSignals.contestedFiles.filter(f => ok(f.path)) } } : {}),
+  };
 }
 
 export class WorkLayersService {
@@ -436,13 +468,16 @@ export class WorkLayersService {
       ? await ports.readFigureIndex().catch(() => emptyFigureIndex)
       : await readFigureIndexCold(project.root, ports.figuresMetadata).catch(() => emptyFigureIndex);
     const pendingOperations = await readColdManagedOperations(project.root, observationIssues, ports.metadata);
+    const coordination = await readCoordinationEvents(project.root).catch(() => ({ events: [] as CoordinationEvent[], truncated: false }));
+    const coordSig = coordinationFingerprint(coordination.events, coordination.truncated);
 
     const turnInputs = { ownedConvs, parentBySource, harnessTurns, mcpTurns, rawCells, nbNames, history };
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
-    const fingerprint = graphFingerprint(turnInputs, {
+    const baseFingerprint = graphFingerprint(turnInputs, {
       project, notes, walk, agentLabels, openNotes, figureIndex, personPerspective, pendingOperations,
       cursors: store.listCursors(), ledgerToken: ledger.token,
     });
+    const fingerprint = coordSig ? contentSignature([baseFingerprint, coordSig]) : baseFingerprint;
 
     if (!observationIssues.length && entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
@@ -641,6 +676,7 @@ export class WorkLayersService {
       selectors: reconciled.selectors,
       scriptAst,
       projectFiles: graphFiles,
+      coordinationEvents: coordination.events,
       now: nowMs,
     });
 
@@ -699,7 +735,7 @@ export class WorkLayersService {
     const postFingerprint = observationIssues.length ? contentSignature([fingerprint, observationIssues]) : fingerprint;
     const { hot, projection, depsByClaimId } = await this.assembleHotProjection({
       project, paths, walkedFiles, finalLayers, scriptAst, contentHashMap, diskSigMap, diskModifiedMap,
-      figureIndex, openNotes, pendingOperations, tableProfiles, workbookProfiles, recordedBaselines,
+      figureIndex, openNotes, pendingOperations, coordination, tableProfiles, workbookProfiles, recordedBaselines,
       personPerspective, walk, mergedWithTerminal, graphFiles, cellFiles, notesText, notesModifiedAt,
       notesRevision, observationIssues, postFingerprint, maxInputs: limits.inputs,
     });
@@ -762,6 +798,7 @@ export class WorkLayersService {
     finalLayers: ReturnType<typeof buildWorkLayers>; scriptAst: Map<string, ScriptAstSummary>;
     contentHashMap: Map<string, string>; diskSigMap: Map<string, string>; diskModifiedMap: Map<string, number>;
     figureIndex: FigureAssetIndex; openNotes: OpenAnnotationSummary[]; pendingOperations: Awaited<ReturnType<typeof readColdManagedOperations>>;
+    coordination: { events: CoordinationEvent[]; truncated: boolean };
     tableProfiles: Map<string, TableProfile>; workbookProfiles: Map<string, WorkbookProfile>;
     recordedBaselines: RecordedDigestBaseline[]; personPerspective: PersonPerspectiveInput | null;
     walk: Omit<ProjectWalkResult, 'files'>; mergedWithTerminal: GraphTurn[];
@@ -783,6 +820,9 @@ export class WorkLayersService {
       artifactDigests: ctx.contentHashMap, diskSigMap: ctx.diskSigMap,
       figureRevisions: ctx.figureIndex.entries, projectId: ctx.project.id, maxInputs: ctx.maxInputs,
     });
+    const sceneSignals = deriveSceneSignals(ctx.finalLayers, ctx.coordination.events, ctx.contentHashMap);
+    const coordinationState = { events: ctx.coordination.events, truncated: ctx.coordination.truncated, signals: sceneSignals };
+    attachOverviewCoordination(ctx.finalLayers, coordinationState);
     const hot = new HotWorkGraph(
       ctx.project.id, ctx.project.name ?? path.basename(ctx.project.root), ctx.finalLayers,
       `${ctx.postFingerprint}\0${depSummary.claimsRevisionSig}${depSummary.checkSig}`,
@@ -794,6 +834,7 @@ export class WorkLayersService {
         claimTableTransitions, scriptAst: ctx.scriptAst, diskModifiedMs: ctx.diskModifiedMap,
         artifactDigests: ctx.contentHashMap, recordedBaselines: ctx.recordedBaselines,
         personPerspective: ctx.personPerspective, filesTruncated: ctx.walk.filesTruncated, truncatedDirs: ctx.walk.truncatedDirs,
+        coordination: coordinationState,
       },
     );
     attachHotClaimExtras(hot, { depsByClaimId: depSummary.byClaimId, claimTableTransitions });
@@ -807,6 +848,9 @@ export class WorkLayersService {
       claimDependencySigs: Object.fromEntries(depSummary.sigByClaimId.entries()),
       perspective: hot.perspective,
       agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, ctx.openNotes, undefined, ctx.observationIssues),
+      coordinationEvents: ctx.coordination.events,
+      ...(ctx.coordination.truncated ? { coordinationTruncated: true } : {}),
+      sceneSignals,
       ...(ctx.walk.filesTruncated ? { filesTruncated: true, truncatedDirs: ctx.walk.truncatedDirs, truncationDetails: ctx.walk.truncationDetails } : {}),
     };
     return { hot, projection, depsByClaimId: depSummary.byClaimId };
@@ -864,7 +908,11 @@ export class WorkLayersService {
     if (cached && cached.grantFingerprint !== ports.permissionPolicy.grantFingerprint) {
       entry?.principalCache.delete(ports.permissionPolicy.principalId);
     }
-    return clipGraphReadForPolicy(combined, hot.layers, entry?.depsByClaimId ?? new Map(), ports.permissionPolicy);
+    const clipped = clipGraphReadForPolicy(combined, hot.layers, entry?.depsByClaimId ?? new Map(), ports.permissionPolicy);
+    if (clipped.coordination && typeof clipped.coordination === 'object') {
+      clipped.coordination = clipOverviewCoordination(clipped.coordination as GraphOverviewCoordination, ports.permissionPolicy);
+    }
+    return clipped;
   }
 
   async projection(
@@ -879,7 +927,10 @@ export class WorkLayersService {
     if (prev && prev.grantFingerprint === policy.grantFingerprint && prev.revision === projection.revision) {
       return prev.projection;
     }
-    const clipped = clipProjectionForPolicy(projection, hot.layers, entry?.depsByClaimId ?? new Map(), policy);
+    const clipped = clipProjectionCoordination(
+      clipProjectionForPolicy(projection, hot.layers, entry?.depsByClaimId ?? new Map(), policy),
+      policy,
+    );
     entry?.principalCache.set(policy.principalId, { grantFingerprint: policy.grantFingerprint, revision: projection.revision, projection: clipped });
     return clipped;
   }

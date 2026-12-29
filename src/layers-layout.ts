@@ -64,13 +64,17 @@ export function readingPositions(scene: Scene, width: number) {
 export const sizes = {
   // Compact graph-native node card: crisp header, optional stale strip, optional compact figure,
   // and clean I/O metrics. Opens into the 4-column subgraph frame on click/double-click.
-  line: { width: 292, height: 84, stale: 24, said: 34, talks: 0, talk: 0, figure: 98 }, quiet: { width: 268, height: 56 },
+  line: {
+    width: 292, height: 94, stale: 24, said: 42, lead: 24, finding: 24,
+    titleWrap: 20, metaWrap: 18, live: 24, talks: 0, talk: 0, figure: 98,
+  },
+  quiet: { width: 268, height: 76 },
   // The protected resource is one look at the whole project. Up to this many lines of work, a
   // closed line carries its question and newest figure; past it, every closed line is its name
   // and counts, so that all of them still read at once. Each opens the same way.
-  roomy: 8, brief: { width: 280, height: 76 },
+  roomy: 8, brief: { width: 280, height: 94 },
   // Topological rank column gap (room for labeled flow edges) and vertical sibling gap.
-  wrap: 1760, between: { x: 148, y: 44 },
+  wrap: 1760, between: { x: 148, y: 56 }, quietGap: { x: 20, y: 28 },
   // The room above the first row for a line that builds on one further along, drawn over those between.
   arc: 56,
   head: 58, pad: 20, label: 24, gap: 10, column: 92, indent: 16,
@@ -370,6 +374,164 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   return { items, wires, width: right + S.pad, height: bottom + S.pad };
 }
 
+function visualCharWidth(text: string): number {
+  let total = 0;
+  for (let i = 0; i < text.length; i++) total += text.charCodeAt(i) > 0x2e80 ? 1.85 : 1;
+  return total;
+}
+
+function estimateLineCardSize(
+  layers: WorkLayers,
+  line: WorkNode,
+  frame: Frame | undefined,
+  brief: boolean,
+  hasFigure: boolean,
+  options: LayoutOptions,
+): { width: number; height: number } {
+  if (frame) return { width: frame.width, height: frame.height };
+  if (line.quiet && !line.running) return { ...S.quiet };
+  const claims = layers.claims.filter(c => c.line === line.id);
+  const hasStale = claims.some(c => !!c.trace?.files.some(f => f.later));
+  if (brief) {
+    return {
+      width: S.brief.width,
+      height: S.brief.height + (hasStale ? S.line.stale : 0) + (line.running ? S.line.live : 0),
+    };
+  }
+  const lineInquiry = options.smartFold ? options.inquiry?.byLine.get(line.id) : undefined;
+  const lead = lineInquiry?.lead ?? null;
+  const rawFinding = lineInquiry?.findings[0]?.title ?? claims.find(c => c.kind === 'finding')?.text ?? '';
+  const hasLeadFinding = Boolean(rawFinding && rawFinding !== lead?.title);
+  const hasSaid = !lead && !hasFigure && Boolean(line.said && line.said !== line.title);
+  const wrapsTitle = visualCharWidth(line.title) > 26;
+  const madeCount = lineFiles(layers, line.id).made.length;
+  const talkCount = line.conversations?.length ?? 0;
+  const pivotCount = lineInquiry?.turningPoints.length ?? 0;
+  const metaParts = 1
+    + (pivotCount > 0 || talkCount > 1 ? 1 : 0)
+    + (madeCount > 0 ? 1 : 0)
+    + (claims.length > 0 ? 1 : 0)
+    + (line.failed > 0 ? 1 : 0);
+  let height = S.line.height;
+  if (wrapsTitle) height += S.line.titleWrap;
+  if (lead) height += S.line.lead;
+  if (hasLeadFinding) height += S.line.finding;
+  if (hasSaid) height += S.line.said;
+  if (metaParts >= 3 || line.failed > 0) height += S.line.metaWrap;
+  if (line.running) height += S.line.live;
+  if (hasFigure) height += S.line.figure;
+  if (hasStale) height += S.line.stale;
+  return { width: S.line.width, height };
+}
+
+function layoutDagPositions(
+  main: WorkNode[],
+  mainFlows: Array<{ from: string; to: string }>,
+  sizeOf: (line: WorkNode) => { width: number; height: number },
+): Map<string, { x: number; y: number }> {
+  const parents = new Map<string, string[]>(main.map(l => [l.id, []]));
+  const children = new Map<string, string[]>(main.map(l => [l.id, []]));
+  for (const f of mainFlows) {
+    parents.get(f.to)!.push(f.from);
+    children.get(f.from)!.push(f.to);
+  }
+  const rank = new Map<string, number>();
+  const visiting = new Set<string>();
+  const depthOf = (id: string): number => {
+    if (rank.has(id)) return rank.get(id)!;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    const ps = parents.get(id) ?? [];
+    const r = ps.length ? Math.max(...ps.map(p => depthOf(p) + 1)) : 0;
+    visiting.delete(id);
+    rank.set(id, r);
+    return r;
+  };
+  for (const l of main) depthOf(l.id);
+
+  const maxRank = Math.max(0, ...rank.values());
+  const cols: WorkNode[][] = Array.from({ length: maxRank + 1 }, () => []);
+  for (const l of main) cols[rank.get(l.id) ?? 0]!.push(l);
+  const connected = (id: string) => (parents.get(id)?.length ?? 0) + (children.get(id)?.length ?? 0) > 0;
+  for (const col of cols) {
+    col.sort((a, b) => Number(connected(b.id)) - Number(connected(a.id)) || a.start - b.start);
+  }
+
+  const pos = new Map<string, { x: number; y: number }>();
+  const centerY = new Map<string, number>();
+  let x = 0;
+  for (let r = 0; r < cols.length; r++) {
+    const col = cols[r]!;
+    if (!col.length) continue;
+    const colWidth = Math.max(...col.map(l => sizeOf(l).width));
+    const entries = col.map((line, idx) => {
+      const ps = (parents.get(line.id) ?? []).map(p => centerY.get(p)).filter((v): v is number => v !== undefined);
+      const box = sizeOf(line);
+      const ideal = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length - box.height / 2 : -1;
+      return { line, box, ideal, idx };
+    });
+    if (r > 0) entries.sort((a, b) => (a.ideal < 0 ? 1e9 : a.ideal) - (b.ideal < 0 ? 1e9 : b.ideal) || a.idx - b.idx);
+    let freeY = 0;
+    for (const e of entries) {
+      const yAt = Math.max(freeY, e.ideal >= 0 ? Math.round(e.ideal) : freeY);
+      pos.set(e.line.id, { x, y: yAt });
+      centerY.set(e.line.id, yAt + e.box.height / 2);
+      freeY = yAt + e.box.height + S.between.y;
+    }
+    x += colWidth + S.between.x;
+  }
+  return pos;
+}
+
+// Deterministic final collision-resolution pass guaranteeing that every pair of top-level
+// line/frame items sharing horizontal span satisfies b.top >= a.y + a.height + minGap.
+function resolveTopLevelCollisions(
+  items: Item[],
+  targetIds: ReadonlySet<string>,
+  annotated: ReadonlySet<string> | undefined,
+  minGap: number,
+): { width: number; bottom: number } {
+  const subset = items.filter(i => (i.kind === 'line' || i.kind === 'frame') && targetIds.has(i.id));
+  if (!subset.length) return { width: 0, bottom: 0 };
+  const childrenByFrame = new Map<string, Item[]>();
+  for (const item of items) {
+    if (item.id === item.line || !targetIds.has(item.line)) continue;
+    const list = childrenByFrame.get(item.line) ?? [];
+    list.push(item);
+    childrenByFrame.set(item.line, list);
+  }
+  const topOf = (item: Item) => (item.kind === 'line' && annotated?.has(item.id) ? item.y - noteSpace : item.y);
+  const ordered = [...subset];
+  for (let pass = 0; pass <= ordered.length; pass++) {
+    ordered.sort((a, b) => topOf(a) - topOf(b) || a.x - b.x || a.id.localeCompare(b.id));
+    let moved = false;
+    for (let i = 0; i < ordered.length; i++) {
+      const b = ordered[i]!;
+      let requiredTop = topOf(b);
+      for (let j = 0; j < i; j++) {
+        const a = ordered[j]!;
+        if (a.x >= b.x + b.width || b.x >= a.x + a.width) continue;
+        requiredTop = Math.max(requiredTop, a.y + a.height + minGap);
+      }
+      const dy = requiredTop - topOf(b);
+      if (dy > 0) {
+        b.y += dy;
+        if (b.kind === 'frame') {
+          for (const child of childrenByFrame.get(b.id) ?? []) child.y += dy;
+        }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  let width = 0, bottom = 0;
+  for (const item of subset) {
+    width = Math.max(width, item.x + item.width);
+    bottom = Math.max(bottom, item.y + item.height);
+  }
+  return { width, bottom };
+}
+
 export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, options: LayoutOptions = {}): Scene {
   const root = layers.nodes.get(layers.root)!, all = root.children.map(id => layers.nodes.get(id)!);
   // Read-only is a property of the record, not a reason to hide work in progress.
@@ -381,20 +543,7 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
   const figureOf = (line: WorkNode) => lineFiles(layers, line.id).made.map(f => f.path).reverse().find(p => options.figure?.(p)) ?? null;
   const brief = main.length > S.roomy;
   const wrapWidth = options.wrap ?? S.wrap;
-  const hasStale = (line: WorkNode) => layers.claims.some(c => c.line === line.id && !!c.trace?.files.some(f => f.later));
-  const cardSize = (line: WorkNode) => {
-    const frame = frames.get(line.id);
-    if (frame) return { width: frame.width, height: frame.height };
-    if (line.quiet && !line.running) return { ...S.quiet };
-    if (brief) return { ...S.brief, height: S.brief.height + (hasStale(line) ? S.line.stale : 0) };
-    const fig = !!figureOf(line);
-    const hasLead = !!options.smartFold && !!options.inquiry?.byLine.get(line.id)?.lead;
-    const hasSaid = !fig && (hasLead || (!!line.said && line.said !== line.title));
-    return {
-      width: S.line.width,
-      height: S.line.height + (hasStale(line) ? S.line.stale : 0) + (fig ? S.line.figure + (hasLead ? 24 : 0) : hasSaid ? S.line.said + (hasLead ? 8 : 0) : 0),
-    };
-  };
+  const cardSize = (line: WorkNode) => estimateLineCardSize(layers, line, frames.get(line.id), brief, !!figureOf(line), options);
   const items: Item[] = [], wires: Wire[] = [];
   const size = (line: WorkNode) => {
     const box = cardSize(line);
@@ -408,85 +557,29 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
     if (frame) { for (const item of frame.items) items.push({ ...item, x: item.x + x, y: item.y + y }); wires.push(...frame.wires); }
   };
   const row = (list: WorkNode[], top: number, gap: number, between: number) => {
-    let x = 0, y = top, tall = 0, right = 0;
+    let x = 0, y = top, tall = 0;
     for (const line of list) {
       const box = size(line);
       if (x > 0 && x + box.width > wrapWidth) { x = 0; y += tall + between; tall = 0; }
       place(line, x, y);
-      x += box.width + gap; tall = Math.max(tall, box.height); right = Math.max(right, x - gap);
+      x += box.width + gap; tall = Math.max(tall, box.height);
     }
-    return { width: right, bottom: list.length ? y + tall : top };
   };
 
   const mainIds = new Set(main.map(l => l.id));
   const mainFlows = flows(layers).filter(f => mainIds.has(f.from) && mainIds.has(f.to) && f.from !== f.to);
 
-  let work: { width: number; bottom: number };
   if (mainFlows.length > 0 && main.length > 1) {
-    // Topological longest-path DAG layout: dependencies always flow left -> right across rank columns.
-    const parents = new Map<string, string[]>(main.map(l => [l.id, []]));
-    const children = new Map<string, string[]>(main.map(l => [l.id, []]));
-    for (const f of mainFlows) {
-      parents.get(f.to)!.push(f.from);
-      children.get(f.from)!.push(f.to);
-    }
-    const rank = new Map<string, number>();
-    const visiting = new Set<string>();
-    const depthOf = (id: string): number => {
-      if (rank.has(id)) return rank.get(id)!;
-      if (visiting.has(id)) return 0;
-      visiting.add(id);
-      const ps = parents.get(id) ?? [];
-      const r = ps.length ? Math.max(...ps.map(p => depthOf(p) + 1)) : 0;
-      visiting.delete(id);
-      rank.set(id, r);
-      return r;
-    };
-    for (const l of main) depthOf(l.id);
-
-    const maxRank = Math.max(0, ...rank.values());
-    const cols: WorkNode[][] = Array.from({ length: maxRank + 1 }, () => []);
-    for (const l of main) cols[rank.get(l.id) ?? 0]!.push(l);
-    // Put connected backbone nodes ahead of isolated branches within each rank column.
-    const connected = (id: string) => (parents.get(id)?.length ?? 0) + (children.get(id)?.length ?? 0) > 0;
-    for (const col of cols) {
-      col.sort((a, b) => Number(connected(b.id)) - Number(connected(a.id)) || a.start - b.start);
-    }
-
-    const pos = new Map<string, { x: number; y: number }>();
-    const centerY = new Map<string, number>();
-    let x = 0, maxBottom = 0;
-    for (let r = 0; r < cols.length; r++) {
-      const col = cols[r]!;
-      if (!col.length) continue;
-      const colWidth = Math.max(...col.map(l => size(l).width));
-      // Align each node to the barycenter of its parents in earlier columns when possible.
-      const entries = col.map((line, idx) => {
-        const ps = (parents.get(line.id) ?? []).map(p => centerY.get(p)).filter((v): v is number => v !== undefined);
-        const box = size(line);
-        const ideal = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length - box.height / 2 : -1;
-        return { line, box, ideal, idx };
-      });
-      if (r > 0) entries.sort((a, b) => (a.ideal < 0 ? 1e9 : a.ideal) - (b.ideal < 0 ? 1e9 : b.ideal) || a.idx - b.idx);
-      let freeY = 0;
-      for (const e of entries) {
-        const yAt = Math.max(freeY, e.ideal >= 0 ? Math.round(e.ideal) : freeY);
-        pos.set(e.line.id, { x, y: yAt });
-        centerY.set(e.line.id, yAt + e.box.height / 2);
-        freeY = yAt + e.box.height + S.between.y;
-        maxBottom = Math.max(maxBottom, yAt + e.box.height);
-      }
-      x += colWidth + S.between.x;
-    }
+    const pos = layoutDagPositions(main, mainFlows, size);
     // Emit in original `main` order so callers and tests observe stable node ordering.
     for (const line of main) {
       const p = pos.get(line.id) ?? { x: 0, y: 0 };
       place(line, p.x, p.y);
     }
-    work = { width: Math.max(0, x - S.between.x), bottom: maxBottom };
   } else {
-    work = row(main, 0, S.between.x, S.between.y);
+    row(main, 0, S.between.x, S.between.y);
   }
+  const work = resolveTopLevelCollisions(items, mainIds, options.annotated, S.between.y);
 
   for (const flow of mainFlows)
     wires.push({ id: flow.from + '>' + flow.to, from: flow.from, to: flow.to, kind: 'flow', basis: 'reported', label: flow.paths.length === 1 ? 'builds on 1 file' : 'builds on ' + flow.paths.length + ' files', n: flow.paths.length, paths: flow.paths });
@@ -504,8 +597,10 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
     const typed = quiet.every(l => l.terminal), noneTyped = quiet.every(l => !l.terminal);
     const commands = quiet.some(l => l.conversations?.some(id => id.startsWith('console:'))) ? 'Commands' : 'Typed in a terminal';
     items.push({ id: 'label|quiet', kind: 'label', ref: (typed ? commands : noneTyped ? 'Asked' : 'Asked or typed') + (main.length ? ' without changing a file' : ''), line: '', x: 0, y: top, width: 320, height: S.label });
-    const asked = row(quiet, top + S.label + 4, 16, 16);
-    width = Math.max(width, asked.width); height = asked.bottom;
+    row(quiet, top + S.label + 6, S.quietGap.x, S.quietGap.y);
+    const quietIds = new Set(quiet.map(l => l.id));
+    const asked = resolveTopLevelCollisions(items, quietIds, options.annotated, S.quietGap.y);
+    width = Math.max(width, asked.width); height = Math.max(height, asked.bottom);
   }
   return { items, wires, width, height };
 }

@@ -1,10 +1,172 @@
 import type { HotWorkGraphPorts } from './hot-graph.js';
 import { clipText } from './graph-format.js';
-import { type WorkNode, lineFiles, talksOf, flows } from '../work-layers.js';
+import { type WorkLayers, type WorkNode, lineFiles, talksOf, flows } from '../work-layers.js';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 import { formatCompactPathsLine } from '../project-paths.js';
 import { formatPerspectiveDigestLines } from '../perspective.js';
 import { buildImpactTriage, compactImpactTriage, type CompactTriageOptions, type ImpactTriageReport } from './triage.js';
+import { computeSceneSignals, type CoordinationEvent, type HandoffReceipt, type SceneSignals, type WriteReceipt } from './coordination-store.js';
+import type {
+  GraphCoordinationState,
+  GraphOverviewCoordination,
+  GraphOverviewCoordinationConflict,
+  GraphOverviewCoordinationHandoff,
+} from './graph-read-types.js';
+
+const overviewCoordinationByLayers = new WeakMap<WorkLayers, GraphCoordinationState>();
+const BLOCKED_HANDOFF_STATUSES = new Set<HandoffReceipt['status']>(['busy_held', 'offline', 'claim_expired', 'failed']);
+
+export function attachOverviewCoordination(layers: WorkLayers, state: GraphCoordinationState): void {
+  overviewCoordinationByLayers.set(layers, state);
+}
+
+export function deriveSceneSignals(
+  layers: WorkLayers,
+  events: readonly CoordinationEvent[],
+  contentHashMap: ReadonlyMap<string, string>,
+): SceneSignals {
+  const sessions = new Map<string, { id: string; startMs: number; endMs: number }>();
+  for (const node of layers.nodes.values()) {
+    if (node.level !== 'ask' || !node.conversationId) continue;
+    const prev = sessions.get(node.conversationId);
+    if (!prev) sessions.set(node.conversationId, { id: node.conversationId, startMs: node.start, endMs: node.end });
+    else {
+      prev.startMs = Math.min(prev.startMs, node.start);
+      prev.endMs = Math.max(prev.endMs, node.end);
+    }
+  }
+  const touched = new Map<string, { path: string; sessions: Set<string>; writes: number }>();
+  for (const t of layers.touches) {
+    const sid = layers.nodes.get(t.work)?.conversationId ?? t.work;
+    let row = touched.get(t.path);
+    if (!row) { row = { path: t.path, sessions: new Set(), writes: 0 }; touched.set(t.path, row); }
+    row.sessions.add(sid);
+    if (t.makes) row.writes++;
+  }
+  const rootNode = layers.nodes.get(layers.root);
+  const lineNodes = (rootNode?.children ?? []).map(id => layers.nodes.get(id)).filter((n): n is WorkNode => Boolean(n));
+  const activeLines = lineNodes.filter(l => !l.quiet);
+  const staleClaimCount = layers.claims.filter(c => (c.trace?.files ?? []).some(tf => Boolean(tf.later))).length;
+  const signals = computeSceneSignals({
+    sessions: [...sessions.values()],
+    touchedFiles: [...touched.values()],
+    events,
+    claimCount: layers.claims.length,
+    staleClaimCount,
+    workspaceCount: activeLines.length || lineNodes.length,
+  });
+  return {
+    ...signals,
+    contestedFiles: signals.contestedFiles.map(cf => ({
+      ...cf,
+      latestDigest: cf.latestDigest ?? contentHashMap.get(cf.path) ?? null,
+    })),
+  };
+}
+
+interface CompactCoordOptions {
+  maxContested: number;
+  maxEvents: number;
+  includeReason: boolean;
+}
+
+export function buildCompactOverviewCoordination(
+  state: GraphCoordinationState | undefined,
+  cutoff: number,
+  opts: CompactCoordOptions,
+): GraphOverviewCoordination | undefined {
+  if (!state) return undefined;
+  const { signals, events, truncated } = state;
+  const hasAlert = signals.writeConflicts > 0 || signals.blockedHandoffs > 0 || signals.contestedFiles.length > 0;
+  if (!hasAlert && signals.reroutedHandoffs === 0 && signals.acceptedCasWrites === 0 && signals.recommendedLens === 'lineage') {
+    return undefined;
+  }
+  const visibleEvents = cutoff === Infinity
+    ? events
+    : events.filter(ev => {
+        const ts = Date.parse(ev.at);
+        return !Number.isFinite(ts) || ts <= cutoff;
+      });
+  const recentConflicts: GraphOverviewCoordinationConflict[] = opts.maxEvents > 0
+    ? visibleEvents
+        .filter((ev): ev is WriteReceipt => ev.kind === 'write-conflict')
+        .slice(-opts.maxEvents)
+        .reverse()
+        .map(ev => ({
+          id: ev.id,
+          at: ev.at,
+          path: ev.path,
+          actor: ev.agent ? `${ev.agent} (${ev.principalId})` : ev.principalId,
+          reason: ev.reason,
+          expectedDigest: ev.expectedDigest,
+          actualDigest: ev.actualDigest,
+          ...(ev.lastWriter ? { lastWriter: ev.lastWriter } : {}),
+        }))
+    : [];
+  const recentBlockedHandoffs: GraphOverviewCoordinationHandoff[] = opts.maxEvents > 0
+    ? visibleEvents
+        .filter((ev): ev is HandoffReceipt =>
+          ev.kind === 'handoff'
+          && (BLOCKED_HANDOFF_STATUSES.has(ev.status) || Boolean(ev.reroutedToSessionId || ev.reroutedToConversationId || ev.reroutedToAgent)),
+        )
+        .slice(-opts.maxEvents)
+        .reverse()
+        .map(ev => {
+          const reroutedTo = ev.reroutedToAgent ?? ev.reroutedToConversationId ?? ev.reroutedToSessionId ?? null;
+          return {
+            id: ev.id,
+            at: ev.at,
+            targetAgent: ev.targetAgent,
+            status: ev.status,
+            ...(ev.heldBy ? { heldBy: ev.heldBy } : {}),
+            sourceRef: ev.sourceRef,
+            ...(ev.path ? { path: ev.path } : {}),
+            ...(reroutedTo ? { reroutedTo } : {}),
+          };
+        })
+    : [];
+  return {
+    recommendedLens: signals.recommendedLens,
+    ...(opts.includeReason ? { recommendedReason: clipText(signals.recommendedReason, 140) } : {}),
+    writeConflicts: signals.writeConflicts,
+    acceptedCasWrites: signals.acceptedCasWrites,
+    blockedHandoffs: signals.blockedHandoffs,
+    reroutedHandoffs: signals.reroutedHandoffs,
+    contestedFiles: signals.contestedFiles.slice(0, opts.maxContested),
+    ...(recentConflicts.length ? { recentConflicts } : {}),
+    ...(recentBlockedHandoffs.length ? { recentBlockedHandoffs } : {}),
+    ...(truncated ? { truncated: true } : {}),
+  };
+}
+
+export function formatOverviewCoordinationLines(coord: GraphOverviewCoordination | undefined): string[] {
+  if (!coord || (coord.writeConflicts === 0 && coord.blockedHandoffs === 0 && coord.contestedFiles.length === 0)) {
+    return [];
+  }
+  const lines: string[] = [
+    `Coordination [${coord.recommendedLens}]: conflicts=${coord.writeConflicts} blockedHandoffs=${coord.blockedHandoffs}${coord.reroutedHandoffs ? ` rerouted=${coord.reroutedHandoffs}` : ''} contested=${coord.contestedFiles.length}`,
+  ];
+  if (coord.contestedFiles.length > 0) {
+    const sample = coord.contestedFiles.slice(0, 2)
+      .map(f => `${clipText(f.path, 40)}@${f.latestDigest ? f.latestDigest.slice(0, 12) : 'none'}(w:${f.writes},c:${f.conflicts})`)
+      .join(', ');
+    const more = coord.contestedFiles.length > 2 ? ` (+${coord.contestedFiles.length - 2})` : '';
+    lines.push(`  contested: ${sample}${more}`);
+  }
+  const conflict = coord.recentConflicts?.[0];
+  if (conflict) {
+    const exp = conflict.expectedDigest ? conflict.expectedDigest.slice(0, 8) : 'none';
+    const act = conflict.actualDigest ? conflict.actualDigest.slice(0, 8) : 'missing';
+    lines.push(`  conflict: ${clipText(conflict.path, 40)} (${conflict.reason}) by ${clipText(conflict.actor, 24)} ${exp}->${act}`);
+  }
+  const handoff = coord.recentBlockedHandoffs?.[0];
+  if (handoff) {
+    const held = handoff.heldBy ? ` heldBy=${clipText(handoff.heldBy, 20)}` : '';
+    const reroute = handoff.reroutedTo ? ` -> ${clipText(handoff.reroutedTo, 20)}` : '';
+    lines.push(`  handoff: ${clipText(handoff.targetAgent, 24)} [${handoff.status}]${held}${reroute} (${clipText(handoff.sourceRef, 32)})`);
+  }
+  return lines;
+}
 
 export function readOverview(this: Pick<HotWorkGraphPorts,
     'claimSummary' | 'compactPaths' | 'decodeCursor' | 'encodeCursor' | 'filesTruncated'
@@ -105,6 +267,7 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       stalePaths: sc.staleFiles.slice(0, 3).map(sf => sf.path),
     }));
 
+  const coordinationState = overviewCoordinationByLayers.get(this.layers);
   const buildPayload = (
     linesSlice: ReturnType<typeof buildLine>[],
     maxFlows: number,
@@ -115,10 +278,12 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     maxOpenNotes = 3,
     notePreviewChars = 180,
     triageOpts: CompactTriageOptions = { maxPerBucket: { conflicts: 4, affected: 4, incomplete: 3, intact: 3 }, maxTransitionChars: 88, maxPaths: 2 },
+    coordOpts: CompactCoordOptions = { maxContested: 4, maxEvents: 2, includeReason: true },
   ) => {
     const paths = this.compactPaths();
     const staleItems = makeStaleItems(maxStale, stalePreviewChars);
     const impactTriage = compactImpactTriage(fullTriage, triageOpts);
+    const compactCoordination = buildCompactOverviewCoordination(coordinationState, cutoff, coordOpts);
     const compactNotes = rankedOpenNotes.slice(0, maxOpenNotes).map(n => ({
       annotationId: n.annotationId,
       handedOff: n.handedOff,
@@ -157,6 +322,9 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     const tc = impactTriage.counts;
     if (tc.conflicts + tc.affected + tc.incomplete + tc.intact > 0) {
       topoLines.push(`Triage: conflicts=${tc.conflicts} affected=${tc.affected} incomplete=${tc.incomplete} intact=${tc.intact}`);
+    }
+    for (const cLine of formatOverviewCoordinationLines(compactCoordination)) {
+      topoLines.push(cLine);
     }
     if (this.filesTruncated) {
       const dirsPart = this.truncatedDirs.length ? ` (${this.truncatedDirs.slice(0, 6).join(', ')})` : '';
@@ -241,6 +409,7 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       ...(notesIndex ? { notesIndex } : {}),
       counts,
       impactTriage,
+      ...(compactCoordination ? { coordination: compactCoordination } : {}),
       ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.slice(0, 4) } : {}),
       ...(compactNotes.length ? { openNotes: compactNotes } : {}),
       ...(compactPerspective ? { perspective: compactPerspective } : {}),
@@ -270,28 +439,34 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
   const triageTier3: CompactTriageOptions = { maxPerBucket: { conflicts: 1, affected: 1, incomplete: 1, intact: 0 }, maxTransitionChars: 36, maxPaths: 1 };
   const triageCountsOnly: CompactTriageOptions = { maxPerBucket: 0, maxTransitionChars: 0, maxPaths: 0 };
 
-  let payload = buildPayload(candidateLines, 6, 8, 5, 96, true, 3, 180, triageTier0);
+  const coordTier0: CompactCoordOptions = { maxContested: 4, maxEvents: 2, includeReason: true };
+  const coordTier1: CompactCoordOptions = { maxContested: 3, maxEvents: 2, includeReason: true };
+  const coordTier2: CompactCoordOptions = { maxContested: 2, maxEvents: 1, includeReason: false };
+  const coordTier3: CompactCoordOptions = { maxContested: 1, maxEvents: 1, includeReason: false };
+  const coordTierMin: CompactCoordOptions = { maxContested: 0, maxEvents: 0, includeReason: false };
+
+  let payload = buildPayload(candidateLines, 6, 8, 5, 96, true, 3, 180, triageTier0, coordTier0);
   if (!explicitLimit && Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
     // Tighten secondary sections first so all active work lines still fit on page 1 when possible.
-    payload = buildPayload(candidateLines, 4, 5, 5, 64, false, 2, 120, triageTier1);
+    payload = buildPayload(candidateLines, 4, 5, 5, 64, false, 2, 120, triageTier1, coordTier1);
     if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
-      payload = buildPayload(candidateLines, 2, 3, 5, 48, false, 1, 96, triageTier2);
+      payload = buildPayload(candidateLines, 2, 3, 5, 48, false, 1, 96, triageTier2, coordTier2);
     }
     if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES && candidateLines.length > 1) {
       let lo = 1, hi = candidateLines.length;
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
-        const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false, 1, 96, triageTier2);
+        const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false, 1, 96, triageTier2, coordTier2);
         if (Buffer.byteLength(JSON.stringify(trial)) <= OVERVIEW_MAX_BYTES) lo = mid;
         else hi = mid - 1;
       }
-      payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false, 1, 96, triageTier2);
+      payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false, 1, 96, triageTier2, coordTier2);
     }
     if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
       const keptLines = (payload.lines as ReturnType<typeof buildLine>[]).slice(0, 1);
-      payload = buildPayload(keptLines, 1, 2, 5, 40, false, 1, 64, triageTier3);
+      payload = buildPayload(keptLines, 1, 2, 5, 40, false, 1, 64, triageTier3, coordTier3);
       if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
-        payload = buildPayload(keptLines, 0, 1, 5, 32, false, 0, 48, triageCountsOnly);
+        payload = buildPayload(keptLines, 0, 1, 5, 32, false, 0, 48, triageCountsOnly, coordTierMin);
       }
     }
   }

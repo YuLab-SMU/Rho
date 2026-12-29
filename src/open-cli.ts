@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { RhoClient } from './client.js';
 import { defaultProjectsDirectory, defaultStateDirectory } from './agent-connect.js';
 import { connection, holds, lockRecord, openInBrowser, processAlive, rhoCommand, startInBackground, warnIfStaleService } from './background.js';
+import { checkServiceBuildFreshness } from './build-stamp.js';
 import { findProject, grantReply } from './connect-cli.js';
 import { running } from './running.js';
 
@@ -250,16 +251,53 @@ export async function openCli(args: string[]): Promise<number> {
   const url = `${client.connection.url}/#project=${project.id}`;
   const browser = values['no-browser'] ? { opened: false, note: 'No browser was opened (--no-browser).' } : await openInBrowser(url);
   const log = path.join(state, 'rho.log');
+  const [connInfo, lockInfo] = await Promise.all([connection(state), lockRecord(state)]);
+  const freshness = await checkServiceBuildFreshness(state, connInfo, lockInfo);
+  const serviceInfo = {
+    reused: !started,
+    pid: freshness.runningPid ?? null,
+    version: freshness.runningVersion ?? freshness.currentVersion,
+    buildId: freshness.runningBuildId ?? null,
+    gitCommit: freshness.runningGitCommit ?? null,
+    pluginsCommit: freshness.runningPluginsCommit ?? null,
+    origin: freshness.runningOrigin ?? null,
+    packageRoot: freshness.runningPackageRoot ?? null,
+    staleBuild: freshness.staleBuild,
+    originMismatch: freshness.originMismatch,
+    currentVersion: freshness.currentVersion,
+    currentBuildId: freshness.currentBuildId,
+    currentGitCommit: freshness.currentGitCommit,
+    currentPluginsCommit: freshness.currentPluginsCommit,
+    currentOrigin: freshness.currentOrigin,
+    currentPackageRoot: freshness.currentPackageRoot,
+  };
   if (values.json) {
-    process.stdout.write(JSON.stringify({ open: { url, projectId: project.id, folder: project.root, ...(remoteInfo ? { remote: remoteInfo } : {}), state, started, browser } }) + '\n');
+    process.stdout.write(JSON.stringify({ open: { url, projectId: project.id, folder: project.root, ...(remoteInfo ? { remote: remoteInfo } : {}), state, started, service: serviceInfo, browser } }) + '\n');
     return 0;
   }
   const name = path.basename(project.root);
+  const serviceLabel = [
+    `v${serviceInfo.version}`,
+    serviceInfo.origin ?? 'unknown-origin',
+    serviceInfo.buildId ? `build ${serviceInfo.buildId}` : null,
+    serviceInfo.gitCommit ? `commit ${serviceInfo.gitCommit}` : null,
+    serviceInfo.pid ? `pid ${serviceInfo.pid}` : null,
+  ].filter(Boolean).join(', ');
+  const mismatchLines = !started && (serviceInfo.staleBuild || serviceInfo.originMismatch)
+    ? [
+        '',
+        `NOTICE: Reused an existing Rho service (${serviceLabel}) rather than this CLI installation (${serviceInfo.currentOrigin}, build ${serviceInfo.currentBuildId}${serviceInfo.currentGitCommit ? `, commit ${serviceInfo.currentGitCommit}` : ''}).`,
+        `To verify this build without disturbing the existing service, start an isolated test service with a separate --state-dir and RHO_RUNNING_DIR.`,
+      ]
+    : [];
   process.stdout.write([
     sshTarget
       ? `Rho is open on remote target ${sshTarget.uri} (place "${sshTarget.placeId}", local workspace ${project.root}).`
       : `Rho is open on ${JSON.stringify(name)} (${project.root}).`,
-    started ? `Rho was not running, so it was started in the background (state ${state}, log ${log}).` : `Rho was already running (state ${state}).`,
+    started
+      ? `Rho was not running, so it was started in the background (${serviceLabel}; state ${state}, log ${log}).`
+      : `Rho was already running (${serviceLabel}; state ${state}).`,
+    ...mismatchLines,
     '',
     'Its page for this folder, in the browser on this machine:',
     `  ${url}`,
@@ -475,7 +513,11 @@ export async function toolCli(args: string[]): Promise<number> {
   const resolveTotalBytesBudget = 256 * 1024;
 
   const version = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8')).version as string;
-  const child = spawn(process.execPath, [fileURLToPath(new URL('./cli.js', import.meta.url)), '--mcp', file], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./cli.js', import.meta.url)), '--mcp', file], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: { ...process.env, RHO_MCP_TRANSPORT: 'cli-oneshot' },
+  });
   let errors = '';
   child.stderr.setEncoding('utf8').on('data', chunk => { errors = (errors + chunk).slice(-4000); });
   const send = (message: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');

@@ -99,6 +99,18 @@ export function ProjectNavigation({
     for (const [p, set] of byPath) if (set.size > 1) counts.set(p, set.size);
     return counts;
   }, [snapshot?.resources]);
+  const touchedFiles = useMemo(() => {
+    const map = new Map<string, { verb: string; live: boolean; agentName: string }>();
+    for (const agent of workspaces.studioAgents ?? []) {
+      for (const f of agent.files) {
+        const prev = map.get(f.path);
+        if (!prev || (f.live && !prev.live)) {
+          map.set(f.path, { verb: f.verb, live: f.live, agentName: agent.name });
+        }
+      }
+    }
+    return map;
+  }, [workspaces.studioAgents]);
   const hasAnyFiles = filePlan.totalGrouped > 0 || (filesCount !== null && filesCount > 0);
   function isRowOpen(row: string, defaultOpen: boolean) {
     if (foldPrefs.open.includes(row)) return true;
@@ -162,6 +174,7 @@ export function ProjectNavigation({
                   label={sourceLabels[filePlan.flattenSingleGroup]}
                   items={sources[filePlan.flattenSingleGroup]}
                   versionCounts={versionCounts}
+                  touchedFiles={touchedFiles}
                   partial={partial}
                   current={current}
                   rootInline
@@ -187,7 +200,7 @@ export function ProjectNavigation({
                             <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>
                           </button>
                         </div>
-                        {open && <SourceFiles id={'nav-files-' + kind} kind={kind} label={label} items={items} versionCounts={versionCounts} partial={partial} current={current} onFile={item => onFile(kind, item)} onAll={() => onSources(kind)} />}
+                        {open && <SourceFiles id={'nav-files-' + kind} kind={kind} label={label} items={items} versionCounts={versionCounts} touchedFiles={touchedFiles} partial={partial} current={current} onFile={item => onFile(kind, item)} onAll={() => onSources(kind)} />}
                       </div>
                     );
                   })}

@@ -280,7 +280,24 @@ export const nodeSchema = { oneOf: [
   { ...viewSchema, properties: { ...viewSchema.properties, kind: { const: 'view' } }, required: [...viewSchema.required, 'kind'] }
 ] };
 export const compositionReceiptSchema = obj({ changeId: identity, author: text, version: positive, requestDigest: digest, at: timestamp, kind: { enum: ['apply', 'undo', 'protect', 'delete'] } });
-const historyEntry = obj({ version: positive, snapshot: obj({ rootId: identity, nodes: { type: 'array', items: nodeSchema, maxItems: 256 }, deleted: { type: 'boolean' } }, ['rootId', 'nodes']) }, ['version', 'snapshot']);
+const historyEntry = obj({
+  version: positive,
+  snapshot: obj({
+    rootId: identity,
+    nodes: { type: 'array', items: nodeSchema, maxItems: 256 },
+    deleted: { type: 'boolean' },
+    title: { type: 'string', maxLength: 120 },
+    purpose: { type: 'string', maxLength: 240 },
+    linkedSessionId: identity,
+    linkedTaskId: identity,
+  }, ['rootId', 'nodes']),
+}, ['version', 'snapshot']);
+const compositionCollaboratorSchema = obj({
+  principal: text,
+  role: { enum: ['creator', 'collaborator'] },
+  firstAt: timestamp,
+  lastAt: timestamp,
+}, ['principal', 'role', 'firstAt', 'lastAt']);
 export const witnessSchema = { ...obj({
   witnessId: digest, projectId: identity, taskId: identity, compositionId: identity, compositionVersion: positive,
   sourceEvent: { type: 'object', additionalProperties: true }, policyRef: digest,
@@ -290,6 +307,13 @@ export const witnessSchema = { ...obj({
 }, ['witnessId', 'projectId', 'taskId', 'compositionId', 'compositionVersion', 'views']) };
 export const structuredCompositionSchema = { ...obj({
   format: { const: 'rho.composition/1' }, compositionId: identity, rootId: identity, deleted: { type: 'boolean' },
+  title: { type: 'string', maxLength: 120 },
+  purpose: { type: 'string', maxLength: 240 },
+  linkedSessionId: identity,
+  linkedTaskId: identity,
+  createdBy: text,
+  createdAt: timestamp,
+  collaborators: { type: 'array', items: compositionCollaboratorSchema, maxItems: 32 },
   nodes: { type: 'array', items: nodeSchema, maxItems: 256 },
   views: { type: 'array', items: viewSchema, maxItems: 32 },
   availability: { type: 'object', additionalProperties: availabilitySchema },
@@ -303,7 +327,7 @@ export const structuredCompositionSchema = { ...obj({
 // A committed layout always records these facts; the witness fields are added only
 // when the task has a routed presenter.
 }, ['format', 'compositionId', 'rootId', 'nodes', 'views', 'availability', 'version', 'author', 'acknowledgedAt', 'history', 'receipts', 'retainedFromVersion', 'undoRetainedFromVersion', 'receipt']) };
-export const legacyCompositionSchema = obj({ compositionId: identity, version: positive, views: { type: 'array', items: viewSchema, maxItems: 32 }, layout: { type: 'object' }, availability: { type: 'object' }, acknowledgedAt: timestamp }, ['compositionId', 'version', 'views']);
+export const legacyCompositionSchema = obj({ compositionId: identity, version: positive, title: { type: 'string', minLength: 1, maxLength: 120 }, views: { type: 'array', items: viewSchema, maxItems: 32 }, layout: { type: 'object' }, availability: { type: 'object' }, acknowledgedAt: timestamp }, ['compositionId', 'version', 'views']);
 
 // --- Workspace archive ------------------------------------------------------
 export const workspaceSaveSchema = { ...obj({
