@@ -9,7 +9,7 @@ import { RhoService } from '../dist/server.js';
 import { RhoClient } from '../dist/client.js';
 import { launchCaptureBrowser } from '../dist/capture/browser.js';
 
-async function studio(t, prepare) {
+async function studio(t, prepare, view = 'Variables') {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-studio-')));
   const local = path.join(root, 'project');
   let browser, service;
@@ -29,8 +29,8 @@ async function studio(t, prepare) {
   const agent = new RhoClient(await service.agentConnection(projectId, 'codex', connection,
     ['kernel.read', 'kernel.run'], undefined, undefined, { label: 'Codex' }));
   const nodes = [
-    { id: 'layout', kind: 'group', children: ['vars'] },
-    { id: 'vars', kind: 'view', component: 'rho.variables', version: '1', bindings: {}, props: { title: 'Variables' } },
+    { id: 'layout', kind: 'group', children: ['initial'] },
+    { id: 'initial', kind: 'view', component: 'rho.' + view.toLowerCase(), version: '1', bindings: {}, props: { title: view } },
   ];
   await call('composition.apply', { compositionId: 'workspace', expectedVersion: 0, changeId: 'open',
     operations: [{ op: 'replace', rootId: 'layout', nodes }] });
@@ -39,13 +39,34 @@ async function studio(t, prepare) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(15000);
-  const open = () => page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+  const open = async () => {
+    await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+    // The sidebar can appear before the workspace accepts file opens.
+    if (view === 'Variables') await page.getByText(/No live session\. Values show here/).first().waitFor();
+  };
   const button = name => page.getByRole('button', { name, exact: true });
   const capture = async name => {
     if (process.env.RHO_SCREENSHOT_DIR) await page.screenshot({ path: path.join(process.env.RHO_SCREENSHOT_DIR, name + '.png') });
   };
   return { call, agent, connection, projectId, page, open, button, capture, errors };
 }
+
+test('Windows Studio keeps a missing local R selection explicit and the cell unrun', {
+  skip: process.platform !== 'win32' || process.arch !== 'x64',
+}, async t => {
+  const { call, page, open, errors } = await studio(t, root => ({
+    rscript: path.join(root, 'missing-Rscript.exe'), keepSessions: true,
+  }), 'Notebook');
+  await open();
+  await page.locator('.nb-composer .cm-content:visible, .nb-composer textarea:visible').first().click();
+  await page.keyboard.insertText('x <- 1 + 1');
+  await page.keyboard.press('Shift+Enter');
+  await page.getByText(/Local R could not start.*missing-Rscript.exe.*--rscript.*RHO_RSCRIPT/).first().waitFor();
+  const { cells, sessions } = await call('kernel.read');
+  assert.deepEqual(cells.map(c => c.state), ['not-run']);
+  assert.deepEqual(sessions.map(s => [s.place, s.ending, s.variables]), [[null, 'not-started', []]]);
+  assert.deepEqual(errors, []);
+});
 
 // Use the real R and Python runners. Only the Hoploom transport is replaced.
 test('server scripts, new session defaults and shared notebook variables have distinct targets', { skip: process.platform === 'win32' }, async t => {

@@ -1,12 +1,56 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient } from './checked-client.mjs';
 import { CoreBridge } from '../dist/bridge.js';
+import { runtime } from '../dist/runtime.js';
+
+test('Windows resolves R from explicit settings, PATH, then registered installations', {
+  skip: process.platform !== 'win32' || process.arch !== 'x64',
+}, async t => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-r-'));
+  const saved = { PATH: process.env.PATH, RHO_RSCRIPT: process.env.RHO_RSCRIPT };
+  t.after(async () => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const registered = path.join(root, 'R 测试');
+  const launcher = path.join(registered, 'bin', 'Rscript.exe');
+  const onPath = path.join(root, 'Rscript.exe');
+  await fs.mkdir(path.dirname(launcher), { recursive: true });
+  await fs.writeFile(launcher, '');
+  await fs.writeFile(onPath, '');
+  let blocked = false;
+  const probe = t.mock.method(childProcess, 'execFile', (file, args, options, done) => {
+    assert.equal(path.basename(file), 'powershell.exe');
+    assert.equal(options.windowsHide, true);
+    assert.ok(args.includes('-NoProfile'));
+    done(blocked ? new Error('blocked') : null, ['.', path.join(root, 'stale'), registered].join('\r\n'));
+  });
+  syncBuiltinESMExports();
+  process.env.PATH = root;
+  process.env.RHO_RSCRIPT = path.join(root, 'missing-env.exe');
+  const selected = path.join(root, 'missing-cli.exe');
+  assert.equal((await runtime(undefined, selected)).rscript, selected);
+  assert.equal((await runtime()).rscript, process.env.RHO_RSCRIPT);
+  delete process.env.RHO_RSCRIPT;
+  assert.equal((await runtime()).rscript, await fs.realpath(onPath));
+  assert.equal(probe.mock.callCount(), 0);
+  process.env.PATH = '';
+  assert.equal((await runtime()).rscript, launcher);
+  blocked = true;
+  assert.equal((await runtime()).rscript, 'Rscript');
+});
 
 test('default runtime works without Core; a bad explicit selection still fails', () => {
   const env = { ...process.env, PATH: '', RHO_CORE_BINARY: '', RHO_RSCRIPT: '' };

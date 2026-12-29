@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants } from 'node:fs';
 import { createRequire } from 'node:module';
+import { execFile } from 'node:child_process';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
 
 async function platformBinary(platform: string, artifact: { package: string; version: string }) {
@@ -34,6 +35,31 @@ export async function executable(name: string, selected?: string) {
   }
   requireThat(false, 'unavailable', 'Required executable is unavailable. Select its absolute path.', { executable: name });
 }
+// R's Windows installer records the selected installation without necessarily
+// changing PATH. Ask only for those defaults, never scan projects or pick the
+// newest version by directory name. A missing/blocked probe leaves R optional.
+async function registeredRscript() {
+  if (process.platform !== 'win32' || process.arch !== 'x64') return;
+  const shell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = String.raw`
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+foreach ($hive in 'HKEY_CURRENT_USER','HKEY_LOCAL_MACHINE') {
+  foreach ($key in 'R64','R') {
+    [Microsoft.Win32.Registry]::GetValue("$hive\Software\R-core\$key", 'InstallPath', $null)
+  }
+}`;
+  const roots = await new Promise<string>(resolve => {
+    execFile(shell, ['-NoProfile', '-NonInteractive', '-Command', script],
+      { windowsHide: true, timeout: 3000, maxBuffer: 16 * 1024 },
+      (error, stdout) => resolve(error ? '' : stdout));
+  });
+  for (const root of roots.split(/\r?\n/)) {
+    if (!/^[A-Za-z]:[\\/]/.test(root)) continue;
+    const file = path.join(root, 'bin', 'Rscript.exe');
+    if (await fs.stat(file).then(s => s.isFile(), () => false)) return file;
+  }
+}
+
 export async function runtime(core?: string, rscript?: string) {
   let bundled: string | undefined;
   if (!core && !process.env.RHO_CORE_BINARY) {
@@ -60,7 +86,7 @@ export async function runtime(core?: string, rscript?: string) {
     if (!(e instanceof Fault && e.kind === 'unavailable')) throw e;
     // The service and document APIs remain usable without scientific R. The
     // selected action probe reports unknown; it must not start a Host.
-    selectedRscript = selection ? path.resolve(selection) : 'Rscript';
+    selectedRscript = selection ? path.resolve(selection) : await registeredRscript() ?? 'Rscript';
   }
   // Core is optional for native Agent work. An explicitly selected or bundled
   // artifact must still be valid; absence from PATH does not block the workspace.

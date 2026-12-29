@@ -148,6 +148,15 @@ prints the granted tools' input schemas. Work done this way is the Agent session
 `--port`, `--rscript`, `--core`, `--plugins` and `--limits` are explicit
 operator selections; `RHO_RSCRIPT`, `RHO_CORE_BINARY` and `RHO_PYTHON` select
 equivalent runtimes. A Core override is outside bundled digest verification.
+
+On Windows x64, local R selection follows `--rscript`, `RHO_RSCRIPT`, then
+`PATH`. An explicit path stays selected even if it is missing. If no path
+was set or found, a hidden PowerShell process reads the current user's
+and then the machine's R installer keys (`R64` before `R`). Rho checks
+`bin/Rscript.exe` under each registered installation. If the query fails,
+exceeds three seconds or returns over 16 KiB, Rho discards its output and
+can still start without local R. A local Notebook session also needs `jsonlite`.
+
 A source checkout has no bundled Core. The npm launcher resolves
 `@rho-workspace/core-PLATFORM` and checks the name, version, operating system,
 architecture and binary digest before startup. Offline archives keep the same
