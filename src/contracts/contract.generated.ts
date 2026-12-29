@@ -3004,13 +3004,66 @@ export interface RhoSharedFigure {
  * via the `definition` "RhoSharedPanelSelection".
  */
 export interface RhoSharedPanelSelection {
+  attachedFilter?: string;
+  currentFilter?: string;
+  denominator?: {
+    attachedFilter?: string;
+    currentDenominatorLabel?: string;
+    currentFilter?: string;
+    currentFilteredCount?: number;
+    /**
+     * @maxItems 32
+     */
+    currentMetricSet?: string[];
+    currentTotalCount?: number;
+    denominatorLabel?: string;
+    filteredCount?: number;
+    /**
+     * @maxItems 32
+     */
+    metricSet?: string[];
+    selectedCount: number;
+    totalCount: number;
+  };
+  denominatorLabel?: string;
   filter?: string;
+  filteredCount?: number;
   /**
    * @minItems 1
    * @maxItems 64
    */
   items: string[];
+  /**
+   * @maxItems 32
+   */
+  metricSet?: string[];
+  pageLabel?: string;
   path: string;
+  reportedVersion?: string;
+  selectedCount?: number;
+  /**
+   * @maxItems 17
+   */
+  sourceDigests?: {
+    capturedVersion?: string;
+    currentSha256?: string;
+    hostSha256?: string;
+    path: string;
+    resourceId?: string;
+    resourceVersion?: string;
+    status: 'verified' | 'changed-since-capture' | 'missing-on-disk' | 'historical-unavailable';
+  }[];
+  /**
+   * @maxItems 16
+   */
+  sources?: {
+    capturedVersion?: string;
+    pageLabel?: string;
+    path: string;
+    reportedVersion?: string;
+    resourceId?: string;
+  }[];
+  totalCount?: number;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema

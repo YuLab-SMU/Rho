@@ -4178,14 +4178,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_2b4e35ad": {
+    "decideOutput_0ed0fa6d": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_d253e3e1"
+          "$ref": "shared.json#/definitions/turn_f9a54192"
         }
       },
       "required": [
@@ -8357,12 +8357,92 @@
         "processes"
       ]
     },
-    "panelSelection_384ed16e": {
+    "panelSelection_dce58d1e": {
       "additionalProperties": false,
       "properties": {
+        "attachedFilter": {
+          "maxLength": 240,
+          "type": "string"
+        },
+        "currentFilter": {
+          "maxLength": 240,
+          "type": "string"
+        },
+        "denominator": {
+          "additionalProperties": false,
+          "properties": {
+            "attachedFilter": {
+              "maxLength": 240,
+              "type": "string"
+            },
+            "currentDenominatorLabel": {
+              "maxLength": 240,
+              "type": "string"
+            },
+            "currentFilter": {
+              "maxLength": 240,
+              "type": "string"
+            },
+            "currentFilteredCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "currentMetricSet": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            "currentTotalCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "denominatorLabel": {
+              "maxLength": 240,
+              "type": "string"
+            },
+            "filteredCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "metricSet": {
+              "items": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            "selectedCount": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "totalCount": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "totalCount",
+            "selectedCount"
+          ],
+          "type": "object"
+        },
+        "denominatorLabel": {
+          "maxLength": 240,
+          "type": "string"
+        },
         "filter": {
           "maxLength": 240,
           "type": "string"
+        },
+        "filteredCount": {
+          "minimum": 0,
+          "type": "integer"
         },
         "items": {
           "items": {
@@ -8374,10 +8454,119 @@
           "minItems": 1,
           "type": "array"
         },
+        "metricSet": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "pageLabel": {
+          "maxLength": 240,
+          "type": "string"
+        },
         "path": {
           "maxLength": 1024,
           "minLength": 1,
           "type": "string"
+        },
+        "reportedVersion": {
+          "maxLength": 240,
+          "type": "string"
+        },
+        "selectedCount": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sourceDigests": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "capturedVersion": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "currentSha256": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "hostSha256": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "path": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              "resourceId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              "resourceVersion": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "verified",
+                  "changed-since-capture",
+                  "missing-on-disk",
+                  "historical-unavailable"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "status"
+            ],
+            "type": "object"
+          },
+          "maxItems": 17,
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "capturedVersion": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "pageLabel": {
+                "maxLength": 240,
+                "type": "string"
+              },
+              "path": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              "reportedVersion": {
+                "maxLength": 240,
+                "type": "string"
+              },
+              "resourceId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "type": "object"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "totalCount": {
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -13026,7 +13215,7 @@
       ],
       "type": "object"
     },
-    "turn_d253e3e1": {
+    "turn_f9a54192": {
       "additionalProperties": true,
       "properties": {
         "by": {
@@ -14071,7 +14260,7 @@
               "type": "string"
             },
             "panelSelection": {
-              "$ref": "shared.json#/definitions/panelSelection_384ed16e"
+              "$ref": "shared.json#/definitions/panelSelection_dce58d1e"
             },
             "path": {
               "maxLength": 1024,
@@ -14257,7 +14446,7 @@
         }
       ]
     },
-    "uiContext_ec3df741": {
+    "uiContext_d24ab312": {
       "additionalProperties": false,
       "properties": {
         "compositionId": {
@@ -14281,7 +14470,7 @@
           "type": "string"
         },
         "panelSelection": {
-          "$ref": "shared.json#/definitions/panelSelection_384ed16e"
+          "$ref": "shared.json#/definitions/panelSelection_dce58d1e"
         },
         "path": {
           "maxLength": 1024,

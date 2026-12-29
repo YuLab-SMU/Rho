@@ -4014,4 +4014,14 @@ export const zhCN = {
   "Requested page {0} exceeds this PDF's {1} pages. Printed or journal page numbers may differ from the PDF's physical page order — use page navigation to inspect the full document.": "请求的第 {0} 页超出了该 PDF 的总页数（共 {1} 页）。期刊或印刷页码可能与 PDF 物理页序不一致，请使用下方页码导航查阅完整文档。",
   "Go to page": "跳转到页码",
   "Go": "跳转",
+  // --- WP-13 ---
+  "Focused {0} / {1} columns": "已聚焦 {0} / {1} 列",
+  "Show all columns": "恢复全部列",
+  "Selection has {0} items, exceeding the {1}-item limit. Keep your current draft and narrow the selection.": "当前已选 {0} 项，超出最多 {1} 项的限制。已保留原草稿，请缩小选择范围。",
+  "Selected item exceeds the {0}-character limit. Keep your current draft and narrow the selection.": "所选项内容超出 {0} 字符限制。已保留原草稿，请缩短或缩小选择范围。",
+  "Selection filter exceeds the {0}-character limit. Keep your current draft and shorten the filter.": "筛选条件超出 {0} 字符限制。已保留原草稿，请缩短筛选条件。",
+  "Selection exceeds 8 KiB including source digests. Keep your current draft and narrow the selection.": "包含来源摘要在内的选择内容超出 8 KiB 上限。已保留原草稿，请缩小选择范围。",
+  "Source changed since capture ({0} → {1}).": "来源文件在捕获后已变更（{0} → {1}）。",
+  "Earlier captured version is no longer available on disk or in retained snapshots.": "早期捕获版本已不在磁盘或留存快照中。",
+  "Attached selection ({0}) differs from the current view ({1}).": "已附草稿选择口径（{0}）与当前视图（{1}）不一致。",
 };

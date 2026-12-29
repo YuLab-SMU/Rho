@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parseExactNumeric } from '@rho-workspace/plugin-contracts/numeric';
 import { analyzeScript, declaredFiles } from './script-io.js';
 import { Language, Parser, type Node as SyntaxNode } from 'web-tree-sitter';
 import { projectPath, type PathScope } from '../work-graph.js';
@@ -645,32 +646,299 @@ export async function parseScriptAstLineage(
   return { contentSha256, language, staticReads, staticWrites };
 }
 
-// A single top-level literal is a declaration only. Reject nested assignments,
-// overrides, dynamic expressions and incomplete syntax instead of guessing a value.
-export async function declaredRFilter(code: string): Promise<string | null> {
-  const syntax = await grammar('r');
+export type StaticLiteralValueKind = 'string' | 'number' | 'boolean';
+
+export type StaticLiteralParamEntry =
+  | { status: 'literal'; name: string; value: string; raw: string; valueKind: StaticLiteralValueKind; line: number }
+  | { status: 'dynamic' | 'reassigned'; name: string; reason: string; line: number };
+
+export interface StaticLiteralParamsResult {
+  language: 'r' | 'python';
+  parseError: boolean;
+  parseErrorReason?: string;
+  params: Record<string, StaticLiteralParamEntry>;
+}
+
+const MAX_STATIC_LITERAL_LENGTH = 256;
+
+function recordStaticParam(params: Record<string, StaticLiteralParamEntry>, entry: StaticLiteralParamEntry): void {
+  if (Object.prototype.hasOwnProperty.call(params, entry.name)) {
+    const reason = entry.status === 'dynamic'
+      ? entry.reason
+      : `Parameter "${entry.name}" is assigned more than once; static single-constant value is indeterminate.`;
+    params[entry.name] = { status: 'reassigned', name: entry.name, reason, line: entry.line };
+    return;
+  }
+  params[entry.name] = entry;
+}
+
+const markDynamic = (params: Record<string, StaticLiteralParamEntry>, name: string, line: number, reason: string) =>
+  recordStaticParam(params, { status: 'dynamic', name, line, reason });
+
+function unwrapParens(node: SyntaxNode | null, maxDepth = 4): SyntaxNode | null {
+  let cur = node;
+  for (let d = 0; cur && cur.type === 'parenthesized_expression' && cur.namedChildCount === 1 && d < maxDepth; d++) {
+    cur = cur.namedChild(0);
+  }
+  return cur;
+}
+
+function parseNumericAstNode(node: SyntaxNode, lang: 'r' | 'python', signPrefix = ''): { value: string; raw: string; valueKind: 'number' } | null {
+  const raw = node.text.trim();
+  if (lang === 'r' ? /^0[xX]/.test(raw) : /^0[xXoObB]|[jJ]$/.test(raw)) return null;
+  const cleaned = signPrefix + (lang === 'r'
+    ? (node.type === 'integer' && raw.endsWith('L') ? raw.slice(0, -1) : raw)
+    : raw.replace(/_/g, ''));
+  return parseExactNumeric(cleaned).kind === 'number' ? { value: cleaned, raw: signPrefix + node.text, valueKind: 'number' } : null;
+}
+
+function extractRLiteral(rawNode: SyntaxNode | null): { value: string; raw: string; valueKind: StaticLiteralValueKind } | null {
+  const node = unwrapParens(rawNode);
+  if (!node) return null;
+  if (node.type === 'string') {
+    const text = unquoteStringNode(node);
+    return text !== null && text.length <= MAX_STATIC_LITERAL_LENGTH && !/[\r\n]/.test(text)
+      ? { value: text, raw: node.text, valueKind: 'string' } : null;
+  }
+  if (node.type === 'true' || node.type === 'false') return { value: node.type, raw: node.text, valueKind: 'boolean' };
+  if (node.type === 'integer' || node.type === 'float') return parseNumericAstNode(node, 'r');
+  if (node.type === 'unary_operator') {
+    const op = node.children.find(c => !c.isNamed)?.text ?? '';
+    const rhs = node.childForFieldName('rhs') ?? node.namedChild(0);
+    if ((op === '+' || op === '-') && rhs && (rhs.type === 'integer' || rhs.type === 'float')) {
+      const parsed = parseNumericAstNode(rhs, 'r', op);
+      return parsed ? { ...parsed, raw: node.text } : null;
+    }
+  }
+  return null;
+}
+
+function rootTargetIdentifier(node: SyntaxNode | null, lang: 'r' | 'python'): string | null {
+  let cur = node;
+  for (let depth = 0; cur && depth < 8; depth++) {
+    if (cur.type === 'identifier') return cur.text;
+    if (lang === 'r') {
+      if (cur.type === 'subset' || cur.type === 'subset2') cur = cur.childForFieldName('function') ?? cur.namedChild(0);
+      else if (cur.type === 'extract_operator') cur = cur.childForFieldName('lhs') ?? cur.namedChild(0);
+      else return null;
+    } else {
+      if (cur.type === 'subscript') cur = cur.childForFieldName('value');
+      else if (cur.type === 'attribute') cur = cur.childForFieldName('object');
+      else return null;
+    }
+  }
+  return null;
+}
+
+function extractRStaticParams(root: SyntaxNode): Record<string, StaticLiteralParamEntry> {
+  const params: Record<string, StaticLiteralParamEntry> = {};
+  const walk = (node: SyntaxNode, inNestedScope: boolean): void => {
+    const line = node.startPosition.row + 1;
+    if (node.type === 'binary_operator') {
+      const lhs = node.childForFieldName('lhs'), rhs = node.childForFieldName('rhs');
+      const op = node.children.find(c => !c.isNamed)?.text ?? '';
+      if (lhs && rhs && ['<-', '<<-', '=', '->', '->>'].includes(op)) {
+        const target = op.startsWith('-') ? rhs : lhs, valNode = op.startsWith('-') ? lhs : rhs;
+        if (target.type === 'identifier') {
+          const name = target.text;
+          if (!['<-', '='].includes(op)) {
+            markDynamic(params, name, line, `Parameter "${name}" uses scoped or reverse assignment (${op}).`);
+          } else if (inNestedScope || node.parent?.type !== 'program') {
+            markDynamic(params, name, line, `Parameter "${name}" is assigned inside a branch, loop, or nested scope.`);
+          } else {
+            const lit = extractRLiteral(valNode);
+            if (lit) recordStaticParam(params, { status: 'literal', name, ...lit, line });
+            else markDynamic(params, name, line, `Parameter "${name}" is assigned a non-literal expression (${valNode.type}).`);
+          }
+        } else {
+          const mutated = rootTargetIdentifier(target, 'r');
+          if (mutated) markDynamic(params, mutated, line, `Parameter "${mutated}" is mutated in place.`);
+        }
+        walk(valNode, true);
+        return;
+      }
+    }
+    if (node.type === 'for_statement') {
+      const loopVar = node.childForFieldName('variable');
+      if (loopVar?.type === 'identifier') markDynamic(params, loopVar.text, line, `Parameter "${loopVar.text}" is bound as a loop variable.`);
+      for (let i = 0; i < node.namedChildCount; i++) { const ch = node.namedChild(i); if (ch && ch !== loopVar) walk(ch, true); }
+      return;
+    }
+    if (node.type === 'call') {
+      const fnNode = node.childForFieldName('function'), argsNode = node.childForFieldName('arguments');
+      const fnName = fnNode?.type === 'identifier' ? fnNode.text : fnNode?.type === 'namespace_operator' ? fnNode.childForFieldName('rhs')?.text ?? null : null;
+      if (fnName === 'assign' && argsNode) {
+        const firstArg = argsNode.namedChild(0);
+        const val = firstArg?.type === 'argument' ? firstArg.childForFieldName('value') : firstArg;
+        const targetName = val?.type === 'string' ? unquoteStringNode(val) : null;
+        if (targetName) markDynamic(params, targetName, line, `Parameter "${targetName}" is assigned dynamically via assign().`);
+      } else if ((fnName === 'rm' || fnName === 'remove') && argsNode) {
+        for (let i = 0; i < argsNode.namedChildCount; i++) {
+          const arg = argsNode.namedChild(i);
+          const val = arg?.type === 'argument' ? arg.childForFieldName('value') : arg;
+          const targetName = val?.type === 'identifier' ? val.text : val?.type === 'string' ? unquoteStringNode(val) : null;
+          if (targetName) markDynamic(params, targetName, line, `Parameter "${targetName}" is removed via ${fnName}().`);
+        }
+      }
+      for (let i = 0; i < node.namedChildCount; i++) { const ch = node.namedChild(i); if (ch) walk(ch, true); }
+      return;
+    }
+    const nextNested = inNestedScope || node.type !== 'program';
+    for (let i = 0; i < node.namedChildCount; i++) { const ch = node.namedChild(i); if (ch) walk(ch, nextNested); }
+  };
+  walk(root, false);
+  return params;
+}
+
+function extractPythonLiteral(rawNode: SyntaxNode | null): { value: string; raw: string; valueKind: StaticLiteralValueKind; dynamicReason?: never } | { dynamicReason: string } | null {
+  const node = unwrapParens(rawNode);
+  if (!node) return null;
+  if (node.type === 'string') {
+    let startPrefix = '';
+    const parts: string[] = [];
+    for (let i = 0; i < node.childCount; i++) {
+      const ch = node.child(i);
+      if (!ch) continue;
+      if (ch.type === 'interpolation') return { dynamicReason: 'uses an interpolated f-string' };
+      if (ch.type === 'string_start') startPrefix = ch.text;
+      else if (ch.type === 'string_content') parts.push(ch.text);
+      else if (ch.type === 'escape_sequence') {
+        parts.push(/[rR]/.test(startPrefix) ? ch.text : ch.text === '\\n' ? '\n' : ch.text === '\\t' ? '\t' : ch.text === '\\\\' ? '\\' : ch.text.replace(/^\\/, ''));
+      }
+    }
+    const prefixLetters = startPrefix.replace(/["']/g, '');
+    if (/[fF]/.test(prefixLetters)) return { dynamicReason: 'uses an f-string literal' };
+    if (/[bB]/.test(prefixLetters)) return { dynamicReason: 'uses a bytes literal' };
+    const value = parts.join('');
+    return value.length <= MAX_STATIC_LITERAL_LENGTH && !/[\r\n]/.test(value) ? { value, raw: node.text, valueKind: 'string' } : null;
+  }
+  if (node.type === 'true' || node.type === 'false') return { value: node.type, raw: node.text, valueKind: 'boolean' };
+  if (node.type === 'integer' || node.type === 'float') return parseNumericAstNode(node, 'python');
+  if (node.type === 'unary_operator') {
+    const op = node.children.find(c => !c.isNamed)?.text ?? '';
+    const operand = node.childForFieldName('argument') ?? node.namedChild(0);
+    if ((op === '+' || op === '-') && operand && (operand.type === 'integer' || operand.type === 'float')) {
+      const parsed = parseNumericAstNode(operand, 'python', op);
+      return parsed ? { ...parsed, raw: node.text } : null;
+    }
+  }
+  return null;
+}
+
+function collectPythonPatternIds(node: SyntaxNode | null, out: string[]): void {
+  if (!node) return;
+  if (node.type === 'identifier') { out.push(node.text); return; }
+  if (node.type === 'subscript' || node.type === 'attribute') {
+    const rootId = rootTargetIdentifier(node, 'python');
+    if (rootId) out.push(rootId);
+    return;
+  }
+  for (let i = 0; i < node.namedChildCount; i++) collectPythonPatternIds(node.namedChild(i), out);
+}
+
+function extractPythonStaticParams(root: SyntaxNode): Record<string, StaticLiteralParamEntry> {
+  const params: Record<string, StaticLiteralParamEntry> = {};
+  const walk = (node: SyntaxNode, inNestedScope: boolean): void => {
+    const line = node.startPosition.row + 1;
+    if (node.type === 'assignment') {
+      const left = node.childForFieldName('left'), right = node.childForFieldName('right');
+      if (!right) return;
+      const isTopLevel = !inNestedScope && node.parent?.type === 'expression_statement' && node.parent.parent?.type === 'module';
+      if (left?.type === 'identifier') {
+        const name = left.text;
+        if (right.type === 'assignment') {
+          markDynamic(params, name, line, `Parameter "${name}" uses a chained assignment.`);
+          walk(right, true);
+          return;
+        }
+        if (!isTopLevel) {
+          markDynamic(params, name, line, `Parameter "${name}" is assigned inside a branch, loop, or nested scope.`);
+        } else {
+          const lit = extractPythonLiteral(right);
+          if (lit && !('dynamicReason' in lit)) recordStaticParam(params, { status: 'literal', name, ...lit, line });
+          else markDynamic(params, name, line, `Parameter "${name}" ${lit && 'dynamicReason' in lit ? lit.dynamicReason : `is assigned a non-literal expression (${right.type})`}.`);
+        }
+      } else if (left) {
+        if (left.type === 'subscript' || left.type === 'attribute') {
+          const mutated = rootTargetIdentifier(left, 'python');
+          if (mutated) markDynamic(params, mutated, line, `Parameter "${mutated}" is mutated in place.`);
+        } else {
+          const ids: string[] = [];
+          collectPythonPatternIds(left, ids);
+          for (const id of ids) markDynamic(params, id, line, `Parameter "${id}" is assigned via unpacking.`);
+        }
+      }
+      walk(right, true);
+      return;
+    }
+    if (node.type === 'augmented_assignment') {
+      const target = rootTargetIdentifier(node.childForFieldName('left'), 'python');
+      const op = node.children.find(c => !c.isNamed)?.text ?? '+=';
+      if (target) markDynamic(params, target, line, `Parameter "${target}" is mutated via augmented assignment (${op}).`);
+      const right = node.childForFieldName('right');
+      if (right) walk(right, true);
+      return;
+    }
+    if (node.type === 'named_expression') {
+      const nameNode = node.childForFieldName('name'), valNode = node.childForFieldName('value');
+      if (nameNode?.type === 'identifier') markDynamic(params, nameNode.text, line, `Parameter "${nameNode.text}" is assigned via walrus expression (:=).`);
+      if (valNode) walk(valNode, true);
+      return;
+    }
+    if (node.type === 'delete_statement') {
+      const ids: string[] = [];
+      for (let i = 0; i < node.namedChildCount; i++) collectPythonPatternIds(node.namedChild(i), ids);
+      for (const id of ids) markDynamic(params, id, line, `Parameter "${id}" is deleted via del.`);
+      return;
+    }
+    if (node.type === 'for_statement') {
+      const left = node.childForFieldName('left'), ids: string[] = [];
+      collectPythonPatternIds(left, ids);
+      for (const id of ids) markDynamic(params, id, line, `Parameter "${id}" is bound as a loop variable.`);
+      for (let i = 0; i < node.namedChildCount; i++) { const ch = node.namedChild(i); if (ch && ch !== left) walk(ch, true); }
+      return;
+    }
+    const nextNested = inNestedScope || (node.type !== 'module' && node.type !== 'expression_statement');
+    for (let i = 0; i < node.namedChildCount; i++) { const ch = node.namedChild(i); if (ch) walk(ch, nextNested); }
+  };
+  walk(root, false);
+  return params;
+}
+
+// Extract bounded top-level single-constant literal parameter assignments from R or Python
+// source code. Dynamic computations, nested/branch/loop assignments, reassignments, mutations,
+// and syntax errors are reported honestly instead of guessing a runtime value.
+export async function extractStaticLiteralParams(
+  source: string,
+  language: 'r' | 'python',
+): Promise<StaticLiteralParamsResult> {
+  const syntax = await grammar(language);
   const parser = new Parser();
   try {
     parser.setLanguage(syntax);
-    const tree = parser.parse(code);
-    if (!tree) return null;
+    const tree = parser.parse(source);
+    if (!tree) return { language, parseError: true, parseErrorReason: 'Failed to parse script AST.', params: {} };
     try {
-      if (tree.rootNode.hasError) return null;
-      let value: string | null = null;
-      for (const node of tree.rootNode.descendantsOfType('binary_operator')) {
-        const op = node.children.find(c => !c.isNamed)?.text ?? '';
-        if (!['<-', '<<-', '=', '->', '->>'].includes(op)) continue;
-        const name = node.childForFieldName(op.startsWith('-') ? 'rhs' : 'lhs');
-        if (name?.text !== 'filter') continue;
-        if (value || node.parent?.type !== 'program' || !['<-', '='].includes(op)) return null;
-        const rhs = node.childForFieldName('rhs');
-        if (rhs?.type !== 'string') return null;
-        value = /^(['"])([\w.-]{1,64})\1$/.exec(rhs.text)?.[2] ?? null;
-        if (!value) return null;
+      if (tree.rootNode.hasError) {
+        return { language, parseError: true, parseErrorReason: 'Script contains syntax errors; static parameter extraction aborted.', params: {} };
       }
-      return value;
+      return {
+        language,
+        parseError: false,
+        params: language === 'r' ? extractRStaticParams(tree.rootNode) : extractPythonStaticParams(tree.rootNode),
+      };
     } finally { tree.delete(); }
   } finally { parser.delete(); }
+}
+
+// A single top-level literal is a declaration only. Reject nested assignments,
+// overrides, dynamic expressions and incomplete syntax instead of guessing a value.
+export async function declaredRFilter(code: string): Promise<string | null> {
+  const extracted = await extractStaticLiteralParams(code, 'r');
+  if (extracted.parseError) return null;
+  const entry = extracted.params.filter;
+  if (!entry || entry.status !== 'literal' || entry.valueKind !== 'string') return null;
+  return /^[\w.-]{1,64}$/.test(entry.value) ? entry.value : null;
 }
 
 export async function parseProjectScriptFile(

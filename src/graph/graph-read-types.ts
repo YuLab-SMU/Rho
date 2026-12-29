@@ -3,9 +3,89 @@ import type { FindingCheck } from './finding-check.js';
 import type { ProjectPathKind, CompactProjectSource } from '../project-paths.js';
 import type { OpenAnnotationSummary } from '@rho-workspace/plugin-annotations';
 import type { FigureIndexEntry } from '@rho-workspace/plugin-figures';
+import type {
+  CellChangeKind,
+  KeyBasis,
+  KeyFallbackReason,
+  SignDistributionShift,
+  TruncatedReason,
+} from '@rho-workspace/plugin-tables/profile-diff';
 import type { TableProfile, WorkbookProfile } from './table-profile.js';
 import type { ScriptAstSummary } from '../work-graph.js';
 import type { RecordedDigestBaseline, PersonPerspectiveInput } from '../perspective.js';
+
+export type TableTransitionStatus =
+  | 'computed'
+  | 'historical-snapshot-unavailable'
+  | 'current-unavailable'
+  | 'unchanged'
+  | 'unsupported-format';
+
+export interface TableTransitionColumnHighlight {
+  column: string;
+  pairedCount: number | null;
+  unchangedCount: number | null;
+  changedCount: number | null;
+  nonZeroToZero: number | null;
+  zeroToNonZero: number | null;
+  validToMissing: number | null;
+  missingToValid: number | null;
+  strictSignFlip: number | null;
+  validToNonFinite: number | null;
+  allNonZeroCollapsedToZero: boolean;
+  allZeroExpandedToNonZero: boolean;
+  missingDelta: number;
+  nonFiniteDelta: number;
+  signDistributionShift: SignDistributionShift;
+  minOld: string | null;
+  minNew: string | null;
+  maxOld: string | null;
+  maxNew: string | null;
+  medianOld: string | null;
+  medianNew: string | null;
+  summary: string;
+}
+
+export interface TableTransitionRowChange {
+  rowKey: string;
+  column: string;
+  oldValue: string;
+  newValue: string;
+  changeKind: CellChangeKind | 'added-row' | 'removed-row' | 'column-added' | 'column-removed';
+}
+
+export interface TableTransitionSummary {
+  path: string;
+  status: TableTransitionStatus;
+  historicalSnapshotUnavailable?: boolean;
+  unavailableReason?: string;
+  boundVersion?: string;
+  currentVersion?: string;
+  boundSha256?: string;
+  currentSha256?: string;
+  keyBasis?: KeyBasis;
+  keyColumn?: string | string[];
+  candidateKeys?: string[];
+  keyFallbackReason?: KeyFallbackReason;
+  exact: boolean;
+  oldTruncated?: boolean;
+  newTruncated?: boolean;
+  oldTruncatedReason?: TruncatedReason;
+  newTruncatedReason?: TruncatedReason;
+  rowsOld?: number;
+  rowsNew?: number;
+  retainedKeys?: number | null;
+  removedKeys?: number | null;
+  addedKeys?: number | null;
+  changedRows?: number | null;
+  addedColumns: string[];
+  removedColumns: string[];
+  columnChanges: TableTransitionColumnHighlight[];
+  columnChangesTruncated?: boolean;
+  targetedRowChanges?: TableTransitionRowChange[];
+  targetedRowChangesTruncated?: boolean;
+  summaryLine: string;
+}
 
 export interface StaleFileReport {
   path: string;
@@ -28,8 +108,12 @@ export interface ClaimSummary {
   stale: boolean;
   staleFiles: StaleFileReport[];
   fileVersions: ClaimFileVersion[];
+  tableTransitions?: TableTransitionSummary[];
   quote?: TextQuoteSelector;
 }
+
+export type GraphClaimSummary = ClaimSummary;
+export type GraphSupportClaim = ClaimSummary;
 
 export interface GraphEntityQuery {
   resource?: { id: string; version: string };
@@ -90,6 +174,7 @@ export interface HotGraphExtras {
   pendingOperations?: ReadonlyArray<PendingManagedOperation>;
   tableProfiles?: ReadonlyMap<string, TableProfile>;
   workbookProfiles?: ReadonlyMap<string, WorkbookProfile>;
+  claimTableTransitions?: ReadonlyMap<string, readonly TableTransitionSummary[]>;
   scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
   diskModifiedMs?: ReadonlyMap<string, number>;
   artifactDigests?: ReadonlyMap<string, string>;
