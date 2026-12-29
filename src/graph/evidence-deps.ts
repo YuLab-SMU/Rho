@@ -836,6 +836,28 @@ export function clipGraphReadForPolicy(
     if (Array.isArray(result.lines)) out.lines = (result.lines as Array<{ madeFiles?: string[] }>).map(l => l.madeFiles ? { ...l, madeFiles: l.madeFiles.filter(pathAllowed) } : l);
     if (Array.isArray(result.flows)) out.flows = (result.flows as Array<{ paths: string[] }>).map(fl => ({ ...fl, paths: fl.paths.filter(pathAllowed) })).filter(fl => fl.paths.length > 0);
     if (checkPathAccess(policy, NOTES_PATH) !== 'allow') { out.openTodos = []; delete out.notesIndex; }
+    const triage = result.impactTriage as {
+      counts?: Record<string, number>;
+      conflicts?: Array<{ claimId?: string; paths?: string[]; path?: string }>;
+      affected?: Array<{ claimId?: string; paths?: string[]; path?: string }>;
+      incomplete?: Array<{ claimId?: string; paths?: string[]; path?: string }>;
+      intact?: Array<{ claimId?: string; paths?: string[]; path?: string }>;
+    } | undefined;
+    if (triage && typeof triage === 'object') {
+      const keepItem = (it: { claimId?: string; paths?: string[]; path?: string }) =>
+        (!it.claimId || claimAllowed(it.claimId)) &&
+        (!it.path || pathAllowed(it.path)) &&
+        (!Array.isArray(it.paths) || it.paths.every(pathAllowed));
+      const conflicts = (triage.conflicts ?? []).filter(keepItem);
+      const affected = (triage.affected ?? []).filter(keepItem);
+      const incomplete = (triage.incomplete ?? []).filter(keepItem);
+      const intact = (triage.intact ?? []).filter(keepItem);
+      out.impactTriage = {
+        ...triage,
+        counts: { conflicts: conflicts.length, affected: affected.length, incomplete: incomplete.length, intact: intact.length },
+        conflicts, affected, incomplete, intact,
+      };
+    }
   }
   if (result.mode === 'search' && Array.isArray(result.hits)) {
     const keptHits = (result.hits as Array<{ id: string; kind: string; path?: string; snippet?: string }>).filter(h =>

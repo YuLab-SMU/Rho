@@ -1,10 +1,25 @@
 import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { changedFields, literalAssignment } from '../src/graph-findings.js';
 import type { Claim, WorkLayers, WorkNode } from '../src/work-layers.js';
+import type { ScriptAstSummary } from '../src/work-graph.js';
+import type { PartialPropagationRisk } from '../src/perspective.js';
+import type { TableTransitionSummary } from '../src/graph/graph-read-types.js';
+import {
+  buildImpactTriage,
+  describeClaimBadge,
+  formatTransitionHeadline,
+  type ClaimBadgeInfo,
+  type ClaimBadgeTone,
+  type ImpactTriageBucket,
+  type ImpactTriageItem,
+  type ImpactTriageReport,
+  type TriageClaimInput,
+  type TriageOpenNoteInput,
+} from '../src/graph/triage.js';
 import { ColumnCheck } from './column-check.js';
 import { Icon } from './icons.js';
 import { readPreview, readText } from './previews.js';
@@ -12,20 +27,31 @@ import { fileRef, observations, observed, reviewPath, type Entry } from '../src/
 import { Reader } from './result-reader.js';
 import './graph-findings.css';
 
+type UiMessage = Parameters<typeof uiText>[0];
+
 type Project = { client: BrowserClient; snapshot: WorkspaceSnapshot };
 type Props = Project & {
   modes: ReactNode;
-  layers: WorkLayers; lines: WorkNode[];
-  lineId: string; claimId: string;
-  onLine: (id: string) => void; onClaim: (id: string) => void;
-  onTrace: (id: string) => void; onReview?: (id: string) => void;
+  layers: WorkLayers;
+  lines: WorkNode[];
+  lineId: string;
+  claimId: string;
+  onLine: (id: string) => void;
+  onClaim: (id: string) => void;
+  onTrace: (id: string) => void;
+  onReview?: (id: string) => void;
+  partialPropagationRisks?: readonly PartialPropagationRisk[];
+  unconsumedInputs?: readonly string[];
+  scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
+  claimTableTransitions?: ReadonlyMap<string, readonly TableTransitionSummary[]>;
 };
 type Open = (item: Entry) => void;
 const basename = (path: string) => path.split('/').at(-1);
 const clean = (text: string) => text.replace(/`([^`]+)`/g, '$1');
 const date = (item: Entry) => new Date(observed(item)).toLocaleString('en', {
-  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
 });
+
 export const claimHistoryNote = (claim: Claim) => {
   const files = claim.trace?.files ?? [];
   const unverified = files.filter(f => f.later === 'unverified').map(f => basename(f.path)).filter(Boolean);
@@ -35,6 +61,176 @@ export const claimHistoryNote = (claim: Claim) => {
   return '';
 };
 const historyNote = claimHistoryNote;
+
+const BADGE_STYLES: Record<ClaimBadgeTone, CSSProperties> = {
+  conflict: {
+    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+    fontSize: 11.5, fontWeight: 600, color: 'var(--color-failed)', background: 'var(--color-failed-soft)',
+    border: '1px solid var(--color-failed-line)',
+  },
+  affected: {
+    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+    fontSize: 11.5, fontWeight: 580, color: 'var(--color-amber-text)', background: 'var(--color-amber-soft)',
+    border: '1px solid var(--color-amber-line)',
+  },
+  'checked-scoped': {
+    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+    fontSize: 11.5, fontWeight: 540, color: 'var(--color-ink)', background: 'var(--color-well)',
+    border: '1px solid var(--color-hairline-strong)',
+  },
+  incomplete: {
+    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+    fontSize: 11.5, fontWeight: 540, color: 'var(--color-amber-text)', background: 'var(--color-well)',
+    border: '1px solid var(--color-hairline)',
+  },
+  unchecked: {
+    display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+    fontSize: 11.5, fontWeight: 500, color: 'var(--color-muted)', background: 'var(--color-well)',
+    border: '1px solid var(--color-hairline)',
+  },
+};
+
+const ROUNDED_PILL_STYLE: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1px 6px', borderRadius: 999,
+  fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--color-muted)',
+  background: 'var(--color-well)', border: '1px solid var(--color-hairline)',
+};
+
+const CAPSULE_STYLE: CSSProperties = {
+  marginTop: 6, padding: '6px 9px', borderRadius: 8, fontSize: 12, lineHeight: 1.45,
+  background: 'var(--color-surface-subtle)', border: '1px solid var(--color-hairline)',
+};
+
+/** Honest four-state badge (explicitly retires misleading green "Checked = conclusion is correct"). */
+export function ClaimStatusBadge({ badge }: { badge: ClaimBadgeInfo }) {
+  let label: string;
+  if (badge.tone === 'conflict') {
+    label = uiText("Conflict" as UiMessage);
+  } else if (badge.tone === 'affected') {
+    label = badge.choiceSuperseded ? uiText("Choice superseded" as UiMessage) : uiText("Affected" as UiMessage);
+  } else if (badge.tone === 'checked-scoped') {
+    const matched = badge.exactFieldsCount + badge.roundedFieldsCount;
+    label = badge.applicableFieldsCount > 0
+      ? uiText("Checked (scoped) · {0}/{1} fields match" as UiMessage, matched, badge.applicableFieldsCount)
+      : uiText("Checked (scoped)" as UiMessage);
+  } else if (badge.tone === 'incomplete') {
+    label = badge.coverage === 'partial' && badge.uncoveredClauses.length > 0
+      ? uiText("Partial coverage" as UiMessage)
+      : uiText("Incomplete" as UiMessage);
+  } else {
+    label = uiText("Unchecked" as UiMessage);
+  }
+  return (
+    <span className="finding-status-badge" data-badge-tone={badge.tone} data-status={badge.tone} style={BADGE_STYLES[badge.tone]}>
+      {label}
+    </span>
+  );
+}
+
+/** Pull-based expandable inline evidence capsule for old -> new transitions, rounded values, supersession, and coverage gaps. */
+export function InlineEvidenceCapsule({
+  badge,
+  item,
+  defaultOpen = false,
+}: {
+  badge?: ClaimBadgeInfo;
+  item?: ImpactTriageItem;
+  defaultOpen?: boolean;
+}) {
+  const transitions = item?.tableTransitions ?? badge?.transitions ?? [];
+  const roundedFields = item?.roundedFields ?? badge?.roundedFields ?? [];
+  const uncovered = item?.uncoveredClauses ?? badge?.uncoveredClauses ?? [];
+  const gapReasons = item?.gapReasons ?? badge?.incompleteReasons ?? [];
+  const supersededBy = item?.choiceRef?.supersededByChoiceId ?? badge?.supersededByChoiceId;
+  const choiceSuperseded = Boolean(badge?.choiceSuperseded || item?.reasons.includes('choice-superseded'));
+  const partialProp = item?.partialPropagation;
+
+  const hasDetails = transitions.length > 0 || roundedFields.length > 0 || uncovered.length > 0
+    || gapReasons.length > 0 || choiceSuperseded || Boolean(partialProp);
+  if (!hasDetails) return null;
+
+  const headline = transitions.length > 0
+    ? formatTransitionHeadline(transitions[0]!, 96)
+    : choiceSuperseded && supersededBy
+      ? uiText("Superseded by choice {0}" as UiMessage, supersededBy)
+      : uncovered.length > 0
+        ? uiText("Uncovered clauses ({0})" as UiMessage, uncovered.length)
+        : roundedFields.length > 0
+          ? uiText("rounded (actual: {0})" as UiMessage, roundedFields[0]!.actual ?? '—')
+          : partialProp
+            ? partialProp.reason
+            : uiText("View change details" as UiMessage);
+
+  return (
+    <div className="finding-capsule-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {roundedFields.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          {roundedFields.map(rf => (
+            <span key={rf.field} className="finding-rounded-pill" data-match-kind="rounded" style={ROUNDED_PILL_STYLE}>
+              {rf.field}: {rf.reported ?? '—'} · {uiText("rounded (actual: {0})" as UiMessage, rf.actual ?? '—')}
+            </span>
+          ))}
+        </div>
+      )}
+      <details className="finding-evidence-capsule" open={defaultOpen} style={CAPSULE_STYLE}>
+        <summary style={{ cursor: 'pointer', fontWeight: 540, color: 'var(--color-ink)' }}>
+          <span>{uiText("Evidence capsule" as UiMessage)}</span> · <span style={{ color: 'var(--color-muted)', fontWeight: 440 }}>{headline}</span>
+        </summary>
+        <div style={{ marginTop: 6, display: 'grid', gap: 6 }}>
+          {choiceSuperseded && (
+            <div data-capsule-kind="choice-superseded" style={{ color: 'var(--color-amber-text)' }}>
+              <strong>{uiText("Choice superseded" as UiMessage)}</strong>
+              {supersededBy ? ` · ${uiText("Superseded by choice {0}" as UiMessage, supersededBy)}` : ''}
+            </div>
+          )}
+          {transitions.map(tr => (
+            <div key={tr.path} data-capsule-kind="table-transition">
+              <strong>{uiText("Table transition" as UiMessage)} · {tr.path}</strong>
+              {tr.historicalSnapshotUnavailable ? (
+                <div style={{ color: 'var(--color-amber-text)' }}>
+                  {uiText("Historical snapshot unavailable" as UiMessage)}{tr.unavailableReason ? ` (${tr.unavailableReason})` : ''}
+                </div>
+              ) : (
+                <div>{formatTransitionHeadline(tr, 220)}</div>
+              )}
+              {!!tr.columnChanges.length && (
+                <ul style={{ margin: '4px 0 0', paddingLeft: 16 }}>
+                  {tr.columnChanges.slice(0, 4).map(col => (
+                    <li key={col.column} style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>{col.summary}</li>
+                  ))}
+                </ul>
+              )}
+              {!!tr.targetedRowChanges?.length && (
+                <ul style={{ margin: '4px 0 0', paddingLeft: 16 }}>
+                  {tr.targetedRowChanges.slice(0, 5).map(rc => (
+                    <li key={`${rc.rowKey}:${rc.column}`} style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
+                      {rc.rowKey} · {rc.column}: {rc.oldValue || '∅'} → {rc.newValue || '∅'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+          {partialProp && (
+            <div data-capsule-kind="partial-propagation" style={{ color: 'var(--color-amber-text)' }}>
+              <strong>{uiText("Partial propagation" as UiMessage)}</strong> · {partialProp.reason}
+            </div>
+          )}
+          {uncovered.length > 0 && (
+            <div data-capsule-kind="partial-coverage" style={{ color: 'var(--color-amber-text)' }}>
+              <strong>{uiText("Uncovered clauses ({0})" as UiMessage, uncovered.length)}:</strong> {uncovered.join(' · ')}
+            </div>
+          )}
+          {gapReasons.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 16, color: 'var(--color-muted)' }}>
+              {gapReasons.slice(0, 4).map(r => <li key={r}>{r}</li>)}
+            </ul>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
 
 function numericDelta(earlier: string, later: string): string | null {
   const numPattern = /^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i;
@@ -58,19 +254,17 @@ function FileChanges({ client, snapshot, pair, open, text }: Project & {
   useEffect(() => {
     let live = true;
     void Promise.all([earlier, later].map(resource =>
-      readText(client, snapshot, { resource, path: reviewPath(resource) })
+      readText(client, snapshot, { resource, path: reviewPath(resource) }),
     )).then(([a, b]) => {
       if (live) setChanges(a && b && !a.cut && !b.cut ? changedFields(a.text, b.text) : null);
     }).catch(() => { if (live) setChanges(null); });
     return () => { live = false; };
   }, [earlier.id, earlier.version, later.id, later.version]);
-  // Put the exact numbers a reader is looking for first. This is ordering
-  // only. The full set of changed top-level fields is still available.
   const numbers = new Set(text.match(/(?<![A-Za-z_\d])-?\d+(?:\.\d+)?/g));
   const weight = (row: NonNullable<typeof changes>[number]) =>
     Number(numbers.has(row.earlier)) + Number(numbers.has(row.later));
-  const sorted = changes?.slice().sort((a, b) => weight(b) - weight(a) ||
-    (a.earlier.length + a.later.length) - (b.earlier.length + b.later.length));
+  const sorted = changes?.slice().sort((a, b) => weight(b) - weight(a)
+    || (a.earlier.length + a.later.length) - (b.earlier.length + b.later.length));
   return <div className="finding-changes">
     <div className="finding-filename" title={reviewPath(later)}>
       <Icon name="braces" size={16} />{basename(reviewPath(later))}
@@ -116,10 +310,7 @@ function RecordedFigure({ group, client, snapshot, open }: Project & { group: En
   </div>;
 }
 
-const checkLabels = { get match() { return uiText("Checked fields agree"); }, get conflict() { return uiText("Conflicting evidence"); }, get unknown() { return uiText("Check incomplete"); } };
-
 type Support = RhoOutput<'graph.read'>['execution'];
-
 type Comparison = NonNullable<NonNullable<Support>['comparisons']>[number];
 type Change = Comparison['changes'][number];
 
@@ -272,6 +463,7 @@ function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
   claim: Claim; groups: Map<string, Entry[]>; open: Open;
 }) {
   const check = claim.consistency!;
+  const badge = describeClaimBadge(claim as TriageClaimInput);
   const tableSha = claim.trace?.files.find(f => f.path === check.table)?.currentSha256;
   function version(path: string, name: string, sha = claim.trace?.files.find(f => f.path === path)?.currentSha256) {
     if (!sha) return <span>{name} {uiText("· no digest")}</span>;
@@ -281,15 +473,30 @@ function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
       : <span title={path + ' · ' + sha}>{title}</span>;
   }
   return <section className="finding-check" aria-label={uiText("Finding check")}>
-    <h3 data-status={check.status}>{checkLabels[check.status]}</h3>
+    <h3 data-status={badge.tone}><ClaimStatusBadge badge={badge} /></h3>
+    <InlineEvidenceCapsule badge={badge} />
     {!!check.fields.length && <div className="finding-check-table-wrap"><table>
       <colgroup><col className="fc-col-field" /><col className="fc-col-notes" /><col className="fc-col-table" /><col className="fc-col-status" /></colgroup>
       <thead><tr><th>{uiText("Field")}</th><th>{version('project-notes.md', uiText("Notes"), check.notesSha256)}</th>
         <th>{version(check.table!, uiText("Table"))}</th><th>{uiText("Comparison")}</th></tr></thead>
-      <tbody>{check.fields.map(f => <tr key={f.field} data-status={f.status}>
-        <th scope="row" title={f.field}>{f.field}</th><td title={f.reported}>{f.reported}</td><td title={f.actual ?? undefined}>{f.actual ?? '—'}</td>
-        <td>{{ match: uiText("Same"), conflict: uiText("Differs"), unknown: uiText("Unknown") }[f.status]}</td>
-      </tr>)}</tbody>
+      <tbody>{check.fields.map(f => {
+        const rowStatus = f.matchKind === 'conflict' ? 'conflict' : f.matchKind === 'unknown' ? 'unknown' : 'checked-scoped';
+        return <tr key={f.field} data-status={rowStatus} data-match-kind={f.matchKind}>
+          <th scope="row" title={f.field}>{f.field}</th>
+          <td title={f.reported}>{f.reported ?? '—'}</td>
+          <td title={f.actual ?? undefined}>
+            {f.actual ?? '—'}
+            {f.matchKind === 'rounded' && f.actual !== undefined && (
+              <div style={{ marginTop: 2 }}>
+                <span className="finding-rounded-pill" data-match-kind="rounded" style={ROUNDED_PILL_STYLE}>
+                  {uiText("rounded (actual: {0})" as UiMessage, f.actual)}
+                </span>
+              </div>
+            )}
+          </td>
+          <td>{{ exact: uiText("Same"), rounded: uiText("Rounded" as UiMessage), conflict: uiText("Differs"), unknown: uiText("Unknown") }[f.matchKind]}</td>
+        </tr>;
+      })}</tbody>
     </table></div>}
     {check.table && tableSha && <Execution key={projectId + '/' + check.table + '/' + tableSha}
       client={client} projectId={projectId} cursor={cursor} path={check.table} sha={tableSha} groups={groups} open={open} />}
@@ -303,12 +510,12 @@ function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
             : d.table === 'conflict'
               ? uiText("· Differs from table")
               : '';
-        return <span key={d.path}>{version(d.path, basename(d.path)!)} <b>{d.actual ?? uiText("Unknown")}</b>
+        return <span key={d.path + (d.param ? ':' + d.param : '')}>{version(d.path, basename(d.path)!)} <b>{d.actual ?? uiText("Unknown")}</b>
           {differsText && <span data-status="conflict"> {differsText}</span>}</span>;
       })}
     </div>}
     {check.problems.map(message => <p data-status="unknown" key={message}>{translateCheckProblem(message)}</p>)}
-    <p>{uiText("Compared with saved files.")}{!!check.declarations.length && (" " + uiText("Script declarations do not confirm a run."))}</p>
+    <p>{uiText("Compared with saved files only; does not confirm broader conclusions." as UiMessage)}{!!check.declarations.length && (" " + uiText("Script declarations do not confirm a run."))}</p>
   </section>;
 }
 
@@ -316,6 +523,7 @@ export function ClaimEvidence({ client, snapshot, claim }: Project & { claim: Cl
   const [selected, setSelected] = useState<Entry>();
   const groups = useMemo(() => observations(snapshot.resources), [snapshot.resources]);
   const check = claim.consistency;
+  const badge = describeClaimBadge(claim as TriageClaimInput);
   const paths = [...new Set([...claim.paths, ...(check?.inputs ?? [])])];
   const files = paths.map(path => {
     const trace = claim.trace?.files.find(file => file.path === path);
@@ -331,10 +539,12 @@ export function ClaimEvidence({ client, snapshot, claim }: Project & { claim: Cl
   const chosen = pairs.find(f => f.path === picked && /\.json$/i.test(f.path)) ?? json;
   const assignment = !check && literalAssignment(clean(claim.text));
   const delimited = files.filter(f => f.versions.length && /\.(csv|tsv)$/i.test(f.path));
-  const hasAnyEvidence = Boolean(check || (assignment && delimited.length) || chosen || figure || files.some(f => f.versions.length > 0 || f.trace?.kept || f.match));
+  const hasCapsule = badge.transitions.length > 0 || badge.choiceSuperseded || badge.roundedFields.length > 0 || badge.uncoveredClauses.length > 0;
+  const hasAnyEvidence = Boolean(check || hasCapsule || (assignment && delimited.length) || chosen || figure || files.some(f => f.versions.length > 0 || f.trace?.kept || f.match));
   if (!hasAnyEvidence) return null;
   return <div className="gi-claim-evidence" role="region" aria-label={uiText("File history")}>
-    {check && <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
+    {check ? <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />
+      : hasCapsule ? <div style={{ marginBottom: 10 }}><ClaimStatusBadge badge={badge} /><InlineEvidenceCapsule badge={badge} /></div> : null}
     {assignment && !!delimited.length && <ColumnCheck client={client} projectId={snapshot.project.id}
       field={assignment.field} value={assignment.value} entries={delimited.map(f => f.versions)} open={setSelected} />}
     {chosen && <FileChanges key={chosen.versions[0].id + chosen.versions[1].id}
@@ -372,6 +582,7 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   const [selected, setSelected] = useState<Entry>();
   const groups = useMemo(() => observations(snapshot.resources), [snapshot.resources]);
   const check = claim.consistency;
+  const badge = describeClaimBadge(claim as TriageClaimInput);
   const paths = [...new Set([...claim.paths, ...(check?.inputs ?? [])])];
   const files = paths.map(path => {
     const trace = claim.trace?.files.find(file => file.path === path);
@@ -394,7 +605,8 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
       <button onClick={() => onTrace(claim.id)}>{uiText("Trace on map")} <Icon name="graph" size={15} /></button>
     </div>
     <p className="related-finding">{clean(claim.text)}</p>
-    {check && <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
+    {check ? <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />
+      : <div style={{ margin: '8px 0 12px' }}><ClaimStatusBadge badge={badge} /><InlineEvidenceCapsule badge={badge} /></div>}
     {!check && <p className="finding-caption">{!paths.length ? uiText("This note names no files.") : traced
       ? (uiText("Versions traced for") + " ") + traced + (" " + uiText("of") + " ") + files.length + (" " + uiText("paths. Open the file list to inspect them."))
       : matched ? (uiText("Saved copies match the bytes recorded with this note for") + " ") + matched + (" " + uiText("of") + " ") + files.length + (" " + uiText("paths. This does not identify the producer."))
@@ -429,7 +641,128 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   </div>;
 }
 
-export function Findings({ modes, client, snapshot, layers, lines, lineId, claimId, onLine, onClaim, onReview, onTrace }: Props) {
+const BUCKET_META: Array<{ key: ImpactTriageBucket; title: () => string; subtitle?: () => string; border: string }> = [
+  { key: 'conflicts', title: () => uiText("Conflicts" as UiMessage), border: 'var(--color-failed-line)' },
+  { key: 'affected', title: () => uiText("Affected by changes" as UiMessage), border: 'var(--color-amber-line)' },
+  { key: 'incomplete', title: () => uiText("Incomplete or deferred" as UiMessage), border: 'var(--color-hairline-strong)' },
+  {
+    key: 'intact',
+    title: () => uiText("Intact — reusable as-is" as UiMessage),
+    subtitle: () => uiText("Reusable as-is — upstream files and choices unchanged" as UiMessage),
+    border: 'var(--color-hairline)',
+  },
+];
+
+/** Four-column / four-bucket Impact Triage board shared symmetrically with `rho_graph_read(mode: 'overview')`. */
+export function ImpactTriageView({
+  triage,
+  selectedClaimId,
+  onSelectClaim,
+  onReview,
+}: {
+  triage: ImpactTriageReport;
+  selectedClaimId?: string;
+  onSelectClaim?: (claimId: string) => void;
+  onReview?: (annotationId: string) => void;
+}) {
+  return (
+    <section className="impact-triage" aria-label={uiText("Impact triage" as UiMessage)} style={{ marginTop: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+        {BUCKET_META.map(col => {
+          const items = triage[col.key];
+          return (
+            <div
+              key={col.key}
+              className="triage-column"
+              data-triage-bucket={col.key}
+              style={{
+                display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 10,
+                background: 'var(--color-surface)', border: `1px solid ${col.border}`,
+              }}
+            >
+              <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 620 }}>{col.title()}</h3>
+                <span data-triage-count={col.key} style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                  {triage.counts[col.key]}
+                </span>
+              </header>
+              {col.subtitle && items.length > 0 && (
+                <p style={{ margin: 0, fontSize: 11.5, color: 'var(--color-muted)' }}>{col.subtitle()}</p>
+              )}
+              {items.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--color-muted)' }}>{uiText("No items in this column." as UiMessage)}</p>
+              ) : (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+                  {items.map(item => {
+                    const isSelected = item.entryKind === 'claim' && item.id === selectedClaimId;
+                    const entryTag = item.entryKind === 'note'
+                      ? uiText("Open handoff" as UiMessage)
+                      : item.entryKind === 'risk'
+                        ? uiText("Partial propagation" as UiMessage)
+                        : item.entryKind === 'unlinked-input'
+                          ? uiText("Unlinked input" as UiMessage)
+                          : null;
+                    return (
+                      <li
+                        key={item.id}
+                        data-triage-entry={item.entryKind}
+                        style={{
+                          padding: '8px 10px', borderRadius: 8,
+                          background: isSelected ? 'var(--color-selected)' : 'var(--color-surface-subtle)',
+                          border: '1px solid var(--color-divider)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                          {item.badge ? <ClaimStatusBadge badge={item.badge} /> : entryTag && (
+                            <span style={BADGE_STYLES[col.key === 'affected' ? 'affected' : 'incomplete']}>{entryTag}</span>
+                          )}
+                          {item.reusable && (
+                            <span style={{ fontSize: 11, color: 'var(--color-muted)' }}>{uiText("Intact" as UiMessage)}</span>
+                          )}
+                        </div>
+                        {item.entryKind === 'claim' && onSelectClaim ? (
+                          <button
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => onSelectClaim(item.id)}
+                            style={{ display: 'block', width: '100%', textAlign: 'left', padding: 0, border: 0, background: 'transparent', color: 'var(--color-ink)', fontSize: 13, lineHeight: 1.45, cursor: 'pointer' }}
+                          >
+                            {clean(item.text)}
+                          </button>
+                        ) : item.entryKind === 'note' && item.annotationId && onReview ? (
+                          <button
+                            type="button"
+                            onClick={() => onReview(item.annotationId!)}
+                            style={{ display: 'block', width: '100%', textAlign: 'left', padding: 0, border: 0, background: 'transparent', color: 'var(--color-ink)', fontSize: 13, lineHeight: 1.45, cursor: 'pointer' }}
+                          >
+                            {item.text}
+                          </button>
+                        ) : (
+                          <div style={{ fontSize: 13, lineHeight: 1.45 }}>{clean(item.text)}</div>
+                        )}
+                        {item.conflictingFields && item.conflictingFields.length > 0 && (
+                          <div style={{ marginTop: 4, fontSize: 11.5, fontFamily: 'var(--font-mono)', color: 'var(--color-failed)' }}>
+                            {item.conflictingFields.map(cf => `${cf.field}: ${cf.reported ?? '?'} vs ${cf.actual ?? '?'}`).join(' · ')}
+                          </div>
+                        )}
+                        <InlineEvidenceCapsule badge={item.badge} item={item} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function Findings({
+  modes, client, snapshot, layers, lines, lineId, claimId, onLine, onClaim, onReview, onTrace,
+  partialPropagationRisks, unconsumedInputs, scriptAst, claimTableTransitions,
+}: Props) {
   const ids = new Set(layers.claims.map(c => c.line));
   const choices = lines.filter(line => ids.has(line.id)).sort((a, b) => b.end - a.end);
   const line = choices.find(item => item.id === lineId) ?? choices[0]!;
@@ -437,34 +770,64 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
   const question = statements.find(s => s.kind === 'question');
   const todos = statements.filter(s => s.kind === 'todo' && !s.done);
   const claims = layers.claims.filter(c => c.line === line.id);
-  const selected = claims.find(c => c.id === claimId) ?? claims.find(c => c.kind === 'finding') ?? claims[0]!;
+  const selected = layers.claims.find(c => c.id === claimId) ?? claims.find(c => c.kind === 'finding') ?? claims[0]!;
   const reviews = snapshot.annotations as unknown as RhoOutput<'annotation.list'>;
-  const review = snapshot.catalog.operations.some(op => op.method === 'annotation.read' &&
-    op.authorized && op.state === 'available') ? reviews.at(-1) : undefined;
+  const openAnnotations = useMemo(
+    () => (reviews ?? []).filter(a => a.status !== 'resolved') as unknown as TriageOpenNoteInput[],
+    [reviews],
+  );
+  const triage = useMemo(
+    () => buildImpactTriage({
+      layers,
+      claims: layers.claims as TriageClaimInput[],
+      claimTableTransitions,
+      openNotes: openAnnotations,
+      partialPropagationRisks,
+      unconsumedInputs,
+      scriptAst,
+    }),
+    [layers, claimTableTransitions, openAnnotations, partialPropagationRisks, unconsumedInputs, scriptAst],
+  );
+  const review = snapshot.catalog.operations.some(op => op.method === 'annotation.read'
+    && op.authorized && op.state === 'available') ? reviews.at(-1) : undefined;
   const [all, setAll] = useState(false);
+  const [viewMode, setViewMode] = useState<'triage' | 'section'>('triage');
+
   function list(kind: Claim['kind']) {
     const items = claims.filter(c => c.kind === kind);
     if (!items.length) return null;
     return <div className="finding-list">
       <h2>{kind === 'finding' ? uiText("Reported findings") : uiText("Choices")} <span>{items.length}</span></h2>
-      {(all ? items : items.slice(0, 5)).map(item => <button key={item.id}
-        aria-pressed={selected.id === item.id} onClick={e => {
-          const page = e.currentTarget.closest('.findings-scroll');
-          onClaim(item.id);
-          if (page && page.clientWidth <= 780) requestAnimationFrame(() => {
-            const panel = page.querySelector<HTMLElement>('.finding-evidence');
-            panel?.focus({ preventScroll: true });
-            panel?.scrollIntoView({ block: 'start' });
-          });
-        }}>
-        <span>{clean(item.text)}
-          {item.consistency && <small data-status={item.consistency.status}>{checkLabels[item.consistency.status]}</small>}
-          {historyNote(item) && <small>{historyNote(item)}</small>}</span>
-        <Icon name="chevron" size={15} />
-      </button>)}
+      {(all ? items : items.slice(0, 5)).map(item => {
+        const badge = describeClaimBadge(item as TriageClaimInput, { claimTableTransitions, partialPropagationRisks });
+        return <button key={item.id}
+          aria-pressed={selected.id === item.id} onClick={e => {
+            const page = e.currentTarget.closest('.findings-scroll');
+            onClaim(item.id);
+            if (page && page.clientWidth <= 780) requestAnimationFrame(() => {
+              const panel = page.querySelector<HTMLElement>('.finding-evidence');
+              panel?.focus({ preventScroll: true });
+              panel?.scrollIntoView({ block: 'start' });
+            });
+          }}>
+          <span>{clean(item.text)}
+            <small style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <ClaimStatusBadge badge={badge} />
+              {badge.roundedFields.length > 0 && (
+                <span style={ROUNDED_PILL_STYLE}>
+                  {uiText("rounded (actual: {0})" as UiMessage, badge.roundedFields[0]!.actual ?? '—')}
+                </span>
+              )}
+              {historyNote(item) && <span>{historyNote(item)}</span>}
+            </small>
+          </span>
+          <Icon name="chevron" size={15} />
+        </button>;
+      })}
       {!all && items.length > 5 && <button className="finding-more" onClick={() => setAll(true)}>{uiText("Show all")} {items.length}</button>}
     </div>;
   }
+
   return <div className="findings-scroll">
     <div className="findings-page">
       <header>
@@ -473,6 +836,10 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
           {choices.length > 1 && <select aria-label={uiText("Line of work")} value={line.id} onChange={e => onLine(e.target.value)}>
             {choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>}
+          <div className="graph-modes" role="group" aria-label={uiText("Impact triage" as UiMessage)}>
+            <button type="button" aria-pressed={viewMode === 'triage'} onClick={() => setViewMode('triage')}>{uiText("Show by triage" as UiMessage)}</button>
+            <button type="button" aria-pressed={viewMode === 'section'} onClick={() => setViewMode('section')}>{uiText("Show by section" as UiMessage)}</button>
+          </div>
           <span>{uiText("From project notes")}</span>
         </div>
         <div className="finding-kicker">{question ? uiText("Question") : uiText("Line of work")}</div>
@@ -483,9 +850,12 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
         {review && onReview && <button onClick={() => onReview(review.annotationId)}>
           <Icon name="question" size={17} />{uiText("Project review")} <Icon name="chevron" size={14} /></button>}
       </div>}
+      {viewMode === 'triage' && (
+        <ImpactTriageView triage={triage} selectedClaimId={selected?.id} onSelectClaim={onClaim} onReview={onReview} />
+      )}
       <div className="finding-columns">
         <div>{list('finding')}{list('choice')}</div>
-        <Evidence key={selected.id} client={client} snapshot={snapshot} claim={selected} onTrace={onTrace} />
+        {selected && <Evidence key={selected.id} client={client} snapshot={snapshot} claim={selected} onTrace={onTrace} />}
       </div>
     </div>
   </div>;

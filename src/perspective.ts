@@ -2,6 +2,14 @@ import type { OpenAnnotationSummary } from '@rho-workspace/plugin-annotations';
 import type { ScriptAstSummary } from './work-graph.js';
 import { lineFiles, type WorkLayers } from './work-layers.js';
 import type { VisualSessionRecord } from './visual/types.js';
+import type { TableTransitionSummary } from './graph/graph-read-types.js';
+import { buildImpactTriage, type ImpactTriageCounts, type ImpactTriageInput, type ImpactTriageReport } from './graph/triage.js';
+
+export { buildImpactTriage, compactImpactTriage, describeClaimBadge } from './graph/triage.js';
+export type {
+  ClaimBadgeInfo, ClaimBadgeTone, CompactImpactTriage, CompactImpactTriagePointer,
+  ImpactTriageBucket, ImpactTriageCounts, ImpactTriageInput, ImpactTriageItem, ImpactTriageReport,
+} from './graph/triage.js';
 
 // Bidirectional Perspective & Empathy Bridge (`PerspectiveBridge`).
 //
@@ -78,6 +86,7 @@ export interface LegibilityAudit {
   partialPropagationRisks: PartialPropagationRisk[];
   protectedAnchorModified?: string[];
   claimGrounding?: ClaimGroundingSummary;
+  impactTriageCounts?: ImpactTriageCounts;
 }
 
 export interface PerspectiveSummary {
@@ -91,6 +100,13 @@ export interface PerspectiveSummary {
     unseenOutputs: string[];
   };
   legibility: LegibilityAudit;
+  /** Full four-column impact triage attached non-enumerably in-process (symmetric with `rho_graph_read(overview)`). */
+  impactTriage?: ImpactTriageReport;
+}
+
+/** Build an enumerable, symmetric four-column impact triage report from perspective/projection inputs. */
+export function buildPerspectiveImpactTriage(input: ImpactTriageInput): ImpactTriageReport {
+  return buildImpactTriage(input);
 }
 
 function normalizePath(p: string | null | undefined): string {
@@ -343,11 +359,12 @@ export function buildPerspectiveSummary(options: {
   diskModifiedMs: ReadonlyMap<string, number>;
   artifactDigests?: ReadonlyMap<string, string>;
   recordedBaselines?: ReadonlyArray<RecordedDigestBaseline>;
+  claimTableTransitions?: ReadonlyMap<string, readonly TableTransitionSummary[]>;
   unconsumedInputs: ReadonlyArray<string>;
   pendingOperationsCount: number;
   person?: PersonPerspectiveInput | null;
 }): PerspectiveSummary {
-  const { layers, openNotes, scriptAst, diskModifiedMs, artifactDigests, recordedBaselines, unconsumedInputs, pendingOperationsCount, person } = options;
+  const { layers, openNotes, scriptAst, diskModifiedMs, artifactDigests, recordedBaselines, claimTableTransitions, unconsumedInputs, pendingOperationsCount, person } = options;
 
   const root = layers.nodes.get(layers.root);
   const activeLines = (root?.children ?? [])
@@ -462,7 +479,17 @@ export function buildPerspectiveSummary(options: {
     total: madeClaims + namedClaims + ungroundedClaims,
   };
 
-  return {
+  const impactTriage = buildImpactTriage({
+    layers,
+    claims: layers.claims,
+    claimTableTransitions,
+    openNotes,
+    partialPropagationRisks,
+    unconsumedInputs,
+    scriptAst,
+  });
+
+  const summary: PerspectiveSummary = {
     person: {
       connected: Boolean(person?.connected),
       page: person?.page ?? null,
@@ -480,8 +507,16 @@ export function buildPerspectiveSummary(options: {
       partialPropagationRisks: partialPropagationRisks.slice(0, 4),
       ...(protectedAnchorModified.length ? { protectedAnchorModified } : {}),
       claimGrounding,
+      impactTriageCounts: impactTriage.counts,
     },
   };
+  Object.defineProperty(summary, 'impactTriage', {
+    value: impactTriage,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  });
+  return summary;
 }
 
 /**

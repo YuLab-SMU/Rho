@@ -1,4 +1,11 @@
 import type { GraphEdge, GraphNode, WorkGraph } from './work-graph.js';
+import { buildImpactTriage, type ImpactTriageInput, type ImpactTriageItem, type ImpactTriageReport } from './graph/triage.js';
+
+export { buildImpactTriage, compactImpactTriage, describeClaimBadge } from './graph/triage.js';
+export type {
+  ClaimBadgeInfo, ClaimBadgeTone, CompactImpactTriage, CompactImpactTriagePointer,
+  ImpactTriageBucket, ImpactTriageCounts, ImpactTriageInput, ImpactTriageItem, ImpactTriageReport,
+} from './graph/triage.js';
 
 // One answer laid out by what each file is to it, not by its kind or where a viewer last was:
 // the result that answers it largest, the results beside it, the script and the commands that
@@ -234,4 +241,46 @@ export function boardThreads(
     return { turn, board: boards.get(turn.id)!, followUps: holders.length ? (next < 0 ? later : later.slice(0, next)) : [] };
   });
   return threads.filter(t => t.board);
+}
+
+/**
+ * Pure four-column impact triage projection for Overview UI — shares the exact deterministic
+ * classifier used by `perspective.ts` and `rho_graph_read(mode: 'overview')` with zero top-level
+ * side effects so `leadAnswerExcerpt` remains cleanly tree-shakeable in the initial web bundle.
+ */
+export function overviewImpactTriage(input: ImpactTriageInput): ImpactTriageReport {
+  return buildImpactTriage(input);
+}
+
+/** Filter a project-wide four-column triage report onto one AnswerBoard turn or path scope. */
+export function boardTriageForTurn(
+  triage: ImpactTriageReport,
+  options: { lineId?: string | null; paths?: readonly string[] } = {},
+): ImpactTriageReport {
+  const lineId = options.lineId ?? null;
+  const pathSet = options.paths?.length
+    ? new Set(options.paths.map(p => p.replace(/\\/g, '/').replace(/^\.?\//, '').trim()).filter(Boolean))
+    : null;
+  if (!lineId && !pathSet) return triage;
+  const matches = (item: ImpactTriageItem): boolean => {
+    if (lineId && item.lineId === lineId) return true;
+    if (pathSet && item.paths.some(p => pathSet.has(p))) return true;
+    return false;
+  };
+  const conflicts = triage.conflicts.filter(matches);
+  const affected = triage.affected.filter(matches);
+  const incomplete = triage.incomplete.filter(matches);
+  const intact = triage.intact.filter(matches);
+  return {
+    counts: {
+      conflicts: conflicts.length,
+      affected: affected.length,
+      incomplete: incomplete.length,
+      intact: intact.length,
+    },
+    conflicts,
+    affected,
+    incomplete,
+    intact,
+  };
 }

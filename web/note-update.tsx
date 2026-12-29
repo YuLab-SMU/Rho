@@ -1,11 +1,38 @@
 import { uiText } from './i18n/messages.js';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import './note-update.css';
 import type { BrowserClient } from '../src/browser.js';
 import { projectNotesPath } from '../src/project-notes.js';
-import { noteUpdateRows, proposeNoteUpdate } from '../src/note-update.js';
+import { noteUpdateRows, proposeNoteUpdate, type NoteUpdateChange, type NoteUpdateMatch } from '../src/note-update.js';
 import type { TableCompareIntent } from './table-compare-link.js';
 import type { ServerClaimSummary } from './use-graph-projection.js';
+
+type UiMessage = Parameters<typeof uiText>[0];
+
+export interface NoteUpdateProposal {
+  key: string;
+  changes: NoteUpdateChange[];
+  preview: string;
+  matches: NoteUpdateMatch[];
+}
+
+const BADGE_CHECKED_STYLE: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+  fontSize: 11.5, fontWeight: 540, color: 'var(--color-ink)', background: 'var(--color-well)',
+  border: '1px solid var(--color-hairline-strong)',
+};
+
+const BADGE_AFFECTED_STYLE: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px', borderRadius: 999,
+  fontSize: 11.5, fontWeight: 580, color: 'var(--color-amber-text)', background: 'var(--color-amber-soft)',
+  border: '1px solid var(--color-amber-line)',
+};
+
+const ROUNDED_CAPSULE_STYLE: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', padding: '0 6px', borderRadius: 999,
+  fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--color-muted)',
+  background: 'var(--color-surface)', border: '1px solid var(--color-hairline)',
+};
 
 async function readFinding(client: BrowserClient, intent: TableCompareIntent) {
   const { projectId, targetPath, claimId, leftRef, rightRef } = intent;
@@ -34,6 +61,81 @@ async function prepare(client: BrowserClient, intent: TableCompareIntent) {
   return { doc, quote, ...proposeNoteUpdate(doc.content, quote, left, right) };
 }
 
+/** Pure proposal view handling exact (-0.0 === 0), rounded (actual preserved), and changed matches honestly. */
+export function NoteUpdateProposalView({
+  proposal,
+  busy,
+  onApply,
+  onCancel,
+}: {
+  proposal: NoteUpdateProposal;
+  busy?: boolean;
+  onApply: () => void;
+  onCancel: () => void;
+}) {
+  const hasChanges = proposal.changes.length > 0;
+  const matches = proposal.matches.length > 0
+    ? proposal.matches
+    : proposal.changes.map(c => ({
+        from: c.from, to: c.to, row: c.row, column: c.column,
+        original: c.original, actual: c.insert, status: 'changed' as const,
+      }));
+  return (
+    <div className="note-update-proposal" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <strong>{uiText("Proposed finding")}</strong>
+        <span>{uiText("· Matched by")} {proposal.key}</span>
+        <span
+          className="note-update-badge"
+          data-badge-tone={hasChanges ? 'affected' : 'checked-scoped'}
+          style={hasChanges ? BADGE_AFFECTED_STYLE : BADGE_CHECKED_STYLE}
+        >
+          {hasChanges ? uiText("Affected" as UiMessage) : uiText("Checked (scoped)" as UiMessage)}
+        </span>
+      </div>
+      <ul aria-label={uiText("Matched values" as UiMessage)}>
+        {matches.map(m => (
+          <li key={m.from} data-match-status={m.status}>
+            <span>{m.row} · {m.column}</span>{' '}
+            {m.status === 'changed' ? (
+              <>
+                <del>{m.original}</del> → <b>{m.actual}</b>
+              </>
+            ) : m.status === 'rounded' ? (
+              <>
+                <code>{m.original}</code>{' '}
+                <span className="note-update-rounded" data-match-kind="rounded" style={ROUNDED_CAPSULE_STYLE}>
+                  {uiText("rounded (actual: {0})" as UiMessage, m.actual)}
+                </span>
+              </>
+            ) : (
+              <>
+                <code>{m.original}</code>{' '}
+                <span data-match-kind="exact" style={ROUNDED_CAPSULE_STYLE}>
+                  {uiText("Exact match")}{m.original !== m.actual ? ` (${m.actual})` : ''}
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p>{proposal.preview}</p>
+      {hasChanges ? (
+        <div>
+          <button className="primary" disabled={busy} onClick={onApply}>{uiText("Apply to notes")}</button>
+          <button disabled={busy} onClick={onCancel}>{uiText("Cancel")}</button>
+          <span>{uiText("Check each match. Only the numbers will change.")}</span>
+        </div>
+      ) : (
+        <div role="status">
+          <span>{uiText("No numeric edits needed — reported values match the updated table within checked scope." as UiMessage)}</span>
+          <button disabled={busy} onClick={onCancel}>{uiText("Close")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function NoteUpdate({ client, intent }: { client: BrowserClient; intent: TableCompareIntent }) {
   const [proposal, setProposal] = useState<Awaited<ReturnType<typeof prepare>> | null>(null);
   const [busy, setBusy] = useState(false), [saved, setSaved] = useState(false), [error, setError] = useState('');
@@ -45,7 +147,7 @@ export function NoteUpdate({ client, intent }: { client: BrowserClient; intent: 
     finally { setBusy(false); }
   };
   const apply = async () => {
-    if (!proposal) return;
+    if (!proposal || proposal.changes.length === 0) return;
     const { projectId } = intent;
     setBusy(true);
     setError('');
@@ -73,16 +175,8 @@ export function NoteUpdate({ client, intent }: { client: BrowserClient; intent: 
   };
   return <section className="note-update" aria-label={uiText("Update finding")}>
     {saved ? <p role="status">{uiText("Values saved to Project notes. Review the method and interpretation there.")}</p>
-      : proposal ? <>
-        <strong>{uiText("Proposed finding")}</strong> {uiText("· Matched by")} {proposal.key}
-        <ul>{proposal.changes.map(c => <li key={c.from}>{c.row} · {c.column} <del>{c.original}</del> → <b>{c.insert}</b></li>)}</ul>
-        <p>{proposal.preview}</p>
-        <div>
-          <button className="primary" disabled={busy} onClick={apply}>{uiText("Apply to notes")}</button>
-          <button disabled={busy} onClick={() => setProposal(null)}>{uiText("Cancel")}</button>
-          <span>{uiText("Check each match. Only the numbers will change.")}</span>
-        </div>
-      </> : <div>
+      : proposal ? <NoteUpdateProposalView proposal={proposal} busy={busy} onApply={apply} onCancel={() => setProposal(null)} />
+      : <div>
         <button disabled={busy} onClick={review}>{uiText("Review note update")}</button>
         {error ? <span role="alert">{error}</span> : <span>{uiText("Preview matching values before editing Project notes.")}</span>}
       </div>}

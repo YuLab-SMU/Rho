@@ -4,6 +4,7 @@ import { type WorkNode, lineFiles, talksOf, flows } from '../work-layers.js';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 import { formatCompactPathsLine } from '../project-paths.js';
 import { formatPerspectiveDigestLines } from '../perspective.js';
+import { buildImpactTriage, compactImpactTriage, type CompactTriageOptions, type ImpactTriageReport } from './triage.js';
 
 export function readOverview(this: Pick<HotWorkGraphPorts,
     'claimSummary' | 'compactPaths' | 'decodeCursor' | 'encodeCursor' | 'filesTruncated'
@@ -22,6 +23,14 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
   const claimSummaries = this.layers.claims
     .filter(c => cutoff === Infinity || (c.substantiveAt ?? c.trace?.written?.at ?? 0) <= cutoff)
     .map(c => this.claimSummary(c));
+  const fullTriage: ImpactTriageReport = cutoff === Infinity && this.perspective.impactTriage
+    ? this.perspective.impactTriage
+    : buildImpactTriage({
+        layers: this.layers,
+        claims: claimSummaries,
+        openNotes: this.openNotes,
+        partialPropagationRisks: this.perspective.legibility.partialPropagationRisks,
+      });
   const staleClaimsAll = claimSummaries.filter(c => c.stale);
   const conflicts = claimSummaries.filter(c => c.consistency?.status === 'conflict');
   const unknown = claimSummaries.filter(c => c.consistency?.status === 'unknown');
@@ -105,9 +114,11 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     includeMadeInTopo: boolean,
     maxOpenNotes = 3,
     notePreviewChars = 180,
+    triageOpts: CompactTriageOptions = { maxPerBucket: { conflicts: 4, affected: 4, incomplete: 3, intact: 3 }, maxTransitionChars: 88, maxPaths: 2 },
   ) => {
     const paths = this.compactPaths();
     const staleItems = makeStaleItems(maxStale, stalePreviewChars);
+    const impactTriage = compactImpactTriage(fullTriage, triageOpts);
     const compactNotes = rankedOpenNotes.slice(0, maxOpenNotes).map(n => ({
       annotationId: n.annotationId,
       handedOff: n.handedOff,
@@ -143,6 +154,10 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     const topoLines: string[] = [
       `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files}${this.filesTruncated ? '+' : ''} claims=${counts.claims} stale=${counts.staleClaims}${rankedOpenNotes.length ? ` notes=${rankedOpenNotes.length}` : ''}`,
     ];
+    const tc = impactTriage.counts;
+    if (tc.conflicts + tc.affected + tc.incomplete + tc.intact > 0) {
+      topoLines.push(`Triage: conflicts=${tc.conflicts} affected=${tc.affected} incomplete=${tc.incomplete} intact=${tc.intact}`);
+    }
     if (this.filesTruncated) {
       const dirsPart = this.truncatedDirs.length ? ` (${this.truncatedDirs.slice(0, 6).join(', ')})` : '';
       topoLines.push(`ℹ walk-truncated: file scan hit cap${dirsPart}; add bulk data folders to .rhoignore or .gitignore.`);
@@ -225,6 +240,7 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       ...(paths ? { paths } : {}),
       ...(notesIndex ? { notesIndex } : {}),
       counts,
+      impactTriage,
       ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.slice(0, 4) } : {}),
       ...(compactNotes.length ? { openNotes: compactNotes } : {}),
       ...(compactPerspective ? { perspective: compactPerspective } : {}),
@@ -248,22 +264,35 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
   };
 
   const candidateLines = orderedLines.slice(offset, offset + limit).map(buildLine);
-  let payload = buildPayload(candidateLines, 6, 8, 5, 96, true, 3, 180);
+  const triageTier0: CompactTriageOptions = { maxPerBucket: { conflicts: 4, affected: 4, incomplete: 3, intact: 3 }, maxTransitionChars: 88, maxPaths: 2 };
+  const triageTier1: CompactTriageOptions = { maxPerBucket: { conflicts: 3, affected: 3, incomplete: 2, intact: 2 }, maxTransitionChars: 64, maxPaths: 2 };
+  const triageTier2: CompactTriageOptions = { maxPerBucket: { conflicts: 2, affected: 2, incomplete: 1, intact: 1 }, maxTransitionChars: 48, maxPaths: 1 };
+  const triageTier3: CompactTriageOptions = { maxPerBucket: { conflicts: 1, affected: 1, incomplete: 1, intact: 0 }, maxTransitionChars: 36, maxPaths: 1 };
+  const triageCountsOnly: CompactTriageOptions = { maxPerBucket: 0, maxTransitionChars: 0, maxPaths: 0 };
+
+  let payload = buildPayload(candidateLines, 6, 8, 5, 96, true, 3, 180, triageTier0);
   if (!explicitLimit && Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
     // Tighten secondary sections first so all active work lines still fit on page 1 when possible.
-    payload = buildPayload(candidateLines, 4, 5, 5, 64, false, 2, 120);
+    payload = buildPayload(candidateLines, 4, 5, 5, 64, false, 2, 120, triageTier1);
     if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
-      payload = buildPayload(candidateLines, 2, 3, 5, 48, false, 1, 96);
+      payload = buildPayload(candidateLines, 2, 3, 5, 48, false, 1, 96, triageTier2);
     }
     if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES && candidateLines.length > 1) {
       let lo = 1, hi = candidateLines.length;
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
-        const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false, 1, 96);
+        const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false, 1, 96, triageTier2);
         if (Buffer.byteLength(JSON.stringify(trial)) <= OVERVIEW_MAX_BYTES) lo = mid;
         else hi = mid - 1;
       }
-      payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false, 1, 96);
+      payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false, 1, 96, triageTier2);
+    }
+    if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
+      const keptLines = (payload.lines as ReturnType<typeof buildLine>[]).slice(0, 1);
+      payload = buildPayload(keptLines, 1, 2, 5, 40, false, 1, 64, triageTier3);
+      if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
+        payload = buildPayload(keptLines, 0, 1, 5, 32, false, 0, 48, triageCountsOnly);
+      }
     }
   }
   return payload;

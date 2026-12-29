@@ -17,6 +17,7 @@ import { type Wire } from '../src/layers-layout.js';
 import { type TimelineChosen, type TimelinePick, Timeline } from './timeline.js';
 import { useImeGuard, isImeComposing } from './platform.js';
 import { ObservationWarning, Inspector } from './graph-inspector.js';
+import { GraphReanchorBanner, useCognitiveInspectorController } from './graph-inspector-trial.js';
 import { GraphHead, Wires, Frame, FileCard, place, ClaimCard, LineCard, WorkRow, MiniMap, claimCheckStatus, claimCheckLabel } from './graph-canvas.js';
 import { Icon } from './icons.js';
 import { claimHistoryNote } from './graph-findings.js';
@@ -37,7 +38,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
   const {
     shell, serverProj, omitted, read, sessions, notebook, turns, loading, nbLoading, marks, graphProblem,
     issues, effectiveNotes, process, meaning, layers, lines, mapNotes, smartFold, setSmartFold, updates,
-    activeReview, historyFiles, openTodos,
+    activeReview, historyFiles, openTodos, grantKey,
   } = data;
   const model = useGraphScene(snapshot, files, data);
   const {
@@ -142,6 +143,12 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
   } = useGraphViewport(data, model, replay, {
     initialResource, initialPath, initialPathSeq, following, agentNow, onStopFollowing,
   });
+  const cognitive = useCognitiveInspectorController({
+    projectId: snapshot.project.id, grantKey, layers, notesText: effectiveNotes, target, selected, setSelected,
+    setOpen, cursor, inspectorOpen, loading, hasInitialNav: Boolean(initialResource || initialPath),
+    viewNow, setView, touched, drawerOpen: Boolean(drawer), searchFocused,
+    onCloseInspector: () => { setSelected(null); if (cursor !== null) setReplayReaderHidden(true); },
+  });
   const near = view.k >= 0.48;
   const replayDim = (id: string) => {
     if (cursor === null || !replayInfo?.lineId) return false;
@@ -243,7 +250,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
           <Icon name="layers" size={13} />
           <span>{smartFold ? uiText("Smart fold") : uiText("Unfolded")}</span>
         </button>}
-        {cursor === null && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
+        {!cognitive.writeGate.disableWrites && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
         {cursor === null && layers.claims.length > 0 && (() => {
           const conflictCount = layers.claims.filter(c => c.consistency?.status === 'conflict').length;
           const unknownCount = layers.claims.filter(c => c.consistency?.status === 'unknown').length;
@@ -397,7 +404,8 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
     <div className={'graph-body' + (inspectorOpen ? ' inspecting' : '')}>
-      <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan} onKeyDown={keys}
+      <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan}
+        onKeyDown={e => { if (e.key === 'Escape' && !isImeComposing(e) && cognitive.handleEscape()) { e.preventDefault(); return; } keys(e); }}
         onScroll={e => { const el = e.currentTarget, dx = el.scrollLeft, dy = el.scrollTop; if (!dx && !dy) return; el.scrollLeft = 0; el.scrollTop = 0; const v = viewNow.current; setView({ ...v, x: v.x - dx, y: v.y - dy }); }}>
         {drawer === 'agent' && <div className="graph-popover agent-popover" style={{ top: 12, right: 12, zIndex: 35 }} role="dialog" aria-label={uiText("Agent graph overview")} onPointerDown={e => e.stopPropagation()}>
           <div className="graph-popover-head">
@@ -509,6 +517,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
             })}
           </div>
           {focus && target && <div className="graph-overlay"><span>{target.kind === 'open-inquiry' ? uiText("Open question and the files or steps that raised it") : target.kind === 'claim' ? uiText("What this statement rests on, and the work that made it") : target.kind === 'talk' ? uiText("What this conversation used and made") : target.kind === 'file' ? <>{uiText("The work that touched")} <strong>{target.path.split('/').at(-1)}</strong> {uiText("and what is concluded from it")}</> : target.node.level === 'step' ? uiText("The files in this step") : target.node.terminal ? uiText("What these commands used and made") : (uiText("What this") + " ") + levelLabel[target.node.level].toLowerCase() + (" " + uiText("used and made"))}</span><button className="small-button" onClick={() => setSelected(null)}>{uiText("Show everything")}</button></div>}
+          {!target && cognitive.reanchorNotice && <GraphReanchorBanner notice={cognitive.reanchorNotice} onBrowseLine={lid => { cognitive.setReanchorNotice(null); reveal(lid); }} onDismiss={() => cognitive.setReanchorNotice(null)} />}
           <div className="graph-nav">
             <MiniMap scene={scene} view={view} canvas={canvas} dim={dim} live={replayInfo?.activeItemId ?? liveItem} moves={moves} onMove={setView} />
             {keyOpen && <div className="graph-key-list" role="dialog" aria-label={uiText("Edge legend")}>
@@ -540,7 +549,7 @@ export function WorkGraph({ initialResource, initialPath, initialPathSeq = 0, on
       </div>
       {target ? (
         <Inspector key={selected} target={target} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} serverClaim={target.kind === 'claim' ? serverProj.claimsById.get(target.claim.id) : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
-          cursor={cursor} agentOf={agentOf}
+          cursor={cursor} agentOf={agentOf} cognitive={cognitive}
           replayBanner={cursor !== null ? {
             label: uiText("Replay"),
             time: clock(cursor, true),

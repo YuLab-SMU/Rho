@@ -8,7 +8,8 @@ import { readSearch, type SearchDoc, tokenizeGraphText } from './graph-search.js
 import { formatDigest } from './graph-digest.js';
 import type { OpenAnnotationSummary, ColdAnnotationThread } from '@rho-workspace/plugin-annotations';
 import type { FigureIndexEntry } from '@rho-workspace/plugin-figures';
-import type { PendingManagedOperation, GraphProjectPathInput, HotGraphExtras, ClaimSummary, StaleFileReport, GraphProjectPaths, GraphReadInput, DerivedSubsetWarning } from './graph-read-types.js';
+import type { PendingManagedOperation, GraphProjectPathInput, HotGraphExtras, ClaimSummary, StaleFileReport, GraphProjectPaths, GraphReadInput, DerivedSubsetWarning, TableTransitionSummary } from './graph-read-types.js';
+import type { ImpactTriageReport } from './triage.js';
 import { type TableProfile, type WorkbookProfile, tableDigest, verifiedKeySubset } from './table-profile.js';
 import type { ScriptAstSummary, GraphNode } from '../work-graph.js';
 import { type PerspectiveSummary, buildPerspectiveSummary } from '../perspective.js';
@@ -78,9 +79,11 @@ export class HotWorkGraph {
   readonly pendingOperations: ReadonlyArray<PendingManagedOperation>;
   readonly tableProfiles: ReadonlyMap<string, TableProfile>;
   readonly workbookProfiles: ReadonlyMap<string, WorkbookProfile>;
+  readonly claimTableTransitions: ReadonlyMap<string, readonly TableTransitionSummary[]>;
   readonly scriptAst: ReadonlyMap<string, ScriptAstSummary>;
   readonly diskModifiedMs: ReadonlyMap<string, number>;
   readonly perspective: PerspectiveSummary;
+  readonly impactTriage: ImpactTriageReport;
   readonly filesTruncated: boolean;
   readonly truncatedDirs: ReadonlyArray<string>;
   lastAccessedAt: number;
@@ -100,6 +103,7 @@ export class HotWorkGraph {
     this.pendingOperations = extras.pendingOperations ?? [];
     this.tableProfiles = extras.tableProfiles ?? new Map();
     this.workbookProfiles = extras.workbookProfiles ?? new Map();
+    this.claimTableTransitions = extras.claimTableTransitions ?? new Map();
     this.scriptAst = extras.scriptAst ?? new Map();
     this.diskModifiedMs = extras.diskModifiedMs ?? new Map();
     this.filesTruncated = Boolean(extras.filesTruncated);
@@ -126,10 +130,12 @@ export class HotWorkGraph {
       diskModifiedMs: this.diskModifiedMs,
       artifactDigests: extras.artifactDigests,
       recordedBaselines: extras.recordedBaselines,
+      claimTableTransitions: this.claimTableTransitions,
       unconsumedInputs: unconsumed,
       pendingOperationsCount: this.pendingOperations.length,
       person: extras.personPerspective ?? null,
     });
+    this.impactTriage = this.perspective.impactTriage!;
   }
 
   private lineOfNode(id: string): string | null {
@@ -169,6 +175,7 @@ export class HotWorkGraph {
         });
       }
     }
+    const transitions = this.claimTableTransitions.get(c.id);
     return {
       id: c.id,
       lineId: c.line,
@@ -182,8 +189,17 @@ export class HotWorkGraph {
       stale: staleFiles.length > 0,
       staleFiles,
       fileVersions,
+      ...(c.citedPaths ? { citedPaths: [...c.citedPaths] } : {}),
+      ...(c.choiceStatus ? { choiceStatus: c.choiceStatus } : {}),
+      ...(c.choiceSlot ? { choiceSlot: c.choiceSlot } : {}),
+      ...(c.supersedes?.length ? { supersedes: [...c.supersedes] } : {}),
+      ...(c.supersededBy ? { supersededBy: c.supersededBy } : {}),
+      ...(c.supersededChoiceId ? { supersededChoiceId: c.supersededChoiceId } : {}),
+      ...(c.supersededByChoiceId ? { supersededByChoiceId: c.supersededByChoiceId } : {}),
+      ...(c.alternatives?.length ? { alternatives: c.alternatives.map(a => ({ ...a, links: [...a.links], citedPaths: [...a.citedPaths] })) } : {}),
+      ...(transitions?.length ? { tableTransitions: transitions.map(t => ({ ...t })) } : {}),
       ...(c.quote ? { quote: c.quote } : {}),
-    };
+    } as ClaimSummary;
   }
   private populate = populate.bind(this.operations);
 
