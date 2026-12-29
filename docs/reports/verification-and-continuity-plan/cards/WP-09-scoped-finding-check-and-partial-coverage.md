@@ -4,13 +4,13 @@ title: 显式作用域 FindingCheck v2、部分覆盖检测、静态参数/图�
 track: T2
 wave: W2
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-01, WP-04, WP-06]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp09
+worktree: local-main
+commits: [Rho@737548e8]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/graph/finding-check.ts
   - Rho/src/graph/ast-lineage.ts
@@ -39,3 +39,5 @@ shared_gate_files: []
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp09` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@737548e8`；实测证据: Rho build + check:contracts (190 ops) + test:contracts (19/19) + check:engineering (longFunctions=0, largeFiles=24) + scoped-finding-check/finding-consistency/graph-scripts/figure-work-graph/work-graph-v2 (34+11 pass, 0 fail)。

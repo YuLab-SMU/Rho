@@ -4,13 +4,13 @@ title: 概览与工作台共用 focusColumns 预览及带宿主核实 sourceDige
 track: T4
 wave: W2
 priority: P1
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-05, WP-07]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp13
+worktree: local-main
+commits: [Rho@737548e8]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/ui-context.ts
   - Rho/web/previews.ts
@@ -40,3 +40,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp13` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@737548e8`；实测证据: Rho build + check:pack (initial=749.5/750 KiB, gzip=249.2/250 KiB) + overview-focus-and-selection/studio-context/i18n/i18n-workbench (all 74/74 Wave 2A gate pass)。
