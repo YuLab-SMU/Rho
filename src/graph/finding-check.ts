@@ -5,9 +5,8 @@ import {
   compareNumericValues, compareParsedNumeric, formatCanonicalNumeric, parseExactNumeric,
   type NumericMatchKind, type NumericRoundingMode,
 } from '@rho-workspace/plugin-contracts/numeric';
-import {
-  profileTableColumns, visitDelimitedRecords,
-  type ColumnDistributionSummary, type ProfileDiffLimits, type TableColumnProfile,
+import type {
+  ColumnDistributionSummary, ProfileDiffLimits, TableColumnProfile,
 } from '@rho-workspace/plugin-tables';
 import { markRow, type FigureIndexEntry, type FigureRecord } from '@rho-workspace/plugin-figures';
 import {
@@ -680,7 +679,11 @@ function finalizeFindingCheck(
   return check;
 }
 
-function parseRowTable(bytes: Buffer, path: string, limits: FindingLimits) {
+let tablesPluginPromise: Promise<typeof import('@rho-workspace/plugin-tables')> | undefined;
+const loadTablesPlugin = () => (tablesPluginPromise ??= import('@rho-workspace/plugin-tables'));
+
+async function parseRowTable(bytes: Buffer, path: string, limits: FindingLimits) {
+  const { visitDelimitedRecords } = await loadTablesPlugin();
   const rows: string[][] = [];
   visitDelimitedRecords(bytes, /\.tsv$/i.test(path) ? '\t' : ',', row => {
     if (rows.length > limits.rows || row.length > limits.columns) throw Error('Table limit');
@@ -691,7 +694,8 @@ function parseRowTable(bytes: Buffer, path: string, limits: FindingLimits) {
   return { header, rows };
 }
 
-function buildRowTableProfile(bytes: Buffer, path: string, limits: FindingLimits, overrides?: Partial<ProfileDiffLimits>): TableColumnProfile {
+async function buildRowTableProfile(bytes: Buffer, path: string, limits: FindingLimits, overrides?: Partial<ProfileDiffLimits>): Promise<TableColumnProfile> {
+  const { profileTableColumns } = await loadTablesPlugin();
   return profileTableColumns(bytes, {
     encoding: /\.tsv$/i.test(path) ? 'tsv' : 'csv',
     limits: { maxBytes: limits.fileBytes, maxRows: limits.profileRows, maxColumns: Math.max(limits.columns, 256), ...overrides },
@@ -856,8 +860,8 @@ export async function evaluateFindingOffline(input: OfflineFindingCheckInput): P
         const bytes = typeof input.tableBytes === 'string' ? Buffer.from(input.tableBytes, 'utf8') : Buffer.from(input.tableBytes);
         if (bytes.byteLength > limits.fileBytes) unavailableReason = 'Table exceeds the check byte budget (fileBytes).';
         else {
-          if (needRowTable) { try { rowTable = parseRowTable(bytes, tableName, limits); } catch { unavailableReason = 'Table unavailable, invalid or over the check limit.'; } }
-          if (needProfile && !profile) { try { profile = buildRowTableProfile(bytes, tableName, limits, input.profileLimits); } catch { unavailableReason ??= 'Table unavailable, invalid or over the check limit.'; } }
+          if (needRowTable) { try { rowTable = await parseRowTable(bytes, tableName, limits); } catch { unavailableReason = 'Table unavailable, invalid or over the check limit.'; } }
+          if (needProfile && !profile) { try { profile = await buildRowTableProfile(bytes, tableName, limits, input.profileLimits); } catch { unavailableReason ??= 'Table unavailable, invalid or over the check limit.'; } }
         }
       }
       return { rowTable, profile, unavailableReason };
@@ -896,8 +900,8 @@ export function findingChecks(
     if (cache.has(path)) {
       const hit = cache.get(path) ?? null;
       if (hit?.rawBytes) {
-        if (needRowTable && !hit.table && !hit.tableError) { try { hit.table = parseRowTable(hit.rawBytes, path, limits); } catch { hit.tableError = 'Table unavailable, invalid or over the check limit.'; } }
-        if (needProfile && !hit.profile) { try { hit.profile = buildRowTableProfile(hit.rawBytes, path, limits, options.profileLimits); } catch { hit.unavailableReason ??= 'Table unavailable, invalid or over the check limit.'; } }
+        if (needRowTable && !hit.table && !hit.tableError) { try { hit.table = await parseRowTable(hit.rawBytes, path, limits); } catch { hit.tableError = 'Table unavailable, invalid or over the check limit.'; } }
+        if (needProfile && !hit.profile) { try { hit.profile = await buildRowTableProfile(hit.rawBytes, path, limits, options.profileLimits); } catch { hit.unavailableReason ??= 'Table unavailable, invalid or over the check limit.'; } }
       }
       return hit;
     }
@@ -924,8 +928,8 @@ export function findingChecks(
       const result: CachedSource = {};
       if (tablePath(path)) {
         result.rawBytes = bytes;
-        if (needRowTable) { try { result.table = parseRowTable(bytes, path, limits); } catch { result.tableError = 'Table unavailable, invalid or over the check limit.'; } }
-        if (needProfile) { try { result.profile = buildRowTableProfile(bytes, path, limits, options.profileLimits); } catch { result.unavailableReason = 'Table unavailable, invalid or over the check limit.'; } }
+        if (needRowTable) { try { result.table = await parseRowTable(bytes, path, limits); } catch { result.tableError = 'Table unavailable, invalid or over the check limit.'; } }
+        if (needProfile) { try { result.profile = await buildRowTableProfile(bytes, path, limits, options.profileLimits); } catch { result.unavailableReason = 'Table unavailable, invalid or over the check limit.'; } }
       } else if (/\.R$/i.test(path)) result.params = await extractStaticLiteralParams(text, 'r');
       else if (/\.py$/i.test(path)) result.params = await extractStaticLiteralParams(text, 'python');
       else result.params = { parseError: false, params: extractMethodLiteralParams(text) };

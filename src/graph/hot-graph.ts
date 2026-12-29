@@ -10,7 +10,7 @@ import type { OpenAnnotationSummary, ColdAnnotationThread } from '@rho-workspace
 import type { FigureIndexEntry } from '@rho-workspace/plugin-figures';
 import type { PendingManagedOperation, GraphProjectPathInput, HotGraphExtras, ClaimSummary, StaleFileReport, GraphProjectPaths, GraphReadInput, DerivedSubsetWarning, TableTransitionSummary } from './graph-read-types.js';
 import type { ImpactTriageReport } from './triage.js';
-import { type TableProfile, type WorkbookProfile, tableDigest, verifiedKeySubset } from './table-profile.js';
+import { type TableProfile, type WorkbookProfile, tableDigest, verifiedKeySubset } from './table-profile-core.js';
 import type { ScriptAstSummary, GraphNode } from '../work-graph.js';
 import { type PerspectiveSummary, buildPerspectiveSummary } from '../perspective.js';
 import { type WorkLayers, ancestors, type Claim, isNotes, support } from '../work-layers.js';

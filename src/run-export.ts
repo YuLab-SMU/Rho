@@ -8,11 +8,10 @@ import { committedOutputs } from './artifact-bindings.js';
 import { inventoryOf, scriptThatRan } from './run-evidence.js';
 import type { Project } from './state.js';
 import {
-  computeTableTransitionSummary,
   isSupportedTabularPath,
   type TableTransitionSummary,
   type TableTransitionTargetSpec,
-} from './graph/table-profile.js';
+} from './graph/table-profile-core.js';
 
 // One run, exported: the script that ran, the files it declared and
 // a record of where they came from and what was checked, as ordinary files a person opens with
@@ -863,11 +862,12 @@ export async function parseRunExportBundle(
 }
 
 /** Pure offline two-version table transition evaluator across verified bundle artifacts. */
-export function evaluateBundleTableTransitions(
+export async function evaluateBundleTableTransitions(
   parsed: ParsedOfflineBundle,
   targetsByPath: ReadonlyMap<string, TableTransitionTargetSpec[]>,
   options: { profileLimits?: Partial<ProfileDiffLimits>; expectedHistoricalSnapshots?: ReadonlyArray<{ path: string; boundVersion?: string }> },
-): TableTransitionSummary[] {
+): Promise<TableTransitionSummary[]> {
+  const { computeTableTransitionSummary } = await import('./graph/table-profile.js');
   const transitions: TableTransitionSummary[] = [];
   const computedByPath = new Map<string, TableTransitionSummary>();
   for (const [logicalPath, versions] of parsed.logicalFiles.entries()) {

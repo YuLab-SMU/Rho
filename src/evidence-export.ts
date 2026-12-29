@@ -26,7 +26,7 @@ import {
   isSupportedTabularPath,
   type TableTransitionSummary,
   type TableTransitionTargetSpec,
-} from './graph/table-profile.js';
+} from './graph/table-profile-core.js';
 import {
   addLogicalBundleFile, emptyParsedBundle, evaluateBundleTableTransitions, formatOfflineVerificationReport,
   isNotesCandidatePath, maybeRegisterFigureRecord, normalizeLogicalBundlePath, OFFLINE_VERIFY_LIMITS,
@@ -925,7 +925,7 @@ export async function verifyEvidenceBundleOffline(
       : missingFiles.length > 0 || (parsed.bundleKind === 'run-export' && parsed.incompleteReasons.length > 0) ? 'incomplete' : 'ok';
 
   const { items: findingItems, targetsByPath } = await evaluateBundleFindings(parsed, options);
-  const tableTransitions = evaluateBundleTableTransitions(parsed, targetsByPath, options);
+  const tableTransitions = await evaluateBundleTableTransitions(parsed, targetsByPath, options);
   const checkedScopedCount = findingItems.filter(f => f.check.verdict === 'checked-scoped').length;
   const conflictCount = findingItems.filter(f => f.check.verdict === 'conflict').length;
   const incompleteCount = findingItems.filter(f => f.check.verdict === 'incomplete').length;

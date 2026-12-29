@@ -15,7 +15,7 @@ import { setTimeout } from 'node:timers/promises';
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
 test('loading the service does not load the capture browser, MCP parsers or notes parser', async () => {
-  const optional = new Set(['playwright-core', 'toml-eslint-parser', 'yaml', 'remark-parse', 'remark-gfm']);
+  const optional = new Set(['playwright-core', 'toml-eslint-parser', 'yaml', 'remark-parse', 'remark-gfm', 'csv-parse', 'csv-parse/sync', 'csv-parse/browser/esm/sync']);
   const loaded = new Set();
   const hook = registerHooks({
     resolve(name, context, next) {

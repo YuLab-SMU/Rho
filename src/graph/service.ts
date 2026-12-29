@@ -45,7 +45,7 @@ import { ClaimsLedgerStore, type LedgerLimits } from './claims-ledger-store.js';
 import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput } from './hot-graph.js';
 import type { MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
-import { isSupportedTabularPath, profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
+import { isSupportedTabularPath, profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile-core.js';
 import type { PersonPerspectiveInput, PerspectiveSummary, RecordedDigestBaseline } from '../perspective.js';
 import { sha256Hex, type ClaimSelector } from './hash.js';
 import {

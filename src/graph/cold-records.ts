@@ -8,13 +8,12 @@ import { sessionProducer } from '../session-identity.js';
 import { workAgent } from '../external-work.js';
 import type { GraphConversation } from './graph-inputs.js';
 import type { PendingManagedOperation, TableTransitionSummary } from './graph-read-types.js';
+import type { extractTargetedRowChanges } from './table-profile.js';
 import {
-  computeTableTransitionSummary,
-  extractTargetedRowChanges,
   isSupportedTabularPath,
   TABLE_PROFILE_LIMITS,
   type TableTransitionTargetSpec,
-} from './table-profile.js';
+} from './table-profile-core.js';
 
 export type { TableTransitionSummary };
 
@@ -597,6 +596,7 @@ export async function buildClaimTableTransitionsCold(
         continue;
       }
 
+      const { computeTableTransitionSummary, extractTargetedRowChanges } = await import('./table-profile.js');
       const currentCacheKey = currentSha ?? `trunc:${current.bytes.byteLength}`;
       const diffCacheKey = `${tablePath}\0${boundKey}\0${currentCacheKey}`;
       let baseSummary = baseDiffCache.get(diffCacheKey);
