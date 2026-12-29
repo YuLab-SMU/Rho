@@ -630,8 +630,8 @@ export function StickyNoteCard({
                 {...intentIme.bind}
                 onKeyDown={e => {
                   if (intentIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
-                  if (e.key === 'Enter') { e.preventDefault(); void saveIntent(intentDraft); }
-                  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEditingIntent(false); }
+                  if (intentIme.isSubmitKey(e)) { e.preventDefault(); void saveIntent(intentDraft); }
+                  else if (intentIme.isEscape(e)) { e.preventDefault(); e.stopPropagation(); setEditingIntent(false); }
                 }}
               />
               <button type="button" className="rho-postit-tool" aria-label={uiText("Save")} disabled={busy} onClick={() => void saveIntent(intentDraft)}>

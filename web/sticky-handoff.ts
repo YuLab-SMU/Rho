@@ -5,7 +5,7 @@ import type { ConnectedExternalAgent, ExternalSessionItem } from '../src/connect
 import { agentLabel, builtIn, isBackend, type AgentSettings, type Backend } from './agent-settings.js';
 import { agentDisplayName } from './brand-marks.js';
 import type { NoteDelivery, StickyHandoffContext } from './studio-collab.js';
-import { rememberNoteConversation } from './sticky-meta.js';
+import { markNoteConversationUnconfirmed, rememberNoteConversation } from './sticky-meta.js';
 
 export type StickyHandoffChannel = 'rho-conversation' | 'new-conversation' | 'external-agent' | 'copy-prompt';
 
@@ -422,6 +422,7 @@ export async function dispatchStickyHandoff({
         text: prompt,
       });
     } catch (error) {
+      markNoteConversationUnconfirmed(thread.annotationId, updated.version, target.conversationId);
       if (error instanceof BrowserApiError) throw error;
       throw new Error(uiText("Delivery unconfirmed. Check the conversation before sending again."));
     }

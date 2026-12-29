@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { checkOffline, checkSelection, needsPublish } from '../scripts/ci/core-release.mjs';
+import { checkCoreReleaseBinary, checkOffline, checkSelection, needsPublish } from '../scripts/ci/core-release.mjs';
 import { checkPlatformRelease, platforms, registryTarball } from '../scripts/ci/platform-candidates.mjs';
 
 test('npm registry URLs use unscoped tarball filenames and exact release versions', () => {
@@ -96,4 +96,72 @@ test('application release requires the same public Core version and a matching i
   }
   assert.throws(() => checkPlatformRelease({ ...app, private: true }, composition, reports));
   assert.throws(() => checkPlatformRelease(app, { ...composition, distribution: 'platform-candidate' }, reports));
+});
+
+test('Core promotion supports digest-pinned Rho-core GitHub releases with executable header checks', () => {
+  const newCommit = 'f'.repeat(40);
+  const licenseSha256 = 'a'.repeat(64);
+  const machO = Buffer.alloc(64);
+  machO.writeUInt32LE(0xfeedfacf, 0);
+  machO.writeUInt32LE(0x0100000c, 4);
+
+  const elfX64 = Buffer.alloc(64);
+  elfX64.writeUInt32BE(0x7f454c46, 0);
+  elfX64[4] = 2; elfX64[5] = 1;
+  elfX64.writeUInt16LE(0x3e, 18);
+
+  const elfArm64 = Buffer.alloc(64);
+  elfArm64.writeUInt32BE(0x7f454c46, 0);
+  elfArm64[4] = 2; elfArm64[5] = 1;
+  elfArm64.writeUInt16LE(0xb7, 18);
+
+  const elfDynamic = Buffer.alloc(128);
+  elfDynamic.writeUInt32BE(0x7f454c46, 0);
+  elfDynamic[4] = 2; elfDynamic[5] = 1;
+  elfDynamic.writeUInt16LE(0x3e, 18);
+  elfDynamic.writeBigUInt64LE(64n, 32);
+  elfDynamic.writeUInt16LE(56, 54);
+  elfDynamic.writeUInt16LE(1, 56);
+  elfDynamic.writeUInt32LE(3, 64);
+
+  const peX64 = Buffer.alloc(128);
+  peX64.writeUInt16LE(0x5a4d, 0);
+  peX64.writeUInt32LE(64, 0x3c);
+  peX64.writeUInt32LE(0x4550, 64);
+  peX64.writeUInt16LE(0x8664, 68);
+
+  const bins = {
+    'darwin-arm64': machO,
+    'linux-arm64': elfArm64,
+    'linux-x64': elfX64,
+    'win32-x64': peX64,
+  };
+  const artifacts = Object.fromEntries(Object.entries(bins).map(([p, buf]) => [
+    p, { bytes: buf.length, sha256: createHash('sha256').update(buf).digest('hex') },
+  ]));
+  const source = {
+    version: '0.5.35',
+    packageVersion: '0.5.51',
+    commit: 'app',
+    run: '123',
+    sha256: createHash('sha256').update('checked').digest('hex'),
+    coreRelease: { commit: newCommit, tag: 'core-' + newCommit, licenseSha256, artifacts },
+  };
+  const manifest = { name: '@rho-workspace/rho', version: source.version, repository: { url: 'git+https://github.com/YuLab-SMU/Rho.git' } };
+  const pins = { core: { repository: 'https://github.com/YuLab-SMU/Rho-core', commit: newCommit } };
+  const selection = {
+    platforms, application: { commit: 'app', localOverride: null }, plugins: { localOverride: null },
+    core: { repository: pins.core.repository, commit: '0'.repeat(40), localOverride: null },
+    build: { run: 'https://github.com/YuLab-SMU/Rho/actions/runs/123' },
+  };
+  checkSelection(manifest, selection, source, pins);
+  assert.throws(() => checkSelection(manifest, selection, { ...source, coreRelease: { ...source.coreRelease, commit: 'e'.repeat(40) } }, pins));
+  assert.throws(() => checkSelection(manifest, selection, { ...source, coreRelease: { ...source.coreRelease, tag: 'wrong' } }, pins));
+  for (const [p, buf] of Object.entries(bins)) {
+    const target = checkCoreReleaseBinary(p, buf, artifacts[p]);
+    assert.equal(target.platform + '-' + target.arch, p);
+  }
+  assert.throws(() => checkCoreReleaseBinary('linux-x64', elfArm64, artifacts['linux-arm64']));
+  assert.throws(() => checkCoreReleaseBinary('linux-x64', elfDynamic, { bytes: elfDynamic.length, sha256: createHash('sha256').update(elfDynamic).digest('hex') }));
+  assert.throws(() => checkCoreReleaseBinary('darwin-arm64', machO, { bytes: machO.length, sha256: '0'.repeat(64) }));
 });

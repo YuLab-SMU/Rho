@@ -1,9 +1,9 @@
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { handleNoteBranches } from '../../routes/note-branches.js';
-import { handleNotesAppend } from '../../routes/notes-append.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function notesAppend(this: ServicePorts, { principal, b, p, owners }: ProjectCall) {
+  const { handleNotesAppend } = await import('../../routes/notes-append.js');
   const res = await handleNotesAppend(
     {
       project: p,

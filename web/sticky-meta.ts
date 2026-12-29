@@ -81,14 +81,37 @@ export interface StickyReceipt {
 // Ephemeral in-tab memory mapping annotationId -> started/dispatched conversationId so newly
 // created conversations sync immediately before snapshot/handoff persistence catches up.
 const recentNoteConversations = new Map<string, { conversationId: string; at: number }>();
+// Track handoff attempts where conversation.send was explicitly refused (e.g. still answering)
+// or left unconfirmed, so the card does not falsely show the conversation's earlier turn as live work.
+const unconfirmedNoteConversations = new Map<string, { version: number; conversationId: string; at: number }>();
 
 export function rememberNoteConversation(annotationId: string, conversationId: string): void {
   if (!annotationId || !conversationId) return;
+  unconfirmedNoteConversations.delete(annotationId);
   recentNoteConversations.set(annotationId, { conversationId, at: Date.now() });
   if (recentNoteConversations.size > 64) {
     const oldest = recentNoteConversations.keys().next().value;
     if (oldest) recentNoteConversations.delete(oldest);
   }
+}
+
+export function markNoteConversationUnconfirmed(annotationId: string, version: number, conversationId: string): void {
+  if (!annotationId || !conversationId) return;
+  unconfirmedNoteConversations.set(annotationId, { version, conversationId, at: Date.now() });
+  if (unconfirmedNoteConversations.size > 64) {
+    const oldest = unconfirmedNoteConversations.keys().next().value;
+    if (oldest) unconfirmedNoteConversations.delete(oldest);
+  }
+}
+
+function isUnconfirmedNoteConversation(annotationId: string, version: number | undefined, conversationId: string): boolean {
+  const entry = unconfirmedNoteConversations.get(annotationId);
+  if (!entry) return false;
+  if (Date.now() - entry.at > 6 * 3_600_000) {
+    unconfirmedNoteConversations.delete(annotationId);
+    return false;
+  }
+  return entry.conversationId === conversationId && (version === undefined || entry.version === version);
 }
 
 export function readRememberedNoteConversation(annotationId: string): string | null {
@@ -199,7 +222,10 @@ export function resolveNoteLiveActivity(
 
   const runningIds = new Set<string>([...sessionById.keys(), ...convById.keys()]);
   const annotationId: string = typeof thread.annotationId === 'string' ? thread.annotationId : '';
-  const targetConvId = typeof thread.handoff?.targetConversationId === 'string' ? thread.handoff.targetConversationId : null;
+  const targetConvId = typeof thread.handoff?.targetConversationId === 'string'
+    && !(annotationId && isUnconfirmedNoteConversation(annotationId, typeof thread.version === 'number' ? thread.version : undefined, thread.handoff.targetConversationId))
+    ? thread.handoff.targetConversationId
+    : null;
   const deliveryConvId = delivery?.conversationId ?? null;
   const rememberedConvId = annotationId ? readRememberedNoteConversation(annotationId) : null;
 

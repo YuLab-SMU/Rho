@@ -12,7 +12,7 @@ import {
 } from '@rho-workspace/plugin-contracts';
 import type { Resource } from '@rho-workspace/plugin-contracts';
 import type { ProfileDiffLimits } from '@rho-workspace/plugin-tables/profile-diff';
-import { linksOf, notesMeaning } from './notes-meaning.js';
+import { linksOf } from './notes-links.js';
 import {
   evaluateFindingOffline,
   parseFindingCheckSpec,
@@ -795,7 +795,8 @@ function resolveLogicalBundleFile(logicalFiles: ReadonlyMap<string, BundleLogica
   return suffixMatches.length === 1 ? { logicalPath: suffixMatches[0]![0], versions: suffixMatches[0]![1] } : null;
 }
 
-function extractNoteFindings(note: BundleNotesSource) {
+async function extractNoteFindings(note: BundleNotesSource) {
+  const { notesMeaning } = await import('./notes-meaning.js');
   const extracted: Array<{ sectionTitle?: string; line: number; text: string; source: string; citedPaths: string[] }> = [];
   for (const session of notesMeaning(note.content)) {
     for (const stmt of session.statements) {
@@ -818,7 +819,7 @@ async function evaluateBundleFindings(parsed: ParsedOfflineBundle, options: Veri
   const targetsByPath = new Map<string, TableTransitionTargetSpec[]>();
 
   for (const note of parsed.notesSources) {
-    for (const f of extractNoteFindings(note)) {
+    for (const f of await extractNoteFindings(note)) {
       const hasCheckMarker = /\[check\s/.test(f.source);
       const cited = [...new Set([...f.citedPaths, ...linksOf(f.source)])];
       const citedTables = cited.filter(p => TABLE_FILE_RE.test(p));

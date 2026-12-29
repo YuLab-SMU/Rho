@@ -391,7 +391,7 @@ function sanitizeFindingProse(source: string): string {
     .replace(/\b(?:fr-[a-f0-9]{4,32}|fo-[a-f0-9]{4,24}|[a-f0-9]{16,64})\b/gi, ' ')
     .replace(/\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?Z?)?\b/g, ' ')
     .replace(/\bv\d+(?:\.\d+)*\b/gi, ' ')
-    .replace(/\b(?:row|item|case|sample|record|gene|line|station|model|exp|experiment|trial|patient|subject|donor|run|phase|figure|fig|table|panel|layer|page|step|session|round|month|week|day|year|cluster|group|cohort|batch)\s*[-#]?\s*\d+(?![.\d])\b/gi, ' ')
+    .replace(/\b(?:row|item|case|sample|record|gene|line|station|model|exp|experiment|trial|patient|subject|donor|run|phase|figure|fig|table|panel|layer|page|step|session|round|month|week|day|year|cluster|group|cohort|batch|finding|claim|result|note|point|task|question|choice|option|section|part)\s*[-#]?\s*\d+(?![.\d])\b/gi, ' ')
     .replace(/第\s*\d+\s*[轮步次图表面]/g, ' ')
     .replace(/`[^`]*\.[a-z][a-z0-9]{0,7}`/gi, ' ')
     .replace(/(?<![\w.])(?=[A-Za-z0-9_/-]*[A-Za-z_/])[\w/-]+\.(?:csv|tsv|tab|json|jsonl|md|txt|png|jpe?g|webp|svg|pdf|html|htm|rds|rda|rdata|parquet|xlsx?|py|r|rmd|qmd|sh|js|mjs|cjs|ts|tsx|css|xml|yaml|yml|log|zip|gz|tar)\b/gi, ' ');

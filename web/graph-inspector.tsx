@@ -463,7 +463,7 @@ function ClaimSaid({ claim, claimInquiry, serverClaim, notesText, layers, client
       })}</ul>
     </div>}
     {claim.consistency ? (
-      <details className="gi-disclosure">
+      <details className="gi-disclosure" open={claim.consistency.status !== 'match'}>
         <summary>{uiText("Recorded snapshots & run history")}</summary>
         <div className="gi-disclosure-body"><ClaimEvidence client={client} snapshot={snapshot} claim={claim} /></div>
       </details>

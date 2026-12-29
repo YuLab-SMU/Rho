@@ -167,8 +167,8 @@ test('walkthrough UI fixes: graph claim status colors, non-overlapping check tab
   await inspector.locator('.finding-check [data-status="unknown"]').first().waitFor();
   assert.equal(await inspector.locator('.graph-inspector-head .graph-node-icon.tone-warn').count(), 1);
   const incompleteText = await inspector.innerText();
-  assert.match(incompleteText, /需要关联 1 个方法 Markdown 文件和 1 个 R 脚本以核对筛选条件。/);
-  assert.ok(!incompleteText.includes('Link one method Markdown file'), 'should not leak English filter check message');
+  assert.match(incompleteText, /已保存的脚本在当前检查版本中未声明该输出。/);
+  assert.ok(!incompleteText.includes('The saved script does not declare'), 'should not leak English script output check message');
   await capture(page, '03-claim-incomplete-inspector');
 
   // Close inspector, open right Agent panel alongside Graph, and verify narrow composer + Timeline dock + no "类型 @".

@@ -11,6 +11,7 @@ import type { ServerClaimSummary } from './use-graph-projection.js';
 import type { Target, View } from './graph-text.js';
 import { isImeComposing } from './platform.js';
 import { Icon } from './icons.js';
+import { translateCheckProblem } from './graph-findings.js';
 
 // --- 1. Structured Cognitive Inspector Reading-Path Models ---
 
@@ -917,7 +918,7 @@ export function ClaimCognitiveInspector({
           <div className="gi-check-row-vals">{decl.actual !== undefined && <span>{uiText("Declared")}: <code>{decl.actual}</code></span>}{notApp && trialDecl?.reason && <small>{trialDecl.reason}</small>}{!notApp && decl.reason && <small>{decl.reason}</small>}</div>
         </li>;
       })}</ul>}
-      {issues.length > 0 && <ul className="gi-check-issues">{issues.map(msg => <li key={msg}>{msg}</li>)}</ul>}
+      {issues.length > 0 && <ul className="gi-check-issues">{issues.map(msg => <li key={msg}>{translateCheckProblem(msg)}</li>)}</ul>}
       <ColumnTrialPanel group={trialGroup} evaluation={trialEvaluation} active={trialActive} excludedColumns={excludedColumns} onToggleActive={onToggleTrial} onToggleColumn={onToggleTrialColumn} onClear={onClearTrial} />
     </section>}
     <section className="gi-ci-block" data-ci-section="applicability-choices">

@@ -41,7 +41,7 @@ import { projectNotesPath } from '../project-notes.js';
 import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
 import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
 import { findingChecks, findingLimits } from './finding-check.js';
-import { ClaimsLedgerStore, type LedgerLimits } from './claims-ledger.js';
+import { ClaimsLedgerStore, type LedgerLimits } from './claims-ledger-store.js';
 import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput } from './hot-graph.js';
 import type { MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
@@ -96,7 +96,7 @@ export interface LiveProjectPorts {
   consoleMetadata?: MetadataFiles;
   figuresMetadata?: MetadataFiles;
   canReadFigures?: boolean;
-  claims?: import('./claims-ledger.js').ClaimRecords;
+  claims?: import('./claims-ledger-store.js').ClaimRecords;
   currentEpoch?: () => boolean;
   lease?: string;
   agentEnabled?: boolean;

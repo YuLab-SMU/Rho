@@ -147,7 +147,7 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     await page.waitForSelector('.rho-md-history-bar', { timeout: 10000 });
     assert.equal(await page.locator('.rho-md-stale-block').count(), 0, 'Project notes prose must not be highlighted with amber warning borders');
     const notesPill = await page.locator('.notes-history-pill').textContent();
-    assert.match(notesPill ?? '', /History\s*·\s*1/i);
+    assert.match(notesPill ?? '', /Triage\s*·\s*1\s*to review/i);
     const historyBarText = await page.locator('.rho-md-history-bar').first().textContent();
     assert.match(historyBarText ?? '', /File history/i);
     assert.match(historyBarText ?? '', /monthly_ozone\.csv/);
@@ -156,6 +156,12 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     // 3. Click [Compare versions] directly inside Project notes -> Studio opens monthly_ozone.csv right into TableComparison!
     await page.locator('.rho-md-history-bar .rho-md-history-btn[data-rho-action="compare"]').first().click();
     await page.waitForSelector('.rho-comparison table tbody tr', { timeout: 15000 });
+    // With WP-04 honest multi-candidate key selection, both month_key and month are unique so user selects month_key explicitly.
+    const initialDiffText = await page.locator('.rho-comparison').textContent();
+    assert.match(initialDiffText ?? '', /What changed/);
+    assert.match(initialDiffText ?? '', /Multiple unique key candidates/i);
+    await page.locator('.rho-comparison select').selectOption('month_key');
+    await page.waitForFunction(() => /2\s*changed/.test(document.querySelector('.rho-comparison')?.textContent ?? ''), { timeout: 10000 });
     const diffText = await page.locator('.rho-comparison').textContent();
     assert.match(diffText ?? '', /What changed/);
     assert.match(diffText ?? '', /2\s*changed/);

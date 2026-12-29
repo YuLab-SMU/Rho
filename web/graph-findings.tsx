@@ -441,7 +441,7 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
   </div>;
 }
 
-function translateCheckProblem(message: string): string {
+export function translateCheckProblem(message: string): string {
   const missing = message.match(/^Missing or unsupported value for (.+)\.$/);
   if (missing) return uiText("Missing or unsupported value for {0}.", missing[1]!);
   const noFilter = message.match(/^No single literal filter declaration in (.+)\.$/);
