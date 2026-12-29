@@ -3,19 +3,32 @@ import { coldRecords } from '../storage/migration.js';
 import { ownerMetadata } from '../storage/metadata.js';
 import type { RecordLayout } from '../storage/layout.js';
 import { upgradeProjectReader } from '../project-format.js';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { readAnnotationThreadCold, readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import {
+  readAnnotationThreadCold,
+  readOpenAnnotationSummaries,
+  type OpenAnnotationSummary,
+} from '@rho-workspace/plugin-annotations';
+import { peekDocument } from '@rho-workspace/plugin-documents';
+import { ProjectPaths } from '@rho-workspace/plugin-files';
 import { WorkLayersService } from './service.js';
 import { createProjectGraphPorts } from './ports.js';
+import { detectScriptLanguage, parseScriptAstLineage } from './ast-lineage.js';
+import { findingChecks, findingLimits, type FindingCheck } from './finding-check.js';
+import { computeClaimId } from './hash.js';
 import { foundationPaths } from '../foundation.js';
 import { running } from '../running.js';
 import { warnIfStaleService } from '../background.js';
 import { isIgnoredProjectEntry } from '../project-ignore.js';
-import { loadProjectIgnoreMatcher } from '../project-ignore-fs.js';
+import { linksOf, plainText } from '../notes-links.js';
+import { notesMeaning, type SessionMeaning, type Statement } from '../notes-meaning.js';
 import { projectNotesPath } from '../project-notes.js';
 import { externalProjectSources } from '../project-paths.js';
+import type { PathScope, ScriptAstSummary } from '../work-graph.js';
+import type { Claim } from '../work-layers.js';
 
 export interface DiscoveredProject {
   id: string;
@@ -150,50 +163,252 @@ async function readStdinJsonBounded(maxBytes = 65536, timeoutMs = 250): Promise<
   });
 }
 
-const MAX_STOP_CHECK_FILES = 1000;
-const MAX_STOP_CHECK_PER_DIR = 200;
+interface StopConversationRecord {
+  id: string;
+  acpSessionId?: string;
+  nativeSessionId?: string;
+  principal?: string;
+  running: boolean;
+}
 
-async function hasRecentProjectFileWrite(projectRoot: string, sinceMs: number): Promise<boolean> {
-  if (!Number.isFinite(sinceMs) || sinceMs <= 0) return false;
-  const ignore = await loadProjectIgnoreMatcher(projectRoot);
-  const queue: Array<{ dir: string; prefix: string; depth: number }> = [{ dir: projectRoot, prefix: '', depth: 0 }];
-  let scanned = 0;
+interface SessionFindingConflict {
+  line: number;
+  check: FindingCheck;
+}
 
-  while (queue.length > 0 && scanned < MAX_STOP_CHECK_FILES) {
-    const { dir, prefix, depth } = queue.shift()!;
-    let entries;
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    let dirFiles = 0;
-    for (const ent of entries) {
-      if (ent.isSymbolicLink()) continue;
-      const isDir = ent.isDirectory();
-      if (isIgnoredProjectEntry(ent.name, isDir)) continue;
-      if (depth === 0 && ent.name === projectNotesPath) continue;
-      const relPath = prefix ? `${prefix}/${ent.name}` : ent.name;
-      if (ignore(relPath, isDir)) continue;
-      const full = path.join(dir, ent.name);
-      if (isDir) {
-        if (depth < 3) queue.push({ dir: full, prefix: relPath, depth: depth + 1 });
-      } else if (ent.isFile()) {
-        if (dirFiles >= MAX_STOP_CHECK_PER_DIR || scanned >= MAX_STOP_CHECK_FILES) break;
-        dirFiles++;
-        scanned++;
-        const st = await fs.stat(full).catch(() => null);
-        if (st && st.mtimeMs >= sinceMs - 1000) return true;
+function pickNonEmptyString(...values: unknown[]): string {
+  for (const val of values) {
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  return '';
+}
+
+async function loadStopConversations(projectRoot: string, layout?: RecordLayout): Promise<StopConversationRecord[]> {
+  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
+  const names = layout
+    ? layout.store.ids('rho', 'conversation')
+    : await fs.readdir(convDir).then(list => list.filter(n => n.startsWith('c-') && n.endsWith('.json'))).catch(() => []);
+  const out: StopConversationRecord[] = [];
+  for (const name of names) {
+    const conv = layout
+      ? layout.store.snapshot(() => layout.conversations.load(name))
+      : await fs.readFile(path.join(convDir, name), 'utf8').then(t => JSON.parse(t)).catch(() => null);
+    if (!conv || conv.trashedAt || !Array.isArray(conv.turns) || typeof conv.id !== 'string' || !conv.id.trim()) continue;
+    const lastTurn = conv.turns.at(-1);
+    out.push({
+      id: conv.id.trim(),
+      ...(typeof conv.acpSessionId === 'string' && conv.acpSessionId.trim() ? { acpSessionId: conv.acpSessionId.trim() } : {}),
+      ...(typeof conv.nativeSessionId === 'string' && conv.nativeSessionId.trim() ? { nativeSessionId: conv.nativeSessionId.trim() } : {}),
+      ...(typeof conv.principal === 'string' && conv.principal.trim() ? { principal: conv.principal.trim() } : {}),
+      running: lastTurn?.state === 'running',
+    });
+  }
+  return out;
+}
+
+function resolveStopSessionIdentity(
+  payload: Record<string, unknown>,
+  convs: readonly StopConversationRecord[],
+  meanings: readonly SessionMeaning[],
+  openNotes: readonly OpenAnnotationSummary[],
+): {
+  runningConvId: string | null;
+  runningConv: StopConversationRecord | null;
+  sessionAliases: Set<string>;
+  legacySingleFallback: boolean;
+} {
+  const explicitConvId = pickNonEmptyString(payload.runningConvId, payload.conversationId, payload.conversation_id);
+  const envConvId = pickNonEmptyString(process.env.RHO_CONVERSATION_ID);
+  const rawSid = pickNonEmptyString(payload.session_id);
+  const findByAnyId = (id: string) =>
+    convs.find(c => c.id === id || c.acpSessionId === id || c.nativeSessionId === id) ?? null;
+
+  let runningConvId: string | null = null;
+  let runningConv: StopConversationRecord | null = null;
+  let legacySingleFallback = false;
+
+  if (explicitConvId) {
+    runningConv = findByAnyId(explicitConvId);
+    runningConvId = runningConv?.id ?? explicitConvId;
+  } else if (rawSid) {
+    const matched = findByAnyId(rawSid);
+    if (matched) {
+      runningConv = matched;
+      runningConvId = matched.id;
+    } else if (envConvId) {
+      runningConv = findByAnyId(envConvId);
+      runningConvId = runningConv?.id ?? envConvId;
+    } else {
+      const mentionedInNotes = meanings.some(s => s.conversationId === rawSid);
+      const targetedByNote = openNotes.some(n => n.handoffTarget?.conversationId === rawSid);
+      if (mentionedInNotes || targetedByNote) {
+        runningConvId = rawSid;
+      } else {
+        const runningConvs = convs.filter(c => c.running);
+        if (convs.length === 1 && runningConvs.length === 1 && !runningConvs[0]!.acpSessionId && !runningConvs[0]!.nativeSessionId) {
+          runningConv = runningConvs[0]!;
+          runningConvId = runningConv.id;
+          legacySingleFallback = true;
+        } else {
+          runningConvId = rawSid;
+        }
       }
     }
+  } else if (envConvId) {
+    runningConv = findByAnyId(envConvId);
+    runningConvId = runningConv?.id ?? envConvId;
+  } else {
+    const runningConvs = convs.filter(c => c.running);
+    if (runningConvs.length === 1) {
+      runningConv = runningConvs[0]!;
+      runningConvId = runningConv.id;
+      if (convs.length === 1) legacySingleFallback = true;
+    }
   }
-  return false;
+
+  const sessionAliases = new Set<string>();
+  if (runningConvId) sessionAliases.add(runningConvId);
+  if (runningConv?.acpSessionId) sessionAliases.add(runningConv.acpSessionId);
+  if (runningConv?.nativeSessionId) sessionAliases.add(runningConv.nativeSessionId);
+  return { runningConvId, runningConv, sessionAliases, legacySingleFallback };
+}
+
+function isHandedOffNoteAssignedToSession(
+  note: OpenAnnotationSummary,
+  runningConvId: string,
+  sessionAliases: ReadonlySet<string>,
+  runningPrincipal: string | undefined,
+  legacySingleFallback: boolean,
+): boolean {
+  if (!note.handedOff) return false;
+  const targetConv = note.handoffTarget?.conversationId;
+  const targetPrincipal = note.handoffTarget?.principal;
+  if (typeof targetConv === 'string' && targetConv.trim()) {
+    return sessionAliases.has(targetConv.trim());
+  }
+  if (targetPrincipal) {
+    return Boolean((runningPrincipal && targetPrincipal === runningPrincipal) || targetPrincipal === runningConvId);
+  }
+  if (note.claim?.principal) {
+    return Boolean(runningPrincipal && note.claim.principal === runningPrincipal);
+  }
+  // Never nag across sessions for untargeted broadcast notes; honor legacy untargeted handoffs
+  // only when a single anonymous conversation is active without explicit target metadata.
+  return legacySingleFallback && note.handoffTarget === undefined;
+}
+
+async function detectSessionFindingConflicts(
+  projectRoot: string,
+  normalizedNotes: string,
+  ownSections: readonly SessionMeaning[],
+  runningConvId: string,
+  sources?: ReadonlyArray<{ id: string; root: string; name?: string }>,
+): Promise<SessionFindingConflict[]> {
+  if (!ownSections.length) return [];
+  const docLines = normalizedNotes.split('\n');
+  const statements: Statement[] = [];
+  for (const sec of ownSections) {
+    const covered = new Set<number>();
+    for (const stmt of sec.statements) {
+      if (stmt.kind === 'finding' && /\[check\s/.test(stmt.source)) {
+        statements.push(stmt);
+        for (let ln = stmt.line; ln <= (stmt.endLine ?? stmt.line); ln++) covered.add(ln);
+      }
+    }
+    const maxLn = Math.min(docLines.length - 1, sec.endLine ?? sec.line);
+    let fenceMark: string | null = null;
+    for (let ln = sec.line; ln <= maxLn; ln++) {
+      const line = docLines[ln] ?? '';
+      const f = /^\s*(`{3,}|~{3,})/.exec(line);
+      if (f) { fenceMark = fenceMark === null ? f[1]![0]! : fenceMark === f[1]![0] ? null : fenceMark; continue; }
+      if (fenceMark !== null || covered.has(ln) || !/\[check\s/.test(line)) continue;
+      const trimmed = line.trim();
+      const cited = linksOf(trimmed).filter(r => r !== projectNotesPath);
+      statements.push({
+        kind: 'finding', text: plainText(trimmed), source: trimmed, line: ln, endLine: ln,
+        links: cited, citedPaths: cited, quote: { type: 'TextQuoteSelector', exact: trimmed, prefix: '', suffix: '' },
+      });
+    }
+  }
+  if (!statements.length) return [];
+
+  const scope: PathScope = { root: projectRoot, ...(sources?.length ? { sources: sources.map(s => ({ id: s.id, root: s.root })) } : {}) };
+  const resolver = new ProjectPaths(projectRoot, (sources ?? []).map(s => ({ id: s.id, root: s.root, name: s.name ?? s.id })));
+  const hashes = new Map<string, string>();
+  const scripts = new Map<string, ScriptAstSummary & { contentSha256: string }>();
+  const readInputs = new Set<string>();
+  let remainingBytes = findingLimits.totalBytes;
+
+  const readBounded = async (rel: string): Promise<Buffer | null> => {
+    const cap = Math.min(findingLimits.fileBytes, remainingBytes);
+    if (cap <= 0 || hashes.size >= findingLimits.files) return null;
+    try {
+      const res = await resolver.resolve(rel, true);
+      if (res.relative !== rel) return null;
+      const fh = await fs.open(res.file, 'r');
+      try {
+        const st = await fh.stat();
+        if (!st.isFile() || st.size > cap) return null;
+        const buf = Buffer.alloc(st.size);
+        if ((await fh.read(buf, 0, st.size, 0)).bytesRead !== st.size) return null;
+        remainingBytes -= st.size;
+        hashes.set(rel, createHash('sha256').update(buf).digest('hex'));
+        return buf;
+      } finally {
+        await fh.close();
+      }
+    } catch {
+      return null;
+    }
+  };
+
+  const citedSet = new Set<string>();
+  for (const stmt of statements) {
+    for (const rel of linksOf(stmt.source)) {
+      if (rel !== projectNotesPath) citedSet.add(rel);
+    }
+  }
+  for (const rel of [...citedSet].slice(0, findingLimits.files)) {
+    const buf = await readBounded(rel);
+    if (!buf || !/\.(?:R|r|py)$/i.test(rel)) continue;
+    const lang = detectScriptLanguage(rel);
+    if (lang !== 'r' && lang !== 'python') continue;
+    try {
+      const ast = await parseScriptAstLineage(new TextDecoder('utf-8', { fatal: true }).decode(buf), lang, scope);
+      scripts.set(rel, { staticReads: ast.staticReads, staticWrites: ast.staticWrites, contentSha256: hashes.get(rel)! });
+      for (const inp of ast.staticReads.slice(0, findingLimits.inputs)) readInputs.add(inp);
+    } catch { /* ignore unparseable script */ }
+  }
+  for (const inp of readInputs) {
+    if (!hashes.has(inp)) await readBounded(inp);
+  }
+
+  const lineId = 'l:' + runningConvId;
+  const claims: Claim[] = statements.map((stmt, idx) => {
+    const links = [...new Set(linksOf(stmt.source).filter(r => r !== projectNotesPath))];
+    return {
+      id: computeClaimId(lineId, stmt.anchorHash ?? `stop-${stmt.line}-${idx}`),
+      line: lineId,
+      kind: 'finding',
+      text: stmt.text,
+      statement: stmt,
+      paths: links,
+      citedPaths: links,
+      written: null,
+      ground: links.length ? 'named' : 'none',
+    };
+  });
+  await findingChecks(scope, normalizedNotes, scripts, hashes).apply(claims);
+  return claims
+    .filter(c => c.consistency && (c.consistency.verdict === 'conflict' || c.consistency.status === 'conflict'))
+    .map(c => ({ line: c.statement.line + 1, check: c.consistency! }));
 }
 
 export async function evaluateStopCheck(
   projectRoot: string,
   payload: Record<string, unknown> = {},
   layout?: RecordLayout,
+  options?: { sources?: ReadonlyArray<{ id: string; root: string; name?: string }> },
 ): Promise<{ decision?: 'block'; reason?: string }> {
   if (
     process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
@@ -202,22 +417,47 @@ export async function evaluateStopCheck(
   ) {
     return {};
   }
-  const rawSid = typeof payload.session_id === 'string' && payload.session_id.trim()
-    ? payload.session_id.trim()
-    : '';
-  const safeSid = rawSid ? rawSid.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 96) : '';
+
+  const rawSid = pickNonEmptyString(payload.session_id);
   const markerDir = path.join(projectRoot, '.rho', 'cache', 'stop-check');
-  const markerFile = safeSid ? path.join(markerDir, `${safeSid}.done`) : '';
-  if (markerFile && await fs.stat(markerFile).then(() => true, () => false)) {
+  const sanitizeKey = (key: string) => key.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 96);
+  const initialMarkerFile = rawSid ? path.join(markerDir, `${sanitizeKey(rawSid)}.done`) : '';
+  if (initialMarkerFile && await fs.stat(initialMarkerFile).then(() => true, () => false)) {
     return {};
   }
 
-  // 1. Check for unanswered handed-off sticky notes (even if read via annotation.read without replying).
   const annotations = ownerMetadata(projectRoot, layout, 'annotations');
-  const openNotes = await readOpenAnnotationSummaries(projectRoot, annotations).catch(() => []);
-  const pendingHandoff = [];
+  const docMeta = ownerMetadata(projectRoot, layout, 'documents');
+  const [openNotes, convs, peekedNotes] = await Promise.all([
+    readOpenAnnotationSummaries(projectRoot, annotations).catch(() => []),
+    loadStopConversations(projectRoot, layout),
+    peekDocument(projectRoot, projectNotesPath, { metadata: docMeta }).catch(() => null),
+  ]);
+
+  const normalizedNotes = peekedNotes?.text ? peekedNotes.text.replace(/\r\n/g, '\n') : '';
+  const meanings = normalizedNotes ? notesMeaning(normalizedNotes) : [];
+
+  const { runningConvId, runningConv, sessionAliases, legacySingleFallback } = resolveStopSessionIdentity(
+    payload,
+    convs,
+    meanings,
+    openNotes,
+  );
+  if (!runningConvId) {
+    return {};
+  }
+
+  const markerFile = initialMarkerFile || path.join(markerDir, `${sanitizeKey('conv-' + runningConvId)}.done`);
+  if (!initialMarkerFile && await fs.stat(markerFile).then(() => true, () => false)) {
+    return {};
+  }
+
+  // 1. Check open handed-off sticky notes explicitly assigned to THIS session (`runningConvId`).
+  const pendingHandoff: OpenAnnotationSummary[] = [];
   for (const n of openNotes) {
-    if (!n.handedOff) continue;
+    if (!isHandedOffNoteAssignedToSession(n, runningConvId, sessionAliases, runningConv?.principal, legacySingleFallback)) {
+      continue;
+    }
     if (n.unread) {
       pendingHandoff.push(n);
       continue;
@@ -229,69 +469,49 @@ export async function evaluateStopCheck(
     }
   }
 
-  // 2. Check active Rho conversation & project-notes.md section continuity (cold disk read only).
-  let runningConvId: string | null = null;
-  let runningSentMs = 0;
-  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
-  const convFiles = layout ? layout.store.ids('rho', 'conversation') : await fs.readdir(convDir).then(list => list.filter(n => n.startsWith('c-') && n.endsWith('.json'))).catch(() => []);
-  for (const name of convFiles) {
-    const conv = layout ? layout.store.snapshot(() => layout.conversations.load(name)) :
-      await fs.readFile(path.join(convDir, name), 'utf8').then(t => JSON.parse(t)).catch(() => null);
-    if (!conv || conv.trashedAt || !Array.isArray(conv.turns)) continue;
-    const lastTurn = conv.turns.at(-1);
-    if (lastTurn?.state === 'running') {
-      const sentMs = Date.parse(String(lastTurn.sentAt ?? conv.updatedAt ?? ''));
-      if (!runningConvId || sentMs >= runningSentMs) {
-        runningConvId = String(conv.id);
-        runningSentMs = Number.isFinite(sentMs) ? sentMs : Date.now() - 60_000;
-      }
-    }
-  }
+  // 2. Check Finding conflicts strictly within THIS session's (`runningConvId`) own notes section.
+  const ownSections = meanings.filter(s => s.conversationId !== null && sessionAliases.has(s.conversationId));
+  const sessionConflicts = await detectSessionFindingConflicts(
+    projectRoot,
+    normalizedNotes,
+    ownSections,
+    runningConvId,
+    options?.sources,
+  ).catch(() => []);
 
-  const notesFile = path.join(projectRoot, projectNotesPath);
-  const notesText = await fs.readFile(notesFile, 'utf8').catch(() => null);
-  const notesLines = notesText ? notesText.replace(/\r\n/g, '\n').split('\n').length : 0;
-  let missingNotesUpdate = false;
-  if (runningConvId) {
-    const markerStr = `<!-- rho:session ${runningConvId} -->`;
-    const hasSessionSection = Boolean(notesText && notesText.includes(markerStr));
-    if (!hasSessionSection) {
-      const wroteFiles = await hasRecentProjectFileWrite(projectRoot, runningSentMs);
-      if (wroteFiles || pendingHandoff.length > 0) {
-        missingNotesUpdate = true;
-      }
-    }
-  }
-
-  if (!pendingHandoff.length && !missingNotesUpdate) {
+  if (!pendingHandoff.length && !sessionConflicts.length) {
     return {};
   }
 
-  if (markerFile) {
-    await fs.mkdir(markerDir, { recursive: true, mode: 0o700 }).catch(() => {});
-    await fs.writeFile(markerFile, new Date().toISOString() + '\n', { mode: 0o600 }).catch(() => {});
-  }
+  await fs.mkdir(markerDir, { recursive: true, mode: 0o700 }).catch(() => {});
+  await fs.writeFile(markerFile, new Date().toISOString() + '\n', { mode: 0o600 }).catch(() => {});
 
-  if (pendingHandoff.length && missingNotesUpdate && runningConvId) {
-    const first = pendingHandoff[0]!;
-    const vStr = typeof first.version === 'number' ? String(first.version) : '<version>';
-    return {
-      decision: 'block',
-      reason: `One-time Rho continuity check before finishing: complete both your project-notes.md section and reply to sticky note "${first.annotationId}" (${pendingHandoff.length} unread) in ONE zero-read call via rho_call({ operation: "notes.append", input: { changeId: "handoff-${runningConvId}", title: "<short title>", sections: { question: "...", keyResults: "...", files: "..." }, replies: [{ annotationId: "${first.annotationId}", expectedVersion: ${vStr}, text: "<concise status & verified artifact>" }] } }).`,
-    };
-  }
   const actions: string[] = [];
+  if (sessionConflicts.length) {
+    const first = sessionConflicts[0]!;
+    const badFields = [
+      ...first.check.fields.filter(f => f.status === 'conflict').map(f => f.field),
+      ...first.check.declarations.filter(d => d.report === 'conflict' || d.table === 'conflict').map(d => d.param ?? d.path),
+    ].slice(0, 4).join(', ');
+    const fieldNote = badFields ? ` (${badFields})` : '';
+    const extra = sessionConflicts.length > 1 ? ` (+${sessionConflicts.length - 1} more)` : '';
+    actions.push(
+      `Resolve the finding conflict at ${projectNotesPath} L${first.line}${fieldNote}${extra} in session "${runningConvId}" before finishing via rho_call({ operation: "notes.append", ... })`,
+    );
+  }
   if (pendingHandoff.length) {
     const first = pendingHandoff[0]!;
     const vStr = typeof first.version === 'number' ? String(first.version) : '<version>';
-    actions.push(
-      `Reply to handed-off sticky note "${first.annotationId}" (${pendingHandoff.length} unread) via rho_call({ operation: "annotation.reply", input: { annotationId: "${first.annotationId}", expectedVersion: ${vStr}, changeId: "reply-${first.annotationId}", text: "<concise status & verified artifact>" } })`,
-    );
-  }
-  if (missingNotesUpdate && runningConvId) {
-    actions.push(
-      `Record your concise <=25-line session section in 1 zero-read call via rho_call({ operation: "notes.append", input: { changeId: "notes-${runningConvId}", title: "<short title>", sections: { question: "...", dataAndMethod: "...", keyResults: "...", files: "..." } } })`,
-    );
+    const epochPart = typeof first.handoffEpoch === 'number' ? `, handoffEpoch: ${first.handoffEpoch}` : '';
+    if (!ownSections.length) {
+      actions.push(
+        `Reply to handed-off sticky note "${first.annotationId}" (${pendingHandoff.length} pending) and update ${projectNotesPath} in ONE zero-read call via rho_call({ operation: "notes.append", input: { changeId: "handoff-${runningConvId}", title: "<short title>", sections: { question: "...", keyResults: "...", files: "..." }, replies: [{ annotationId: "${first.annotationId}", expectedVersion: ${vStr}${epochPart}, text: "<concise status & verified artifact>" }] } })`,
+      );
+    } else {
+      actions.push(
+        `Reply to handed-off sticky note "${first.annotationId}" (${pendingHandoff.length} pending) via rho_call({ operation: "annotation.reply", input: { annotationId: "${first.annotationId}", expectedVersion: ${vStr}${epochPart}, changeId: "reply-${first.annotationId}", text: "<concise status & verified artifact>" } })`,
+      );
+    }
   }
   return {
     decision: 'block',
@@ -372,7 +592,12 @@ export async function graphCli(args: string[]): Promise<number> {
   try {
     if (sub === 'stop-check') {
       const stdinPayload = values['hook-json'] ? await readStdinJsonBounded() : {};
-      const decision = await evaluateStopCheck(root, stdinPayload, layout);
+      const decision = await evaluateStopCheck(
+        root,
+        stdinPayload,
+        layout,
+        discovered?.sources ? { sources: discovered.sources } : undefined,
+      );
       process.stdout.write(JSON.stringify(decision) + '\n');
       return 0;
     }

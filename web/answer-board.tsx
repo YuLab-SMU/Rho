@@ -3,7 +3,7 @@ import { refreshKey } from '../src/observation.js';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { canExplore, explorableTable, languageNames, type Language } from './explore.js';
 import { ExploreIn } from './explore-in.js';
-import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { buildWorkGraph, foldVersions, type GraphNode, type KernelCellFiles, type WorkGraph } from '../src/work-graph.js';
 import { StackPicker } from './file-stack.js';
@@ -239,23 +239,306 @@ function Item({ client, snapshot, item, onPath, onHistory, onExplore, said, span
 }
 
 type Turn = RhoOutput<'conversation.read'>['turns'][number];
+interface DriftedFile { path: string; capturedDigest?: string; currentDigest?: string | null; diskDigest?: string | null; bufferDigest?: string | null; bufferDirty?: boolean; changedBeforeDecision?: boolean }
+interface DecisionDrift { hasCapturedSnapshot: boolean; driftedFiles: DriftedFile[]; missingCurrentFiles: string[] }
+type TurnDecision = NonNullable<Turn['decisions']>[number] & { drift?: DecisionDrift };
+type TurnRecord = Omit<Turn, 'decisions'> & { changeId?: string; decisions?: TurnDecision[]; decisionDrift?: DecisionDrift };
 type DecisionBasis = 'verified' | 'understood';
 type AcceptDetails = { basis?: DecisionBasis; note?: string; falsifier?: string };
 const basisLabel: Record<DecisionBasis, string> = { get verified() { return uiText("Checks passed"); }, get understood() { return uiText("Understood"); } };
+
+export type FollowUpRecoveryStatus = 'returned-unsent' | 'delivery-unconfirmed' | 'superseded-by-newer-decision' | 'follow-up-sent';
+export interface PersistedFollowUpRecovery {
+  version: 1; projectId: string; conversationId: string; turnId: string; decisionChangeId: string; followUpRequestId: string;
+  status: 'returned-unsent' | 'delivery-unconfirmed' | 'follow-up-sent';
+  draftText: string; dispatchedText?: string; sentTurnId?: string; lastError?: string; updatedAt: string;
+}
+export interface ResolvedFollowUpRecovery { status: FollowUpRecoveryStatus; record: PersistedFollowUpRecovery; matchedTurnId?: string }
+
+const FOLLOWUP_STORAGE_PREFIX = 'rho.answerDecisionRecovery.v1:';
+const MAX_FOLLOWUP_BYTES = 16384;
+const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
+const recoveryPrefix = (projectId: string, conversationId: string, turnId: string) => `${FOLLOWUP_STORAGE_PREFIX}${projectId}:${conversationId}:${turnId}:`;
+export const followUpRecoveryStorageKey = (projectId: string, conversationId: string, turnId: string, decisionChangeId: string) =>
+  recoveryPrefix(projectId, conversationId, turnId) + decisionChangeId;
+
+export function saveFollowUpRecovery(entry: PersistedFollowUpRecovery) {
+  try { localStorage.setItem(followUpRecoveryStorageKey(entry.projectId, entry.conversationId, entry.turnId, entry.decisionChangeId), JSON.stringify(entry)); } catch { /* ignore */ }
+}
+export function clearFollowUpRecovery(projectId: string, conversationId: string, turnId: string, decisionChangeId: string) {
+  try { localStorage.removeItem(followUpRecoveryStorageKey(projectId, conversationId, turnId, decisionChangeId)); } catch { /* ignore */ }
+}
+export function loadFollowUpRecovery(projectId: string, conversationId: string, turnId: string, latestDecisionChangeId?: string): PersistedFollowUpRecovery | null {
+  try {
+    const prefix = recoveryPrefix(projectId, conversationId, turnId);
+    const matches: PersistedFollowUpRecovery[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i), raw = key?.startsWith(prefix) ? localStorage.getItem(key) : null;
+      if (!raw) continue;
+      try {
+        const p = JSON.parse(raw) as Partial<PersistedFollowUpRecovery>;
+        if (p.version === 1 && p.projectId === projectId && p.conversationId === conversationId && p.turnId === turnId
+            && typeof p.decisionChangeId === 'string' && typeof p.followUpRequestId === 'string'
+            && (p.status === 'returned-unsent' || p.status === 'delivery-unconfirmed' || p.status === 'follow-up-sent')) matches.push(p as PersistedFollowUpRecovery);
+      } catch { /* ignore malformed entry */ }
+    }
+    if (!matches.length) return null;
+    const byNewest = (a: PersistedFollowUpRecovery, b: PersistedFollowUpRecovery) => b.updatedAt.localeCompare(a.updatedAt);
+    if (latestDecisionChangeId) {
+      const exact = matches.find(m => m.decisionChangeId === latestDecisionChangeId);
+      if (exact && exact.status !== 'follow-up-sent') return exact;
+      const supersededPending = matches.filter(m => m.decisionChangeId !== latestDecisionChangeId && m.status !== 'follow-up-sent').sort(byNewest);
+      if (supersededPending.length) return supersededPending[0]!;
+      if (exact) return exact;
+    }
+    const pending = matches.filter(m => m.status !== 'follow-up-sent').sort(byNewest);
+    return pending[0] ?? matches.sort(byNewest)[0] ?? null;
+  } catch { return null; }
+}
+
+export function resolveFollowUpRecoveryState(
+  persisted: PersistedFollowUpRecovery | null,
+  latestDecision: { changeId: string } | undefined,
+  conversationTurns: ReadonlyArray<{ id: string; changeId?: string }>,
+): ResolvedFollowUpRecovery | null {
+  if (!persisted) return null;
+  if (latestDecision && latestDecision.changeId !== persisted.decisionChangeId) {
+    return persisted.status !== 'follow-up-sent' ? { status: 'superseded-by-newer-decision', record: persisted } : null;
+  }
+  const matched = conversationTurns.find(t => t.changeId === persisted.followUpRequestId);
+  if (matched) {
+    const record = persisted.status === 'follow-up-sent' && persisted.sentTurnId === matched.id
+      ? persisted : { ...persisted, status: 'follow-up-sent' as const, sentTurnId: matched.id, lastError: undefined };
+    return { status: 'follow-up-sent', record, matchedTurnId: matched.id };
+  }
+  return { status: persisted.status, record: persisted };
+}
+
+function isDefiniteSendRefusal(error: unknown): boolean {
+  const kind = error instanceof BrowserApiError ? error.error.kind
+    : (typeof error === 'object' && error !== null && 'error' in error ? (error as { error?: { kind?: string } }).error?.kind : undefined);
+  if (!kind) return false;
+  if (['invalid', 'limit', 'condition', 'unauthorized', 'scope', 'not_found'].includes(kind)) return true;
+  return kind === 'conflict' && !/already sent a different message/i.test(error instanceof Error ? error.message : '');
+}
+
+// Extract concise decisive limits/caveats from a structured markdown answer (e.g., `## Limits`).
+export function extractAnswerLimits(markdown: string): string[] {
+  if (!markdown.trim()) return [];
+  const out: string[] = [];
+  let inLimits = false;
+  for (const raw of markdown.split(/\r?\n/)) {
+    const line = raw.trim();
+    const heading = /^#{1,4}\s+(.+?)\s*#*$/.exec(line);
+    if (heading) { inLimits = /^(?:decisive\s+)?(?:limits?|limitations?|caveats?|assumptions?|限制|局限|决定性限制)\b/i.test(heading[1]!); continue; }
+    if (!inLimits) continue;
+    if (!line) { if (out.length) break; continue; }
+    const bullet = /^(?:[-*+]|\d+\.)\s+(.+)$/.exec(line);
+    const item = (bullet ? bullet[1]! : line).replace(/\*\*([^*]+)\*\*/g, '$1').trim();
+    if (item && !out.includes(item)) out.push(item);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+function ReturnForm({ onSubmit, onCancel }: { onSubmit: (reason: string, followUpMessage: string) => Promise<void>; onCancel: () => void }) {
+  const [reason, setReason] = useState(''), [followUp, setFollowUp] = useState(''), [customized, setCustomized] = useState(false);
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
+  const reasonRef = useRef<HTMLTextAreaElement>(null), ime = useImeGuard();
+  useEffect(() => { reasonRef.current?.focus(); }, []);
+  async function submit(event?: FormEvent) {
+    event?.preventDefault();
+    if (!reason.trim() || busy) return;
+    setBusy(true); setProblem('');
+    try { await onSubmit(reason.trim(), customized ? followUp : reason.trim()); } catch (error) { setProblem(failure(error)); } finally { setBusy(false); }
+  }
+  return <form className="board-verdict board-verdict-form" data-return-form="true" onSubmit={submit} onKeyDown={e => { if (ime.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; } if (ime.isEscape(e)) { e.stopPropagation(); onCancel(); } }}>
+    <p className="board-ask-about"><strong>{uiText("What needs to change?")}</strong> {uiText("The Agent receives your words.")}</p>
+    <label className="board-verdict-field"><span>{uiText("Return reason (recorded on this decision)")}</span>
+      <textarea ref={reasonRef} rows={2} maxLength={4096} value={reason} aria-label={uiText("Return reason (recorded on this decision)")} placeholder={uiText("Say what is wrong or missing")}
+        onChange={e => { setReason(e.target.value); if (!customized) setFollowUp(e.target.value); }} {...ime.bind} /></label>
+    <label className="board-verdict-field"><span>{uiText("Revision request message (sent to Agent separately)")}</span>
+      <textarea rows={2} value={followUp} aria-label={uiText("Revision request message (sent to Agent separately)")} placeholder={uiText("Message to send to the Agent after recording the return")}
+        onChange={e => { setCustomized(true); setFollowUp(e.target.value); }} {...ime.bind} /></label>
+    {problem && <p className="inline-error" role="alert">{problem}</p>}
+    <div className="board-ask-actions"><button type="button" disabled={busy} onClick={onCancel}>{uiText("Cancel")}</button>
+      <ActionButton type="submit" className="primary" loading={busy} loadingLabel={uiText("Recording return…")} disabled={!reason.trim()}>{uiText("Record return & send request")}</ActionButton></div>
+  </form>;
+}
+
+interface RecoveryActions {
+  checkingDelivery: boolean; followUpBusy: boolean;
+  onSendPending: (draftText: string) => Promise<void>; onCheckDelivery: () => Promise<void>;
+  onRetryUnconfirmed: () => Promise<void>; onDismissSuperseded: () => void; onOpenConversation: () => void;
+}
+function FollowUpRecoveryCard({ resolved, actions }: { resolved: ResolvedFollowUpRecovery; actions: RecoveryActions }) {
+  const { status, record } = resolved;
+  const [editing, setEditing] = useState(() => status === 'returned-unsent' && !record.draftText.trim());
+  const [draft, setDraft] = useState(record.draftText);
+  const ime = useImeGuard();
+  useEffect(() => {
+    setDraft(record.draftText);
+    if (status === 'returned-unsent' && !record.draftText.trim()) setEditing(true);
+    if (status !== 'returned-unsent') setEditing(false);
+  }, [status, record.decisionChangeId, record.followUpRequestId, record.draftText]);
+
+  if (status === 'returned-unsent') return <div className="board-verdict-summary needs-changes" data-recovery-state="returned-unsent" role="status">
+    <p className="board-verdict-form-head"><strong>{uiText("Return recorded; revision request not sent")}</strong></p>
+    <p className="board-meta">{uiText("Your return decision is already recorded and locked. Edit or send only the revision request — no duplicate decision will be added.")}</p>
+    {record.lastError && <p className="inline-error" role="alert">{record.lastError}</p>}
+    {editing ? <label className="board-verdict-field"><span>{uiText("Revision request message (sent to Agent separately)")}</span>
+      <textarea rows={2} value={draft} aria-label={uiText("Revision request message (sent to Agent separately)")} placeholder={uiText("Message to send to the Agent after recording the return")}
+        onChange={e => setDraft(e.target.value)} {...ime.bind} autoFocus /></label> : (record.draftText ? <blockquote>{record.draftText}</blockquote> : null)}
+    <div className="board-verdict-actions">
+      {!editing && <button type="button" disabled={actions.followUpBusy} onClick={() => setEditing(true)}>{uiText("Edit revision request")}</button>}
+      <ActionButton type="button" className="primary" loading={actions.followUpBusy} loadingLabel={uiText("Sending…")} onClick={() => void actions.onSendPending(draft)}>{uiText("Send revision request")}</ActionButton>
+    </div>
+  </div>;
+
+  if (status === 'delivery-unconfirmed') return <div className="board-verdict-summary needs-changes" data-recovery-state="delivery-unconfirmed" role="status">
+    <p className="board-verdict-form-head"><strong>{uiText("Delivery unconfirmed")}</strong></p>
+    <p className="board-verdict-since">{actions.checkingDelivery ? uiText("Checking conversation for original request…") : uiText("Delivery unconfirmed — check the conversation before retrying")}</p>
+    <p className="board-meta">{uiText("Rho will never auto-resend on reload. Retrying reuses the original request identity so the message cannot be sent twice.")}</p>
+    {record.lastError && <p className="inline-error" role="alert">{record.lastError}</p>}
+    {record.draftText && <blockquote>{record.draftText}</blockquote>}
+    <div className="board-verdict-actions">
+      <button type="button" disabled={actions.checkingDelivery || actions.followUpBusy} onClick={() => void actions.onCheckDelivery()}>{uiText("Check conversation")}</button>
+      <ActionButton type="button" className="primary" loading={actions.followUpBusy} loadingLabel={uiText("Sending…")} disabled={actions.checkingDelivery} onClick={() => void actions.onRetryUnconfirmed()}>{uiText("Retry sending revision request")}</ActionButton>
+    </div>
+  </div>;
+
+  if (status === 'superseded-by-newer-decision') return <div className="board-verdict-summary" data-recovery-state="superseded-by-newer-decision" role="status">
+    <p className="board-verdict-form-head"><strong>{uiText("Superseded by a newer decision")}</strong></p>
+    <p className="board-meta">{uiText("A newer decision replaced the earlier return. Your earlier unsent follow-up draft is paused so it cannot be sent under outdated context.")}</p>
+    {record.draftText && <blockquote>{record.draftText}</blockquote>}
+    <div className="board-verdict-actions"><button type="button" onClick={actions.onDismissSuperseded}>{uiText("Dismiss stale draft")}</button></div>
+  </div>;
+
+  return <div className="board-verdict-summary needs-changes" data-recovery-state="follow-up-sent" role="status">
+    <p className="board-verdict-form-head"><strong>{uiText("Revision request sent — waiting for follow-up work")}</strong></p>
+    <p className="board-meta">{uiText("Waiting for follow-up work in the conversation. This answer is not marked revised yet.")}</p>
+    <div className="board-verdict-actions"><button type="button" className="text-button" onClick={actions.onOpenConversation}>{uiText("Open conversation")} <Icon name="chevron" size={12} /></button></div>
+  </div>;
+}
+
+// Encapsulates four-state persisted follow-up recovery and read-only delivery reconciliation.
+function useFollowUpRecovery(params: {
+  client: BrowserClient; projectId: string; conversationId: string | null; shownKey: string | null;
+  record: TurnRecord | undefined; lastDecision: TurnDecision | undefined; conversationTurns: TurnRecord[];
+  external: boolean; onTurnUpdate: (shownKey: string, turn: TurnRecord) => void; onAsked?: (conversationId: string) => void;
+}) {
+  const { client, projectId, conversationId, shownKey, record, lastDecision, conversationTurns, external, onTurnUpdate, onAsked } = params;
+  const [persisted, setPersisted] = useState<PersistedFollowUpRecovery | null>(null);
+  const [checkingDelivery, setCheckingDelivery] = useState(false);
+  const [followUpBusy, setFollowUpBusy] = useState(false);
+  const verifiedKey = useRef<string | null>(null);
+  const persist = (next: PersistedFollowUpRecovery) => { saveFollowUpRecovery(next); setPersisted(next); };
+  const stamp = (entry: PersistedFollowUpRecovery, patch: Partial<PersistedFollowUpRecovery>): PersistedFollowUpRecovery =>
+    ({ ...entry, ...patch, updatedAt: new Date().toISOString() });
+
+  const resolved = useMemo(
+    () => (external ? null : resolveFollowUpRecoveryState(persisted, lastDecision, conversationTurns)),
+    [external, persisted, lastDecision, conversationTurns],
+  );
+  useEffect(() => { verifiedKey.current = null; }, [shownKey]);
+  useEffect(() => {
+    if (external || !conversationId || !record?.id) { setPersisted(null); return; }
+    const sync = () => setPersisted(loadFollowUpRecovery(projectId, conversationId, record.id, lastDecision?.changeId));
+    sync();
+    const prefix = recoveryPrefix(projectId, conversationId, record.id);
+    const onStorage = (e: StorageEvent) => { if (e.key === null || e.key.startsWith(prefix)) sync(); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [external, projectId, conversationId, record?.id, lastDecision?.changeId]);
+
+  useEffect(() => {
+    if (external || !shownKey || !conversationId || !record?.id || !persisted || !resolved) return;
+    if (persisted.status !== 'follow-up-sent' && resolved.status === 'follow-up-sent') { persist(resolved.record); return; }
+    if (resolved.status !== 'delivery-unconfirmed' || followUpBusy) return;
+    const key = `${projectId}:${conversationId}:${record.id}:${persisted.decisionChangeId}:${persisted.followUpRequestId}`;
+    if (verifiedKey.current === key) return;
+    verifiedKey.current = key;
+    let live = true;
+    setCheckingDelivery(true);
+    void client.call('conversation.read', { projectId, conversationId, limit: 200 }).then(res => {
+      if (!live) return;
+      const freshTurn = res.turns.find(t => t.id === record.id) as TurnRecord | undefined;
+      if (freshTurn) onTurnUpdate(shownKey, freshTurn);
+      if (freshTurn?.decisions?.at(-1) && freshTurn.decisions.at(-1)!.changeId !== persisted.decisionChangeId) return;
+      const matched = (res.turns as TurnRecord[]).find(t => t.changeId === persisted.followUpRequestId);
+      if (matched) persist(stamp(persisted, { status: 'follow-up-sent', sentTurnId: matched.id, lastError: undefined }));
+    }).catch(() => {}).finally(() => { if (live) setCheckingDelivery(false); });
+    return () => { live = false; };
+  }, [external, client, projectId, shownKey, conversationId, record?.id, persisted, resolved, followUpBusy]);
+
+  async function verifyState(entry: PersistedFollowUpRecovery) {
+    const res = await client.call('conversation.read', { projectId, conversationId: entry.conversationId, limit: 200 });
+    const freshTurn = res.turns.find(t => t.id === entry.turnId) as TurnRecord | undefined;
+    if (freshTurn && shownKey) onTurnUpdate(shownKey, freshTurn);
+    if (freshTurn?.decisions?.at(-1) && freshTurn.decisions.at(-1)!.changeId !== entry.decisionChangeId) return { superseded: true, confirmed: false };
+    const matched = (res.turns as TurnRecord[]).find(t => t.changeId === entry.followUpRequestId);
+    if (matched) { persist(stamp(entry, { status: 'follow-up-sent', sentTurnId: matched.id, lastError: undefined })); return { superseded: false, confirmed: true }; }
+    return { superseded: false, confirmed: false };
+  }
+
+  async function dispatch(entry: PersistedFollowUpRecovery, messageText: string, reuseDispatched = false) {
+    const trimmed = messageText.trim();
+    if (!trimmed) { persist(stamp(entry, { status: 'returned-unsent', draftText: '', lastError: uiText("Write a revision request message before sending.") })); return; }
+    const wireText = reuseDispatched && entry.dispatchedText ? entry.dispatchedText : (uiText("Needs changes:") + " " + trimmed);
+    if (utf8Bytes(wireText) > MAX_FOLLOWUP_BYTES) {
+      persist(stamp(entry, { status: 'returned-unsent', draftText: messageText, lastError: uiText("Revision request exceeds the 16,384-byte message limit. Shorten the message and retry.") }));
+      return;
+    }
+    const inFlight = stamp(entry, { status: 'delivery-unconfirmed', draftText: trimmed, dispatchedText: wireText, lastError: undefined });
+    verifiedKey.current = `${projectId}:${entry.conversationId}:${entry.turnId}:${entry.decisionChangeId}:${entry.followUpRequestId}`;
+    persist(inFlight);
+    setFollowUpBusy(true);
+    try {
+      const sent = await client.call('conversation.send', { projectId, conversationId: entry.conversationId, changeId: entry.followUpRequestId, text: wireText });
+      persist(stamp(inFlight, { status: 'follow-up-sent', sentTurnId: sent.turn.id, lastError: undefined }));
+      onAsked?.(entry.conversationId);
+    } catch (error) {
+      persist(isDefiniteSendRefusal(error)
+        ? stamp(entry, { status: 'returned-unsent', draftText: trimmed, lastError: failure(error) })
+        : stamp(inFlight, { status: 'delivery-unconfirmed', lastError: failure(error) }));
+    } finally { setFollowUpBusy(false); }
+  }
+
+  async function startAfterDecision(decisionChangeId: string, followUpMessage: string) {
+    if (!conversationId || !record?.id) return;
+    const entry: PersistedFollowUpRecovery = {
+      version: 1, projectId, conversationId, turnId: record.id, decisionChangeId,
+      followUpRequestId: 'followup-' + crypto.randomUUID(), status: 'returned-unsent', draftText: followUpMessage, updatedAt: new Date().toISOString(),
+    };
+    persist(entry);
+    await dispatch(entry, followUpMessage, false);
+  }
+  async function checkDelivery() {
+    if (!persisted) return;
+    setCheckingDelivery(true);
+    try { await verifyState(persisted); } catch (error) { persist(stamp(persisted, { lastError: failure(error) })); } finally { setCheckingDelivery(false); }
+  }
+  async function sendPending(draftText: string, reuseDispatched = false) {
+    if (!persisted) return;
+    setFollowUpBusy(true);
+    let stop = false;
+    try { const c = await verifyState(persisted).catch(() => null); stop = Boolean(c?.superseded || c?.confirmed); } finally { setFollowUpBusy(false); }
+    if (!stop) await dispatch(persisted, reuseDispatched ? persisted.draftText : draftText, reuseDispatched);
+  }
+  function dismissSuperseded() {
+    if (!persisted) return;
+    clearFollowUpRecovery(persisted.projectId, persisted.conversationId, persisted.turnId, persisted.decisionChangeId);
+    setPersisted(null);
+  }
+  return { resolved, checkingDelivery, followUpBusy, startAfterDecision, checkDelivery, sendPending, dismissSuperseded };
+}
+
 // The person's word on this answer, kept quiet in the board footer until asked for.
-// A recorded decision stays visible as a calm inline status pill (with its note, falsifier,
-// or changed-file warning when present); recording or changing a decision opens from a
-// compact popover instead of occupying a permanent approval banner on Overview.
-function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, onNeedsChanges, right }: {
-  record: Turn | undefined;
-  graph: WorkGraph;
-  shown: string[];
-  boardPaths: string[];
-  opened: ReadonlySet<string>;
-  onPath: (path: string) => void;
-  onDecide: (details?: AcceptDetails) => Promise<void>;
-  onNeedsChanges: (note: string) => Promise<void>;
-  right: React.ReactNode;
+function Verdict({ record, shown, boardPaths, opened, recovery, recoveryActions, onPath, onDecide, onNeedsChanges, right }: {
+  record: TurnRecord | undefined; shown: string[]; boardPaths: string[]; opened: ReadonlySet<string>;
+  recovery: ResolvedFollowUpRecovery | null; recoveryActions: RecoveryActions;
+  onPath: (path: string) => void; onDecide: (details?: AcceptDetails) => Promise<void>;
+  onNeedsChanges: (reason: string, followUpMessage: string) => Promise<void>; right: React.ReactNode;
 }) {
   const last = record?.decisions?.at(-1);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -280,9 +563,15 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
   }, [record?.id, last?.changeId]);
 
   const canDecide = !!record && record.state !== 'running' && !(agentTurnLimit(record) && !last);
-  const since = last ? last.results.filter(r => { const node = graph.nodes.find(n => n.kind === 'file' && n.path === r.path); return !!node?.modifiedAt && Date.parse(node.modifiedAt) > Date.parse(last.at) + 1000; }) : [];
+  const returnDecisionLocked = recovery?.status === 'returned-unsent' || recovery?.status === 'delivery-unconfirmed';
+  const drift: DecisionDrift | null = last
+    ? (last.drift ?? record?.decisionDrift ?? { hasCapturedSnapshot: last.results.length > 0, driftedFiles: [], missingCurrentFiles: [] })
+    : null;
+  const driftedFiles = drift?.driftedFiles ?? [];
+  const missingCurrentFiles = drift?.missingCurrentFiles ?? [];
+  const hasDrift = driftedFiles.length > 0 || missingCurrentFiles.length > 0;
   // Results on the board of which this message kept no version: the decision cannot name them.
-  const uncovered = last ? shown.filter(path => !last.results.some(r => r.path === path)) : [];
+  const uncovered = last && drift?.hasCapturedSnapshot ? shown.filter(path => !last.results.some(r => r.path === path)) : [];
   // Captured files this message kept that are not shown on the board or opened in this view yet.
   const capturedPaths = record ? [...new Set((record.evidence?.records ?? []).filter(r => r.state === 'captured' && r.snapshots.length).map(r => r.path))] : [];
   const boardSet = new Set(boardPaths);
@@ -300,12 +589,19 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
   }
 
   const recordedBasis = last?.basis === 'verified' || last?.basis === 'understood' ? last.basis : null;
-  const hasDetailsCard = !!(last && (last.note || last.falsifier || uncovered.length > 0 || since.length > 0));
+  const decisions = record?.decisions ?? [];
+  const hasDetailsCard = !!(last && (last.note || last.falsifier || uncovered.length > 0 || !drift?.hasCapturedSnapshot || hasDrift || decisions.length > 1));
 
   return <div className="board-verdict-wrap">
-    {writing && (
+    {writing && !returnDecisionLocked && (
       <div className="board-verdict-inline">
-        <AskBox about={{ kind: 'changes' }} onSend={async note => { await onNeedsChanges(note); setWriting(false); }} onCancel={() => setWriting(false)} />
+        <ReturnForm
+          onSubmit={async (reason, followUpMsg) => {
+            await onNeedsChanges(reason, followUpMsg);
+            setWriting(false);
+          }}
+          onCancel={() => setWriting(false)}
+        />
       </div>
     )}
 
@@ -313,7 +609,9 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
       <form className="board-verdict board-verdict-form" onSubmit={submitDetails} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); if (event.key === 'Enter') event.preventDefault(); return; } if (ime.isEscape(event)) { event.stopPropagation(); setDetailing(false); } }}>
         <p className="board-verdict-form-head">
           <strong>{uiText("Accept with note")}</strong>
-          {capturedPaths.length > 0 && <span className="board-meta"> {uiText("· covers")} {capturedPaths.length} {uiText("kept")} {capturedPaths.length === 1 ? uiText("file version") : uiText("file versions")}</span>}
+          {capturedPaths.length > 0
+            ? <span className="board-meta"> {uiText("· covers")} {capturedPaths.length} {uiText("kept")} {capturedPaths.length === 1 ? uiText("file version") : uiText("file versions")}</span>
+            : <span className="board-meta"> · {uiText("No captured file snapshot is attached to this answer.")}</span>}
         </p>
         {unlisted.length > 0 && <p className="board-verdict-unlisted">
           {uiText("Not shown on this board or opened here (")}{unlisted.length}):{' '}
@@ -343,12 +641,55 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
 
     {hasDetailsCard && !writing && !detailing && (
       <div className={'board-verdict-summary ' + last!.decision}>
+        {decisions.length > 1 && (
+          <p className="board-meta" data-decision-chain={decisions.length}>
+            <strong>{uiText("Decision chain ({0}):", decisions.length)}</strong>{' '}
+            {decisions.map(d => d.decision === 'accepted' ? uiText("Accepted") : uiText("Needs changes")).join(' → ')}
+          </p>
+        )}
         {last!.note && <blockquote>{last!.note}</blockquote>}
         {last!.falsifier && <p className="board-verdict-falsifier"><strong>{uiText("Would reconsider if:")}</strong> {last!.falsifier}</p>}
+        {drift && !drift.hasCapturedSnapshot && (
+          <p className="board-meta" data-drift-state="no-snapshot">{uiText("No captured file snapshot is attached to this answer.")}</p>
+        )}
         {uncovered.length > 0 && <p className="board-meta">{uiText("Not covered: Rho has no saved snapshot of")} {uncovered.map(path => path.split('/').at(-1)).join(', ')}.</p>}
-        {since.length > 0 && <p className="board-verdict-since">{uiText("Changed since:")} {since.map(r => r.path.split('/').at(-1)).join(', ')}{uiText(". The decision does not cover the new")} {since.length === 1 ? 'version' : 'versions'}.</p>}
+        {hasDrift && (
+          <div className="board-verdict-since" data-drift-state="drifted" role="status">
+            <p>
+              <strong>
+                {last!.decision === 'accepted'
+                  ? uiText("Accepted the version attached to this answer. The current file has other changes.")
+                  : uiText("This decision covers the version attached to this answer. The current file has other changes.")}
+              </strong>
+            </p>
+            <p>
+              {uiText("Changed files:")}{' '}
+              {driftedFiles.map((file, i) => {
+                const base = file.path.split('/').at(-1) ?? file.path;
+                const label = file.bufferDirty
+                  ? uiText("{0} (unsaved editor changes)", base)
+                  : file.changedBeforeDecision
+                    ? uiText("{0} (changed before decision)", base)
+                    : base;
+                return <span key={file.path}>
+                  {i > 0 ? ', ' : ''}
+                  <button type="button" className="text-button" title={file.path} onClick={() => onPath(file.path)}>{label}</button>
+                </span>;
+              })}
+              {missingCurrentFiles.map((missingPath, i) => {
+                const base = missingPath.split('/').at(-1) ?? missingPath;
+                return <span key={missingPath}>
+                  {(driftedFiles.length > 0 || i > 0) ? ', ' : ''}
+                  {uiText("{0} (missing on disk)", base)}
+                </span>;
+              })}
+            </p>
+          </div>
+        )}
       </div>
     )}
+
+    {recovery && !writing && !detailing && <FollowUpRecoveryCard resolved={recovery} actions={recoveryActions} />}
 
     {problem && <p className="inline-error" role="alert">{problem}</p>}
 
@@ -394,7 +735,9 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
           >
             <div className="board-decision-pop-head">
               <strong>{last ? uiText("Update decision") : uiText("Record decision")}</strong>
-              {capturedPaths.length > 0 && <small>{uiText("Covers")} {capturedPaths.length} {uiText("kept")} {capturedPaths.length === 1 ? 'version' : 'versions'}</small>}
+              {capturedPaths.length > 0
+                ? <small>{uiText("Covers")} {capturedPaths.length} {uiText("kept")} {capturedPaths.length === 1 ? 'version' : 'versions'}</small>
+                : <small>{uiText("No captured file snapshot is attached to this answer.")}</small>}
             </div>
             {unlisted.length > 0 && (
               <p className="board-decision-pop-note">
@@ -423,11 +766,19 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
                   <small>{uiText("Add basis, rationale, or falsifier")}</small>
                 </span>
               </button>
-              <button type="button" role="menuitem" data-item className="board-decision-item warn" onClick={() => { setMenuOpen(false); setWriting(true); }}>
+              <button
+                type="button"
+                role="menuitem"
+                data-item
+                className="board-decision-item warn"
+                disabled={returnDecisionLocked}
+                title={returnDecisionLocked ? uiText("Return already recorded — send or edit the pending revision request below") : undefined}
+                onClick={() => { if (returnDecisionLocked) return; setMenuOpen(false); setWriting(true); }}
+              >
                 <Icon name="pencil" size={14} />
                 <span>
                   <strong>{uiText("Needs changes…")}</strong>
-                  <small>{uiText("Mark &amp; send feedback to Agent")}</small>
+                  <small>{returnDecisionLocked ? uiText("Return already recorded — send or edit the pending revision request below") : uiText("Mark &amp; send feedback to Agent")}</small>
                 </span>
               </button>
             </div>
@@ -572,14 +923,61 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const openPath = (path: string) => { setOpened(prev => prev.has(path) ? prev : new Set(prev).add(path)); onPath(path); };
   const explorePath = onExplore ? (path: string, language: Language) => { setOpened(prev => prev.has(path) ? prev : new Set(prev).add(path)); onExplore(path, language); } : undefined;
   const sending = useRef<{ text: string; changeId: string } | null>(null);
-  // A decision keeps its request identity until it is recorded; the words sent with "needs
-  // changes" keep theirs, so retrying either never records or sends twice.
+  // A decision keeps its request identity until it is recorded; follow-up revision requests
+  // use a separate request identity persisted in localStorage for four-state recovery.
   const deciding = useRef<{ key: string; changeId: string } | null>(null);
   const answerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { setAsking(null); setSelected(null); }, [shown?.id]);
+  const [turnOverrides, setTurnOverrides] = useState<Record<string, TurnRecord>>({});
+  const [showFullTranscript, setShowFullTranscript] = useState(false);
+  const lastDriftKey = useRef<string | null>(null);
+
+  const shownTurnEntry = shown ? turns.find(t => t.conversationId + '/' + t.turn.id === shown.id) : undefined;
+  const external = Boolean(shownTurnEntry?.external);
+  const baseRecord = shownTurnEntry?.turn as TurnRecord | undefined;
+  const overrideRecord = shown ? turnOverrides[shown.id] : undefined;
+  const record: TurnRecord | undefined = useMemo(() => {
+    if (!baseRecord) return overrideRecord;
+    if (!overrideRecord) return baseRecord;
+    return (baseRecord.decisions?.length ?? 0) > (overrideRecord.decisions?.length ?? 0) ? baseRecord : overrideRecord;
+  }, [baseRecord, overrideRecord]);
+  const lastDecision = record?.decisions?.at(-1);
+  const shownConversationId = shown?.conversationId ?? null;
+  const conversationTurns = useMemo<TurnRecord[]>(
+    () => (shownConversationId ? turns.filter(t => t.conversationId === shownConversationId).map(t => t.turn as TurnRecord) : []),
+    [turns, shownConversationId],
+  );
+  const recovery = useFollowUpRecovery({
+    client, projectId: snapshot.project.id, conversationId: shownConversationId, shownKey: shown?.id ?? null,
+    record, lastDecision, conversationTurns, external,
+    onTurnUpdate: (k, t) => setTurnOverrides(prev => ({ ...prev, [k]: t })),
+    onAsked,
+  });
+
+  useEffect(() => { setAsking(null); setSelected(null); setShowFullTranscript(false); lastDriftKey.current = null; }, [shown?.id]);
+
+  // Refresh server-computed exact SHA-256 snapshot drift when workspace files or Documents buffers change.
+  const driftWatchKey = useMemo(() => {
+    if (external || !shownConversationId || !record?.id || !lastDecision?.results.length) return null;
+    const fileMap = new Map(files.files.map(f => [f.path, `${f.modifiedAt ?? ''}:${f.bytes ?? ''}`]));
+    const docMap = new Map((snapshot.documents ?? []).map(d => [d.path, `${d.version}:${d.revision}:${d.dirty ? 1 : 0}:${d.diskDigest ?? ''}`]));
+    const watched = lastDecision.results.map(r => `${r.path}=${fileMap.get(r.path) ?? 'missing'}|${docMap.get(r.path) ?? 'nodoc'}`).join(';');
+    return `${snapshot.project.id}|${shownConversationId}|${record.id}|${lastDecision.changeId}|${refreshKey(snapshot, 'project.files.changed', 'document.changed', 'resource.changed')}|${watched}`;
+  }, [external, snapshot, shownConversationId, record?.id, lastDecision, files.files]);
+
+  useEffect(() => {
+    if (!driftWatchKey || !shown?.id || !shownConversationId || !record?.id) return;
+    if (lastDriftKey.current === null && (lastDecision?.drift || record.decisionDrift)) { lastDriftKey.current = driftWatchKey; return; }
+    if (lastDriftKey.current === driftWatchKey) return;
+    lastDriftKey.current = driftWatchKey;
+    let live = true;
+    void client.call('conversation.read', { projectId: snapshot.project.id, conversationId: shownConversationId, turnId: record.id })
+      .then(res => { const fresh = res.turns[0] as TurnRecord | undefined; if (live && fresh) setTurnOverrides(prev => ({ ...prev, [shown.id]: fresh })); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [driftWatchKey, client, snapshot.project.id, shown?.id, shownConversationId, record?.id, lastDecision?.drift, record?.decisionDrift]);
+
   if (loading || !board || !shown) return null;
   const conversationId = shown.conversationId;
-  const external = !!turns.find(t => t.conversationId + '/' + t.turn.id === shown.id)?.external;
   const busy = snapshot.conversations?.find(c => c.conversationId === conversationId)?.state === 'running';
   async function send(about: Asking, question: string) {
     const text = askText(about, question);
@@ -592,16 +990,15 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     const basis = details?.basis, falsifier = details?.falsifier;
     const key = shown!.id + ':' + decision + ':' + (basis ?? '') + ':' + (note ?? '') + ':' + (falsifier ?? '');
     if (deciding.current?.key !== key) deciding.current = { key, changeId: 'decide-' + crypto.randomUUID() };
-    await client.call('conversation.decide', { projectId: snapshot.project.id, conversationId, turnId: record!.id, changeId: deciding.current.changeId, decision, ...(basis ? { basis } : {}), ...(note ? { note } : {}), ...(falsifier ? { falsifier } : {}) });
+    const changeId = deciding.current.changeId;
+    const res = await client.call('conversation.decide', { projectId: snapshot.project.id, conversationId, turnId: record!.id, changeId, decision, ...(basis ? { basis } : {}), ...(note ? { note } : {}), ...(falsifier ? { falsifier } : {}) });
     deciding.current = null;
+    if (res?.turn) setTurnOverrides(prev => ({ ...prev, [shown!.id]: res.turn as TurnRecord }));
+    return { changeId, turn: res?.turn as TurnRecord | undefined };
   }
-  async function needsChanges(note: string) {
-    await decide('needs-changes', note.trim());
-    const text = (uiText("Needs changes:") + " ") + note.trim();
-    if (sending.current?.text !== text) sending.current = { text, changeId: 'ask-' + crypto.randomUUID() };
-    await client.call('conversation.send', { projectId: snapshot.project.id, conversationId, changeId: sending.current.changeId, text });
-    sending.current = null;
-    (onAsked ?? onConversation)(conversationId);
+  async function needsChanges(reason: string, followUpMessage: string) {
+    const { changeId } = await decide('needs-changes', reason.trim());
+    await recovery.startAfterDecision(changeId, followUpMessage);
   }
   const box = (key: string, about: Asking) => asking?.key === key ? <AskBox about={asking.about} onSend={question => send(asking.about, question)} onCancel={() => setAsking(null)} /> : null;
   const askFor = (item: BoardItem) => {
@@ -616,7 +1013,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     const rect = selection.getRangeAt(0).getBoundingClientRect(), base = holder.getBoundingClientRect();
     setSelected({ text: text.slice(0, 2000), top: rect.bottom - base.top + 6, left: Math.max(0, Math.min(rect.left - base.left, base.width - 140)) });
   }
-  const { question } = board, record = turns.find(t => t.conversationId + '/' + t.turn.id === shown.id)?.turn;
+  const { question } = board;
   const roles = (role: BoardItem['role']) => board.items.filter(i => i.role === role);
   const primary = roles('primary')[0], supporting = roles('supporting'), method = roles('method'), runs = roles('run'), inputs = roles('input'), reports = roles('report');
   const more = (role: BoardItem['role']) => board.omitted[role] ? <small className="board-more">{board.omitted[role]} {uiText("more in Files")}</small> : null;
@@ -637,6 +1034,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const isMcpProjected = Boolean(external && (shown.where === MCP_SESSION_WHERE || sessionObj?.external?.where === MCP_SESSION_WHERE));
   const findings = (section?.statements ?? []).filter(s => s.kind === 'finding' || s.kind === 'figure');
   const choices = section?.statements.filter(s => s.kind === 'choice') ?? [];
+  const openCaveats = (section?.statements ?? []).filter(s => s.kind === 'todo' && !s.done).map(s => withoutPaths(s.text, s.links).trim() || s.text);
   // An MCP/CLI projected session has no private chat prose of its own: its synthetic turn.reply
   // was assembled from project-notes.md (Key results + Files + To do). Once board-takeaways renders
   // Key results, show the concise Data & method note instead of duplicating those bullets verbatim.
@@ -644,6 +1042,24 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     ? (section?.statements ?? []).filter(s => s.kind === 'method').map(s => s.source).join('\n\n').trim()
     : '';
   const answerMarkdown = isMcpProjected && findings.length > 0 ? methodSummary : (question.answer ?? '');
+  const suppressInlineTranscript = Boolean(
+    !isMcpProjected
+    && !shown.running
+    && findings.length > 0
+    && (reports.length > 0 || Boolean(primary))
+    && answerMarkdown.trim().length > 240,
+  );
+  const answerHiddenOrClamped = suppressInlineTranscript || !answerMarkdown || answerMarkdown.length > 420 || answerMarkdown.split('\n').length > 6;
+  const decisiveLimits: string[] = [];
+  const pushLimit = (text: string) => { const clean = text.trim(); if (clean && !decisiveLimits.includes(clean)) decisiveLimits.push(clean); };
+  if (record && agentTurnLimit(record)) pushLimit(uiText("Stopped at the Agent turn limit before finishing."));
+  if (record?.problem) pushLimit(record.problem);
+  if (record?.files?.partial) pushLimit(uiText("Disk file comparison reached its cap; some changed files may be omitted."));
+  if ((record?.evidence?.omitted ?? 0) > 0) pushLimit(uiText("{0} captured file(s) exceeded turn evidence budget.", record!.evidence!.omitted));
+  for (const item of openCaveats.slice(0, 2)) pushLimit(item);
+  if (answerHiddenOrClamped) {
+    for (const item of extractAnswerLimits(question.answer ?? '')) pushLimit(item);
+  }
   const register = boardRegister(board);
   const said = results.length > 1 && results.every(i => i.why === results[0].why) ? results[0].why : undefined;
   // Results past the two beside the leading one go three to a row; a last row of one or two is shared out.
@@ -685,11 +1101,27 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
         </li>;
       })}
     </ul>}
-    {answerMarkdown ? <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
-        <Answer text={answerMarkdown} streaming={!!shown.running} skipOpener />
-        {selected && !shown.running && !external && <button className="board-select-ask" style={{ top: selected.top, left: selected.left }} onMouseDown={event => event.preventDefault()}
-          onClick={() => { setAsking({ key: 'passage', about: { kind: 'passage', text: selected.text } }); setSelected(null); getSelection()?.removeAllRanges(); }}>{uiText("Ask about this")}</button>}
-      </div> : shown.running ? <p className="board-note" role="status">{uiText("The Agent is working on this message.")}</p> : null}
+    {decisiveLimits.length > 0 && <div className="board-verdict-summary" data-section="decisive-limits" aria-label={uiText("Decisive limits")}>
+      <p className="board-verdict-form-head"><strong>{uiText("Decisive limits")}</strong></p>
+      {decisiveLimits.slice(0, 4).map((limit, idx) => <p key={idx} className="board-meta">· {limit}</p>)}
+    </div>}
+    {answerMarkdown ? (
+      suppressInlineTranscript && !showFullTranscript ? (
+        <p className="board-meta" data-transcript-collapsed="true">
+          {uiText("Full details are in the linked results and report below.")}{' '}
+          <button type="button" className="text-button" onClick={() => setShowFullTranscript(true)}>{uiText("Show full chat reply")}</button>
+        </p>
+      ) : (
+        <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
+          <Answer text={answerMarkdown} streaming={!!shown.running} skipOpener />
+          {suppressInlineTranscript && (
+            <button type="button" className="text-button" onClick={() => setShowFullTranscript(false)}>{uiText("Hide chat reply")}</button>
+          )}
+          {selected && !shown.running && !external && <button className="board-select-ask" style={{ top: selected.top, left: selected.left }} onMouseDown={event => event.preventDefault()}
+            onClick={() => { setAsking({ key: 'passage', about: { kind: 'passage', text: selected.text } }); setSelected(null); getSelection()?.removeAllRanges(); }}>{uiText("Ask about this")}</button>}
+        </div>
+      )
+    ) : shown.running ? <p className="board-note" role="status">{uiText("The Agent is working on this message.")}</p> : null}
     {asking?.key === 'passage' && box('passage', asking.about)}
     {busy && asking && <p className="board-note">{uiText("The Agent is still answering. Your question can be sent when it has finished.")}</p>}
     {(primary || supporting.length > 0) && <div className="board-results-block">
@@ -736,12 +1168,21 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
       : <>{uiText("From")} {shown.agent}{uiText("’s own record.")}</>} <button className="text-button" onClick={() => onConversation(conversationId)}>{isMcpProjected ? uiText("Continue in a new conversation") : uiText("Continue this conversation")}</button></p>}
     <Verdict
       record={external ? undefined : record}
-      graph={graph}
       shown={[primary, ...supporting, ...reports].filter((i): i is BoardItem => !!i && !!i.node.path).map(i => i.node.path!)}
       boardPaths={board.items.map(i => i.node.path).filter((p): p is string => !!p)}
       opened={opened}
+      recovery={external ? null : recovery.resolved}
+      recoveryActions={{
+        checkingDelivery: recovery.checkingDelivery,
+        followUpBusy: recovery.followUpBusy,
+        onSendPending: draftText => recovery.sendPending(draftText, false),
+        onCheckDelivery: recovery.checkDelivery,
+        onRetryUnconfirmed: () => recovery.sendPending('', true),
+        onDismissSuperseded: recovery.dismissSuperseded,
+        onOpenConversation: () => onConversation(conversationId),
+      }}
       onPath={openPath}
-      onDecide={details => decide('accepted', details?.note, details)}
+      onDecide={async details => { await decide('accepted', details?.note, details); }}
       onNeedsChanges={needsChanges}
       right={<button className="text-button" onClick={onGraph}>{uiText("How each file connects, in the Graph")} <Icon name="chevron" size={12} /></button>}
     />

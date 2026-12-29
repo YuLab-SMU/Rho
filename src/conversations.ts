@@ -1,4 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
+import { lstat, realpath } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { ProjectPaths } from '@rho-workspace/plugin-files';
+import { peekDocument } from '@rho-workspace/plugin-documents';
 import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
 import { start, owns, notHeld, send } from './conversation/send.js';
 import { configure, choices, offers, readSettings, recordEffortConstraint, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation/settings.js';
@@ -17,6 +21,177 @@ export { resolveClaudePreferred, type DescribePolicy, resolveDescribePolicy } fr
 export { conversationLimits, type ConversationConfig, type DecisionBasis, type Conversation, type Summary, type Index, type ConversationPorts, type ContinueSession, type DescribeRequest } from './conversation-types.js';
 export { locateProducerAcpCommand } from './agent-commands.js';
 export { earlierQuestions, packExternalContinuation } from './conversation-context.js';
+
+export interface DriftedFile {
+  path: string;
+  capturedDigest: string;
+  currentDigest: string | null;
+  diskDigest?: string | null;
+  bufferDigest?: string | null;
+  bufferDirty: boolean;
+  changedBeforeDecision?: boolean;
+}
+export interface DecisionDrift {
+  hasCapturedSnapshot: boolean;
+  driftedFiles: DriftedFile[];
+  missingCurrentFiles: string[];
+}
+export interface DriftDocumentPort {
+  summaries(): Promise<Array<{ id: string; path: string; version: number; dirty: boolean; diskDigest: string | null; acknowledgedAt?: string }>>;
+  snapshot(id: string, expectedVersion: number): Promise<{ code: string; sha256: string; source: { dirty: boolean } }>;
+}
+export type DecisionWithDrift = Decision & { preDecisionDrift?: string[]; drift?: DecisionDrift };
+export type TurnWithDrift = Omit<Turn, 'decisions'> & { decisions?: DecisionWithDrift[]; decisionDrift?: DecisionDrift };
+
+interface ObservedFileState {
+  diskMissing: boolean;
+  diskDigest: string | null;
+  diskMtimeMs: number | null;
+  bufferDirty: boolean;
+  bufferDigest: string | null;
+  bufferAtMs: number | null;
+}
+
+async function hashFileBounded(file: string, maxBytes: number): Promise<{ missing: boolean; digest: string | null; mtimeMs: number | null }> {
+  let st;
+  try { st = await lstat(file); }
+  catch (err: any) {
+    if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return { missing: true, digest: null, mtimeMs: null };
+    return { missing: false, digest: null, mtimeMs: null };
+  }
+  if (st.isSymbolicLink() || !st.isFile()) return { missing: false, digest: null, mtimeMs: st.mtimeMs };
+  try {
+    if ((await realpath(file)) !== file) return { missing: false, digest: null, mtimeMs: st.mtimeMs };
+  } catch {
+    return { missing: false, digest: null, mtimeMs: st.mtimeMs };
+  }
+  if (st.size > maxBytes) return { missing: false, digest: null, mtimeMs: st.mtimeMs };
+  try {
+    const hash = createHash('sha256');
+    let seen = 0;
+    for await (const chunk of createReadStream(file)) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      seen += buf.length;
+      if (seen > maxBytes) return { missing: false, digest: null, mtimeMs: st.mtimeMs };
+      hash.update(buf);
+    }
+    return { missing: false, digest: hash.digest('hex'), mtimeMs: st.mtimeMs };
+  } catch (err: any) {
+    if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return { missing: true, digest: null, mtimeMs: null };
+    return { missing: false, digest: null, mtimeMs: st.mtimeMs };
+  }
+}
+
+function capturedSourceKind(turn: Turn, filePath: string): string | null {
+  let kind: string | null = null;
+  for (const record of turn.evidence?.records ?? []) {
+    if (record.state === 'captured' && record.path === filePath && record.snapshots.length) {
+      kind = record.snapshots.at(-1)!.source?.kind ?? null;
+    }
+  }
+  return kind;
+}
+
+function createFileObserver(project: Project, maxBytes: number, documents?: DriftDocumentPort) {
+  const paths = new ProjectPaths(project.root, project.sources ?? []);
+  let docMapPromise: Promise<Map<string, { id: string; path: string; version: number; dirty: boolean; diskDigest: string | null; acknowledgedAt?: string }>> | null = null;
+  const cache = new Map<string, Promise<ObservedFileState>>();
+  const getDocMap = () => {
+    if (!documents) return Promise.resolve(null);
+    docMapPromise ??= documents.summaries()
+      .then(list => new Map(list.map(d => [d.path, d])))
+      .catch(() => new Map());
+    return docMapPromise;
+  };
+  return (relPath: string): Promise<ObservedFileState> => {
+    const hit = cache.get(relPath);
+    if (hit) return hit;
+    const job = (async (): Promise<ObservedFileState> => {
+      let disk: { missing: boolean; digest: string | null; mtimeMs: number | null } = { missing: true, digest: null, mtimeMs: null };
+      try {
+        const resolved = await paths.resolve(relPath, true);
+        disk = await hashFileBounded(resolved.file, maxBytes);
+      } catch {
+        disk = { missing: true, digest: null, mtimeMs: null };
+      }
+      let bufferDirty = false;
+      let bufferDigest: string | null = null;
+      let bufferAtMs: number | null = null;
+      const docMap = await getDocMap();
+      if (docMap && documents) {
+        const doc = docMap.get(relPath);
+        if (doc?.dirty) {
+          const snap = await documents.snapshot(doc.id, doc.version).catch(() => null);
+          if (snap?.source?.dirty) {
+            bufferDirty = true;
+            bufferDigest = snap.sha256;
+            const parsed = doc.acknowledgedAt ? Date.parse(doc.acknowledgedAt) : NaN;
+            bufferAtMs = Number.isFinite(parsed) ? parsed : null;
+          }
+        }
+      } else {
+        const peeked = await peekDocument(project.root, relPath, { paths }).catch(() => null);
+        if (peeked?.dirty) {
+          bufferDirty = true;
+          bufferDigest = digest(Buffer.from(peeked.text, 'utf8'));
+          bufferAtMs = peeked.modifiedAt;
+        }
+      }
+      return { diskMissing: disk.missing, diskDigest: disk.digest, diskMtimeMs: disk.mtimeMs, bufferDirty, bufferDigest, bufferAtMs };
+    })();
+    cache.set(relPath, job);
+    return job;
+  };
+}
+
+async function evaluateDecisionDrift(
+  results: Decision['results'],
+  turn: Turn,
+  observe: (relPath: string) => Promise<ObservedFileState>,
+  decidedAt?: string | null,
+  preDecisionDrift?: readonly string[],
+): Promise<DecisionDrift> {
+  if (!results.length) return { hasCapturedSnapshot: false, driftedFiles: [], missingCurrentFiles: [] };
+  const decidedAtMs = decidedAt ? Date.parse(decidedAt) : NaN;
+  const preSet = new Set(preDecisionDrift ?? []);
+  const driftedFiles: DriftedFile[] = [];
+  const missingCurrentFiles: string[] = [];
+  const recordDrift = (
+    filePath: string,
+    capturedDigest: string,
+    currentDigest: string | null,
+    state: ObservedFileState,
+    bufferDirty: boolean,
+    editMs: number | null,
+  ) => {
+    const before = preSet.has(filePath) || (editMs !== null && Number.isFinite(decidedAtMs) && editMs <= decidedAtMs);
+    driftedFiles.push({
+      path: filePath,
+      capturedDigest,
+      currentDigest,
+      diskDigest: state.diskDigest,
+      ...(bufferDirty ? { bufferDigest: state.bufferDigest } : {}),
+      bufferDirty,
+      ...(decidedAt ? { changedBeforeDecision: before } : {}),
+    });
+  };
+  for (const item of results) {
+    const capturedDigest = item.resource.version;
+    const state = await observe(item.path);
+    const fromBuffer = capturedSourceKind(turn, item.path) === 'document';
+    if (state.bufferDirty && state.bufferDigest !== null) {
+      if (state.bufferDigest !== capturedDigest) {
+        recordDrift(item.path, capturedDigest, state.bufferDigest, state, true, state.bufferAtMs ?? state.diskMtimeMs);
+      }
+      if (fromBuffer || state.bufferDigest !== capturedDigest) continue;
+    }
+    if (state.diskMissing) { missingCurrentFiles.push(item.path); continue; }
+    if (state.diskDigest !== capturedDigest) {
+      recordDrift(item.path, capturedDigest, state.diskDigest, state, false, state.diskMtimeMs);
+    }
+  }
+  return { hasCapturedSnapshot: true, driftedFiles, missingCurrentFiles };
+}
 
 export class Conversations {
   // Keep one owner for all mutable state. Domain functions receive only the
@@ -166,7 +341,27 @@ export class Conversations {
   trash = trash.bind(this.operations);
   restore = restore.bind(this.operations);
   delete = deleteConversation.bind(this.operations);
-  read = read.bind(this.operations);
+  private readRaw = read.bind(this.operations);
+  async read(project: Project, input: Parameters<typeof read>[1], documents?: DriftDocumentPort) {
+    const result = await this.readRaw(project, input);
+    const turns = await this.enrichTurnsDrift(project, result.turns, documents);
+    return { ...result, turns };
+  }
+  private async enrichTurnsDrift(project: Project, turns: Turn[], documents?: DriftDocumentPort): Promise<TurnWithDrift[]> {
+    if (!turns.some(t => (t.decisions?.length ?? 0) > 0)) return turns;
+    const observe = createFileObserver(project, this.limits.maxCaptureBytes, documents);
+    return Promise.all(turns.map(async (turn): Promise<TurnWithDrift> => {
+      if (!turn.decisions?.length) return turn;
+      const decisions: DecisionWithDrift[] = await Promise.all(
+        turn.decisions.map(async (d): Promise<DecisionWithDrift> => {
+          const withMeta = d as DecisionWithDrift;
+          const drift = await evaluateDecisionDrift(d.results, turn, observe, d.at, withMeta.preDecisionDrift);
+          return { ...withMeta, drift };
+        }),
+      );
+      return { ...turn, decisions, decisionDrift: decisions.at(-1)!.drift };
+    }));
+  }
   private sessionObservation = sessionObservation.bind(this.operations);
   work = work.bind(this.operations);
   start = start.bind(this.operations);
@@ -222,13 +417,13 @@ export class Conversations {
       return this.reply(project, c, turn);
     });
   }
-  async decide(project: Project, by: string, input: { conversationId: string; turnId: string; changeId: string; decision: Decision['decision']; basis?: DecisionBasis; note?: string; falsifier?: string }) {
+  async decide(project: Project, by: string, input: { conversationId: string; turnId: string; changeId: string; decision: Decision['decision']; basis?: DecisionBasis; note?: string; falsifier?: string }, documents?: DriftDocumentPort) {
     const note = input.note?.trim() || null;
     const falsifier = input.falsifier?.trim() || null;
     const basis = input.basis ?? null;
     // Keep digest byte-identical to legacy calls when optional `basis` and `falsifier` are omitted.
     const requestDigest = digest(canonical({ turnId: input.turnId, decision: input.decision, note, ...(basis ? { basis } : {}), ...(falsifier ? { falsifier } : {}) }));
-    return this.serial(project.id, async () => {
+    const reply = await this.serial(project.id, async () => {
       const c = await this.load(project, input.conversationId), turn = c.turns.find(t => t.id === input.turnId);
       requireThat(turn, 'not_found', 'No message has that identity in this conversation.');
       const known = turn.decisions?.find(d => d.changeId === input.changeId);
@@ -240,11 +435,34 @@ export class Conversations {
       // The newest version this message kept of each file it captured.
       const kept = new Map<string, { id: string; version: string }>();
       for (const record of turn.evidence?.records ?? []) if (record.state === 'captured' && record.snapshots.length) kept.set(record.path, record.snapshots.at(-1)!.resource);
+      const results = [...kept].map(([path, resource]) => ({ path, resource }));
+      // Observe any pre-existing drift between captured snapshots and current disk/buffer at decision time.
+      let preDecisionDrift: string[] = [];
+      if (results.length) {
+        const observe = createFileObserver(project, this.limits.maxCaptureBytes, documents);
+        const preDrift = await evaluateDecisionDrift(results, turn, observe);
+        preDecisionDrift = [...preDrift.driftedFiles.map(f => f.path), ...preDrift.missingCurrentFiles];
+      }
       const previous = turn.decisions?.at(-1);
-      turn.decisions = [...turn.decisions ?? [], { changeId: input.changeId, requestDigest, decision: input.decision, ...(basis ? { basis } : {}), note, ...(falsifier ? { falsifier } : {}), by, at: now(), supersedes: previous?.changeId ?? null, results: [...kept].map(([path, resource]) => ({ path, resource })) }];
+      const entry: DecisionWithDrift = {
+        changeId: input.changeId,
+        requestDigest,
+        decision: input.decision,
+        ...(basis ? { basis } : {}),
+        note,
+        ...(falsifier ? { falsifier } : {}),
+        by,
+        at: now(),
+        supersedes: previous?.changeId ?? null,
+        results,
+        ...(preDecisionDrift.length ? { preDecisionDrift } : {}),
+      };
+      turn.decisions = [...turn.decisions ?? [], entry];
       await this.write(project, c, c.turns.indexOf(turn));
       return this.reply(project, c, turn);
     });
+    const [enriched] = await this.enrichTurnsDrift(project, [reply.turn], documents);
+    return { ...reply, turn: enriched };
   }
   async permission(project: Project, by: string, input: { conversationId: string; turnId: string; permissionId: string; optionId: string }) {
     return this.serial(project.id, async () => {

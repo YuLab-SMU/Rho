@@ -59,7 +59,7 @@ function sampleLayers() {
   return { layers, files };
 }
 
-test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucinations, and preserves manual notes', () => {
+test('parseAndGroundSynthesis grounds exact relative paths and work sources, rejects bare basenames/hallucinations, and preserves manual notes', () => {
   const { layers, files } = sampleLayers();
   const fp = projectWorkFingerprint(layers);
   assert.match(fp, /^[a-f0-9]{64}$/);
@@ -74,7 +74,7 @@ test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucin
         kind: 'question',
         title: 'How does KO reshape gene expression?',
         summary: 'Quantify KO vs WT transcriptional shifts and check replicate structure.',
-        files: ['raw_counts_mouseKO.csv', 'nonexistent_hallucination.csv'],
+        files: ['data/raw_counts_mouseKO.csv', 'raw_counts_mouseKO.csv', 'nonexistent_hallucination.csv'],
         sources: [stepIds[0], 's:hallucinated-node'],
       },
       {
@@ -83,7 +83,7 @@ test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucin
         title: 'PC2 separates replicates 1-2 from 3-4 (27.9%)',
         summary: 'PCA shows strong KO vs WT split on PC1 (60.8%) plus a secondary replicate axis on PC2.',
         metrics: ['PC1 60.8%', 'PC2 27.9%'],
-        files: ['pca_qc.png', 'graph-notes.json', 'project-notes.md'],
+        files: ['figures/pca_qc.png', 'pca_qc.png', 'graph-notes.json', 'project-notes.md'],
         sources: [stepIds[0]],
       },
       {
@@ -93,7 +93,7 @@ test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucin
         summary: 'Paired model retains 98.7% of primary DEGs without metadata evidence of true biological pairing.',
         alternative: 'Tested ~ pair + condition (retains 1,339 / 1,356 DEGs); avoided overfitting unverified pairing.',
         metrics: ['98.7% DEG overlap'],
-        files: ['sig_genes_ko_vs_wt.csv'],
+        files: ['results/sig_genes_ko_vs_wt.csv'],
         sources: [stepIds[1]],
       },
       {
@@ -110,6 +110,14 @@ test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucin
         kind: 'open',
         title: 'Confirm batch origin of replicates 1-2 vs 3-4',
         summary: 'Check wet-lab library preparation dates before pooling additional cohorts.',
+        files: ['figures/pca_qc.png'],
+        sources: [stepIds[0]],
+      },
+      {
+        id: 'o2',
+        kind: 'open',
+        title: 'Ungrounded note without cited files or steps',
+        summary: 'Must abstain cleanly rather than hijacking lines[0].',
         files: [],
         sources: [],
       },
@@ -132,17 +140,18 @@ test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucin
 
   assert.equal(web.version, fp);
   assert.equal(web.model, 'deepseek-flash');
-  assert.equal(web.nodes.length, 5);
-  // Basenames resolved to exact project relative paths; hallucinated & metadata files dropped:
+  assert.equal(web.nodes.length, 6);
+  // Exact project relative paths grounded; bare basenames, hallucinated & metadata files dropped:
   assert.deepEqual(web.nodes[0].files, ['data/raw_counts_mouseKO.csv']);
   assert.deepEqual(web.nodes[1].files, ['figures/pca_qc.png']);
+  assert.deepEqual(web.nodes[2].files, ['results/sig_genes_ko_vs_wt.csv']);
   assert.deepEqual(web.nodes[0].sources, [stepIds[0]]);
   assert.equal(autoNotes.length, 1);
   assert.equal(autoNotes[0].conversation, autoNoteConversation);
 
   // Layout breaks the o1 -> q1 cycle, orders ranks left-to-right, and avoids card overlap:
   const scene = layoutInquiryWeb(web);
-  assert.equal(scene.items.length, 5);
+  assert.equal(scene.items.length, 6);
   const byId = new Map(scene.items.map(i => [i.id, i]));
   assert.ok(byId.get('q1').rank < byId.get('a1').rank);
   assert.ok(byId.get('a1').rank < byId.get('d1').rank);
@@ -229,7 +238,8 @@ test('parseAndGroundSynthesis grounds basenames and work sources, drops hallucin
   const smartScene = layoutLayers(richLayers, openIds, { smartFold: true, inquiry: binding, figure: p => p.endsWith('.png') });
   const rawScene = layoutLayers(richLayers, openIds, { smartFold: false, figure: p => p.endsWith('.png') });
   assert.ok(smartScene.items.some(i => i.kind === 'bundle' && i.id.includes('|smart|')), 'Secondary outputs should smart-stack into expandable decks');
-  assert.ok(smartScene.items.some(i => i.kind === 'claim' && i.ref.startsWith('open:')), 'Synthesized open question should appear on the unified map');
+  assert.ok(smartScene.items.some(i => i.kind === 'claim' && i.ref === 'open:o1'), 'Grounded synthesized open question should appear on the unified map');
+  assert.ok(binding.abstained.some(a => a.inquiry.id === 'o2' && a.reason === 'missing-line-target'), 'Ungrounded open node must abstain instead of hijacking lines[0]');
   assert.ok(smartScene.height <= rawScene.height, 'Smart-folded frame should be at least as compact vertically as raw unfolded frame');
 });
 

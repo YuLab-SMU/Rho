@@ -11,6 +11,32 @@ import {
   fileMetadata
 } from '@rho-workspace/plugin-contracts';
 import type { Resource } from '@rho-workspace/plugin-contracts';
+import type { ProfileDiffLimits } from '@rho-workspace/plugin-tables/profile-diff';
+import { linksOf, notesMeaning } from './notes-meaning.js';
+import {
+  evaluateFindingOffline,
+  parseFindingCheckSpec,
+  uncheckedFindingCheck,
+  type FigureInspectionTarget,
+  type FindingCheck,
+  type FindingLimits,
+  type OfflineFindingDeclarationInput,
+} from './graph/finding-check.js';
+import {
+  isSupportedTabularPath,
+  type TableTransitionSummary,
+  type TableTransitionTargetSpec,
+} from './graph/table-profile.js';
+import {
+  addLogicalBundleFile, emptyParsedBundle, evaluateBundleTableTransitions, formatOfflineVerificationReport,
+  isNotesCandidatePath, maybeRegisterFigureRecord, normalizeLogicalBundlePath, OFFLINE_VERIFY_LIMITS,
+  openOfflineBundle, parseRunExportBundle, parseWorkspaceExportBundle, sortLogicalFileVersions,
+  verifyDeclaredArtifact,
+  type BundleArchiveReader, type BundleArtifactVerification, type BundleExpectedHistoryRef,
+  type BundleLogicalFile, type BundleNotesSource, type OfflineBundleKind, type OfflineVerifyLimits,
+  type ParsedOfflineBundle,
+} from './run-export.js';
+export { formatOfflineVerificationReport };
 export const evidenceExportLimits = {
   maxBytes: 512 * 1024 * 1024,
   maxFiles: 128,
@@ -590,5 +616,356 @@ export async function verifyEvidence(directory: string) {
     bytes: total,
     scope:
       'Inventory byte integrity only; no scientific validity or authorship claim.'
+  };
+}
+
+// --- Unified Pure Offline Verifier (WP-17: evidence.export + workspace.export + run-export) ---
+
+export type OfflineVerificationVerdict = 'verified-scoped' | 'incomplete' | 'conflict';
+export type OfflineIntegrityStatus = 'ok' | 'tampered' | 'incomplete';
+export interface OfflineFindingVerification {
+  sourcePath: string; sourceKind: 'document' | 'file' | 'thread'; sectionTitle?: string;
+  line: number; text: string; hasCheckMarker: boolean; fromUnsavedBuffer?: boolean; check: FindingCheck;
+}
+export interface OfflineVerificationReport {
+  ok: boolean; verdict: OfflineVerificationVerdict; exitCode: 0 | 1 | 2;
+  bundleKind: OfflineBundleKind; sourceKind: 'directory' | 'zip' | 'unknown'; target: string; offline: true;
+  integrityStatus: OfflineIntegrityStatus;
+  integrity: {
+    totalDeclared: number; verifiedCount: number; tamperedCount: number; missingCount: number;
+    unsafePathCount: number; totalVerifiedBytes: number;
+    tamperedFiles: string[]; missingFiles: string[]; unsafePaths: string[]; artifacts: BundleArtifactVerification[];
+  };
+  findings: {
+    total: number; checkedScopedCount: number; conflictCount: number; incompleteCount: number; uncheckedCount: number;
+    exactFieldsCount: number; roundedFieldsCount: number; conflictFieldsCount: number; incompleteFieldsCount: number;
+    items: OfflineFindingVerification[];
+  };
+  tableTransitions: TableTransitionSummary[]; manifestGaps?: string[];
+  securityViolations: string[]; errors: string[]; incompleteReasons: string[]; scope: string;
+}
+export interface VerifyEvidenceOfflineOptions {
+  maxBundleBytes?: number; maxManifestBytes?: number; maxEntries?: number; maxFileBytes?: number;
+  findingLimits?: Partial<FindingLimits>; profileLimits?: Partial<ProfileDiffLimits>;
+  expectedHistoricalSnapshots?: ReadonlyArray<{ path: string; boundVersion?: string }>;
+}
+
+const TABLE_FILE_RE = /\.(?:csv|tsv|tab)$/i;
+const DECL_FILE_RE = /\.(?:R|r|py|md)$/i;
+const FIGURE_FILE_RE = /\.(?:png|jpe?g|svg|pdf|webp)$/i;
+
+async function parseEvidenceExportBundle(
+  reader: BundleArchiveReader,
+  limits: OfflineVerifyLimits,
+): Promise<ParsedOfflineBundle & { manifestGaps: string[] }> {
+  const securityViolations = [...reader.securityViolations];
+  const manifestRead = await reader.readBytes('evidence.json', limits.maxManifestBytes);
+  if (!manifestRead.ok) return { ...emptyParsedBundle('evidence-export', 'evidence.json', securityViolations, [manifestRead.reason]), manifestGaps: [] };
+  let totalVerifiedBytes = manifestRead.data.length;
+
+  let manifest: any;
+  try { manifest = JSON.parse(manifestRead.data.toString('utf8')); }
+  catch { return { ...emptyParsedBundle('evidence-export', 'evidence.json', securityViolations, ['Evidence manifest evidence.json is not valid JSON.'], totalVerifiedBytes), manifestGaps: [] }; }
+
+  const ctx = {
+    seenPaths: new Set<string>(), artifacts: [] as BundleArtifactVerification[],
+    verifiedBytesByPath: new Map<string, Buffer>(), missingPaths: new Set<string>(),
+    securityViolations, manifestErrors: [] as string[], incompleteReasons: [] as string[],
+  };
+  const logicalFiles = new Map<string, BundleLogicalFile[]>();
+  const filesByResourceKey = new Map<string, BundleLogicalFile>();
+  const notesSources: BundleNotesSource[] = [];
+  const expectedHistories: BundleExpectedHistoryRef[] = [];
+  const figureRecords = new Map<string, { path: string; revision?: string; record: any }>();
+  const manifestGaps: string[] = Array.isArray(manifest?.selection?.gaps)
+    ? manifest.selection.gaps.filter((g: unknown): g is string => typeof g === 'string') : [];
+
+  if (manifest?.format !== 'rho.evidence/1' || manifest?.complete !== true
+    || !Array.isArray(manifest?.inventory) || manifest.inventory.length > evidenceExportLimits.maxFiles + 1) {
+    ctx.manifestErrors.push('Unsupported or incomplete evidence package manifest.');
+  }
+  if (!Array.isArray(manifest?.selection?.files)) ctx.manifestErrors.push('Evidence package lacks its selection.files array.');
+
+  let hasIndexHtml = false;
+  const inventoryItems = Array.isArray(manifest?.inventory) ? manifest.inventory : [];
+  for (const item of inventoryItems) {
+    const step = await verifyDeclaredArtifact(reader, {
+      rawPath: item?.path, bytes: item?.bytes, sha256: item?.sha256,
+      maxFileBytes: limits.maxFileBytes, maxBundleBytes: limits.maxBundleBytes, totalVerifiedBytes,
+      manifestLabel: 'evidence.json',
+    }, ctx);
+    if (step.normalizedPath === 'index.html') hasIndexHtml = true;
+    totalVerifiedBytes += step.bytesAdded;
+    if (step.limitExceeded) break;
+  }
+  if (Array.isArray(manifest?.inventory) && !hasIndexHtml) ctx.manifestErrors.push('Evidence package lacks its index.html reader entry.');
+
+  for (const selected of Array.isArray(manifest?.selection?.files) ? manifest.selection.files : []) {
+    const ext = /\.[A-Za-z0-9]{1,8}$/.exec(String(selected?.path ?? ''))?.[0] ?? '.bin';
+    const expectedPath = `files/${selected?.resource?.id}${ext}`;
+    const listed = inventoryItems.find((f: any) => f?.path === expectedPath && f?.sha256 === selected?.resource?.version && f?.bytes === selected?.bytes);
+    if (!listed) { ctx.manifestErrors.push(`Selected resource ${selected?.path ?? expectedPath} is missing from verified inventory.`); continue; }
+    const logical = normalizeLogicalBundlePath(selected?.provenance?.originalPath ?? selected?.path);
+    const artRow = ctx.artifacts.find(a => a.path === expectedPath);
+    if (artRow && logical) artRow.logicalPath = logical;
+    const data = ctx.verifiedBytesByPath.get(expectedPath);
+    if (!data || !logical) continue;
+
+    const entry: BundleLogicalFile = {
+      logicalPath: logical, bundlePath: expectedPath, bytes: data, sha256: digest(data),
+      resourceId: typeof selected.resource?.id === 'string' ? selected.resource.id : undefined,
+      version: typeof selected.resource?.version === 'string' ? selected.resource.version : undefined,
+      observedAt: typeof selected.coverage?.observedAt === 'string' ? selected.coverage.observedAt : undefined,
+      kind: typeof selected.kind === 'string' ? selected.kind : undefined,
+      provenanceInputs: Array.isArray(selected.provenance?.inputs)
+        ? selected.provenance.inputs.filter((x: any) => typeof x?.id === 'string' && typeof x?.version === 'string') : undefined,
+    };
+    addLogicalBundleFile(logicalFiles, entry);
+    if (entry.resourceId && entry.version) filesByResourceKey.set(`${entry.resourceId}@${entry.version}`, entry);
+    maybeRegisterFigureRecord(figureRecords, logical, data);
+  }
+
+  for (const [logical, versions] of logicalFiles.entries()) {
+    const sorted = sortLogicalFileVersions(versions);
+    logicalFiles.set(logical, sorted);
+    const latest = sorted.at(-1);
+    if (!latest) continue;
+    if (/\.md$/i.test(logical)) {
+      const text = latest.bytes.toString('utf8');
+      if (isNotesCandidatePath(logical, text)) notesSources.push({ path: logical, source: 'file', content: text, sha256: latest.sha256 });
+    }
+    if (isSupportedTabularPath(logical) && latest.resourceId) {
+      for (const inp of latest.provenanceInputs ?? []) {
+        if (inp.id === latest.resourceId && inp.version !== latest.version && !filesByResourceKey.has(`${inp.id}@${inp.version}`)) {
+          expectedHistories.push({
+            logicalPath: logical, boundVersion: inp.version, boundResourceId: inp.id, currentVersion: latest.version,
+            reason: `Historical snapshot ${inp.id}@${inp.version.slice(0, 12)} for ${logical} was not retained in the evidence bundle.`,
+          });
+        }
+      }
+    }
+  }
+
+  const thread = manifest?.selection?.thread;
+  for (const msg of Array.isArray(thread?.messages) ? thread.messages : []) {
+    if (typeof msg?.draft?.text === 'string' && /\[check\s/.test(msg.draft.text)) {
+      notesSources.push({ path: `thread:${manifest?.selection?.annotationId ?? 'review'}`, source: 'thread', content: msg.draft.text, sha256: digest(msg.draft.text) });
+    }
+  }
+  const tabularPaths = [...logicalFiles.keys()].filter(isSupportedTabularPath);
+  const attachMissingHistory = (refId: string, refVersion: string, reason: string) => {
+    const matched = [...logicalFiles.entries()].find(([p, vs]) => isSupportedTabularPath(p) && vs.some(v => v.resourceId === refId))
+      ?? (tabularPaths.length === 1 ? [tabularPaths[0]!, logicalFiles.get(tabularPaths[0]!)!] as const : undefined);
+    if (matched) {
+      expectedHistories.push({ logicalPath: matched[0], boundVersion: refVersion, boundResourceId: refId, currentVersion: matched[1].at(-1)?.version, reason });
+    }
+  };
+  for (const decision of Array.isArray(thread?.decisions) ? thread.decisions : []) {
+    for (const ref of Array.isArray(decision?.resources) ? decision.resources : []) {
+      if (typeof ref?.id !== 'string' || typeof ref?.version !== 'string' || filesByResourceKey.has(`${ref.id}@${ref.version}`)) continue;
+      attachMissingHistory(ref.id, ref.version, `Historical snapshot ${ref.id}@${ref.version.slice(0, 12)} referenced by review decision is absent from the evidence bundle.`);
+    }
+  }
+  for (const gap of manifestGaps) {
+    const m = /^Selected resource ([^@\s]+)@([a-f0-9]{64}) is unavailable\.$/.exec(gap);
+    if (m && !filesByResourceKey.has(`${m[1]}@${m[2]}`)) {
+      attachMissingHistory(m[1]!, m[2]!, gap);
+    }
+  }
+  for (const bound of [...(Array.isArray(manifest?.boundSnapshots) ? manifest.boundSnapshots : []), ...(Array.isArray(manifest?.selection?.boundSnapshots) ? manifest.selection.boundSnapshots : [])]) {
+    const logical = normalizeLogicalBundlePath(bound?.path);
+    if (logical) expectedHistories.push({ logicalPath: logical, boundVersion: typeof bound.boundVersion === 'string' ? bound.boundVersion : undefined, reason: typeof bound.reason === 'string' ? bound.reason : undefined });
+  }
+
+  return {
+    bundleKind: 'evidence-export', manifestPath: 'evidence.json',
+    manifestScope: typeof manifest?.scope === 'string' ? manifest.scope : undefined,
+    artifacts: ctx.artifacts, totalVerifiedBytes, securityViolations: ctx.securityViolations,
+    manifestErrors: ctx.manifestErrors, incompleteReasons: ctx.incompleteReasons,
+    logicalFiles, filesByResourceKey, notesSources, expectedHistories, figureRecords, manifestGaps,
+  };
+}
+
+function resolveLogicalBundleFile(logicalFiles: ReadonlyMap<string, BundleLogicalFile[]>, citedPath: string) {
+  const norm = normalizeLogicalBundlePath(citedPath);
+  if (!norm) return null;
+  const direct = logicalFiles.get(norm);
+  if (direct?.length) return { logicalPath: norm, versions: direct };
+  const suffixMatches = [...logicalFiles.entries()].filter(([k, v]) => v.length > 0 && k.endsWith('/' + norm));
+  return suffixMatches.length === 1 ? { logicalPath: suffixMatches[0]![0], versions: suffixMatches[0]![1] } : null;
+}
+
+function extractNoteFindings(note: BundleNotesSource) {
+  const extracted: Array<{ sectionTitle?: string; line: number; text: string; source: string; citedPaths: string[] }> = [];
+  for (const session of notesMeaning(note.content)) {
+    for (const stmt of session.statements) {
+      if (stmt.kind === 'finding' || /\[check\s/.test(stmt.source)) {
+        extracted.push({ sectionTitle: session.title, line: stmt.line + 1, text: stmt.text, source: stmt.source, citedPaths: [...(stmt.citedPaths ?? stmt.links)] });
+      }
+    }
+  }
+  if (!extracted.some(item => /\[check\s/.test(item.source)) && /\[check\s/.test(note.content)) {
+    note.content.split(/\r?\n/).forEach((lineText, idx) => {
+      const trimmed = lineText.trim();
+      if (trimmed && /\[check\s/.test(trimmed)) extracted.push({ line: idx + 1, text: trimmed, source: trimmed, citedPaths: linksOf(trimmed) });
+    });
+  }
+  return extracted;
+}
+
+async function evaluateBundleFindings(parsed: ParsedOfflineBundle, options: VerifyEvidenceOfflineOptions) {
+  const items: OfflineFindingVerification[] = [];
+  const targetsByPath = new Map<string, TableTransitionTargetSpec[]>();
+
+  for (const note of parsed.notesSources) {
+    for (const f of extractNoteFindings(note)) {
+      const hasCheckMarker = /\[check\s/.test(f.source);
+      const cited = [...new Set([...f.citedPaths, ...linksOf(f.source)])];
+      const citedTables = cited.filter(p => TABLE_FILE_RE.test(p));
+      let tablePath: string | undefined, tableBytes: Buffer | undefined;
+      if (citedTables.length === 1) {
+        const resolved = resolveLogicalBundleFile(parsed.logicalFiles, citedTables[0]!);
+        tablePath = citedTables[0]!;
+        tableBytes = resolved?.versions.at(-1)?.bytes;
+        if (hasCheckMarker && resolved) {
+          const spec = parseFindingCheckSpec(f.source, options.findingLimits?.fields);
+          if (spec?.key) {
+            const list = targetsByPath.get(resolved.logicalPath) ?? [];
+            list.push({ keyColumn: spec.key.field, rowKeys: [spec.key.value], columns: spec.rowFields.map(rf => rf.field) });
+            targetsByPath.set(resolved.logicalPath, list);
+          }
+        }
+      }
+      const declarations: Record<string, OfflineFindingDeclarationInput> = {};
+      for (const dp of cited.filter(p => DECL_FILE_RE.test(p))) {
+        const latest = resolveLogicalBundleFile(parsed.logicalFiles, dp)?.versions.at(-1);
+        if (latest) declarations[dp] = { text: latest.bytes.toString('utf8'), language: /\.r$/i.test(dp) ? 'r' : /\.py$/i.test(dp) ? 'python' : 'markdown' };
+      }
+      const figures: FigureInspectionTarget[] = [];
+      for (const fp of cited.filter(p => FIGURE_FILE_RE.test(p))) {
+        const fig = parsed.figureRecords.get(normalizeLogicalBundlePath(fp) ?? fp);
+        if (fig) figures.push({ path: fp, revision: fig.revision, matchBasis: 'path-mention', record: fig.record });
+      }
+      const check = hasCheckMarker || figures.length > 0
+        ? await evaluateFindingOffline({
+          notesSha256: note.sha256, source: f.source, citedPaths: cited,
+          ...(tablePath ? { tablePath } : {}), ...(tableBytes ? { tableBytes } : {}),
+          ...(Object.keys(declarations).length ? { declarations } : {}), ...(figures.length ? { figures } : {}),
+          limits: options.findingLimits, profileLimits: options.profileLimits,
+        })
+        : uncheckedFindingCheck(note.sha256, f.source);
+      items.push({
+        sourcePath: note.path, sourceKind: note.source, ...(f.sectionTitle ? { sectionTitle: f.sectionTitle } : {}),
+        line: f.line, text: f.text, hasCheckMarker, ...(note.dirty ? { fromUnsavedBuffer: true } : {}), check,
+      });
+    }
+  }
+  return { items, targetsByPath };
+}
+
+function failedBundleReport(
+  target: string, sourceKind: 'directory' | 'zip' | 'unknown', error: string, securityViolations: string[], scope: string,
+): OfflineVerificationReport {
+  return {
+    ok: false, verdict: 'conflict', exitCode: 1, bundleKind: 'unknown', sourceKind, target, offline: true,
+    integrityStatus: 'tampered',
+    integrity: {
+      totalDeclared: 0, verifiedCount: 0, tamperedCount: 0, missingCount: 0,
+      unsafePathCount: securityViolations.length, totalVerifiedBytes: 0,
+      tamperedFiles: [], missingFiles: [], unsafePaths: [...securityViolations], artifacts: [],
+    },
+    findings: {
+      total: 0, checkedScopedCount: 0, conflictCount: 0, incompleteCount: 0, uncheckedCount: 0,
+      exactFieldsCount: 0, roundedFieldsCount: 0, conflictFieldsCount: 0, incompleteFieldsCount: 0, items: [],
+    },
+    tableTransitions: [], securityViolations, errors: [error], incompleteReasons: [], scope,
+  };
+}
+
+/** Pure, zero-I/O-write, zero-network, zero-service offline verifier shared across `evidence.export`, `workspace.export`, and `run-export`. */
+export async function verifyEvidenceBundleOffline(
+  targetPath: string,
+  options: VerifyEvidenceOfflineOptions = {},
+): Promise<OfflineVerificationReport> {
+  const limits: OfflineVerifyLimits = {
+    maxBundleBytes: options.maxBundleBytes ?? OFFLINE_VERIFY_LIMITS.maxBundleBytes,
+    maxManifestBytes: options.maxManifestBytes ?? OFFLINE_VERIFY_LIMITS.maxManifestBytes,
+    maxEntries: options.maxEntries ?? OFFLINE_VERIFY_LIMITS.maxEntries,
+    maxFileBytes: options.maxFileBytes ?? OFFLINE_VERIFY_LIMITS.maxFileBytes,
+  };
+  const opened = await openOfflineBundle(targetPath, limits);
+  if ('error' in opened) {
+    return failedBundleReport(targetPath, 'unknown', opened.error, opened.securityViolations, 'Bundle could not be opened or validated offline.');
+  }
+
+  let parsed: ParsedOfflineBundle, manifestGaps: string[] | undefined;
+  if (await opened.has('evidence.json')) {
+    const res = await parseEvidenceExportBundle(opened, limits);
+    parsed = res; manifestGaps = res.manifestGaps;
+  } else if (await opened.has('manifest.json')) {
+    parsed = await parseWorkspaceExportBundle(opened, limits);
+  } else if (await opened.has('provenance.json')) {
+    parsed = await parseRunExportBundle(opened, limits);
+  } else {
+    return failedBundleReport(
+      opened.resolvedTarget, opened.sourceKind,
+      'Target does not contain a recognized Rho export manifest (evidence.json, manifest.json, or provenance.json).',
+      opened.securityViolations, 'Unrecognized bundle format; offline verification did not pass.',
+    );
+  }
+
+  const tamperedFiles = parsed.artifacts.filter(a => a.status === 'tampered' || a.status === 'invalid').map(a => a.path);
+  const missingFiles = parsed.artifacts.filter(a => a.status === 'missing').map(a => a.path);
+  const unsafePaths = parsed.artifacts.filter(a => a.status === 'unsafe-path').map(a => a.path);
+  const verifiedCount = parsed.artifacts.filter(a => a.status === 'ok').length;
+  const integrityStatus: OfflineIntegrityStatus =
+    tamperedFiles.length > 0 || unsafePaths.length > 0 || parsed.securityViolations.length > 0 || parsed.manifestErrors.length > 0
+      ? 'tampered'
+      : missingFiles.length > 0 || (parsed.bundleKind === 'run-export' && parsed.incompleteReasons.length > 0) ? 'incomplete' : 'ok';
+
+  const { items: findingItems, targetsByPath } = await evaluateBundleFindings(parsed, options);
+  const tableTransitions = evaluateBundleTableTransitions(parsed, targetsByPath, options);
+  const checkedScopedCount = findingItems.filter(f => f.check.verdict === 'checked-scoped').length;
+  const conflictCount = findingItems.filter(f => f.check.verdict === 'conflict').length;
+  const incompleteCount = findingItems.filter(f => f.check.verdict === 'incomplete').length;
+  const uncheckedCount = findingItems.filter(f => f.check.verdict === 'unchecked').length;
+
+  const incompleteReasons = [...parsed.incompleteReasons];
+  for (const f of findingItems) {
+    if (f.check.verdict === 'incomplete') {
+      for (const r of f.check.incompleteReasons) if (!incompleteReasons.includes(r)) incompleteReasons.push(r);
+      if (f.check.incompleteReasons.length === 0) incompleteReasons.push(`${f.sourcePath}:${f.line}: finding assertion is incomplete.`);
+    }
+  }
+  for (const t of tableTransitions) {
+    if (t.historicalSnapshotUnavailable) incompleteReasons.push(`${t.path}: ${t.unavailableReason ?? 'historical snapshot unavailable'}`);
+    else if (t.status === 'current-unavailable') incompleteReasons.push(`${t.path}: ${t.unavailableReason ?? 'current table unavailable'}`);
+    else if (t.status === 'computed' && !t.exact) incompleteReasons.push(`${t.path}: table transition scan was truncated (${t.oldTruncatedReason ?? t.newTruncatedReason ?? 'limit'}).`);
+  }
+
+  const hasConflict = integrityStatus === 'tampered' || conflictCount > 0;
+  const hasIncomplete = !hasConflict && (integrityStatus === 'incomplete' || incompleteCount > 0 || incompleteReasons.length > 0);
+  const verdict: OfflineVerificationVerdict = hasConflict ? 'conflict' : hasIncomplete ? 'incomplete' : 'verified-scoped';
+  const exitCode: 0 | 1 | 2 = verdict === 'verified-scoped' ? 0 : verdict === 'incomplete' ? 2 : 1;
+
+  return {
+    ok: verdict === 'verified-scoped', verdict, exitCode,
+    bundleKind: parsed.bundleKind, sourceKind: opened.sourceKind, target: opened.resolvedTarget, offline: true, integrityStatus,
+    integrity: {
+      totalDeclared: parsed.artifacts.length, verifiedCount, tamperedCount: tamperedFiles.length, missingCount: missingFiles.length,
+      unsafePathCount: unsafePaths.length + parsed.securityViolations.length, totalVerifiedBytes: parsed.totalVerifiedBytes,
+      tamperedFiles, missingFiles, unsafePaths: [...new Set([...unsafePaths, ...parsed.securityViolations])], artifacts: parsed.artifacts,
+    },
+    findings: {
+      total: findingItems.length, checkedScopedCount, conflictCount, incompleteCount, uncheckedCount,
+      exactFieldsCount: findingItems.reduce((n, f) => n + f.check.exactFieldsCount, 0),
+      roundedFieldsCount: findingItems.reduce((n, f) => n + f.check.roundedFieldsCount, 0),
+      conflictFieldsCount: findingItems.reduce((n, f) => n + f.check.conflictFieldsCount, 0),
+      incompleteFieldsCount: findingItems.reduce((n, f) => n + f.check.incompleteFieldsCount, 0),
+      items: findingItems,
+    },
+    tableTransitions, ...(manifestGaps ? { manifestGaps } : {}),
+    securityViolations: parsed.securityViolations, errors: parsed.manifestErrors, incompleteReasons,
+    scope: `Offline verification (${parsed.bundleKind}, ${opened.sourceKind}): checked SHA-256 integrity of ${parsed.artifacts.length} declared artifact(s), ${findingItems.filter(f => f.hasCheckMarker).length} declared [check] finding(s), and ${tableTransitions.length} table transition(s). Covers declared bundle scope only; does not establish unannotated prose, execution replay, or global scientific validity.`,
   };
 }

@@ -3,13 +3,13 @@ import { localBrowserId } from '../../browser-access.js';
 import { packExternalContinuation } from '../../conversations.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
-export async function conversationRead(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+export async function conversationRead(this: ServicePorts, { principal, b, p, owners }: ProjectCall): Promise<unknown> {
   requireThat(
     principal.id === localBrowserId,
     'unauthorized',
     'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
   );
-  return this.conversations.read(p, b);
+  return this.conversations.read(p, b, owners.documents);
 }
 
 export async function conversationPermission(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
@@ -30,13 +30,13 @@ export async function conversationStop(this: ServicePorts, { principal, b, p }: 
   return this.conversations.stop(p, principal.id, b);
 }
 
-export async function conversationDecide(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+export async function conversationDecide(this: ServicePorts, { principal, b, p, owners }: ProjectCall): Promise<unknown> {
   requireThat(
     principal.id === localBrowserId,
     'unauthorized',
     'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
   );
-  return this.conversations.decide(p, principal.id, b);
+  return this.conversations.decide(p, principal.id, b, owners.documents);
 }
 
 export async function conversationList(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {

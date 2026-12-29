@@ -82,6 +82,152 @@ test('a person decides on an answer for the versions it kept; retries and later 
   await assert.rejects(admin.call('conversation.decide', { projectId: p.id, conversationId, turnId, changeId: 'operator', decision: 'accepted' }), e => e.error?.kind === 'unauthorized');
 });
 
+test('WP-16: exact snapshot digest drift detects pre-click disk edits, unsaved buffer edits, missing files, and no-snapshot answers', async t => {
+  const { call, admin, p } = await setup(t);
+  const started = await call('conversation.start', { changeId: 'drift-1', text: 'answer' });
+  const conversationId = started.conversation.conversationId;
+  const read = await answered(call, conversationId);
+  const turnId = read.turns[0].id;
+  const outPath = path.join(p.root, 'results', 'out.csv');
+  const capturedBytes = await fs.readFile(outPath);
+  const capturedDigest = read.turns[0].evidence.records.find(r => r.path === 'results/out.csv').snapshots.at(-1).resource.version;
+
+  // 1. Edit results/out.csv on disk BEFORE clicking Accept, with mtime explicitly earlier than decidedAt.
+  await fs.writeFile(outPath, 'id,n\n1,999999\n');
+  const past = new Date(Date.now() - 60_000);
+  await fs.utimes(outPath, past, past);
+
+  const accepted = await call('conversation.decide', { conversationId, turnId, changeId: 'accept-after-edit', decision: 'accepted' });
+  const decisionDrift = accepted.turn.decisions[0].drift;
+  assert.equal(decisionDrift.hasCapturedSnapshot, true);
+  assert.deepEqual(decisionDrift.missingCurrentFiles, []);
+  assert.equal(decisionDrift.driftedFiles.length, 1);
+  assert.equal(decisionDrift.driftedFiles[0].path, 'results/out.csv');
+  assert.equal(decisionDrift.driftedFiles[0].capturedDigest, capturedDigest);
+  assert.notEqual(decisionDrift.driftedFiles[0].currentDigest, capturedDigest);
+  assert.equal(decisionDrift.driftedFiles[0].bufferDirty, false);
+  assert.equal(decisionDrift.driftedFiles[0].changedBeforeDecision, true);
+  assert.deepEqual(accepted.turn.decisionDrift, decisionDrift);
+
+  // Reading the conversation back reports the same exact drift.
+  const reread = await call('conversation.read', { conversationId, turnId });
+  assert.equal(reread.turns[0].decisions[0].drift.driftedFiles.length, 1);
+  assert.equal(reread.turns[0].decisions[0].drift.driftedFiles[0].changedBeforeDecision, true);
+
+  // 2. Restore exact captured bytes (even with a newer mtime > decidedAt + 1s): exact SHA-256 reports ZERO drift!
+  await fs.writeFile(outPath, capturedBytes);
+  const future = new Date(Date.now() + 10_000);
+  await fs.utimes(outPath, future, future);
+  const restored = await call('conversation.read', { conversationId, turnId });
+  assert.equal(restored.turns[0].decisionDrift.hasCapturedSnapshot, true);
+  assert.deepEqual(restored.turns[0].decisionDrift.driftedFiles, []);
+  assert.deepEqual(restored.turns[0].decisionDrift.missingCurrentFiles, []);
+
+  // 3. Unsaved Documents buffer edit (disk bytes still match capturedDigest!) is detected via buffer digest.
+  const opened = await call('document.open', { path: 'results/out.csv' });
+  await call('document.edit', {
+    documentId: opened.id,
+    expectedVersion: opened.version,
+    undoGroup: 'drift-edit',
+    edits: [{ from: 0, to: opened.content.length, insert: 'id,n\n1,unsaved-buffer-edit\n' }],
+    changeId: 'doc-edit-1',
+    expectedRevision: opened.revision,
+  });
+  const withDirtyBuffer = await call('conversation.read', { conversationId, turnId });
+  assert.equal(withDirtyBuffer.turns[0].decisionDrift.driftedFiles.length, 1);
+  assert.equal(withDirtyBuffer.turns[0].decisionDrift.driftedFiles[0].path, 'results/out.csv');
+  assert.equal(withDirtyBuffer.turns[0].decisionDrift.driftedFiles[0].bufferDirty, true);
+  assert.notEqual(withDirtyBuffer.turns[0].decisionDrift.driftedFiles[0].currentDigest, capturedDigest);
+
+  // 4. Undo dirty edit & delete disk file -> reported in missingCurrentFiles.
+  const docNow = await call('document.read', { documentId: opened.id });
+  await admin.call('document.undo', { projectId: p.id, documentId: opened.id, expectedVersion: docNow.version, changeId: 'doc-undo-1', expectedRevision: docNow.revision });
+  await fs.rm(outPath);
+  const withMissing = await call('conversation.read', { conversationId, turnId });
+  assert.deepEqual(withMissing.turns[0].decisionDrift.missingCurrentFiles, ['results/out.csv']);
+
+  // 5. Answer with NO captured snapshots reports hasCapturedSnapshot: false honestly.
+  const noSnapPeer = `import readline from 'node:readline';
+const out=v=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',...v})+'\\n');
+const update=u=>out({method:'session/update',params:{sessionId:'nosnap',update:u}});
+readline.createInterface({input:process.stdin}).on('line',l=>{const r=JSON.parse(l),reply=result=>out({id:r.id,result});
+ if(r.method==='initialize')reply({protocolVersion:1,agentCapabilities:{loadSession:true}});
+ if(r.method==='session/new')reply({sessionId:'nosnap'});if(r.method==='session/load')reply({});
+ if(r.method==='session/prompt'){update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Pure text reply without files.'},messageId:'m'});reply({stopReason:'end_turn'});}});`;
+  const noSnapRoot = await fs.mkdtemp(path.join(shortTemp, 'rho-nosnap-'));
+  await fs.writeFile(path.join(noSnapRoot, 'peer.mjs'), noSnapPeer);
+  await fs.mkdir(path.join(noSnapRoot, 'project'));
+  const noSnapSvc = await new RhoService({ root: noSnapRoot, stateDir: path.join(noSnapRoot, '.service'), rscript: '/missing', claudeAcp: { command: { file: process.execPath, args: [path.join(noSnapRoot, 'peer.mjs')] } } }).start();
+  t.after(async () => { await noSnapSvc.close(); await fs.rm(noSnapRoot, { recursive: true, force: true }); });
+  const noSnapAdmin = new RhoClient({ url: noSnapSvc.url, token: noSnapSvc.adminToken });
+  const noSnapProj = await noSnapAdmin.call('project.open', { path: 'project' });
+  const noSnapPerson = new BrowserClient({ url: noSnapSvc.url });
+  const noSnapCall = (m, b = {}) => noSnapPerson.call(m, { projectId: noSnapProj.id, ...b });
+  const noSnapStart = await noSnapCall('conversation.start', { changeId: 'ns-1', text: 'explain' });
+  const noSnapRead = await answered(noSnapCall, noSnapStart.conversation.conversationId);
+  const noSnapDec = await noSnapCall('conversation.decide', { conversationId: noSnapStart.conversation.conversationId, turnId: noSnapRead.turns[0].id, changeId: 'ns-acc', decision: 'accepted' });
+  assert.equal(noSnapDec.turn.decisions[0].results.length, 0);
+  assert.equal(noSnapDec.turn.decisions[0].drift.hasCapturedSnapshot, false);
+  assert.deepEqual(noSnapDec.turn.decisions[0].drift.driftedFiles, []);
+  assert.deepEqual(noSnapDec.turn.decisions[0].drift.missingCurrentFiles, []);
+});
+
+test('WP-16: decoupled decisionChangeId & followUpRequestId recovery, late retries, supersession, and strict browser:local gate', async t => {
+  const { service, admin, call, p, root } = await setup(t);
+  const started = await call('conversation.start', { changeId: 'rec-start', text: 'analyze' });
+  const conversationId = started.conversation.conversationId;
+  const read = await answered(call, conversationId);
+  const turnId = read.turns[0].id;
+
+  // Step 1: record return decision with its own decisionChangeId.
+  const decisionChangeId = 'decide-return-1';
+  const followUpRequestId = 'followup-req-1';
+  const returned = await call('conversation.decide', { conversationId, turnId, changeId: decisionChangeId, decision: 'needs-changes', note: 'Include June rows.' });
+  assert.equal(returned.turn.decisions.length, 1);
+
+  // Step 2a: follow-up message fails validation (empty/whitespace). Decision remains locked (1 decision, 0 duplicates).
+  await assert.rejects(call('conversation.send', { conversationId, changeId: followUpRequestId, text: '   ' }), e => e.error?.kind === 'invalid');
+  assert.equal((await call('conversation.read', { conversationId })).turns.length, 1);
+
+  // Step 2b: send valid follow-up under followUpRequestId (0 duplicate decisions).
+  const sent = await call('conversation.send', { conversationId, changeId: followUpRequestId, text: 'Needs changes: Include June rows.' });
+  assert.equal(sent.turn.changeId, followUpRequestId);
+  await answered(call, conversationId);
+
+  // Verify conversation.read returns turn.changeId for recovery verification.
+  const afterSend = await call('conversation.read', { conversationId, limit: 200 });
+  assert.equal(afterSend.turns[0].decisions.length, 1);
+  assert.ok(afterSend.turns.some(turn => turn.changeId === followUpRequestId), 'conversation.read must expose followUpRequestId on sent turn');
+
+  // Step 3: Late retry with same followUpRequestId returns original turn (0 duplicate messages); different text conflicts.
+  const retrySend = await call('conversation.send', { conversationId, changeId: followUpRequestId, text: 'Needs changes: Include June rows.' });
+  assert.equal(retrySend.turn.id, sent.turn.id);
+  assert.equal((await call('conversation.read', { conversationId })).turns.length, 2);
+  await assert.rejects(call('conversation.send', { conversationId, changeId: followUpRequestId, text: 'Different words' }), e => e.error?.kind === 'conflict');
+
+  // Step 4: Newer decision B supersedes A, and a late retry of decisionChangeId A keeps 0 duplicates and preserves B as latest.
+  const superseded = await call('conversation.decide', { conversationId, turnId, changeId: 'decide-accept-2', decision: 'accepted', note: 'Approved after review.' });
+  assert.deepEqual(superseded.turn.decisions.map(d => [d.changeId, d.supersedes]), [[decisionChangeId, null], ['decide-accept-2', decisionChangeId]]);
+  const lateRetryA = await call('conversation.decide', { conversationId, turnId, changeId: decisionChangeId, decision: 'needs-changes', note: 'Include June rows.' });
+  assert.equal(lateRetryA.turn.decisions.length, 2, 'late retry of earlier decisionChangeId must not append a duplicate');
+  assert.equal(lateRetryA.turn.decisions.at(-1).changeId, 'decide-accept-2', 'latest decision B stays authoritative');
+
+  // Step 5: Strict browser:local gate rejects operator, paired browser, AND external Agent on conversation.decide.
+  await assert.rejects(admin.call('conversation.decide', { projectId: p.id, conversationId, turnId, changeId: 'op-bad', decision: 'accepted' }), e => e.error?.kind === 'unauthorized');
+  const pairing = await admin.call('session.browser.pair', {});
+  const pairedRes = await fetch(service.url + '/api/browser/pair', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: service.url },
+    body: JSON.stringify({ code: pairing.code }),
+  }).then(r => r.json());
+  const pairedBrowser = new BrowserClient({ url: service.url, ...pairedRes.value });
+  await assert.rejects(pairedBrowser.call('conversation.decide', { projectId: p.id, conversationId, turnId, changeId: 'pair-bad', decision: 'accepted' }), e => e.error?.kind === 'unauthorized');
+  const grant = path.join(root, 'decide-agent.json');
+  await service.agentConnection(p.id, 'decide-agent', grant);
+  const agent = new RhoClient(JSON.parse(await fs.readFile(grant, 'utf8')));
+  await assert.rejects(agent.call('conversation.decide', { projectId: p.id, conversationId, turnId, changeId: 'agent-bad', decision: 'accepted' }), e => e.error?.kind === 'unauthorized');
+});
+
 test('the person runs and stops Console commands; an Agent may read them but never run one', async t => {
   const { service, admin, call, p, root } = await setup(t);
   // The Console runs cmd.exe on Windows, whose echo ends a line with \r\n.

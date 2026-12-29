@@ -1,16 +1,589 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { metadata } from '../storage/metadata.js';
 import { mergeText, span, type DocumentState } from '@rho-workspace/plugin-documents';
-import { canonical, digest, Fault, requireThat } from '@rho-workspace/plugin-contracts';
+import { canonical, confined, digest, Fault, requireThat } from '@rho-workspace/plugin-contracts';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import { ProjectPaths } from '@rho-workspace/plugin-files';
 import type { Plugins } from '../plugins.js';
 import type { Principal, Project } from '../state.js';
 import { computeNotesSectionEdit, projectNotesPath, renderNotesAddition, renderNotesSection, singleSessionSection } from '../project-notes.js';
-import { linksOf } from '../notes-links.js';
-import { readColdManagedOperations, type WorkLayersService } from '../graph/service.js';
+import { linksOf, plainText } from '../notes-links.js';
+import { notesMeaning, type SessionMeaning, type Statement } from '../notes-meaning.js';
+import { resolveChoiceSupersession, type Claim } from '../work-layers.js';
+import type { PathScope, ScriptAstSummary } from '../work-graph.js';
+import { detectScriptLanguage, parseScriptAstLineage } from '../graph/ast-lineage.js';
+import { alignClaimLedger, ClaimsLedgerStore } from '../graph/claims-ledger.js';
+import type { ClaimLedgerRow } from '../graph/sqlite-store.js';
+import {
+  buildClaimTableTransitionsCold,
+  readColdManagedOperations,
+  type ColdBoundResourceHint,
+  type ColdClaimTransitionInput,
+} from '../graph/cold-records.js';
+import {
+  findingChecks,
+  findingLimits,
+  summarizeFindingCheckForGrant,
+  type FindingCheck,
+  type FindingCoverage,
+  type FindingDeclarationCheck,
+  type FindingFieldCheck,
+  type FindingLegacyStatus,
+  type FindingMatchKind,
+  type FindingVerdict,
+} from '../graph/finding-check.js';
+import { computeClaimId } from '../graph/hash.js';
+import { isSupportedTabularPath } from '../graph/table-profile.js';
+import type { WorkLayersService } from '../graph/service.js';
 
+export type NotesCheckSource = 'disk' | 'buffer';
+
+export interface NotesAppendSectionCheck {
+  line: number;
+  quote: string;
+  verdict: FindingVerdict;
+  status: FindingLegacyStatus;
+  matchKind?: FindingMatchKind;
+  coverage?: FindingCoverage;
+  uncoveredClauses?: string[];
+  fields: FindingFieldCheck[];
+  declarations: FindingDeclarationCheck[];
+  incompleteReasons?: string[];
+  source: NotesCheckSource;
+}
+
+export interface NotesAppendAffectedDownstream {
+  kind: 'table-transition' | 'choice-superseded' | 'stale-claim';
+  path?: string;
+  line?: number;
+  quote?: string;
+  summary: string;
+  source: NotesCheckSource;
+}
+
+const MAX_AFFECTED_DOWNSTREAM = 32;
+const HEX_SHA256_RE = /^[a-f0-9]{64}$/;
 const chatFillerRe = /(?:^|\n)\s*(?:[-*]\s+)?(?:great question|good question|i['’]d be happy to help|i hope this helps|let me know if you['’]d like|certainly!|sure!|of course!)\b/i;
+
+function clipSummary(text: string, max = 140): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  return clean.length > max ? clean.slice(0, max - 1).trimEnd() + '…' : clean;
+}
+
+function aggregateMatchKind(check: FindingCheck): FindingMatchKind {
+  if (
+    check.verdict === 'conflict'
+    || check.conflictFieldsCount > 0
+    || check.fields.some(f => f.matchKind === 'conflict')
+    || check.declarations.some(d => d.reportMatchKind === 'conflict' || d.tableMatchKind === 'conflict')
+  ) {
+    return 'conflict';
+  }
+  if (
+    check.verdict === 'incomplete'
+    || check.incompleteFieldsCount > 0
+    || check.checkedFieldsCount === 0
+    || check.fields.some(f => f.matchKind === 'unknown')
+  ) {
+    return 'unknown';
+  }
+  if (
+    check.roundedFieldsCount > 0
+    || check.fields.some(f => f.matchKind === 'rounded')
+    || check.declarations.some(d => d.reportMatchKind === 'rounded' || d.tableMatchKind === 'rounded')
+  ) {
+    return 'rounded';
+  }
+  return 'exact';
+}
+
+function collectSectionCheckStatements(section: SessionMeaning, normalizedLines: readonly string[]): Statement[] {
+  const collected: Statement[] = [];
+  const coveredLines = new Set<number>();
+  for (const stmt of section.statements) {
+    if (stmt.kind === 'finding' && /\[check\s/.test(stmt.source)) {
+      collected.push(stmt);
+      const end = stmt.endLine ?? stmt.line;
+      for (let ln = stmt.line; ln <= end; ln++) coveredLines.add(ln);
+    }
+  }
+  const endLine = Math.min(normalizedLines.length - 1, section.endLine ?? section.line);
+  let fence: string | null = null;
+  for (let ln = section.line; ln <= endLine; ln++) {
+    const raw = normalizedLines[ln] ?? '';
+    const fenced = /^\s*(`{3,}|~{3,})/.exec(raw);
+    if (fenced) {
+      fence = fence === null ? fenced[1]![0]! : fence === fenced[1]![0] ? null : fence;
+      continue;
+    }
+    if (fence !== null || coveredLines.has(ln) || !/\[check\s/.test(raw)) continue;
+    const trimmed = raw.trim();
+    const links = linksOf(trimmed).filter(rel => rel !== projectNotesPath);
+    collected.push({
+      kind: 'finding',
+      text: plainText(trimmed),
+      source: trimmed,
+      line: ln,
+      endLine: ln,
+      links,
+      citedPaths: links,
+      quote: { type: 'TextQuoteSelector', exact: trimmed, prefix: '', suffix: '' },
+    });
+  }
+  return collected.sort((a, b) => a.line - b.line);
+}
+
+async function hashProjectFileBounded(
+  projectPaths: ProjectPaths,
+  relPath: string,
+  maxBytes: number,
+): Promise<{ bytes: Buffer; sha256: string } | null> {
+  try {
+    const resolved = await projectPaths.resolve(relPath, true);
+    if (resolved.relative !== relPath) return null;
+    const handle = await fs.open(resolved.file, 'r');
+    try {
+      const st = await handle.stat();
+      if (!st.isFile() || st.size > maxBytes) return null;
+      const bytes = Buffer.alloc(st.size);
+      const { bytesRead } = await handle.read(bytes, 0, st.size, 0);
+      if (bytesRead !== st.size) return null;
+      const sha256 = createHash('sha256').update(bytes).digest('hex');
+      return { bytes, sha256 };
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function runSectionFindingChecksInMemory(
+  project: Project,
+  principal: Principal,
+  normalizedNotes: string,
+  ownSection: SessionMeaning,
+  sessionId: string,
+  checkSource: NotesCheckSource,
+): Promise<NotesAppendSectionCheck[]> {
+  const normalizedLines = normalizedNotes.split('\n');
+  const candidates = collectSectionCheckStatements(ownSection, normalizedLines);
+  if (!candidates.length) return [];
+
+  const projectScope: PathScope = { root: project.root, sources: project.sources };
+  const projectPaths = new ProjectPaths(
+    project.root,
+    (project.sources ?? []).map(s => ({ id: s.id, root: s.root, name: s.name ?? s.id })),
+  );
+  const hashes = new Map<string, string>();
+  const scripts = new Map<string, ScriptAstSummary & { contentSha256: string }>();
+  const extraInputs = new Set<string>();
+  let bytesLeft = findingLimits.totalBytes;
+
+  const citedFiles = new Set<string>();
+  for (const stmt of candidates) {
+    for (const rel of linksOf(stmt.source)) {
+      if (rel !== projectNotesPath) citedFiles.add(rel);
+    }
+  }
+
+  for (const rel of [...citedFiles].slice(0, findingLimits.files)) {
+    const cap = Math.min(findingLimits.fileBytes, bytesLeft);
+    if (cap <= 0) break;
+    const loaded = await hashProjectFileBounded(projectPaths, rel, cap);
+    if (!loaded) continue;
+    bytesLeft -= loaded.bytes.byteLength;
+    hashes.set(rel, loaded.sha256);
+    if (/\.(?:R|r|py)$/i.test(rel)) {
+      const lang = detectScriptLanguage(rel);
+      if (lang === 'r' || lang === 'python') {
+        try {
+          const text = new TextDecoder('utf-8', { fatal: true }).decode(loaded.bytes);
+          const parsed = await parseScriptAstLineage(text, lang, projectScope);
+          scripts.set(rel, {
+            staticReads: parsed.staticReads,
+            staticWrites: parsed.staticWrites,
+            contentSha256: loaded.sha256,
+          });
+          for (const inp of parsed.staticReads.slice(0, findingLimits.inputs)) extraInputs.add(inp);
+        } catch { /* non-UTF8 or unparseable script falls back to unknown */ }
+      }
+    }
+  }
+
+  for (const inp of extraInputs) {
+    if (hashes.has(inp) || hashes.size >= findingLimits.files) continue;
+    const cap = Math.min(findingLimits.fileBytes, bytesLeft);
+    if (cap <= 0) break;
+    const loaded = await hashProjectFileBounded(projectPaths, inp, cap);
+    if (!loaded) continue;
+    bytesLeft -= loaded.bytes.byteLength;
+    hashes.set(inp, loaded.sha256);
+  }
+
+  const lineId = 'l:' + sessionId;
+  const checkClaims: Claim[] = candidates.map((stmt, idx) => {
+    const cited = [...new Set(linksOf(stmt.source).filter(rel => rel !== projectNotesPath))];
+    return {
+      id: computeClaimId(lineId, stmt.anchorHash ?? `check-${stmt.line}-${idx}`, project.id),
+      line: lineId,
+      kind: 'finding',
+      text: stmt.text,
+      statement: stmt,
+      paths: cited,
+      citedPaths: cited,
+      written: null,
+      ground: cited.length ? 'named' : 'none',
+      ...(stmt.quote ? { quote: stmt.quote } : {}),
+    };
+  });
+
+  const checker = findingChecks(projectScope, normalizedNotes, scripts, hashes);
+  await checker.apply(checkClaims);
+
+  const isOperator = principal.id === 'operator' || principal.methods.includes('*');
+  const allowTableLiterals = isOperator
+    || principal.methods.includes('data.page')
+    || principal.methods.includes('resource.read');
+  const allowDeclarationLiterals = isOperator
+    || principal.methods.includes('document.read')
+    || principal.methods.includes('resource.read');
+
+  const out: NotesAppendSectionCheck[] = [];
+  for (const claim of checkClaims) {
+    if (!claim.consistency) continue;
+    const safe = summarizeFindingCheckForGrant(claim.consistency, {
+      allowTableLiterals,
+      allowDeclarationLiterals,
+      allowNotesClauses: true,
+    });
+    out.push({
+      line: claim.statement.line + 1,
+      quote: claim.statement.quote?.exact ?? claim.statement.source,
+      verdict: safe.verdict,
+      status: safe.status,
+      matchKind: aggregateMatchKind(safe),
+      coverage: safe.coverage,
+      uncoveredClauses: safe.uncoveredClauses,
+      fields: safe.fields,
+      declarations: safe.declarations,
+      incompleteReasons: safe.incompleteReasons,
+      source: checkSource,
+    });
+  }
+  return out;
+}
+
+interface ResourceCatalogEntry {
+  id?: string;
+  version?: string;
+  path?: string;
+  storage?: string;
+  registeredAt?: string;
+}
+
+async function readColdClaimsLedgerRows(project: Project): Promise<ClaimLedgerRow[]> {
+  const rhoMeta = metadata(project, 'rho');
+  const ledgerFile = path.join(project.root, rhoMeta.rho, 'claims-ledger.json');
+  const body = await rhoMeta.readJson<unknown>(ledgerFile, null).catch(() => null);
+  const store = new ClaimsLedgerStore(project.root, {}, rhoMeta.rho, project.id);
+  if (body !== null) {
+    const snap = store.snapshot(() => [], { read: () => ({ version: 1, body }), publish: async () => false });
+    return [...snap.rows];
+  }
+  const snap = store.snapshot(() => []);
+  return [...snap.rows];
+}
+
+async function readColdResourceCatalogEntries(project: Project): Promise<ResourceCatalogEntry[]> {
+  try {
+    const filesMeta = metadata(project, 'files');
+    const resolvedRoot = await fs.realpath(project.root).catch(() => path.resolve(project.root));
+    const metaFile = path.join(resolvedRoot, '.rho', 'plugins', 'resources.json');
+    const fromMeta = await filesMeta.readJson<unknown>(metaFile, null).catch(() => null);
+    if (Array.isArray(fromMeta) && fromMeta.length > 0) return fromMeta as ResourceCatalogEntry[];
+    const file = await confined(resolvedRoot, '.rho/plugins/resources.json');
+    const st = await fs.lstat(file);
+    if (!st.isFile() || st.isSymbolicLink() || st.size > 2 * 1024 * 1024) return [];
+    const parsed = JSON.parse(await fs.readFile(file, 'utf8'));
+    return Array.isArray(parsed) ? (parsed as ResourceCatalogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function extractBoundSha(hint: ColdBoundResourceHint | null | undefined): string | null {
+  if (!hint) return null;
+  const candidate = hint.sha256 ?? hint.kept?.resource?.version ?? hint.resource?.version ?? hint.version;
+  return typeof candidate === 'string' && HEX_SHA256_RE.test(candidate) ? candidate : null;
+}
+
+async function computeAffectedDownstreamInMemory(
+  project: Project,
+  principal: Principal,
+  meanings: readonly SessionMeaning[],
+  ownSection: SessionMeaning,
+  sessionId: string,
+  draftChecked: string,
+  checkSource: NotesCheckSource,
+  repeated: boolean,
+): Promise<NotesAppendAffectedDownstream[]> {
+  const out: NotesAppendAffectedDownstream[] = [];
+  const pushItem = (item: NotesAppendAffectedDownstream) => {
+    if (out.length < MAX_AFFECTED_DOWNSTREAM) out.push(item);
+  };
+
+  const isOperator = principal.id === 'operator' || principal.methods.includes('*');
+  const allowTableLiterals = isOperator
+    || principal.methods.includes('data.page')
+    || principal.methods.includes('resource.read');
+
+  const ledgerRows = await readColdClaimsLedgerRows(project);
+  const aligned = alignClaimLedger({
+    meanings,
+    existingRows: ledgerRows,
+    projectId: project.id,
+  });
+
+  const nowMs = Date.now();
+  const allClaims: Claim[] = [];
+  const claimById = new Map<string, Claim>();
+  const rowByClaim = new Map<Claim, ReturnType<typeof aligned.statementToRow.get>>();
+
+  for (const section of meanings) {
+    const lineId = 'l:' + (section.conversationId ?? 'notes:' + section.title);
+    for (const stmt of section.statements) {
+      if (stmt.kind !== 'finding' && stmt.kind !== 'choice') continue;
+      const entry = aligned.entries.get(stmt);
+      const existing = aligned.statementToRow.get(stmt);
+      const citedPaths = [...new Set(stmt.citedPaths ?? stmt.links)].filter(rel => rel !== projectNotesPath);
+      const claimId = entry?.claimId ?? computeClaimId(lineId, stmt.anchorHash ?? String(stmt.line), project.id);
+      const substantiveAt = existing && entry?.substantiveUnchanged
+        ? existing.substantiveAt
+        : (section.conversationId === sessionId && !repeated && ledgerRows.length > 0
+            ? nowMs
+            : existing?.substantiveAt);
+      const alternatives = stmt.kind === 'choice'
+        ? (stmt.alternatives ?? []).map(o => {
+            const optLinks = [...new Set(o.citedPaths ?? o.links)].filter(rel => rel !== projectNotesPath);
+            return { text: o.text, source: o.source, links: optLinks, citedPaths: [...optLinks] };
+          })
+        : undefined;
+      const claim: Claim = {
+        id: claimId,
+        line: lineId,
+        kind: stmt.kind,
+        text: stmt.text,
+        statement: stmt,
+        paths: citedPaths,
+        citedPaths,
+        checkedTargets: stmt.checkedTargets ? [...stmt.checkedTargets] : [],
+        ...(alternatives ? { alternatives } : {}),
+        ...(stmt.kind === 'choice' ? { choiceStatus: stmt.choiceStatus ?? 'active' } : {}),
+        ...(stmt.choiceSlot ? { choiceSlot: stmt.choiceSlot } : {}),
+        written: null,
+        ground: citedPaths.length ? 'named' : 'none',
+        ...(stmt.quote ? { quote: stmt.quote } : {}),
+        ...(substantiveAt !== undefined ? { substantiveAt } : {}),
+      };
+      allClaims.push(claim);
+      claimById.set(claim.id, claim);
+      rowByClaim.set(claim, existing);
+    }
+  }
+
+  // 1. Choice supersession impact across the merged in-memory document.
+  resolveChoiceSupersession(allClaims);
+  const ownLineId = 'l:' + sessionId;
+  const ownActiveChoiceIds = new Set(
+    allClaims
+      .filter(c => c.line === ownLineId && c.kind === 'choice' && c.choiceStatus === 'active')
+      .map(c => c.id),
+  );
+  if (ownActiveChoiceIds.size > 0) {
+    for (const c of allClaims) {
+      if (ownActiveChoiceIds.has(c.id)) continue;
+      if (c.kind === 'choice' && c.choiceStatus === 'superseded' && c.supersededBy && ownActiveChoiceIds.has(c.supersededBy)) {
+        pushItem({
+          kind: 'choice-superseded',
+          ...(c.paths[0] ? { path: c.paths[0] } : {}),
+          line: c.statement.line + 1,
+          quote: c.statement.quote?.exact ?? c.statement.source,
+          summary: `Superseded earlier Choice at L${c.statement.line + 1}: ${clipSummary(c.text)}`,
+          source: checkSource,
+        });
+      } else if (c.kind === 'finding' && c.choiceStatus === 'choice-superseded' && c.supersededByChoiceId && ownActiveChoiceIds.has(c.supersededByChoiceId)) {
+        const refPath = c.paths[0];
+        pushItem({
+          kind: 'choice-superseded',
+          ...(refPath ? { path: refPath } : {}),
+          line: c.statement.line + 1,
+          quote: c.statement.quote?.exact ?? c.statement.source,
+          summary: `Downstream Finding at L${c.statement.line + 1} relied on superseded choice${refPath ? ` (${refPath})` : ''}: ${clipSummary(c.text)}`,
+          source: checkSource,
+        });
+      }
+    }
+  }
+
+  // 2. WP-10 zero-write table transitions & stale claims for paths touched by this section.
+  const ownCitedPaths = new Set<string>();
+  for (const rel of linksOf(draftChecked)) {
+    if (rel !== projectNotesPath) ownCitedPaths.add(rel);
+  }
+  for (const stmt of ownSection.statements) {
+    for (const rel of [...(stmt.citedPaths ?? stmt.links), ...(stmt.alternatives ?? []).flatMap(a => a.citedPaths ?? a.links)]) {
+      if (rel !== projectNotesPath) ownCitedPaths.add(rel);
+    }
+  }
+  if (!ownCitedPaths.size) return out;
+
+  const projectPaths = new ProjectPaths(
+    project.root,
+    (project.sources ?? []).map(s => ({ id: s.id, root: s.root, name: s.name ?? s.id })),
+  );
+  const currentShaCache = new Map<string, string | null>();
+  const getCurrentSha = async (rel: string): Promise<string | null> => {
+    if (currentShaCache.has(rel)) return currentShaCache.get(rel)!;
+    const loaded = await hashProjectFileBounded(projectPaths, rel, findingLimits.totalBytes);
+    const sha = loaded?.sha256 ?? null;
+    currentShaCache.set(rel, sha);
+    return sha;
+  };
+
+  const transitionInputs: ColdClaimTransitionInput[] = [];
+  const ledgerCoveredTables = new Set<string>();
+
+  for (const c of allClaims) {
+    const existing = rowByClaim.get(c);
+    if (!existing) continue;
+    let parsedBounds: Record<string, ColdBoundResourceHint | null | undefined>;
+    try {
+      parsedBounds = JSON.parse(existing.boundResourcesJson);
+    } catch {
+      continue;
+    }
+    if (!parsedBounds || typeof parsedBounds !== 'object' || Array.isArray(parsedBounds)) continue;
+    const relevantTables: Record<string, ColdBoundResourceHint> = {};
+    for (const [bp, hint] of Object.entries(parsedBounds)) {
+      if (!hint || !ownCitedPaths.has(bp)) continue;
+      if (isSupportedTabularPath(bp)) {
+        relevantTables[bp] = hint;
+        ledgerCoveredTables.add(bp);
+      } else {
+        const boundSha = extractBoundSha(hint);
+        const curSha = await getCurrentSha(bp);
+        if (boundSha && curSha && boundSha !== curSha) {
+          pushItem({
+            kind: 'stale-claim',
+            path: bp,
+            line: c.statement.line + 1,
+            quote: c.statement.quote?.exact ?? c.statement.source,
+            summary: `Claim at L${c.statement.line + 1} cites ${bp} at an older digest.`,
+            source: checkSource,
+          });
+        }
+      }
+    }
+    const tableList = Object.keys(relevantTables);
+    if (tableList.length > 0) {
+      transitionInputs.push({
+        id: c.id,
+        citedPaths: tableList,
+        checkedTargets: c.checkedTargets,
+        boundResources: relevantTables,
+      });
+    }
+  }
+
+  // Fallback: detect historical table transitions from retained `.rho/plugins/resources.json` snapshots
+  // even before any `claims-ledger.json` row exists for the table.
+  const ownTabularPaths = [...ownCitedPaths].filter(isSupportedTabularPath);
+  const unledgeredTables = ownTabularPaths.filter(tp => !ledgerCoveredTables.has(tp));
+  if (unledgeredTables.length > 0) {
+    const catalog = await readColdResourceCatalogEntries(project);
+    for (const tp of unledgeredTables) {
+      const curSha = await getCurrentSha(tp);
+      if (!curSha) continue;
+      const prior = catalog
+        .filter(row => {
+          const rp = typeof row?.path === 'string' ? row.path.replace(/^\.?\//, '') : '';
+          return rp === tp && typeof row.version === 'string' && HEX_SHA256_RE.test(row.version) && row.version !== curSha;
+        })
+        .sort((a, b) => String(b.registeredAt ?? '').localeCompare(String(a.registeredAt ?? '')))[0];
+      if (!prior?.version) continue;
+      const ownTargets = allClaims
+        .filter(c => c.line === ownLineId && c.paths.includes(tp))
+        .flatMap(c => c.checkedTargets ?? []);
+      transitionInputs.push({
+        id: 'section-table:' + tp,
+        citedPaths: [tp],
+        ...(ownTargets.length ? { checkedTargets: ownTargets } : {}),
+        boundResources: {
+          [tp]: {
+            resource: { id: prior.id ?? null, version: prior.version },
+            sha256: prior.version,
+            storage: prior.storage ?? null,
+          },
+        },
+      });
+    }
+  }
+
+  if (transitionInputs.length > 0) {
+    const transitions = await buildClaimTableTransitionsCold({
+      projectRoot: project.root,
+      claims: transitionInputs,
+      resolveCurrentPath: async rel => (await projectPaths.resolve(rel, true).catch(() => null))?.file ?? null,
+      maxTargetedRowChanges: allowTableLiterals ? undefined : 0,
+    });
+    const emittedTransitions = new Set<string>();
+    const emittedStaleClaims = new Set<string>();
+    for (const [id, summaries] of transitions) {
+      const claim = claimById.get(id);
+      for (const tr of summaries) {
+        if (tr.status === 'unchanged') continue;
+        const summaryText = allowTableLiterals
+          ? tr.summaryLine
+          : (tr.rowsOld !== undefined && tr.rowsNew !== undefined
+              ? `${tr.rowsOld} -> ${tr.rowsNew} rows (column details redacted for caller grant).`
+              : 'Table changed since bound version (details redacted for caller grant).');
+        const trKey = `${tr.path}\0${tr.boundSha256 ?? ''}\0${tr.currentSha256 ?? ''}`;
+        if (!emittedTransitions.has(trKey)) {
+          emittedTransitions.add(trKey);
+          const ownStmt = claim && claim.line === ownLineId
+            ? claim.statement
+            : ownSection.statements.find(s => (s.citedPaths ?? s.links).includes(tr.path));
+          pushItem({
+            kind: 'table-transition',
+            path: tr.path,
+            ...(ownStmt ? { line: ownStmt.line + 1, quote: ownStmt.quote?.exact ?? ownStmt.source } : {}),
+            summary: summaryText,
+            source: checkSource,
+          });
+        }
+        if (claim && claim.line !== ownLineId) {
+          const staleKey = `${claim.id}\0${tr.path}`;
+          if (!emittedStaleClaims.has(staleKey)) {
+            emittedStaleClaims.add(staleKey);
+            pushItem({
+              kind: 'stale-claim',
+              path: tr.path,
+              line: claim.statement.line + 1,
+              quote: claim.statement.quote?.exact ?? claim.statement.source,
+              summary: `Claim at L${claim.statement.line + 1} cites ${tr.path} at an older version: ${summaryText}`,
+              source: checkSource,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return out;
+}
 
 function withinRoot(root: string, rel: string): string | null {
   const base = path.resolve(root);
@@ -186,13 +759,24 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     }
   }
   workGraph.invalidate(p.id);
+  const bufferDirty = Boolean(finalDoc.dirty);
+  const checkSource: NotesCheckSource = bufferDirty || !savedToDisk ? 'buffer' : 'disk';
+  const normalizedContent = finalDoc.content ? finalDoc.content.replace(/\r\n/g, '\n') : '';
+  const meanings = normalizedContent ? notesMeaning(normalizedContent, { projectId: p.id }) : [];
+  const ownSection = meanings.find(s => s.conversationId === sessionId) ?? null;
   const draftChecked = extend ? renderNotesAddition(b.title, b.body) : rendered;
-  const [openNotes, pendingOps, warnings] = await Promise.all([
+  const [openNotes, pendingOps, warnings, sectionChecks, affectedDownstream] = await Promise.all([
     readOpenAnnotationSummaries(p.root, metadata(p, 'annotations')).catch(() => []),
     readColdManagedOperations(p.root, undefined, metadata(p)).catch(() => []),
     inspectNotesDraft(p, draftChecked).catch(() => []),
+    ownSection
+      ? runSectionFindingChecksInMemory(p, principal, normalizedContent, ownSection, sessionId, checkSource).catch(() => [])
+      : Promise.resolve<NotesAppendSectionCheck[]>([]),
+    ownSection
+      ? computeAffectedDownstreamInMemory(p, principal, meanings, ownSection, sessionId, draftChecked, checkSource, repeated).catch(() => [])
+      : Promise.resolve<NotesAppendAffectedDownstream[]>([]),
   ]);
-  const lines = finalDoc.content ? finalDoc.content.replace(/\r\n/g, '\n').split('\n').length : 0;
+  const lines = normalizedContent ? normalizedContent.split('\n').length : 0;
   return {
     path: projectNotesPath,
     sessionId,
@@ -201,7 +785,10 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     revision: finalDoc.revision,
     lines,
     savedToDisk,
-    bufferDirty: Boolean(finalDoc.dirty),
+    bufferDirty,
+    checkSource,
+    sectionChecks,
+    affectedDownstream,
     ...(replyResults.length ? { replies: replyResults } : {}),
     ...(warnings.length ? { warnings } : {}),
     continuity: {

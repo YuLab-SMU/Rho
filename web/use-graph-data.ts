@@ -16,7 +16,8 @@ import { useEventMarks } from './timeline-events.js';
 import { withoutGraphMarks } from '../src/timeline-events.js';
 import { foldVersions, buildWorkGraph } from '../src/work-graph.js';
 import { useMeaning } from './meaning.js';
-import { buildWorkLayers, type Claim, type WorkNode, ancestors, lineFiles } from '../src/work-layers.js';
+import { buildWorkLayers, type WorkNode, ancestors, lineFiles } from '../src/work-layers.js';
+import { computeBrowserGrantFingerprint, overlayServerClaimsStrict } from '../src/graph/evidence-deps.js';
 import { lineName, isPicture } from './graph-text.js';
 import { layoutLayers, readingPositions } from '../src/layers-layout.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -51,78 +52,29 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
     ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
     now: agentNow?.running ? now : Date.now(),
   })), [turns, graphFiles, snapshot.project, serverProj.supported, serverProj.revision, agentNow?.running ? now : 0]);
+  const grantKey = useMemo(() => computeBrowserGrantFingerprint(snapshot), [snapshot.project.id, snapshot.catalog.operations]);
   const meaning = useMeaning(client, snapshot, process, graphFiles, effectiveNotes, turns, !serverProj.supported);
   const layers = useMemo(() => {
     const built = buildWorkLayers({
       turns,
       graph: process,
       project: snapshot.project,
+      projectId: snapshot.project.id,
       meanings: meaning.meanings,
       traces: meaning.traces,
       projectFiles: graphFiles,
       ...(serverProj.supported ? { scriptAst: serverProj.scriptAst } : {}),
       now: agentNow?.running ? now : Date.now(),
     });
-    // Overlay persistent server claim ledger IDs, resolved paths, substantive timestamps,
-    // staleness, and changedByStep attribution so browser & Agent observe the exact same claim state.
+    // Strict canonical claimId / ClaimSelector alignment (never silently binds ambiguous or edited quotes).
     if (serverProj.supported && serverProj.claims.length > 0) {
-      const usedServer = new Set<string>();
-      const matchServer = (c: Claim): ServerClaimSummary | undefined => {
-        const direct = serverProj.claimsById.get(c.id);
-        if (direct && !usedServer.has(direct.id)) { usedServer.add(direct.id); return direct; }
-        const fuzzy = serverProj.claims.find(s =>
-          !usedServer.has(s.id)
-          && s.lineId === c.line
-          && s.kind === c.kind
-          && ((c.quote?.exact && s.quote?.exact && s.quote.exact === c.quote.exact) || s.text === c.text),
-        );
-        if (fuzzy) usedServer.add(fuzzy.id);
-        return fuzzy;
-      };
-      for (const c of built.claims) {
-        const srv = matchServer(c);
-        if (!srv) continue;
-        c.id = srv.id;
-        c.ground = srv.ground;
-        c.consistency = srv.consistency;
-        if (Array.isArray(srv.paths) && srv.paths.length > 0) c.paths = [...srv.paths];
-        if (srv.writtenStepId && !c.written) c.written = srv.writtenStepId;
-        const subMs = srv.substantiveAt ? Date.parse(srv.substantiveAt) : NaN;
-        if (Number.isFinite(subMs)) c.substantiveAt = subMs;
-        const knownPaths = [...c.paths, ...(srv.consistency?.inputs ?? [])];
-        if (!c.trace) {
-          c.trace = {
-            written: null,
-            ...(Number.isFinite(subMs) ? { substantiveAt: subMs } : {}),
-            files: knownPaths.map(p => ({ path: p, kept: null, later: false })),
-          };
-        } else {
-          if (Number.isFinite(subMs)) c.trace.substantiveAt = subMs;
-          for (const p of knownPaths) {
-            if (!c.trace.files.some(x => x.path === p)) c.trace.files.push({ path: p, kept: null, later: false });
-          }
-        }
-        // Reset stale flags to server ledger truth, then apply exact staleFiles & changedByStep
-        for (const tf of c.trace.files) {
-          tf.later = false;
-          const versions = srv.fileVersions?.find(f => f.path === tf.path);
-          tf.boundSha256 = versions?.boundSha256 ?? null;
-          tf.currentSha256 = versions?.currentSha256 ?? null;
-          delete tf.changedByStep;
-        }
-        for (const sf of srv.staleFiles ?? []) {
-          let tf = c.trace.files.find(x => x.path === sf.path);
-          if (!tf) {
-            tf = { path: sf.path, kept: null, later: sf.reason };
-            c.trace.files.push(tf);
-          }
-          tf.later = sf.reason;
-          if (sf.changedByStep) tf.changedByStep = sf.changedByStep;
-        }
-      }
+      overlayServerClaimsStrict(built.claims, serverProj.claims, {
+        projectId: snapshot.project.id,
+        notesText: effectiveNotes,
+      });
     }
     return built;
-  }, [turns, process, graphFiles, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.claimsById]);
+  }, [turns, process, graphFiles, snapshot.project, effectiveNotes, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
   const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
   const [smartFold, setSmartFold] = useState(true);
@@ -217,18 +169,19 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
   return {
     shell, serverProj, omitted, read, sessions, notebook, turns, loading, nbLoading, marks, graphProblem,
     issues, effectiveNotes, process, meaning, layers, lines, mapNotes, smartFold, setSmartFold, updates,
-    activeReview, historyFiles, openTodos,
+    activeReview, historyFiles, openTodos, grantKey,
   };
 }
 
 export type GraphData = ReturnType<typeof useGraphData>;
 
 export function useGraphScene(snapshot: WorkspaceSnapshot, files: ProjectFiles, data: GraphData) {
-  const { loading, nbLoading, layers, lines, mapNotes, smartFold } = data;
+  const { loading, nbLoading, layers, lines, mapNotes, smartFold, grantKey } = data;
 
   // What is open. A project with one line of work opens on it; otherwise on the lines.
   const storeKey = 'rho.graph.open.v1.' + snapshot.project.id;
   const stored = useRef(false);
+  const prevGrantKey = useRef(grantKey);
   const [open, setOpen] = useState<Set<string>>(() => { try { const kept = sessionStorage.getItem(storeKey); if (kept) { stored.current = true; return new Set(JSON.parse(kept) as string[]); } } catch { /* this page only */ } return new Set(); });
   useEffect(() => { if (stored.current) try { sessionStorage.setItem(storeKey, JSON.stringify([...open])); } catch { /* this page only */ } }, [open]);
   const quietLines = useMemo(() => lines.filter(l => l.quiet && !l.running), [lines]);
@@ -245,8 +198,22 @@ export function useGraphScene(snapshot: WorkspaceSnapshot, files: ProjectFiles, 
     return next;
   });
   const [followReplay, setFollowReplay] = useState(true);
+  const [cursor, setCursor] = useState<number | null>(null), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
+  // Choosing something shows what it stands on and what stands on it; everything else steps back.
+  const [selected, setSelected] = useState<string | null>(null);
   const only = visibleLines.length === 1 && lines.length <= 3 ? visibleLines[0].id : lines.length === 1 ? lines[0]!.id : null;
   useEffect(() => {
+    // On permission revocation or principal/project switch, immediately purge cached derived panel state.
+    if (prevGrantKey.current !== grantKey) {
+      prevGrantKey.current = grantKey;
+      stored.current = false;
+      setSelected(null);
+      setCursor(null);
+      setPlaying(false);
+      setOpen(new Set());
+      try { sessionStorage.removeItem(storeKey); sessionStorage.removeItem(tlStoreKey); } catch { /* ignore */ }
+      return;
+    }
     if (!only || stored.current || loading || nbLoading) return;
     const opened = new Set([only]);
     const asks: WorkNode[] = [];
@@ -257,7 +224,7 @@ export function useGraphScene(snapshot: WorkspaceSnapshot, files: ProjectFiles, 
     }
     if (asks.length === 1 && !asks[0].person && !asks[0].terminal) opened.add(asks[0].id);
     setOpen(opened);
-  }, [only, loading, nbLoading]);
+  }, [grantKey, only, loading, nbLoading]);
 
   const newest = useCallback((path: string) => [...(layers.artifacts.get(path)?.nodes ?? [])].reverse().find(n => n.resource) ?? layers.artifacts.get(path)?.nodes.at(-1), [layers]);
   const canvas = useRef<HTMLDivElement>(null);
@@ -272,9 +239,6 @@ export function useGraphScene(snapshot: WorkspaceSnapshot, files: ProjectFiles, 
     return () => ro.disconnect();
   }, [loading]);
   const wrapWidth = Math.max(760, Math.min(1260, Math.round(canvasWidth * 1.12)));
-  const [cursor, setCursor] = useState<number | null>(null), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
-  // Choosing something shows what it stands on and what stands on it; everything else steps back.
-  const [selected, setSelected] = useState<string | null>(null);
   const annotated = cursor === null ? mapNotes.marked : undefined;
   const activeSmartFold = smartFold && cursor === null;
   const canPreviewDisk = canCapture(snapshot);

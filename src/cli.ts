@@ -85,7 +85,8 @@ Less common:
   rho plugin --help                          develop, install and manage independent plugins
   rho layout --help                          list, clone, export, import and share Studio workspace layouts
   rho capture --help                         capture Rho screens and action sequences to PNG, GIF, MP4 or WebM
-  rho --verify-evidence PATH                 verify a read-only evidence package
+  rho --verify-evidence PATH [--json]        verify an evidence, workspace, or run export offline (exit 0 verified-scoped, 2 incomplete, 1 conflict/tampered)
+  rho verify-evidence PATH [--json]          alias for --verify-evidence
   rho --pair PRIVATE_CONNECTION_FILE [--root PROJECTS_RELATIVE_DIRECTORY] [--open]
                                              a narrower, expiring browser link (optional)
   rho --grant PRIVATE_CONNECTION_FILE --project PROJECTS_RELATIVE_DIRECTORY --agent claude-code|codex
@@ -179,14 +180,42 @@ if (command === 'storage') {
   process.exitCode = await (await import('./skills-cli.js')).skillsCli(process.argv.slice(3));
 } else if (process.argv[2] === 'capture') {
   process.exitCode = await (await import('./capture-cli.js')).captureCli(process.argv.slice(3));
+} else if (process.argv[2] === 'verify-evidence') {
+  const args = process.argv.slice(3);
+  if (args.includes('--help') || args.includes('-h') || args.length === 0) {
+    process.stdout.write('Usage: rho verify-evidence PATH [--json]\nVerify an evidence.export, workspace.export, or run-export directory, manifest, or ZIP offline.\nExit codes: 0 verified-scoped, 2 incomplete, 1 conflict/tampered/error.\n');
+    process.exit(args.length === 0 ? 2 : 0);
+  }
+  const asJson = args.includes('--json');
+  const targetArg = args.find(a => !a.startsWith('-'));
+  if (!targetArg) {
+    process.stderr.write('Give verify-evidence a bundle directory, manifest JSON, or ZIP archive path.\n');
+    process.exit(2);
+  }
+  try {
+    const { verifyEvidenceBundleOffline, formatOfflineVerificationReport } = await import('./evidence-export.js');
+    const report = await verifyEvidenceBundleOffline(path.resolve(targetArg));
+    process.stdout.write((asJson ? JSON.stringify(report) : formatOfflineVerificationReport(report)) + '\n');
+    process.exit(report.exitCode);
+  } catch (e) {
+    process.stderr.write((e instanceof Error ? e.message : String(e)) + '\n');
+    process.exit(1);
+  }
 } else {
 let parsed;
 try { parsed = parseArgs({ options }); }
 catch (error) { process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n\n' + usage); process.exit(2); }
 const { values } = parsed;
 if (values['verify-evidence']) {
-  try { const { verifyEvidence } = await import('./evidence-export.js'); process.stdout.write(JSON.stringify(await verifyEvidence(path.resolve(values['verify-evidence']))) + '\n'); } catch (e) { process.stderr.write((e instanceof Error ? e.message : String(e)) + '\n'); process.exitCode = 1; }
-  process.exit(process.exitCode ?? 0);
+  try {
+    const { verifyEvidenceBundleOffline, formatOfflineVerificationReport } = await import('./evidence-export.js');
+    const report = await verifyEvidenceBundleOffline(path.resolve(values['verify-evidence']));
+    process.stdout.write((values.json ? JSON.stringify(report) : formatOfflineVerificationReport(report)) + '\n');
+    process.exit(report.exitCode);
+  } catch (e) {
+    process.stderr.write((e instanceof Error ? e.message : String(e)) + '\n');
+    process.exit(1);
+  }
 }
 if (values.help) { process.stdout.write(usage); process.exit(0); }
 const version = () => fs.readFile(new URL('../package.json', import.meta.url), 'utf8').then(text => String(JSON.parse(text).version));

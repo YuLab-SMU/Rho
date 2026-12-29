@@ -2,7 +2,8 @@
 // WorkLayers, claim support, the graph digest or the evidence used to check a finding.
 import type { WorkLayers, WorkNode } from '../work-layers.js';
 import type { GraphTurn } from '../work-graph.js';
-import { sha256Hex } from './hash.js';
+import { sha256Hex, type ClaimSelector } from './hash.js';
+import type { ClaimWithEvidenceMeta } from './evidence-deps.js';
 
 export const mapNotesPath = 'graph-notes.json';
 const format = 'rho.graph-notes.v1';
@@ -157,6 +158,8 @@ export const inquiryWebLimits = {
   edgeLabel: 48,
 };
 
+export type InquiryNodeScope = 'claim' | 'line' | 'project';
+
 export interface InquiryNode {
   id: string;
   kind: InquiryNodeKind;
@@ -166,6 +169,16 @@ export interface InquiryNode {
   metrics?: string[];
   files: string[];
   sources: string[];
+  /** Explicit canonical claim ID when this node targets one specific recorded claim. */
+  claimId?: string;
+  /** Canonical ClaimSelector snapshot verified before binding or persisting. */
+  claimSelector?: ClaimSelector;
+  /** Per-claim `evidenceDependencySig` snapshot at synthesis time for exact invalidation. */
+  claimDependencySig?: string;
+  /** Explicit granularity scope; `'line'` and `'project'` nodes strictly abstain from `byClaim`. */
+  scope?: InquiryNodeScope;
+  /** Complete dependency paths read to derive this node (for pre-delivery permission clipping). */
+  dependencyPaths?: string[];
 }
 
 export interface InquiryEdge {
@@ -184,11 +197,19 @@ export interface InquiryWeb {
   agent: string;
   model: string | null;
   at: string;
+  /** Per-claim `evidenceDependencySig` snapshot at synthesis time. */
+  claimDependencySigs?: Record<string, string>;
+  /** Caller principal/grant fingerprint under which this web was synthesized. */
+  principalFingerprint?: string;
 }
 
 // Deterministic fingerprint of completed work in WorkLayers (ignoring graph-notes.json itself
-// and running turns), used to know whether new work has settled since the last synthesis.
-export function projectWorkFingerprint(layers: WorkLayers): string {
+// and running turns), incorporating per-claim `evidenceDependencySig` instead of coarse whole-file
+// `notesSha256` so upstream input mutations invalidate immediately while trailing comments do not.
+export function projectWorkFingerprint(
+  layers: WorkLayers,
+  claimDependencySigs?: ReadonlyMap<string, string> | Readonly<Record<string, string>>,
+): string {
   const root = layers.nodes.get(layers.root);
   if (!root) return '';
   const nodeRows: string[] = [];
@@ -206,11 +227,42 @@ export function projectWorkFingerprint(layers: WorkLayers): string {
     .filter(t => t.path !== mapNotesPath && !layers.nodes.get(t.work)?.running)
     .map(t => `${t.work}|${t.path}|${t.verb}|${t.makes ? 1 : 0}`)
     .sort();
+  const depSigOf = (c: ClaimWithEvidenceMeta): string => {
+    if (claimDependencySigs instanceof Map) return claimDependencySigs.get(c.id) ?? c.evidenceDependencySig ?? '';
+    if (claimDependencySigs) return (claimDependencySigs as Readonly<Record<string, string>>)[c.id] ?? c.evidenceDependencySig ?? '';
+    return c.evidenceDependencySig ?? '';
+  };
   const claimRows = layers.claims
-    .map(c => JSON.stringify([c.id, c.kind, c.text, c.paths]))
+    .map(c => {
+      const depSig = depSigOf(c as ClaimWithEvidenceMeta);
+      return JSON.stringify([
+        c.id,
+        c.kind,
+        c.text,
+        c.citedPaths ?? c.paths,
+        ...(c.choiceStatus ? [c.choiceStatus] : []),
+        ...(c.ambiguous ? ['ambiguous'] : []),
+        ...(depSig ? [depSig] : []),
+      ]);
+    })
     .sort();
   if (completedSteps === 0 && claimRows.length === 0 && touchRows.length === 0) return '';
   return sha256Hex([nodeRows.join('\n'), touchRows.join('\n'), claimRows.join('\n')].join('\n---\n'));
+}
+
+function validClaimSelector(sel: unknown): sel is ClaimSelector {
+  if (!sel || typeof sel !== 'object') return false;
+  const s = sel as Record<string, unknown>;
+  if (s.projectId !== undefined && !short(s.projectId, 256)) return false;
+  if (s.notesRevision !== undefined && !short(s.notesRevision, 256)) return false;
+  if (!short(s.lineKey, 256)) return false;
+  if (s.kind !== 'finding' && s.kind !== 'choice' && s.kind !== 'open') return false;
+  if (typeof s.exactQuote !== 'string' || !s.exactQuote.length || s.exactQuote.length > 4096) return false;
+  if (typeof s.prefixQuote !== 'string' || s.prefixQuote.length > 256) return false;
+  if (typeof s.suffixQuote !== 'string' || s.suffixQuote.length > 256) return false;
+  if (!Number.isInteger(s.occurrenceIndex) || (s.occurrenceIndex as number) < 0) return false;
+  if (s.ambiguous !== undefined && typeof s.ambiguous !== 'boolean') return false;
+  return true;
 }
 
 function validInquiryNode(n: unknown): n is InquiryNode {
@@ -225,6 +277,13 @@ function validInquiryNode(n: unknown): n is InquiryNode {
   }
   if (!Array.isArray(o.files) || o.files.length > inquiryWebLimits.files || !o.files.every(f => short(f, 256))) return false;
   if (!Array.isArray(o.sources) || o.sources.length > inquiryWebLimits.sources || !o.sources.every(s => short(s, 256))) return false;
+  if (o.claimId !== undefined && !short(o.claimId, 256)) return false;
+  if (o.claimSelector !== undefined && !validClaimSelector(o.claimSelector)) return false;
+  if (o.claimDependencySig !== undefined && (typeof o.claimDependencySig !== 'string' || !/^[a-f0-9]{64}$/.test(o.claimDependencySig))) return false;
+  if (o.scope !== undefined && o.scope !== 'claim' && o.scope !== 'line' && o.scope !== 'project') return false;
+  if (o.dependencyPaths !== undefined) {
+    if (!Array.isArray(o.dependencyPaths) || o.dependencyPaths.length > 64 || !o.dependencyPaths.every(p => short(p, 256))) return false;
+  }
   return true;
 }
 
@@ -248,6 +307,13 @@ function validInquiryWeb(w: unknown): w is InquiryWeb {
   }
   if (!short(o.agent, 256) || !(o.model === null || short(o.model, 256))) return false;
   if (!short(o.at, 64) || !Number.isFinite(Date.parse(o.at))) return false;
+  if (o.claimDependencySigs !== undefined) {
+    if (!o.claimDependencySigs || typeof o.claimDependencySigs !== 'object' || Array.isArray(o.claimDependencySigs)) return false;
+    for (const [k, v] of Object.entries(o.claimDependencySigs as Record<string, unknown>)) {
+      if (!short(k, 256) || typeof v !== 'string' || !/^[a-f0-9]{64}$/.test(v)) return false;
+    }
+  }
+  if (o.principalFingerprint !== undefined && !short(o.principalFingerprint, 128)) return false;
   return true;
 }
 
