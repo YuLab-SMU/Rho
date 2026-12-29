@@ -4,13 +4,13 @@ title: 接手者四栏影响分诊（Overview 与 rho_graph_read 对称）及行
 track: T3
 wave: W3
 priority: P0
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-09, WP-10, WP-11]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp14
+worktree: local-main
+commits: [Rho@8db5928f]
+updated_at: 2026-12-29
 locked_files:
   - Rho/src/perspective.ts
   - Rho/src/answer-board.ts
@@ -44,3 +44,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp14` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@8db5928f`；实测证据: Rho build + check:contracts (190 ops) + test:contracts (19/19) + check:pack (initial=749.5/750 KiB, 0 B growth) + check:engineering (longFunctions=0) + four-column-triage/perspective-and-scan/answer-board/synthesis-invalidation/work-graph-v2/i18n/i18n-workbench/web-style (all 64/64 pass) + overview=3595B<=4096B。

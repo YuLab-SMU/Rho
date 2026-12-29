@@ -4,13 +4,13 @@ title: 统一画布认知检查器（GraphInspector）、只读列试算与共�
 track: T3
 wave: W3
 priority: P1
-status: pending
+status: verified
 owners: [Rho]
 depends_on: [WP-09, WP-11]
-assigned_agent: unassigned
-worktree: none
-commits: []
-updated_at: 2026-12-28
+assigned_agent: subagent-wp15
+worktree: local-main
+commits: [Rho@8db5928f]
+updated_at: 2026-12-29
 locked_files:
   - Rho/web/graph-inspector.tsx
   - Rho/web/graph-inspector-trial.tsx [NEW]
@@ -43,3 +43,5 @@ shared_gate_files:
 ## 4. 已执行证据与交接日志（Executed Evidence & Handoff Log）
 
 - `2026-12-28`：初始化工作包卡片，状态 `pending`。
+- `2026-12-29`：由 `subagent-wp15` 认领（worktree: `local-main`），状态切换为 `in_progress`。
+- `2026-12-29`：状态更新为 `verified`；commit: `Rho@8db5928f`；实测证据: Rho build + check:pack (0 B initial delta, lazy Graph chunk) + cognitive-inspector-trial/graph-continuity/web-style/i18n-workbench (all pass) + live Chrome screenshots visually inspected across 1440/1024/768/390 px, Dark/Light, EN/zh-CN (0 page/console errors; live column trial 4/7->3/4 + 2-stage Esc + Bike partial coverage verified)。
