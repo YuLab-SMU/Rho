@@ -1,5 +1,10 @@
 import {
+  attachAlternativeCitedPaths,
   notesMeaning,
+  parseCheckedTargets,
+  type CheckedTargetRef,
+  type ChoiceLifecycleStatus,
+  type ClaimChoiceStatus,
   type KeptVersion,
   type NotesVersion,
   type SessionMeaning,
@@ -7,17 +12,25 @@ import {
   type Statement,
   type Trace,
 } from '../notes-meaning.js';
-import { diceSimilarity, type TextQuoteSelector } from './hash.js';
-import type { ClaimLedgerBackend } from './claims-ledger.js';
+import { type ClaimSelector, type TextQuoteSelector } from './hash.js';
+import { alignClaimLedger, type ClaimLedgerBackend } from './claims-ledger.js';
 import type { ClaimLedgerRow } from './sqlite-store.js';
 
-// Persistent Claim Birth Ledger (G2):
+export {
+  alignClaimLedger,
+  type CheckedTargetRef,
+  type ChoiceLifecycleStatus,
+  type ClaimChoiceStatus,
+  type ClaimSelector,
+};
+
+// Persistent Claim Birth Ledger (G2 / WP-06):
 // Reconciles parsed mdast statements against historical project-notes.md snapshots and
-// SQLite `claim_birth_ledger`. Ensures:
-// 1. 100% claimId survival across top-of-file line insertions AND typo/stylistic prose edits
-//    (via anchorHash + W3C TextQuoteSelector fuzzy reconciliation).
-// 2. 0% silent false-fresh rate on typo/formatting edits (`substantiveAt` only advances when
-//    `substantiveSig` — numeric/threshold/negation/path signature — actually changes).
+// durable `claims-ledger.json` / SQLite `claim_birth_ledger`. Ensures:
+// 1. Project-scoped unique claimId & anchorHash survival across top-of-file line insertions
+//    and typo/stylistic prose edits, with legacy migration guards preserving `substantiveAt`.
+// 2. Three-layer citation separation (`sectionContextPaths`, `citedPaths`, `checkedTargets`)
+//    and independent per-option Choice links (zero section `Files` or alternative link leakage).
 // 3. Zero-I/O `changedByStep` attribution on stale files from post-`substantiveAt` maker touches.
 
 export interface MakerTouchCandidate {
@@ -34,6 +47,9 @@ export interface ReconciledNotesResult {
   meanings: SessionMeaning[];
   traces: Map<Statement, Trace>;
   claimIds: Map<Statement, string>;
+  selectors: Map<Statement, ClaimSelector>;
+  ambiguousStatements: Set<Statement>;
+  migratedAnchors: Map<string, string>;
 }
 
 interface BoundResourceEntry {
@@ -110,7 +126,13 @@ function extractBareKnownPaths(source: string, knownFiles?: ReadonlySet<string>)
   return found;
 }
 
-interface NotesLedgerInput {
+export interface NotesLedgerInput {
+  projectId?: string;
+  notesRevision?: string;
+  /** Optional saved notes text for draft-divergence ambiguity detection against unsaved buffers. */
+  savedNotesText?: string;
+  /** When true, never inherit `Data & method` paths onto uncited findings in `trace.files`. */
+  strictCitedPaths?: boolean;
   notesText: string;
   notesModifiedAt: number | null;
   versions: NotesVersion[];
@@ -136,46 +158,73 @@ export function reconcileNotesLedger(options: NotesLedgerInput & { store?: Claim
 
 export function deriveNotesLedger(options: NotesLedgerInput, existingRows: readonly ClaimLedgerRow[]): ReconciledNotesResult & { upserts: ClaimLedgerRow[] } {
   const settleMs = options.settleMs ?? 2500;
-  const meanings = notesMeaning(options.notesText);
+  const meanings = notesMeaning(options.notesText, {
+    projectId: options.projectId,
+    notesRevision: options.notesRevision,
+  });
   const resolveKnownPath = buildBasenameResolver(options.knownFiles);
-  // Enrich links with unambiguous project filenames and section-level Data/Files fallback
-  // when a finding omits repeating the section's declared dataset/result path.
-  if (options.knownFiles && options.knownFiles.size > 0) {
-    for (const section of meanings) {
-      const sectionFallbackPaths: string[] = [];
-      for (const stmt of section.statements) {
+  const sectionMethodPathsBySection = new Map<SessionMeaning, string[]>();
+
+  // Separate three citation layers cleanly:
+  // 1. `sectionContextPaths`: all `Data & method` and `Files` paths in the section (clustering only).
+  // 2. `citedPaths` (and `stmt.links`): inline citations of THIS statement only (never polluted with `Files` or Choice alternatives).
+  // 3. `checkedTargets`: structured `[check ...]` targets resolved to canonical paths.
+  for (const section of meanings) {
+    const sectionContextPaths: string[] = [];
+    const sectionMethodPaths: string[] = [];
+    for (const stmt of section.statements) {
+      if (options.knownFiles && options.knownFiles.size > 0) {
         stmt.links = [...new Set(stmt.links.map(resolveKnownPath))];
+        if (stmt.supersededPaths) {
+          stmt.supersededPaths = [...new Set(stmt.supersededPaths.map(resolveKnownPath))];
+        }
         for (const alt of stmt.alternatives ?? []) {
           alt.links = [...new Set(alt.links.map(resolveKnownPath))];
-        }
-        if (stmt.kind === 'method' || stmt.kind === 'file') {
-          const candidates = stmt.links.length ? stmt.links : extractBareKnownPaths(stmt.source, options.knownFiles);
-          for (const p of candidates) {
-            if (p !== 'project-notes.md' && !sectionFallbackPaths.includes(p)) sectionFallbackPaths.push(p);
+          if (alt.links.length === 0) {
+            alt.links = extractBareKnownPaths(alt.source, options.knownFiles);
           }
+          attachAlternativeCitedPaths(alt);
+        }
+        if (stmt.links.length === 0) {
+          // For Choice statements, scan ONLY the primary's own source (never nested alternatives)
+          // and exclude paths that belong strictly to a supersession clause.
+          const scanSource = stmt.kind === 'choice' ? (stmt.ownSource ?? stmt.source) : stmt.source;
+          const supersededSet = new Set(stmt.supersededPaths ?? []);
+          const inline = extractBareKnownPaths(scanSource, options.knownFiles)
+            .filter(p => !supersededSet.has(p));
+          if (inline.length > 0) stmt.links = inline;
         }
       }
-      for (const stmt of section.statements) {
-        if (stmt.kind !== 'finding' && stmt.kind !== 'choice') continue;
-        if (stmt.links.length === 0) {
-          const inline = extractBareKnownPaths(stmt.source, options.knownFiles);
-          if (inline.length > 0) {
-            stmt.links = inline;
-          } else if (sectionFallbackPaths.length > 0) {
-            stmt.links = [...sectionFallbackPaths];
-          }
+      stmt.citedPaths = [...stmt.links];
+      stmt.checkedTargets = parseCheckedTargets(stmt.source, stmt.citedPaths);
+      if (stmt.kind === 'method' || stmt.kind === 'file') {
+        const candidates = stmt.citedPaths.length
+          ? stmt.citedPaths
+          : extractBareKnownPaths(stmt.source, options.knownFiles);
+        for (const p of candidates) {
+          if (p === 'project-notes.md') continue;
+          if (!sectionContextPaths.includes(p)) sectionContextPaths.push(p);
+          if (stmt.kind === 'method' && !sectionMethodPaths.includes(p)) sectionMethodPaths.push(p);
         }
       }
     }
+    sectionMethodPathsBySection.set(section, sectionMethodPaths);
+    for (const stmt of section.statements) {
+      stmt.sectionContextPaths = [...sectionContextPaths];
+    }
   }
-  const traces = new Map<Statement, Trace>();
-  const claimIds = new Map<Statement, string>();
 
-  const byAnchor = new Map<string, ClaimLedgerRow>(existingRows.map(r => [r.anchorHash, r]));
-  const byLineKey = new Map<string, ClaimLedgerRow[]>();
-  for (const row of existingRows) {
-    byLineKey.set(row.lineKey, [...(byLineKey.get(row.lineKey) ?? []), row]);
-  }
+  const aligned = alignClaimLedger({
+    meanings,
+    existingRows,
+    projectId: options.projectId,
+    notesRevision: options.notesRevision,
+    savedNotesText: options.savedNotesText,
+    notesText: options.notesText,
+  });
+
+  const traces = new Map<Statement, Trace>();
+  const upserts: ClaimLedgerRow[] = [];
 
   // Pre-parse historical notes snapshots once so cold bootstrap or deleted SQLite rebuilds
   // recover exact historical substantive birth times in O(V).
@@ -184,7 +233,7 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
     meta: v,
     versionNumber: idx + 1,
     total: orderedVersions.length,
-    statements: notesMeaning(v.text).flatMap(sec =>
+    statements: notesMeaning(v.text, { projectId: options.projectId }).flatMap(sec =>
       sec.statements
         .filter(s => s.kind === 'finding' || s.kind === 'choice')
         .map(s => ({
@@ -194,62 +243,15 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
     ),
   }));
 
-  const matchedAnchors = new Set<string>();
-  const upserts: ClaimLedgerRow[] = [];
-
   for (const section of meanings) {
     const lineKey = 'l:' + (section.conversationId ?? 'notes:' + section.title);
-    const candidates = byLineKey.get(lineKey) ?? [];
-
-    // Pass 1: exact anchorHash match
-    const statementToRow = new Map<Statement, ClaimLedgerRow>();
-    const pending: Statement[] = [];
+    const sectionMethodPaths = sectionMethodPathsBySection.get(section) ?? [];
 
     for (const stmt of section.statements) {
       if (stmt.kind !== 'finding' && stmt.kind !== 'choice') continue;
-      const hash = stmt.anchorHash!;
-      const exact = byAnchor.get(hash);
-      if (exact && exact.lineKey === lineKey && exact.kind === stmt.kind && !matchedAnchors.has(exact.anchorHash)) {
-        statementToRow.set(stmt, exact);
-        matchedAnchors.add(exact.anchorHash);
-      } else {
-        pending.push(stmt);
-      }
-    }
-
-    // Pass 2: W3C TextQuoteSelector + shared-path + bigram Dice fuzzy match (>= 0.65)
-    // so typo fixes ("signficantly" -> "significantly") or wording polish keep the exact same claimId!
-    for (const stmt of pending) {
-      const allPaths = new Set([...stmt.links, ...(stmt.alternatives ?? []).flatMap(o => o.links)]);
-      let best: ClaimLedgerRow | null = null;
-      let bestScore = 0;
-
-      for (const row of candidates) {
-        if (matchedAnchors.has(row.anchorHash) || row.kind !== stmt.kind) continue;
-        const exactSim = diceSimilarity(stmt.quote?.exact ?? stmt.source, row.exactQuote);
-        const rowBoundPaths = Object.keys(parseBoundResources(row.boundResourcesJson));
-        const sharedPath = rowBoundPaths.length > 0 && rowBoundPaths.some(p => allPaths.has(p));
-        const sameSubSig = row.substantiveSig === stmt.substantiveSig;
-        const ctxSim = stmt.quote
-          ? 0.5 * (diceSimilarity(stmt.quote.prefix, row.prefixQuote) + diceSimilarity(stmt.quote.suffix, row.suffixQuote))
-          : 0;
-        const score = exactSim + (sameSubSig ? 0.25 : 0) + (sharedPath ? 0.15 : 0) + 0.1 * ctxSim;
-        if ((exactSim >= 0.65 || (sameSubSig && exactSim >= 0.45)) && score > bestScore) {
-          bestScore = score;
-          best = row;
-        }
-      }
-      if (best) {
-        statementToRow.set(stmt, best);
-        matchedAnchors.add(best.anchorHash);
-      }
-    }
-
-    // Reconcile substantive timestamps, bound resources, and stale change attribution
-    for (const stmt of section.statements) {
-      if (stmt.kind !== 'finding' && stmt.kind !== 'choice') continue;
-      const allPaths = [...new Set([...stmt.links, ...(stmt.alternatives ?? []).flatMap(o => o.links)])];
-      const existing = statementToRow.get(stmt) ?? null;
+      const entry = aligned.entries.get(stmt)!;
+      const { existing, anchorHash, claimId, substantiveUnchanged } = entry;
+      const citedPaths = [...(stmt.citedPaths ?? stmt.links)];
 
       // Check historical snapshots for earliest appearance of this substantiveSig
       let snapHit: { at: number; turn: string; conversationId: string; version: number; of: number } | null = null;
@@ -271,16 +273,6 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
         }
       }
 
-      // Preserve anchorHash & claimId if matched to existing ledger row; otherwise mint from stmt.anchorHash
-      let anchorHash = existing ? existing.anchorHash : stmt.anchorHash!;
-      if (!existing && byAnchor.has(anchorHash)) {
-        // Collision guard across distinct lines
-        anchorHash = `${anchorHash}_${upserts.length}`;
-      }
-      const claimId = existing ? existing.claimId : `c:${lineKey}:${anchorHash}`;
-      stmt.anchorHash = anchorHash;
-      claimIds.set(stmt, claimId);
-
       const fallbackNow = options.latestNotesStep?.at ?? options.notesModifiedAt ?? options.now;
       const fallbackTurn = options.latestNotesStep?.turn ?? null;
       const fallbackStep = options.latestNotesStep?.stepId ?? null;
@@ -293,11 +285,8 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
       let substantiveStep: string | null;
       let boundMap: Record<string, BoundResourceEntry> = {};
 
-      // An upgrade that adds check literals to the signature must not
-      // rebind an unchanged line to whatever bytes happen to exist today.
-      const sameCheck = /\[check\s/.test(stmt.source) && existing?.exactQuote === (stmt.quote?.exact ?? stmt.source);
-      if (existing && (existing.substantiveSig === stmt.substantiveSig || sameCheck)) {
-        // Typo / formatting / line-shift edit only: DO NOT advance substantiveAt!
+      if (existing && substantiveUnchanged) {
+        // Typo / formatting / line-shift / WP-06 upgrade migration: NEVER advance substantiveAt!
         firstSeenAt = snapHit ? Math.min(existing.firstSeenAt, snapHit.at) : existing.firstSeenAt;
         firstSeenTurn = existing.firstSeenTurn ?? snapHit?.turn ?? null;
         firstSeenStep = existing.firstSeenStep;
@@ -324,13 +313,22 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
         substantiveStep = fallbackStep;
       }
 
-      // Bind each referenced path to its captured version, content SHA-256 and disk signature
-      // at `substantiveAt`, and check for post-`substantiveAt` changes + exact `changedByStep` attribution.
+      // Bind each cited path (never section `Files` background inventory and never Choice alternatives)
+      // plus declared check inputs (and optional legacy `Data & method` fallback for uncited findings).
       const isHexSha256 = (v: string | null | undefined): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
       const nextBound: Record<string, BoundResourceEntry> = {};
-      // Keep script inputs distinct from links actually named by the author.
-      const tracked = new Set([...allPaths, ...(options.declaredInputs?.(stmt) ?? [])]);
-      const traceFiles: Trace['files'] = [...tracked].map(path => {
+      const trackedSources = new Map<string, 'cited' | 'declared-input' | 'section-method'>();
+      for (const p of citedPaths) trackedSources.set(p, 'cited');
+      for (const p of options.declaredInputs?.(stmt) ?? []) {
+        if (!trackedSources.has(p)) trackedSources.set(p, 'declared-input');
+      }
+      if (!options.strictCitedPaths && stmt.kind === 'finding' && citedPaths.length === 0) {
+        for (const p of sectionMethodPaths) {
+          if (!trackedSources.has(p)) trackedSources.set(p, 'section-method');
+        }
+      }
+
+      const traceFiles: Trace['files'] = [...trackedSources.entries()].map(([path, source]) => {
         const kept = [...options.keptOf(path)].sort((a, b) => a.at - b.at);
         const priorEntry = boundMap[path];
         const priorBound = priorEntry?.kept ?? null;
@@ -435,6 +433,7 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
           boundSha256: isHexSha256(birthSha256) ? birthSha256 : null,
           currentSha256: isHexSha256(currentSha256) ? currentSha256 : null,
           later,
+          source,
           ...(changedByStep ? { changedByStep } : {}),
         };
       });
@@ -442,7 +441,7 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
       // Retain a bounded set of inactive input pins across partial script
       // saves. They are not evidence of reads by the current script.
       if (options.inputLimit && /\[check\s/.test(stmt.source)) {
-        for (const p of Object.keys(boundMap).filter(p => !tracked.has(p)).slice(0, options.inputLimit)) {
+        for (const p of Object.keys(boundMap).filter(p => !trackedSources.has(p)).slice(0, options.inputLimit)) {
           nextBound[p] = boundMap[p]!;
         }
       }
@@ -481,5 +480,13 @@ export function deriveNotesLedger(options: NotesLedgerInput, existingRows: reado
     }
   }
 
-  return { meanings, traces, claimIds, upserts };
+  return {
+    meanings,
+    traces,
+    claimIds: aligned.claimIds,
+    selectors: aligned.selectors,
+    ambiguousStatements: aligned.ambiguousStatements,
+    migratedAnchors: aligned.migratedAnchors,
+    upserts,
+  };
 }

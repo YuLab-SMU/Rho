@@ -1,8 +1,9 @@
 import { uiText } from '../i18n/messages.js';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { BrowserClient, ViewDescription, WorkspaceSnapshot } from '../../src/browser.js';
 import { studioViewId, type Process } from '../process-context.js';
 import { isStudioPanel, StudioPanel } from '../studio-panel.js';
+import { createPanelSelectionBridge, readingStateCache } from '../entries/selection.js';
 import { Snapshot } from '../snapshot.js';
 import { Icon } from '../icons.js';
 import { HoldsText } from '../holds.js';
@@ -13,6 +14,8 @@ import { clock } from '../timeline-kinds.js';
 // the conversation, the other views and the commands show that moment too. During a replay a
 // text file shows the bytes kept then, read only; its editor comes back at now.
 export function ProcessFrame({ view, process, client, snapshot, children }: { view: ViewDescription; process: Process; client: BrowserClient; snapshot: WorkspaceSnapshot; children: ReactNode }) {
+  const bridgeRef = useRef<ReturnType<typeof createPanelSelectionBridge> | null>(null);
+  if (!bridgeRef.current) bridgeRef.current = createPanelSelectionBridge();
   const whole = process.every.find(f => studioViewId(f.path) === view.id);
   if (!whole) return <>{children}</>;
   const path = whole.path, now = process.files.find(f => f.path === path);
@@ -24,7 +27,12 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
   // than one. A file with one kept version says nothing about it; when it was kept is in the title.
   const kept = version ? uiText("Version {0} of {1}, kept {2}", shown, all.length, clock(version.at)) : '';
   const note = !all.length ? (process.at === null ? (holds ? uiText("Current on disk") : '') : uiText("No snapshot")) : !version ? uiText("Not captured yet") : all.length > 1 ? uiText("Version {0} of {1}", shown, all.length) : '';
-  const panel = view.component === 'html.reader' && process.at === null && now && now.role !== 'input' && isStudioPanel(path);
+  const docId = (view.bindings?.document as { documentId?: string } | undefined)?.documentId;
+  const doc = docId ? snapshot.documents.find(d => d.id === docId) : undefined;
+  const docVersion = doc ? `${doc.revision}:${doc.version}` : '';
+  const sourceVersion = version?.resource.version ?? '';
+  const isHtmlPanel = view.component === 'html.reader' && isStudioPanel(path);
+  const panel = isHtmlPanel && process.at === null && !!now && now.role !== 'input';
   return <div className="process-frame">
     {((holds && !panel) || note) && <div className="process-line" data-fact="observed" title={kept || undefined}>
       {/* What the file holds, marked by where that comes from: the notes, a model or the facts read. */}
@@ -42,6 +50,6 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
         // A file the work touched without keeping a version: nothing shows it as it was then.
         : <p className="process-note">{uiText("The work had reached this file by")} {clock(process.at, true)}{uiText(", but Rho did not capture a snapshot of it at that moment.")}
           <button className="text-button" onClick={() => process.setAt(null)}>{uiText("Show it now")}</button></p>
-      : panel ? <StudioPanel projectId={snapshot.project.id} conversationId={process.conversationId} path={path}>{children}</StudioPanel> : children}
+      : isHtmlPanel ? <StudioPanel projectId={snapshot.project.id} conversationId={process.conversationId} path={path} viewId={view.id} docVersion={docVersion} sourceVersion={sourceVersion} enabled={panel} readingState={readingStateCache} selectionBridge={bridgeRef.current}>{children}</StudioPanel> : children}
   </div>;
 }

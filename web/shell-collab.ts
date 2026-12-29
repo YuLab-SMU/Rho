@@ -51,7 +51,7 @@ export function useStudioCollab({
   setSelectedConversation: (id: string | null) => void;
   setAgentOpen: (next: boolean | ((open: boolean) => boolean)) => void;
   setContext: (next: boolean | ((open: boolean) => boolean)) => void;
-  showPath: (path: string) => void;
+  showPath: (path: string, options?: { page?: number }) => void;
 }) {
   const runningSessions = useMemo((): RunningSessionNow[] => agentSessions.all
     .filter(s => s.running)
@@ -161,7 +161,7 @@ export function useStudioCollab({
         }
         return mod.dispatchStickyHandoff({ client, ctx: handoffContext, thread, target: resolved });
       },
-      openPath: path => showPath(path),
+      openPath: (path: string, options?: { page?: number }) => showPath(path, options),
       clearPreview: async previewId => {
         const pid = activeSnapshot?.project.id;
         if (!pid || !client) return;

@@ -1,7 +1,29 @@
 import { conversationBlocks, type Activity, type ActivityOutcome, type ConversationStep } from './conversation-presentation.js';
 import { askedAbout, plainAsk } from './asking.js';
 import { projectPath, type Basis, type FileKind, type GraphFile, type GraphNode, type GraphTurn, type PathScope, type ScriptAstSummary, type WorkGraph } from './work-graph.js';
-import type { SessionMeaning, Statement, TextQuoteSelector, Trace } from './notes-meaning.js';
+import type {
+  CheckedAssertionRef,
+  CheckedTargetRef,
+  ChoiceAlternative,
+  ChoiceLifecycleStatus,
+  ClaimChoiceStatus,
+  ClaimSelector,
+  SessionMeaning,
+  Statement,
+  TextQuoteSelector,
+  Trace,
+} from './notes-meaning.js';
+import { computeClaimId } from './graph/hash.js';
+
+export type {
+  CheckedAssertionRef,
+  CheckedTargetRef,
+  ChoiceAlternative,
+  ChoiceLifecycleStatus,
+  ClaimChoiceStatus,
+  ClaimSelector,
+  TextQuoteSelector,
+};
 import { projectNotesPath } from './project-notes.js';
 import {
   buildConversationFootprints,
@@ -71,6 +93,12 @@ export interface Artifact { path: string; title: string; category: FileKind; exi
 // Where a statement stands on the record: a recorded step made a file it names, it names files
 // but none a recorded step made, or it names none.
 export type Ground = 'made' | 'named' | 'none';
+export interface ChoiceAlternativeRef {
+  text: string;
+  source: string;
+  links: string[];
+  citedPaths: string[];
+}
 export interface Claim {
   consistency?: import('./graph/finding-check.js').FindingCheck;
   id: string;
@@ -79,7 +107,26 @@ export interface Claim {
   text: string;
   statement: Statement;
   trace?: Trace;
+  /** Backward-compatible cited paths of this claim (never includes section Files or Choice alternatives). */
   paths: string[];
+  /** Enclosing section Data & method / Files background paths (work-line clustering only). */
+  sectionContextPaths?: string[];
+  /** Files explicitly cited inline in this claim's own text (drives version binding and stale). */
+  citedPaths?: string[];
+  /** Structured resources, row keys, and fields targeted by `[check ...]` assertions. */
+  checkedTargets?: CheckedTargetRef[];
+  /** Cross-process serializable claim selector & identity ambiguity state. */
+  selector?: ClaimSelector;
+  ambiguous?: boolean;
+  /** Independent per-option links for Choice claims (zero cross-leakage). */
+  alternatives?: ChoiceAlternativeRef[];
+  /** Choice lifecycle & downstream supersession propagation state. */
+  choiceStatus?: ClaimChoiceStatus;
+  choiceSlot?: string;
+  supersedes?: string[];
+  supersededBy?: string;
+  supersededChoiceId?: string;
+  supersededByChoiceId?: string;
   written: string | null;
   ground: Ground;
   quote?: TextQuoteSelector;
@@ -92,8 +139,11 @@ export interface LayersInput {
   turns: GraphTurn[];
   // The behaviour graph of the same turns (work-graph.ts), folded or not.
   graph: WorkGraph; project: PathScope;
+  projectId?: string;
+  notesRevision?: string;
   meanings?: SessionMeaning[]; traces?: Map<Statement, Trace>;
   claimIds?: ReadonlyMap<Statement, string>;
+  selectors?: ReadonlyMap<Statement, ClaimSelector>;
   scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
   projectFiles?: readonly GraphFile[];
   now: number;
@@ -346,7 +396,11 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
   }
   const sectionTargets = [...lineOfSection].map(([section, lineId]) => ({
     lineId,
-    paths: new Set(section.statements.flatMap(s => [...s.links, ...(s.alternatives ?? []).flatMap(o => o.links)]).filter(p => !isNotes(p))),
+    paths: new Set(section.statements.flatMap(s => [
+      ...(s.citedPaths ?? s.links),
+      ...(s.sectionContextPaths ?? []),
+      ...(s.alternatives ?? []).flatMap(o => o.citedPaths ?? o.links),
+    ]).filter(p => !isNotes(p))),
   }));
 
   const allConvIds = [...new Set(asks.map(a => a.conversationId!))];
@@ -496,14 +550,35 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
   const evidence = new Map(input.turns.map(t => [t.conversationId + '/' + t.turn.id, t.turn.evidence]));
   for (const [section, id] of lineOfSection) for (const statement of section.statements) {
     if (statement.kind !== 'finding' && statement.kind !== 'choice') continue;
-    const trace = traces.get(statement), paths = [...new Set([...statement.links, ...(statement.alternatives ?? []).flatMap(o => o.links)])].filter(p => !isNotes(p));
+    const trace = traces.get(statement);
+    // Keep Claim.paths strictly scoped to this statement's own citedPaths (never merge
+    // Choice alternatives or section Files background context onto Claim.paths).
+    const citedPaths = [...new Set(statement.citedPaths ?? statement.links)].filter(p => !isNotes(p));
+    const sectionContextPaths = [...new Set(statement.sectionContextPaths ?? [])].filter(p => !isNotes(p));
+    const checkedTargets = statement.checkedTargets ? [...statement.checkedTargets] : [];
     let written: string | null = null;
     if (trace?.written) {
       const turn = trace.written.turn, kept = evidence.get(turn)?.records.find(r => isNotes(r.path) && r.snapshots.some(s => time(s.observedAt) === trace.written!.at));
       const tool = /^(?:tool|command):([^:]+)/.exec(kept?.phase ?? '')?.[1];
       written = (tool && toolStep.get(turn + '\n' + tool)) ?? [...(notesSteps.get(turn) ?? [])].reverse().find(s => s.at <= trace.written!.at + 1000)?.id ?? null;
     }
-    const stableClaimId = input.claimIds?.get(statement) ?? ('c:' + id + ':' + (statement.anchorHash ?? statement.line));
+    const anchorOrLine = statement.anchorHash ?? String(statement.line);
+    const stableClaimId = input.claimIds?.get(statement) ?? computeClaimId(id, anchorOrLine, input.projectId);
+    const rawSelector = input.selectors?.get(statement) ?? statement.selector;
+    const selector: ClaimSelector | undefined = rawSelector
+      ? {
+          ...rawSelector,
+          ...(input.projectId && !rawSelector.projectId ? { projectId: input.projectId } : {}),
+          ...(input.notesRevision && !rawSelector.notesRevision ? { notesRevision: input.notesRevision } : {}),
+        }
+      : undefined;
+    const ambiguous = selector?.ambiguous || statement.ambiguous ? true : undefined;
+    const alternatives: ChoiceAlternativeRef[] | undefined = statement.kind === 'choice'
+      ? (statement.alternatives ?? []).map(o => {
+          const optLinks = [...new Set(o.citedPaths ?? o.links)].filter(p => !isNotes(p));
+          return { text: o.text, source: o.source, links: optLinks, citedPaths: [...optLinks] };
+        })
+      : undefined;
     claims.push({
       id: stableClaimId,
       line: id,
@@ -511,13 +586,22 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
       text: statement.text,
       statement,
       ...(trace ? { trace } : {}),
-      paths,
+      paths: citedPaths,
+      sectionContextPaths,
+      citedPaths,
+      checkedTargets,
+      ...(selector ? { selector } : {}),
+      ...(ambiguous ? { ambiguous } : {}),
+      ...(alternatives ? { alternatives } : {}),
+      ...(statement.kind === 'choice' ? { choiceStatus: statement.choiceStatus ?? 'active' } : {}),
+      ...(statement.choiceSlot ? { choiceSlot: statement.choiceSlot } : {}),
       written,
-      ground: paths.some(p => made.has(p)) ? 'made' : paths.length ? 'named' : 'none',
+      ground: citedPaths.some(p => made.has(p)) ? 'made' : citedPaths.length ? 'named' : 'none',
       ...(statement.quote ? { quote: statement.quote } : {}),
       ...(trace?.substantiveAt !== undefined ? { substantiveAt: trace.substantiveAt } : trace?.written ? { substantiveAt: trace.written.at } : {}),
     });
   }
+  resolveChoiceSupersession(claims);
 
   // Each node's size and span, from the steps under it.
   const claimed = new Set(claims.map(c => c.line));
@@ -682,4 +766,165 @@ export function support(layers: WorkLayers, paths: string[], before = Infinity):
     }
   }
   return { paths: seen, work, open };
+}
+
+function pathMatchesRef(candidatePath: string, ref: string): boolean {
+  const cp = candidatePath.toLowerCase();
+  const r = ref.toLowerCase();
+  if (cp === r) return true;
+  if (!r.includes('/') && (cp.split('/').at(-1) ?? cp) === r) return true;
+  return false;
+}
+
+function matchesExplicitChoiceTarget(target: string, candidate: Claim): boolean {
+  const t = target.trim().toLowerCase();
+  if (!t) return false;
+  if (candidate.id.toLowerCase() === t) return true;
+  if (candidate.statement.anchorHash && candidate.statement.anchorHash.toLowerCase() === t) return true;
+  if (candidate.choiceSlot && candidate.choiceSlot.toLowerCase() === t) return true;
+  const lineLabel = candidate.line.replace(/^l:(?:notes:)?/, '').toLowerCase();
+  if (candidate.line.toLowerCase() === t || (lineLabel && lineLabel === t)) return true;
+  const cited = candidate.citedPaths ?? candidate.paths;
+  if (cited.some(p => pathMatchesRef(p, t))) return true;
+  if (t.length >= 6 && candidate.text.toLowerCase().includes(t)) return true;
+  if (candidate.choiceSlot && candidate.choiceSlot.length >= 4 && t.includes(candidate.choiceSlot.toLowerCase())) return true;
+  return false;
+}
+
+// Resolve explicit and structured Choice supersession edges (`active` / `superseded` / `deferred`)
+// and propagate `choice-superseded` onto downstream Findings that relied on a superseded Choice
+// (including save-as-new-table pivots where old table bytes never changed).
+export function resolveChoiceSupersession(claims: Claim[]): void {
+  const choices = claims.filter(c => c.kind === 'choice');
+  if (!choices.length) return;
+  const findings = claims.filter(c => c.kind === 'finding');
+  const order = new Map<Claim, number>(claims.map((c, i) => [c, i]));
+
+  for (const ch of choices) {
+    ch.choiceStatus = ch.statement.choiceStatus === 'deferred' ? 'deferred' : 'active';
+  }
+
+  const isNewer = (later: Claim, earlier: Claim): boolean => {
+    const lt = later.substantiveAt;
+    const et = earlier.substantiveAt;
+    if (lt !== undefined && et !== undefined && lt !== et) return lt > et;
+    return (order.get(later) ?? 0) > (order.get(earlier) ?? 0);
+  };
+
+  const supersededByMap = new Map<Claim, Claim>();
+  const supersedesMap = new Map<Claim, Set<Claim>>();
+  const explicitSupersededPathsByChoice = new Map<Claim, Set<string>>();
+
+  const wouldCycle = (newer: Claim, older: Claim): boolean => {
+    let cur: Claim | undefined = newer;
+    const seen = new Set<Claim>([older]);
+    while (cur) {
+      if (seen.has(cur)) return true;
+      seen.add(cur);
+      cur = supersededByMap.get(cur);
+    }
+    return false;
+  };
+
+  const linkSupersession = (newer: Claim, older: Claim) => {
+    if (newer === older || wouldCycle(newer, older)) return;
+    const existingSup = supersededByMap.get(older);
+    if (!existingSup || isNewer(newer, existingSup)) {
+      supersededByMap.set(older, newer);
+    }
+    const set = supersedesMap.get(newer) ?? new Set<Claim>();
+    set.add(older);
+    supersedesMap.set(newer, set);
+  };
+
+  for (const newer of choices) {
+    if (newer.choiceStatus === 'deferred') continue;
+    const newerCited = new Set(newer.citedPaths ?? newer.paths);
+    const newerAltPaths = new Set((newer.alternatives ?? []).flatMap(a => a.citedPaths));
+    const newerSupPaths = new Set((newer.statement.supersededPaths ?? []).filter(p => !newerCited.has(p)));
+    const newerTargets = newer.statement.supersedesTargets ?? [];
+
+    if (newerSupPaths.size > 0) {
+      explicitSupersededPathsByChoice.set(newer, newerSupPaths);
+    }
+
+    for (const older of choices) {
+      if (older === newer || older.choiceStatus === 'deferred') continue;
+      const olderCited = older.citedPaths ?? older.paths;
+      const explicitTargetHit = newerTargets.some(t => matchesExplicitChoiceTarget(t, older));
+      const explicitPathHit = olderCited.some(p =>
+        [...newerSupPaths].some(sp => pathMatchesRef(p, sp)) && !newerCited.has(p),
+      );
+      if (explicitTargetHit || explicitPathHit) {
+        linkSupersession(newer, older);
+        continue;
+      }
+      if (!isNewer(newer, older)) continue;
+      // Alternative-flip: newer active choice selects a different primary path while listing
+      // the older choice's primary output as a rejected/superseded alternative.
+      const altFlipHit = newerCited.size > 0 && olderCited.some(p => newerAltPaths.has(p) && !newerCited.has(p));
+      if (altFlipHit) {
+        linkSupersession(newer, older);
+        continue;
+      }
+      // Structured topic/slot replacement: same non-generic choiceSlot with updated decision.
+      if (newer.choiceSlot && older.choiceSlot && newer.choiceSlot === older.choiceSlot
+          && (newer.text !== older.text || JSON.stringify([...newerCited].sort()) !== JSON.stringify([...olderCited].sort()))) {
+        linkSupersession(newer, older);
+      }
+    }
+  }
+
+  for (const [newer, oldSet] of supersedesMap) {
+    newer.supersedes = [...oldSet].map(o => o.id);
+  }
+  for (const [older, newer] of supersededByMap) {
+    older.choiceStatus = 'superseded';
+    older.supersededBy = newer.id;
+    older.statement.choiceStatus = 'superseded';
+  }
+
+  // Propagate `choice-superseded` to downstream Findings that relied on a superseded Choice.
+  for (const [older, newer] of supersededByMap) {
+    const newerCited = new Set(newer.citedPaths ?? newer.paths);
+    const supersededPaths = new Set([
+      ...(older.citedPaths ?? older.paths),
+      ...(newer.statement.supersededPaths ?? []),
+    ].filter(p => !newerCited.has(p)));
+
+    for (const finding of findings) {
+      if (finding.choiceStatus === 'choice-superseded') continue;
+      const fCited = finding.citedPaths ?? finding.paths;
+      const citesSupersededPath = fCited.some(p => [...supersededPaths].some(sp => pathMatchesRef(p, sp)));
+      const belongsToNewerOutput = finding.line === newer.line && fCited.some(p => newerCited.has(p));
+      if (citesSupersededPath && !belongsToNewerOutput) {
+        finding.choiceStatus = 'choice-superseded';
+        finding.supersededChoiceId = older.id;
+        finding.supersededByChoiceId = newer.id;
+        continue;
+      }
+      if (finding.line === older.line && finding.line !== newer.line) {
+        if (fCited.length === 0 || (supersededPaths.size === 0 && !fCited.some(p => newerCited.has(p)))) {
+          finding.choiceStatus = 'choice-superseded';
+          finding.supersededChoiceId = older.id;
+          finding.supersededByChoiceId = newer.id;
+        }
+      }
+    }
+  }
+
+  // Also propagate explicit `[supersedes: path]` / prose `superseding path` onto Findings
+  // even when Round 1 recorded Findings without an explicit earlier Choice bullet.
+  for (const [newer, supPaths] of explicitSupersededPathsByChoice) {
+    const newerCited = new Set(newer.citedPaths ?? newer.paths);
+    for (const finding of findings) {
+      if (finding.choiceStatus === 'choice-superseded') continue;
+      const fCited = finding.citedPaths ?? finding.paths;
+      if (fCited.some(p => [...supPaths].some(sp => pathMatchesRef(p, sp)))
+          && !(finding.line === newer.line && fCited.some(p => newerCited.has(p)))) {
+        finding.choiceStatus = 'choice-superseded';
+        finding.supersededByChoiceId = newer.id;
+      }
+    }
+  }
 }

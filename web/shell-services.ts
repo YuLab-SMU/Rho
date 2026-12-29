@@ -7,6 +7,7 @@ import type { FigureAsk, FigurePinNote, FigureProps, FigureTableDataset } from '
 import { readFile, readImage } from './previews.js';
 import { figureRefKey, publishFigure, useFigureTableOpen } from './figure-link.js';
 import { useStudioCollab } from './studio-collab.js';
+import { rememberPdfPage } from './shell-routes.js';
 
 // Keep heavy Markdown/KaTeX, CodeMirror, Figure and StickyNote modules out of the initial shell
 // entry chunk by loading them on demand only when a view actually renders or invokes them.
@@ -79,7 +80,7 @@ export const ShellContext = createContext<ShellServices | undefined>(undefined);
 export function shellServices(
   client: BrowserClient,
   current: () => { snapshot: WorkspaceSnapshot | null; files: Entry[]; notes?: string },
-  openPath: (path: string) => void,
+  openPath: (path: string, options?: { page?: number }) => void,
   openReview?: ShellServices['openReview'],
   askFigure?: (ask: FigureAsk) => void,
   openFigureTable?: (dataset: FigureTableDataset) => void,
@@ -105,7 +106,10 @@ export function shellServices(
       const c = (current().snapshot?.conversations as Array<{ principal?: string | null; client?: string | null }> | undefined)?.find(x => x.principal === by);
       return { name: c?.client === 'codex' ? 'Codex' : c?.client === 'claude-code' ? 'Claude Code' : 'Agent', mine: false };
     }, ...slot, onAsk: askFigure, onOpenTable: openFigureTable }),
-    openPath, openReview, compareStaleClaim, openFileHistory, draftAgent,
+    openPath: (path, options) => {
+      rememberPdfPage(current().snapshot?.project.id, path, options?.page);
+      openPath(path, options);
+    }, openReview, compareStaleClaim, openFileHistory, draftAgent,
     ...(draftAgent ? {
       codeAssist: async request => client.call('conversation.code', {
         projectId: request.projectId,

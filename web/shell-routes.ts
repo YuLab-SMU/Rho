@@ -8,13 +8,76 @@ import { type AgentTab, storeAgentTab } from './agent-tab.js';
 import type { Section, SourceRow } from './project.js';
 import { studioViewId } from './process-context.js';
 import { type Language, addNewNotebook, addProjectNotebook, notebookNames, type SessionView, type Tool } from './explore.js';
-import type { SourceItem } from './sources.js';
+import { sourceRowOrder, type SourceItem } from './sources.js';
 import { askCell } from '@rho-workspace/plugin-kernel/ui-light';
 import { workAgent, workSessions } from '../src/external-work.js';
 import type { useProjectPanels, useShellConnection, useStudioPlayback } from './shell-state.js';
 import type { useShellWindows } from './shell-windows.js';
 
 export type ShellScreen = 'home' | 'project' | 'plugins' | 'processes';
+
+export interface PdfPageRequest {
+  projectId: string;
+  path: string;
+  page: number;
+  seq: number;
+  at: number;
+}
+let pdfPageSeq = 0;
+const pendingPdfPages = new Map<string, PdfPageRequest>();
+const pdfPageListeners = new Set<(req: PdfPageRequest) => void>();
+const isPdfPath = (p: string) => /\.pdf$/i.test(p);
+const positivePage = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 ? v : undefined;
+
+export function parsePdfPathAndPage(rawPath: string, explicitPage?: number): { path: string; page?: number } {
+  const hash = rawPath.indexOf('#');
+  const base = hash >= 0 && isPdfPath(rawPath.slice(0, hash)) ? rawPath.slice(0, hash) : rawPath;
+  const given = positivePage(explicitPage);
+  if (given !== undefined) return { path: base, page: given };
+  if (hash >= 0 && isPdfPath(base)) {
+    for (const part of rawPath.slice(hash + 1).trim().split('&')) {
+      const eq = part.indexOf('=');
+      if (eq < 0 || part.slice(0, eq).trim().toLowerCase() !== 'page') continue;
+      const val = part.slice(eq + 1).trim();
+      const parsed = /^\d+$/.test(val) ? positivePage(Number(val)) : undefined;
+      return parsed !== undefined ? { path: base, page: parsed } : { path: base };
+    }
+  }
+  return { path: base };
+}
+
+export function rememberPdfPage(projectId: string | undefined, rawPath: string, explicitPage?: number) {
+  if (!projectId) return;
+  const { path, page } = parsePdfPathAndPage(rawPath, explicitPage);
+  if (!isPdfPath(path)) return;
+  const key = projectId + '\0' + path;
+  if (page === undefined) { pendingPdfPages.delete(key); return; }
+  const req: PdfPageRequest = { projectId, path, page, seq: ++pdfPageSeq, at: Date.now() };
+  pendingPdfPages.delete(key);
+  pendingPdfPages.set(key, req);
+  if (pendingPdfPages.size > 32) pendingPdfPages.delete(pendingPdfPages.keys().next().value!);
+  for (const listener of pdfPageListeners) listener(req);
+}
+
+export function peekPdfPage(projectId: string | undefined, path: string): PdfPageRequest | null {
+  if (!projectId) return null;
+  const key = projectId + '\0' + path, hit = pendingPdfPages.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > 30_000) { pendingPdfPages.delete(key); return null; }
+  return hit;
+}
+
+export function consumePdfPage(projectId: string, path: string): PdfPageRequest | null {
+  const hit = peekPdfPage(projectId, path);
+  if (hit) pendingPdfPages.delete(projectId + '\0' + path);
+  return hit;
+}
+
+export function subscribePdfPage(listener: (req: PdfPageRequest) => void): () => void {
+  pdfPageListeners.add(listener);
+  return () => { pdfPageListeners.delete(listener); };
+}
 
 export interface ShellRoutesEnv {
   arrangeable: boolean;
@@ -279,18 +342,43 @@ export function useShellRoutes(opts: {
   function showSources(next: SourceRow) { if (envRef.current.arrangeable) { setFilesFilter(next); envRef.current.toolOnPage(sharedWorkspace(), 'files'); } else { setCategory(next); showSection('sources'); } }
   function showFile(row: SourceRow, item: SourceItem) { if (envRef.current.arrangeable) void envRef.current.openIn(sharedWorkspace(), item.resource ?? item.path); else { setShownFile({ row, key: item.key }); setCategory(row); showSection('file'); } }
   function go(next: Section) { if (next === 'graph') showGraph(); else if (next === 'agent') showAgentPage('conversations'); else if (next === 'files') showFiles(); else if (next === 'notebook') showNotebook(); else if (next === 'console') showConsole(); else showSection(next); }
-  function showPath(path: string) {
+  function openPdfPath(workspaceId: string, path: string, explicitPage?: number) {
+    const projectId = snapshot?.project.id ?? project?.id;
+    let targetPage = positivePage(explicitPage);
+    if (targetPage !== undefined) rememberPdfPage(projectId, path, targetPage);
+    else {
+      const pending = peekPdfPage(projectId, path);
+      if (pending && Date.now() - pending.at < 2000) targetPage = pending.page;
+    }
+    void import('./entries/selection.js').then(m => m.routePdfOpen({
+      client, snapshot, projectId, workspaceId, path, targetPage,
+      arrangeable: envRef.current.arrangeable, sources: envRef.current.sources,
+      principalId: connection?.principalId, isLink: !!link,
+      openIn: envRef.current.openIn, showFile, layout, setNotice,
+      clearPendingPage: () => { if (projectId) pendingPdfPages.delete(projectId + '\0' + path); },
+    }));
+  }
+
+  function showPath(rawPath: string, options?: { page?: number }) {
+    const { path, page } = parsePdfPathAndPage(rawPath, options?.page);
+    if (isPdfPath(path)) { void openPdfPath(sharedWorkspace(), path, page); return; }
     if (envRef.current.arrangeable) { void envRef.current.openIn(sharedWorkspace(), path); return; }
-    for (const row of ['results', 'data', 'code', 'notes'] as const) {
-      const item = envRef.current.sources?.[row].find(entry => entry.path === path);
+    for (const row of sourceRowOrder) {
+      const item = envRef.current.sources?.[row]?.find(entry => entry.path === path);
       if (item) { showFile(row, item); return; }
     }
     void envRef.current.openIn(sharedWorkspace(), path);
   }
 
   function leaveProject() { sessionStorage.removeItem(projectKey); setProject(null); setSnapshot(null); setFollowing(false); setSide(null); setScreen('home'); setHomeFocus(true); address(); }
-  function openLinked(path: string) {
+  function openLinked(rawPath: string, options?: { page?: number }) {
     const here = studioOpen ? composition?.compositionId ?? compositionId : '';
+    const { path, page } = parsePdfPathAndPage(rawPath, options?.page);
+    if (isPdfPath(path)) {
+      const workspaceId = here && here !== draftAgentWorkspace && !processConversation(here) ? here : sharedWorkspace();
+      void openPdfPath(workspaceId, path, page);
+      return;
+    }
     if (here && here !== draftAgentWorkspace && !processConversation(here)) void envRef.current.openIn(here, path); else showPath(path);
   }
   function talk(conversationId = 'new') { setSelectedConversation(conversationId); setAgentOpen(true); setContext(false); }

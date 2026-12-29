@@ -33,17 +33,105 @@ export const groupOfTarget = (target: DropTarget | null) => target && 'group' in
 // Where an owner view's element is attached while it shows. The element itself lives for
 // as long as the view is in the layout, so moving it between groups, splits and the narrow
 // surface never remounts an editor or a grid; while hidden it is outside the document.
-// Moving an element that holds focus blurs it, so a move carries the person's focus along:
-// the old place records it on the way out and the new place gives it back.
+// When both old and new slots are connected in the same Document, atomic moveBefore moves
+// the live host through a transient connected dock during the synchronous React commit so
+// iframes, focus, IME composition, scroll and CodeMirror buffers stay intact without reload.
+// Unclaimed parked containers (real tab switch, hide or close) detach on the next microtask.
 const carried = new WeakMap<HTMLElement, HTMLElement>();
+const docks = new WeakMap<Document, HTMLDivElement>();
+const parked = new Set<HTMLElement>();
+const savedScrolls = new WeakMap<HTMLElement, Array<{ el: HTMLElement; top: number; left: number }>>();
+const SCROLL_SELECTOR = '[data-scroll-region], .rho-md, .ag-body-viewport, .cm-scroller, .rho-pdf-scroll';
+let dockFlushScheduled = false;
+
+type MoveBeforeParent = HTMLElement & { moveBefore(node: Node, child: Node | null): void };
+function canMoveBefore(target: HTMLElement, element: HTMLElement): target is MoveBeforeParent {
+  return typeof (target as Partial<MoveBeforeParent>).moveBefore === 'function'
+    && target.isConnected
+    && element.isConnected
+    && target.ownerDocument === element.ownerDocument
+    && target.getRootNode() === element.getRootNode()
+    && target !== element
+    && !element.contains(target);
+}
+function getMoveDock(doc: Document): HTMLDivElement | null {
+  if (!doc.body) return null;
+  let dock = docks.get(doc);
+  if (!dock) {
+    dock = doc.createElement('div');
+    dock.dataset.rhoMoveDock = '';
+    dock.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;overflow:hidden;pointer-events:none;opacity:0;';
+    docks.set(doc, dock);
+  }
+  if (!dock.isConnected) doc.body.appendChild(dock);
+  return dock;
+}
+function tidyDock(doc: Document | null) {
+  const dock = doc ? docks.get(doc) : undefined;
+  if (dock && dock.isConnected && !dock.childElementCount) dock.remove();
+}
+function scheduleDockCleanup() {
+  if (dockFlushScheduled) return;
+  dockFlushScheduled = true;
+  queueMicrotask(() => {
+    dockFlushScheduled = false;
+    for (const element of parked) {
+      parked.delete(element);
+      const doc = element.ownerDocument;
+      const dock = doc ? docks.get(doc) : undefined;
+      if (dock && element.parentElement === dock) dock.removeChild(element);
+      tidyDock(doc);
+    }
+  });
+}
+function captureScrolls(root: HTMLElement) {
+  const list: Array<{ el: HTMLElement; top: number; left: number }> = [];
+  const record = (el: HTMLElement) => {
+    if (el.scrollTop || el.scrollLeft) list.push({ el, top: el.scrollTop, left: el.scrollLeft });
+  };
+  record(root);
+  for (const el of root.querySelectorAll<HTMLElement>(SCROLL_SELECTOR)) record(el);
+  if (list.length) {
+    savedScrolls.set(root, list);
+    queueMicrotask(() => savedScrolls.delete(root));
+  }
+}
+function restoreScrolls(root: HTMLElement) {
+  const list = savedScrolls.get(root);
+  savedScrolls.delete(root);
+  if (!list) return;
+  for (const { el, top, left } of list) {
+    if (!root.contains(el)) continue;
+    el.scrollTop = top;
+    el.scrollLeft = left;
+  }
+}
+function moveInto(target: HTMLElement, element: HTMLElement): boolean {
+  if (canMoveBefore(target, element)) {
+    try {
+      target.moveBefore(element, null);
+      return true;
+    } catch {
+      // Fall back to standard DOM append when preconditions fail at runtime.
+    }
+  }
+  target.appendChild(element);
+  return false;
+}
+
 export function place(element: HTMLElement, target: HTMLElement) {
   const active = document.activeElement, focused = active instanceof HTMLElement && element.contains(active) ? active : carried.get(element);
   carried.delete(element);
-  if (element.parentElement !== target) target.appendChild(element);
+  parked.delete(element);
+  let atomic = false;
+  if (element.parentElement !== target) atomic = moveInto(target, element);
+  tidyDock(target.ownerDocument);
+  if (!atomic) restoreScrolls(element);
+  else savedScrolls.delete(element);
   // A tab or another input may already own the next keystroke.
   if (focused && element.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
 }
-export function unplace(element: HTMLElement, from: HTMLElement) {
+export function unplace(element: HTMLElement, from: HTMLElement, preserveAcrossCommit = false) {
   if (element.parentElement !== from) return;
   const active = document.activeElement;
   if (active instanceof HTMLElement && element.contains(active)) {
@@ -51,13 +139,30 @@ export function unplace(element: HTMLElement, from: HTMLElement) {
     // Carry focus through this move only, never through a later tab switch.
     queueMicrotask(() => carried.delete(element));
   }
+  if (preserveAcrossCommit && element.isConnected && from.isConnected) {
+    const doc = element.ownerDocument;
+    if (typeof (doc.body as Partial<MoveBeforeParent> | null)?.moveBefore === 'function') {
+      const dock = getMoveDock(doc);
+      if (dock && canMoveBefore(dock, element)) {
+        try {
+          dock.moveBefore(element, null);
+          parked.add(element);
+          scheduleDockCleanup();
+          return;
+        } catch {
+          tidyDock(doc);
+        }
+      }
+    }
+    captureScrolls(element);
+  }
   from.removeChild(element);
 }
 export function Slot({ container, id, labelledBy, role = 'tabpanel' }: { container: HTMLElement; id: string; labelledBy: string; role?: 'group' | 'tabpanel' }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const slot = ref.current!; place(container, slot);
-    return () => { leavePane(container, slot); unplace(container, slot); };
+    return () => { leavePane(container, slot); unplace(container, slot, true); };
   }, [container]);
   return <div ref={ref} id={id} className="shell-panel" role={role} aria-labelledby={labelledBy} />;
 }

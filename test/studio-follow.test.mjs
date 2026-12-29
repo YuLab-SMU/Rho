@@ -314,3 +314,189 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+const splitContinuityPeer = String.raw`import fs from 'node:fs';
+import { createInterface } from 'node:readline';
+const send = data => console.log(JSON.stringify({ jsonrpc: '2.0', ...data }));
+createInterface({ input: process.stdin }).on('line', async line => {
+  const { id, method } = JSON.parse(line), reply = result => send({ id, result });
+  const sessionId = 'split-continuity';
+  const update = update => send({ method: 'session/update', params: { sessionId, update } });
+  const say = (messageId, text) => update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } });
+  if (method === 'initialize') return reply({ protocolVersion: 1, agentCapabilities: { loadSession: true } });
+  if (method === 'session/new') return reply({ sessionId });
+  if (method !== 'session/prompt') return;
+  update({ sessionUpdate: 'tool_call', toolCallId: 'mk', title: 'Terminal', kind: 'execute', status: 'pending', rawInput: { command: 'node make-panel.js' } });
+  fs.mkdirSync('results', { recursive: true });
+  fs.writeFileSync('results/metrics.tsv', 'item\tstatus\nItem-1\tfail\nItem-2\tfail\nItem-3\tpass\n');
+  fs.writeFileSync('findings.rho.html', [
+    '<!doctype html><html><body>',
+    '<div id="summary">8 of 8 items</div>',
+    '<button id="toggle-filter" type="button">Filter failing</button>',
+    '<button id="toggle-detail" type="button" aria-expanded="false">Expand row</button>',
+    '<div id="detail-body" hidden>Expanded diagnostic details</div>',
+    '<button id="sel-a" type="button">Select A</button>',
+    '<button id="sel-b1" type="button">Select B1</button>',
+    '<button id="sel-b2" type="button">Select B2</button>',
+    '<button id="sel-b3" type="button">Select B3</button>',
+    '<button id="sel-fallback" type="button">Select Fallback</button>',
+    '<button id="sel-clear" type="button">Clear</button>',
+    '<div style="height:900px"></div>',
+    '<script>',
+    'window.rho?.select(["untrusted-on-load"]);',
+    'window.__rhoSplitToken = "kept-" + Math.random().toString(36).slice(2);',
+    'let filtered = false;',
+    'const summary = document.getElementById("summary");',
+    'const detailBtn = document.getElementById("toggle-detail");',
+    'const detailBody = document.getElementById("detail-body");',
+    'document.getElementById("toggle-filter").onclick = () => { filtered = !filtered; summary.textContent = filtered ? "5 of 8 items" : "8 of 8 items"; };',
+    'detailBtn.onclick = () => { const open = detailBody.hidden; detailBody.hidden = !open; detailBtn.setAttribute("aria-expanded", String(open)); };',
+    'const currentFilter = () => summary.textContent;',
+    'document.getElementById("sel-a").onclick = () => window.rho?.select(["Item-A1", "Item-A2"], currentFilter());',
+    'document.getElementById("sel-b1").onclick = () => window.rho?.select(["Item-B1a", "Item-B1b"], currentFilter());',
+    'document.getElementById("sel-b2").onclick = () => window.rho?.select(["Item-B2a", "Item-B2b"], currentFilter());',
+    'document.getElementById("sel-b3").onclick = () => window.rho?.select(["Item-B3a", "Item-B3b"], currentFilter());',
+    'document.getElementById("sel-fallback").onclick = () => window.rho?.select(["Item-FB1", "Item-FB2"], currentFilter());',
+    'document.getElementById("sel-clear").onclick = () => window.rho?.select([]);',
+    '</script></body></html>',
+  ].join(''));
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'mk', status: 'completed' });
+  say('done', 'Wrote results/metrics.tsv and findings.rho.html.');
+  reply({ stopReason: 'end_turn' });
+});
+`;
+
+test('Studio split-right keeps interactive reading state and delivers 3/3 fresh selections without touching user draft', async t => {
+  let launched;
+  try { launched = await launchCaptureBrowser('auto'); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  const { browser } = launched;
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-split-continuity-')));
+  const file = path.join(root, 'split-peer.mjs'), command = { file: process.execPath, args: [file] };
+  const service = new RhoService({
+    root, stateDir: path.join(root, 'state'), example: false, coreBinary: '/missing', rscript: '/missing',
+    codexAcp: { command }, claudeAcp: { command, env: { HOME: root, USERPROFILE: root } }, conversations: { stopGraceMs: 300 },
+  });
+  try {
+    await fs.mkdir(path.join(root, 'SplitCase'));
+    await fs.writeFile(file, splitContinuityPeer);
+    await service.start();
+    const client = new CheckedClient({ url: service.url, token: service.adminToken });
+    const person = new BrowserClient({ url: service.url });
+    const project = await client.call('project.open', { path: 'SplitCase' });
+    const { conversation } = await person.call('conversation.start', {
+      projectId: project.id, changeId: 'split-case', text: 'Build interactive findings panel.',
+    });
+    const page = await browser.newPage({ viewport: { width: 1640, height: 900 }, reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(service.url + '/#project=' + project.id + '&conversation=' + conversation.conversationId + '&page=studio');
+    await page.getByRole('button', { name: 'Studio layout', exact: true }).waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Studio layout', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: /^Panels/ }).click();
+
+    const panelTab = page.getByRole('tab', { name: /findings\.rho\.html/ });
+    await expect(panelTab).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('tab', { name: /metrics\.tsv/ })).toBeVisible({ timeout: 15000 });
+    await panelTab.click();
+    const ui = page.locator('.shell-view iframe.rho-html-frame').first().contentFrame();
+    await expect(ui.locator('#toggle-filter')).toBeVisible({ timeout: 15000 });
+
+    if (!await page.locator('#conversation-input').isVisible()) {
+      await page.getByRole('button', { name: 'Agent panel' }).click();
+    }
+    const chatInput = page.locator('#conversation-input');
+    await expect(chatInput).toBeVisible();
+    const typedDraft = 'Keep my unsent question intact across splits.';
+    await chatInput.fill(typedDraft);
+
+    const attachment = page.locator('.panel-attachment');
+    // On-load untrusted selection must never attach automatically.
+    await expect(attachment).toHaveCount(0);
+
+    // Set non-default reading state: filter to 5 of 8 items and expand the detail row.
+    await ui.locator('#toggle-filter').click();
+    await expect(ui.locator('#summary')).toHaveText('5 of 8 items');
+    await ui.locator('#toggle-detail').click();
+    await expect(ui.locator('#detail-body')).toBeVisible();
+    const initialToken = await ui.locator('#summary').evaluate(() => window.__rhoSplitToken);
+    const hasMoveBefore = await page.evaluate(() => typeof Element.prototype.moveBefore === 'function');
+
+    const cycles = [
+      { btn: '#sel-b1', expected: ['Item-B1a', 'Item-B1b'] },
+      { btn: '#sel-b2', expected: ['Item-B2a', 'Item-B2b'] },
+      { btn: '#sel-b3', expected: ['Item-B3a', 'Item-B3b'] },
+    ];
+    for (let i = 0; i < cycles.length; i++) {
+      const cycle = cycles[i];
+      // Select A -> verify -> Clear -> verify empty -> Split right -> Select B -> verify ONLY B.
+      await ui.locator('#sel-a').click();
+      await expect(attachment).toContainText('2 selected');
+      await attachment.locator('summary').click();
+      await expect(attachment.locator('li')).toHaveText(['Item-A1', 'Item-A2']);
+      await ui.locator('#sel-clear').click();
+      await expect(attachment).toHaveCount(0);
+      await expect(chatInput).toHaveValue(typedDraft);
+
+      const groupsBefore = await page.locator('.shell-group').count();
+      await panelTab.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Split right', exact: true }).click({ timeout: 5000 });
+      await expect(page.locator('.shell-group')).toHaveCount(groupsBefore + 1);
+
+      if (hasMoveBefore) {
+        // Atomic moveBefore preserves live iframe DOM state without reloading the frame.
+        await expect(ui.locator('#summary')).toHaveText('5 of 8 items');
+        await expect(ui.locator('#detail-body')).toBeVisible();
+        assert.equal(await ui.locator('#summary').evaluate(() => window.__rhoSplitToken), initialToken, `cycle ${i + 1} kept live iframe without reload`);
+      }
+
+      // Synthetic clicks must never modify draft after split.
+      await ui.locator('#sel-a').evaluate(btn => btn.click());
+      await expect(attachment).toHaveCount(0);
+
+      // Real user selection B must arrive cleanly with ONLY B (3/3).
+      await ui.locator(cycle.btn).click();
+      await expect(attachment).toContainText('2 selected', { timeout: 5000 });
+      await attachment.locator('summary').click();
+      await expect(attachment.locator('li')).toHaveText(cycle.expected);
+      await expect(chatInput).toHaveValue(typedDraft);
+
+      // Clear and dock back into previous group before next split cycle.
+      await ui.locator('#sel-clear').click();
+      await expect(attachment).toHaveCount(0);
+      if (i < cycles.length - 1) {
+        await panelTab.click();
+        await page.locator('.command-trigger').first().click();
+        await page.locator('#command-layout-previous').click();
+        await expect(page.locator('.shell-group')).toHaveCount(groupsBefore);
+      }
+    }
+
+    // Also verify non-moveBefore fallback path: force DOM detach/reload on split and verify
+    // generation-token reconnect still delivers ONLY the fresh selection without touching chat draft.
+    await panelTab.click();
+    await page.locator('.command-trigger').first().click();
+    await page.locator('#command-layout-previous').click();
+    await expect(page.locator('.shell-group')).toHaveCount(2);
+    await page.evaluate(() => {
+      Object.defineProperty(Element.prototype, 'moveBefore', { value: undefined, configurable: true, writable: true });
+    });
+    const groupsBeforeFallback = await page.locator('.shell-group').count();
+    await panelTab.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Split right', exact: true }).click({ timeout: 5000 });
+    await expect(page.locator('.shell-group')).toHaveCount(groupsBeforeFallback + 1);
+    const reloadedUi = page.locator('.shell-view iframe.rho-html-frame').first().contentFrame();
+    await expect(reloadedUi.locator('#sel-fallback')).toBeVisible({ timeout: 15000 });
+    await expect(attachment).toHaveCount(0);
+    await reloadedUi.locator('#sel-fallback').click();
+    await expect(attachment).toContainText('2 selected', { timeout: 5000 });
+    await attachment.locator('summary').click();
+    await expect(attachment.locator('li')).toHaveText(['Item-FB1', 'Item-FB2']);
+    await expect(chatInput).toHaveValue(typedDraft);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

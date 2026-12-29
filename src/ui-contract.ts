@@ -108,7 +108,7 @@ export interface ShellServices {
   }>;
   openReview?(annotationId?: string, anchor?: { kind: 'document'; documentId: string; version: number; from: number; to: number }): void;
   // Shows a project file the way the person's own choice of it would, here or in Studio.
-  openPath?(path: string): void;
+  openPath?(path: string, options?: { page?: number }): void;
   // A URL for the current bytes of a project image, or null when it cannot be shown.
   imageUrl?(path: string): Promise<string | null>;
   // The current bytes of a project file (as a file snapshot), or null when it cannot be read.

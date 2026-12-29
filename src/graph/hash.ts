@@ -1,6 +1,8 @@
-// Isomorphic hashing, W3C TextQuoteSelector extraction, and similarity helpers shared by
-// browser-safe graph projection modules and the Node SQLite/AST graph service.
+// Isomorphic hashing, W3C TextQuoteSelector extraction, cross-process ClaimSelector
+// resolution, and similarity helpers shared by browser-safe graph projection modules
+// and the Node SQLite/JSON graph service.
 
+import { numericSignature } from '@rho-workspace/plugin-contracts/numeric';
 import { decimal } from '../note-update.js';
 
 export interface TextQuoteSelector {
@@ -8,6 +10,26 @@ export interface TextQuoteSelector {
   exact: string;
   prefix: string;
   suffix: string;
+}
+
+export interface ClaimSelector {
+  projectId?: string;
+  notesRevision?: string;
+  lineKey: string;
+  kind: 'finding' | 'choice' | 'open';
+  exactQuote: string;
+  prefixQuote: string;
+  suffixQuote: string;
+  occurrenceIndex: number;
+  ambiguous?: boolean;
+}
+
+export interface ClaimSelectorResolution {
+  matched: boolean;
+  line: number | null;
+  offset: number | null;
+  ambiguous: boolean;
+  reason: 'unique' | 'quote-not-found' | 'ambiguous-duplicate' | 'revision-mismatch' | 'selector-ambiguous';
 }
 
 // Pure TypeScript SHA-256 (FIPS 180-4) over UTF-8 bytes so browser-bundled modules
@@ -98,6 +120,71 @@ export function resolveQuoteLine(fullText: string, selector: TextQuoteSelector, 
   return fallbackLine;
 }
 
+function stripSelfContext(ctx: string, exactQuote: string): string {
+  const cleaned = ctx
+    .split(exactQuote).join('')
+    .replace(/^#{1,6}\s+[^\n]*$/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned;
+}
+
+// Strict cross-process ClaimSelector resolution: never silently falls back to line 0
+// when quotes diverge (e.g. "May" -> "Mayy") or duplicate lines lack unique context.
+export function resolveClaimSelector(
+  fullText: string,
+  selector: ClaimSelector,
+  options: { notesRevision?: string } = {},
+): ClaimSelectorResolution {
+  if (selector.ambiguous) {
+    return { matched: false, line: null, offset: null, ambiguous: true, reason: 'selector-ambiguous' };
+  }
+  if (options.notesRevision && selector.notesRevision && options.notesRevision !== selector.notesRevision) {
+    return { matched: false, line: null, offset: null, ambiguous: true, reason: 'revision-mismatch' };
+  }
+  if (!selector.exactQuote) {
+    return { matched: false, line: null, offset: null, ambiguous: true, reason: 'quote-not-found' };
+  }
+  const positions: number[] = [];
+  let idx = fullText.indexOf(selector.exactQuote);
+  while (idx >= 0) {
+    positions.push(idx);
+    idx = fullText.indexOf(selector.exactQuote, idx + 1);
+  }
+  if (positions.length === 0) {
+    return { matched: false, line: null, offset: null, ambiguous: true, reason: 'quote-not-found' };
+  }
+  if (positions.length === 1) {
+    const pos = positions[0]!;
+    return { matched: true, line: countNewlinesBefore(fullText, pos), offset: pos, ambiguous: false, reason: 'unique' };
+  }
+
+  const selPreClean = stripSelfContext(selector.prefixQuote, selector.exactQuote);
+  const selSufClean = stripSelfContext(selector.suffixQuote, selector.exactQuote);
+  if (!selPreClean && !selSufClean) {
+    return { matched: false, line: null, offset: null, ambiguous: true, reason: 'ambiguous-duplicate' };
+  }
+  const preLen = Math.max(selector.prefixQuote.length, 32);
+  const sufLen = Math.max(selector.suffixQuote.length, 32);
+  const scored = positions.map(pos => {
+    const pre = stripSelfContext(fullText.slice(Math.max(0, pos - preLen), pos), selector.exactQuote);
+    const suf = stripSelfContext(
+      fullText.slice(pos + selector.exactQuote.length, pos + selector.exactQuote.length + sufLen),
+      selector.exactQuote,
+    );
+    const preScore = selPreClean && pre ? (pre === selPreClean ? 2 : diceSimilarity(pre, selPreClean)) : 0;
+    const sufScore = selSufClean && suf ? (suf === selSufClean ? 2 : diceSimilarity(suf, selSufClean)) : 0;
+    return { pos, score: preScore + sufScore };
+  }).sort((a, b) => b.score - a.score);
+
+  const top = scored[0]!;
+  const second = scored[1]!;
+  if (top.score <= 0 || top.score - second.score < 0.05) {
+    return { matched: false, line: null, offset: null, ambiguous: true, reason: 'ambiguous-duplicate' };
+  }
+  return { matched: true, line: countNewlinesBefore(fullText, top.pos), offset: top.pos, ambiguous: false, reason: 'unique' };
+}
+
 function countNewlinesBefore(text: string, offset: number): number {
   let line = 0;
   for (let i = 0; i < offset && i < text.length; i++) if (text.charCodeAt(i) === 10) line++;
@@ -134,11 +221,56 @@ const NUMBER_WORDS: Record<string, string> = {
 };
 
 const NEGATION_TOKENS = /\b(not|no|never|none|neither|without|nonsignificant|non-significant|insignificant)\b|(不显著|无显著|没有|未发现|并非)/giu;
+const ENTITY_LABEL_NUM_RE = /\b(month|day|year|week|quarter|stage|phase|round|run|pass|step|cohort|group|arm|cluster|strain|sample|patient|subject|donor|replicate|rep|batch|plate|lane|site|station|model|case|trial|figure|fig|table|panel|gene|chr|chromosome|id|key|no|num|section|part|exp|experiment|study|visit|timepoint|hour|hr)\s+(\d+)\b/gi;
+const CJK_ENTITY_LABEL_NUM_RE = /(第)\s*(\d+)|(患者|样本|组|阶段|轮|月|表|图)\s*(\d+)/gu;
+
+function legacyDecimal(value: string): string | null {
+  if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return null;
+  return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
+}
 
 // Quantitative + resource signature for substantive edits vs typo/stylistic edits:
-// Captures referenced paths, numeric literals (normalized float/scientific notation),
-// small number words ("Three" vs "Four"), comparison operators, and negation polarity.
+// Uses WP-01 exact numeric normalization so `-0.0` === `0`, `1.23e-08` === `1.23e-8` === `0.0000000123`,
+// and >2^53 integers never collide via IEEE-754 float rounding.
 export function computeSubstantiveSig(kind: string, text: string, paths: readonly string[]): string {
+  const sortedPaths = [...new Set(paths)].sort();
+  let cleaned = text;
+  for (const p of sortedPaths) cleaned = cleaned.split(p).join(' ');
+
+  const numbers: string[] = [];
+  for (const m of cleaned.matchAll(/(?:[<>]=?|[=≈~±])?\s*[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?/g)) {
+    const raw = m[0]!.replace(/\s+/g, '');
+    const opMatch = /^([<>]=?|[=≈~±])?(.*)$/.exec(raw);
+    const op = opMatch?.[1] ?? '';
+    const pct = raw.endsWith('%') ? '%' : '';
+    const numStr = (opMatch?.[2] ?? raw).replace(/%$/, '').replace(/,/g, '');
+    const normalized = numericSignature(numStr);
+    numbers.push(op + (normalized || numStr) + pct);
+  }
+  const wordRe = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|[零一二两三四五六七八九十]/giu;
+  for (const m of cleaned.matchAll(wordRe)) {
+    const key = m[0]!.toLowerCase();
+    if (NUMBER_WORDS[key]) numbers.push('w:' + NUMBER_WORDS[key]);
+  }
+  const negations = [...cleaned.matchAll(NEGATION_TOKENS)].map(m => m[0]!.toLowerCase());
+
+  return sha256Hex(JSON.stringify({
+    kind,
+    paths: sortedPaths,
+    numbers,
+    negations,
+    // A changed key, unit or filter can change a finding with unchanged numbers.
+    ...(/\[check\s/.test(text) ? { checks: [...text.matchAll(/\[check\s+([^\[\]]+)\]/g)]
+      .map(m => m[1]!.replace(/\s+/g, '').split(',').map((item, i) => {
+        const [field, value] = item.split('=');
+        return i && value && field !== 'filter' ? [field, decimal(value) ?? value] : item;
+      })) } : {}),
+  }));
+}
+
+// Pre-WP-06 substantive signature preserved strictly for migration guards so upgrading
+// an existing ledger never wipes historical `substantiveAt` timestamps.
+export function computeLegacySubstantiveSig(kind: string, text: string, paths: readonly string[]): string {
   const sortedPaths = [...new Set(paths)].sort();
   let cleaned = text;
   for (const p of sortedPaths) cleaned = cleaned.split(p).join(' ');
@@ -165,26 +297,143 @@ export function computeSubstantiveSig(kind: string, text: string, paths: readonl
     paths: sortedPaths,
     numbers,
     negations,
-    // A changed key, unit or filter can change a finding with unchanged numbers.
     ...(/\[check\s/.test(text) ? { checks: [...text.matchAll(/\[check\s+([^\[\]]+)\]/g)]
       .map(m => m[1]!.replace(/\s+/g, '').split(',').map((item, i) => {
         const [field, value] = item.split('=');
-        return i && value && field !== 'filter' ? [field, decimal(value) ?? value] : item;
+        return i && value && field !== 'filter' ? [field, legacyDecimal(value) ?? value] : item;
       })) } : {}),
   }));
 }
 
-// Stable semantic anchor seed independent of line numbers and numeric tweaks.
-export function computeAnchorHash(sectionKey: string, kind: string, text: string, paths: readonly string[], occurrence = 0): string {
-  const primaryPath = [...paths].sort()[0] ?? '';
+export function extractCheckRowKey(source: string): string | null {
+  const m = /\[check\s+([^\[\]\r\n]{1,1024})\]/.exec(source);
+  if (!m) return null;
+  const first = m[1]!.split(',')[0]?.trim() ?? '';
+  if (!first || first.startsWith('@')) return null;
+  const pair = /^([a-zA-Z_]\w{0,63})\s*=\s*(\S+)$/.exec(first);
+  return pair ? `${pair[1]}=${pair[2]}` : null;
+}
+
+export function extractEntityLabelTokens(text: string, paths: readonly string[] = []): string[] {
+  let cleaned = text.toLowerCase();
+  for (const p of paths) cleaned = cleaned.split(p.toLowerCase()).join(' ');
+  const tokens = new Set<string>();
+  const rowKey = extractCheckRowKey(text);
+  if (rowKey) tokens.add(rowKey.toLowerCase());
+  for (const m of cleaned.matchAll(ENTITY_LABEL_NUM_RE)) {
+    tokens.add(`${m[1]!.toLowerCase()}_${m[2]!}`);
+  }
+  for (const m of cleaned.matchAll(CJK_ENTITY_LABEL_NUM_RE)) {
+    const prefix = m[1] ?? m[3] ?? '';
+    const num = m[2] ?? m[4] ?? '';
+    if (prefix && num) tokens.add(`${prefix}${num}`);
+  }
+  // Alphanumeric/hyphen/underscore identifiers containing digits (e.g. pdac_120, month-05, q5)
+  for (const m of cleaned.matchAll(/\b(?:[a-z]+[_-]\d+|\d+[_-][a-z]+|[a-z]+\d+[a-z0-9_-]*)\b/gi)) {
+    const tok = m[0]!.toLowerCase();
+    // Skip pure scientific-notation literals like 1e-8 or 2e5
+    if (/^\d+(?:\.\d+)?e[+-]?\d+$/i.test(tok)) continue;
+    tokens.add(tok);
+  }
+  return [...tokens].sort();
+}
+
+export function stripMarkdownLinkTargets(source: string): string {
+  return source
+    .replace(/(!?\[[^\[\]\n]*\])\([^()\n]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Stable semantic stem preserving entity/label digits (e.g. "Month 05", "PDAC_120", "month-05",
+// "Stage 1", "[check month_key=month-05, ...]") while stripping quantitative measurements so
+// numeric-label claims never collide or swap on reorder while value updates keep their stem.
+export function anchorStem(text: string, paths: readonly string[]): string {
   let stem = text.toLowerCase();
   for (const p of paths) stem = stem.split(p.toLowerCase()).join(' ');
-  // Strip numbers, punctuation, and whitespace so minor punctuation/number edits share stem structure,
-  // while keeping stable content characters (Latin + CJK).
+  // Inside `[check ...]`, retain the row-key identity pair (if non-`@`) plus asserted field names,
+  // stripping asserted values so measurement edits keep the same semantic anchor.
+  stem = stem.replace(/\[check\s+([^\[\]\r\n]+)\]/g, (_full, body: string) => {
+    const parts = body.split(',').map(s => s.trim()).filter(Boolean);
+    const kept: string[] = [];
+    parts.forEach((part, idx) => {
+      if (idx === 0 && !part.startsWith('@') && /^[a-z_]\w*\s*=\s*\S+$/.test(part)) {
+        kept.push(part.replace(/\s*=\s*/, '_'));
+      } else {
+        const field = part.split(/[=<>!]/)[0]?.trim() ?? '';
+        if (field) kept.push(field);
+      }
+    });
+    return ' ' + kept.join(' ') + ' ';
+  });
+  // Strip operator-preceded quantitative values (e.g. n=24, mean=24.125, padj < 0.01, p = 1.23e-08).
+  stem = stem.replace(/(?:[<>]=?|[=≈~±])\s*[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?/g, ' ');
+  // Protect entity-label numbers ("Month 05" -> "month_05", "Stage 1" -> "stage_1", "第 1" -> "第1")
+  // and standalone leading-zero codes ("05" -> "code_05").
   stem = stem
+    .replace(ENTITY_LABEL_NUM_RE, (_m, label: string, num: string) => `${label}_${num}`)
+    .replace(CJK_ENTITY_LABEL_NUM_RE, (_m, p1?: string, n1?: string, p2?: string, n2?: string) => `${p1 ?? p2 ?? ''}${n1 ?? n2 ?? ''}`)
+    .replace(/(?<![\p{L}\p{N}_.-])0\d+(?![\p{L}\p{N}_.-])/gu, m => `code_${m}`);
+  // Strip quantitative ratios, percentages, scientific literals, decimals, comma numbers, and standalone cardinals.
+  stem = stem
+    .replace(/\b\d+\/\d+\b/g, ' ')
+    .replace(/[+-]?\d+(?:,\d{3})*(?:\.\d+)?%/g, ' ')
+    .replace(/(?<![\p{L}_-])[+-]?\d+(?:\.\d+)?[eE][+-]?\d+(?![\p{L}\p{N}_-])/gu, ' ')
+    .replace(/(?<![\p{L}_-])[+-]?\d+(?:,\d{3})*\.\d+(?![\p{L}\p{N}_-])/gu, ' ')
+    .replace(/(?<![\p{L}_-])[+-]?\d{1,3}(?:,\d{3})+(?![\p{L}\p{N}_-])/gu, ' ')
+    .replace(/(?<![\p{L}\p{N}_-])[+-]?\d+(?![\p{L}\p{N}_-])/gu, ' ');
+  return stem
+    .replace(/[^\p{L}\p{N}_-]+/gu, ' ')
+    .trim()
+    .slice(0, 96);
+}
+
+export function legacyAnchorStem(text: string, paths: readonly string[]): string {
+  let stem = text.toLowerCase();
+  for (const p of paths) stem = stem.split(p.toLowerCase()).join(' ');
+  return stem
     .replace(/-?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?%?/g, '')
     .replace(/[^\p{L}]+/gu, ' ')
     .trim()
     .slice(0, 96);
+}
+
+// Stable semantic anchor seed independent of line numbers and quantitative tweaks,
+// scoped by optional `projectId` to prevent cross-project ID collisions.
+export function computeAnchorHash(
+  sectionKey: string,
+  kind: string,
+  text: string,
+  paths: readonly string[],
+  occurrence = 0,
+  projectId?: string,
+): string {
+  const primaryPath = [...paths].sort()[0] ?? '';
+  const stem = anchorStem(text, paths);
+  const scopePrefix = projectId ? `p:${projectId}\0` : '';
+  return shortHash8(`${scopePrefix}${sectionKey}\0${kind}\0${primaryPath}\0${stem}\0${occurrence}`);
+}
+
+// Pre-WP-06 anchorHash preserved strictly for migration guards when reading existing ledgers.
+export function computeLegacyAnchorHash(
+  sectionKey: string,
+  kind: string,
+  text: string,
+  paths: readonly string[],
+  occurrence = 0,
+): string {
+  const primaryPath = [...paths].sort()[0] ?? '';
+  const stem = legacyAnchorStem(text, paths);
   return shortHash8(`${sectionKey}\0${kind}\0${primaryPath}\0${stem}\0${occurrence}`);
+}
+
+export function computeClaimId(lineKey: string, anchorHash: string, projectId?: string): string {
+  if (projectId) {
+    return `c:${shortHash8(`project:${projectId}`)}:${lineKey}:${anchorHash}`;
+  }
+  return `c:${lineKey}:${anchorHash}`;
+}
+
+export function computeLegacyClaimId(lineKey: string, legacyAnchorHash: string): string {
+  return `c:${lineKey}:${legacyAnchorHash}`;
 }

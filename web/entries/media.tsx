@@ -22,6 +22,8 @@ import {
   type StickyProvenance,
 } from '../sticky-notes.js';
 import { resolveNoteLiveActivity, subscribeStickyFocus } from '../sticky-meta.js';
+import { consumePdfPage, subscribePdfPage } from '../shell-routes.js';
+import { readingStateCache } from './selection.js';
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -77,10 +79,44 @@ function Media(props: UiViewProps) {
 
   const [markSurface, setMarkSurface] = useState<MarkSurface | null>(null);
   const [pdfCount, setPdfCount] = useState(1);
+  const [pdfLoaded, setPdfLoaded] = useState(false);
   const [page, setPage] = useState(1);
+  const [requestedPage, setRequestedPage] = useState<number | null>(null);
   const [original, setOriginal] = useState(false);
   const title = String(props.view.props.title ?? 'figure');
   const isPdf = mimeType === 'application/pdf' || /\.pdf$/i.test(mediaPath ?? title);
+  const resourceBytes = typeof resource?.bytes === 'number' && Number.isFinite(resource.bytes) ? resource.bytes : undefined;
+  const provenanceSource = (resource?.provenance as { source?: string } | undefined)?.source;
+  const retainedVersion = Boolean(resource && ref?.version && provenanceSource !== 'current-filesystem-observation');
+  const readingKey = useMemo(() => ref?.version ? {
+    projectId: props.projectId,
+    viewId: props.viewId,
+    docVersion: ref.version,
+    sourceVersion: ref.id ?? '',
+  } : null, [props.projectId, props.viewId, ref?.id, ref?.version]);
+  const pdfLoadedRef = useRef(false);
+  pdfLoadedRef.current = pdfLoaded;
+  const pdfCountRef = useRef(1);
+  pdfCountRef.current = pdfCount;
+  const applyRequestedPdfPage = useCallback((nextPage: number) => {
+    setRequestedPage(nextPage);
+    if (pdfLoadedRef.current && nextPage > pdfCountRef.current) return;
+    setPage(nextPage);
+    if (readingKey && (!pdfLoadedRef.current || nextPage <= pdfCountRef.current)) {
+      readingStateCache.set(readingKey, { page: nextPage });
+    }
+  }, [readingKey]);
+  const handlePdfPage = useCallback((nextPage: number, manual = true) => {
+    const max = pdfLoadedRef.current ? Math.max(1, pdfCountRef.current) : Math.max(1, nextPage);
+    const clamped = Math.max(1, Math.min(nextPage, max));
+    setPage(clamped);
+    if (manual) setRequestedPage(null);
+    if (readingKey) readingStateCache.set(readingKey, { page: clamped });
+  }, [readingKey]);
+  const handlePdfCount = useCallback((count: number) => {
+    setPdfCount(count);
+    setPdfLoaded(true);
+  }, []);
   const quick = useQuickNote<{ spot: StickyAnchorSpot; region?: Region }>(
     props.active && canAnnotate && !composer && !annotating, [ref?.version, page, original, fit].join(':'));
   const stageRef = useRef<HTMLDivElement>(null);
@@ -309,8 +345,12 @@ function Media(props: UiViewProps) {
   const media = (
     isPdf && ref?.id && ref.version ?
       <Suspense fallback={<p role="status">{uiText("Opening PDF…")}</p>}>
-        <PdfPage active={props.active} client={props.client} projectId={props.projectId} filename={mediaPath?.split('/').pop() || title}
-          resource={{ id: ref.id, version: ref.version }} page={page} onPage={setPage} onCount={setPdfCount}
+        <PdfPage active={props.active} client={props.client} projectId={props.projectId} principalId={props.principalId}
+          filename={mediaPath?.split('/').pop() || title} filePath={mediaPath ?? undefined}
+          resource={{ id: ref.id, version: ref.version }} resourceBytes={resourceBytes} retainedVersion={retainedVersion}
+          page={page} requestedPage={requestedPage ?? undefined}
+          onPage={next => handlePdfPage(next, true)} onClampPage={clamped => handlePdfPage(clamped, false)}
+          onDismissOutOfRange={() => setRequestedPage(null)} onCount={handlePdfCount}
           maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes}/>
       </Suspense> :
       <MediaView
@@ -400,9 +440,31 @@ function Media(props: UiViewProps) {
   );
   const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean; revision?: string } | null>(null);
   useEffect(() => {
-    setPage(1); setPdfCount(1); setOriginal(false); setBinding(null); setResolvedMeta(null);
+    setPdfCount(1); setPdfLoaded(false); setOriginal(false); setBinding(null); setResolvedMeta(null);
     setAnnotating(false); setComposer(null);
-  }, [sha256, mediaPath]);
+    const pending = isPdf && mediaPath ? consumePdfPage(props.projectId, mediaPath) : null;
+    if (pending) {
+      setPage(pending.page);
+      setRequestedPage(pending.page);
+      return;
+    }
+    const saved = isPdf && readingKey ? readingStateCache.get(readingKey) : null;
+    setPage(saved?.page ?? 1);
+    setRequestedPage(null);
+  }, [sha256, mediaPath, isPdf, props.projectId, readingKey]);
+  useEffect(() => {
+    if (!isPdf || !mediaPath || !props.active) return;
+    const pending = consumePdfPage(props.projectId, mediaPath);
+    if (pending) applyRequestedPdfPage(pending.page);
+  }, [isPdf, mediaPath, props.active, props.projectId, applyRequestedPdfPage]);
+  useEffect(() => {
+    if (!isPdf || !mediaPath) return;
+    return subscribePdfPage(req => {
+      if (req.projectId !== props.projectId || req.path !== mediaPath) return;
+      consumePdfPage(req.projectId, req.path);
+      applyRequestedPdfPage(req.page);
+    });
+  }, [isPdf, props.projectId, mediaPath, applyRequestedPdfPage]);
   useEffect(() => {
     if (!props.active) return;
     return subscribeStickyFocus(req => {
