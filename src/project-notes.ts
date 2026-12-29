@@ -6,13 +6,30 @@ export const projectNotesPath = 'project-notes.md';
 // The protected resource is the browser tab: past this many bytes the notes are not read
 // for titles, and sessions keep the titles their Agent or first message gave them.
 export const notesLimits = { maxTitleBytes: 512 * 1024, titleChars: 80 };
+export const notesInstructionsMaxBytes = 2600;
 
 const marker = /^\s*<!--\s*rho:session\s+([A-Za-z0-9_.:-]+)\s*-->\s*$/;
 export const sessionMarker = (conversationId: string) => `<!-- rho:session ${conversationId} -->`;
 
+const coreWritingGuidance =
+  '- Writing: include decisive limits in each copyable conclusion; read `rho.clear-writing` via `skill.read` before reports/reviews; lead new result tables with IDs & key results; keep chat to qualified finding & main link unless full chat output is asked.';
+const findingMaintenanceGuidance =
+  'Verifiable `Finding`: exact paths & row keys/fields (state missing keys; never alter numbers to clear conflicts); `Choice` with per-option links only at real forks.';
+const figuresAndCodeGuidance =
+  '- Figures & code: skip decorative plots; use `rho_visual_read({mode:"scan",preset:"integrity"|"delta"})` for S0->S1/visual audits instead of re-reading high-res images. Put `# means: …` (< 200 chars, person\'s language) above top-level statements making reported values/files.';
+const hygieneGuidance =
+  '- Hygiene: write outputs once math succeeds; scratch ONLY inside `.rho/scratch/` (never `.rho/` root or `/tmp`; no `rm -rf *`). Never parse `.rho/rho/*`, `.rho/plugins/*` or `~/.claude/projects/*.jsonl`; skip `.rho/` in `find`/`grep`.';
+const orientationGuidance =
+  '- Orientation: call `rho_graph_read` (`{}`, `{claimId|path}`, `{nodeId}`, `{query}`) before scanning folders/logs; skills live in `skill.list`/`skill.read`.';
+const managedOpsGuidance =
+  '- Managed ops: use `action.lookup` (`{ operationId }`), `resource.list`/`data.page` (never `.rho/`); keep `execution: "unknown"` honest, never replay.';
+const notebookGuidance =
+  '- Notebook (`rho_kernel_run`): pick one surface per step; prefer `rho_kernel_run({language:"python"|"r",code})` for iterative work, heavy libs, or >=3 `.xlsx`/`.rds`/`.tsv.gz` files (keep scripts on disk).';
+
 // What a session started in Rho is told about the notes, appended to its Agent's own system
-// prompt. Compact by design (<= 2.6 KB) so Turn-1 prompt tax stays minimal; zero raw 64-hex
-// contractRef hashes (LayeredMcp resolves authorized operations transparently by name).
+// prompt. Compact by design (<= 2.6 KB across all switch combinations) so Turn-1 prompt tax
+// stays minimal; zero raw 64-hex contractRef hashes (LayeredMcp resolves authorized operations
+// transparently by name).
 export function notesInstructions(
   conversationId: string,
   options: { notebook?: boolean; workGraph?: boolean; preseededContracts?: Record<string, string> } = {},
@@ -21,47 +38,43 @@ export function notesInstructions(
   const hasManagedOps = Boolean(options.preseededContracts?.['action.lookup']);
   const hasDataPage = Boolean(options.preseededContracts?.['data.page']);
   return [
-    `Rho session ${conversationId}: replies sit beside files and ${projectNotesPath} (one \`##\` per session, ${sessionMarker(conversationId)} on next line; edit only your section).`,
-    `- Shared notes (<= 30 lines at milestones in the person's language; skip read-only checks): 1-step \`rho_call({ operation: "notes.append", input: { changeId, title, sections: { question, dataAndMethod, keyResults, choices, files, todo }, replies? } })\` (omit empty sections; lead \`keyResults\` with the main fact, number & primary [path](path) — first link leads Overview & Studio; no filler; final deliverables only in \`files\`; \`- [ ] open, - [x] done\`; tag derived tables \`[N=..., filter=...]\` — \`stale: false\` checks bytes only). Follow-ups: \`{changeId, mode:"extend", title, body}\`.`,
-    '- Figures & code: skip decorative plots; prefer `rho_visual_read({ mode: "scan", preset: "integrity"|"delta" })` for visual audits & S0->S1 checks instead of re-reading high-res images. Above top-level statements creating reported values/files, put `# means: …` (< 200 chars, person\'s language).',
-    '- Hygiene: write outputs once math succeeds; temp scratch ONLY in `.rho/scratch/` (auto-ignored; never `.rho/` root or `/tmp`; avoid `rm -rf *`). Never parse `.rho/rho/*`, `.rho/plugins/*`, or `~/.claude/projects/*.jsonl`; exclude `.rho/` from `find`/`grep`.',
-    ...(options.workGraph !== false ? [
-      '- Orientation: call `rho_graph_read` (`{}` overview, `{ claimId }`/`{ path }` lineage, `{ nodeId }` expand, `{ query }` search) before scanning folders/logs. Skills (`rho.work-graph`, `rho.analysis-run`, `rho.studio-layout`) live in `skill.list`/`skill.read`.',
-    ] : []),
+    `Rho session ${conversationId}: replies sit beside files & ${projectNotesPath} (one \`##\` per session, ${sessionMarker(conversationId)} next line; edit only your section).`,
+    `- Shared notes (<=30L at milestones, person's language; skip read-only): \`rho_call({ operation: "notes.append", input: {changeId, title, sections:{question,dataAndMethod,keyResults,choices,files,todo}, replies?} })\` (omit empty; lead \`keyResults\` with main fact, number & primary [path](path) (leads Overview); no filler; final files only in \`files\`; \`- [ ] open, - [x] done\`; derived tables \`[N=..., filter=...]\`, \`stale: false\` checks bytes only; extend: \`{changeId, mode:"extend", title, body}\`). ${findingMaintenanceGuidance}`,
+    coreWritingGuidance,
+    figuresAndCodeGuidance,
+    hygieneGuidance,
+    ...(options.workGraph !== false ? [orientationGuidance] : []),
     ...(hasOpenNotes ? [
-      `- Open notes: reply via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, handoffEpoch?, changeId, text, resolve? } })\` or \`notes.append\` \`replies\`.${hasDataPage ? ' Page tables: `data.page` (`{ resource: { id, version }, offset: 0, limit: 50 }`).' : ''}`,
+      `- Open notes: reply via \`rho_call({ operation: "annotation.reply", input: {annotationId, expectedVersion, handoffEpoch?, changeId, text, resolve?} })\` or \`notes.append\` \`replies\`.${hasDataPage ? ' Tables: `data.page` (`{ resource: { id, version }, offset: 0, limit: 50 }`).' : ''}`,
     ] : []),
-    ...(hasManagedOps ? [
-      '- Managed ops: inspect via `action.lookup` (`{ operationId }`) & `resource.list`/`data.page` (never `.rho/`). Keep `execution: "unknown"` honest; never replay.',
-    ] : []),
-    ...(options.notebook ? [
-      '- Live Notebook (`rho_kernel_run`): pick one surface per step. For iterative work, heavy libs, or >=3 `.xlsx`/`.rds`/`.tsv.gz` files, prefer `rho_kernel_run({ language: "python"|"r", code })` (keeps RAM live & syncs Studio; keep scripts on disk).',
-    ] : []),
+    ...(hasManagedOps ? [managedOpsGuidance] : []),
+    ...(options.notebook ? [notebookGuidance] : []),
   ].join('\n');
 }
 
 // Byte-identical, zero-session-entropy system prompt instructions for backends whose
 // per-session metadata (`sessionId`, `project.root`, external `@sources`, open-note digest)
-// is delivered in the Turn-1 `SessionStart` hook (`messages[0]`). Keeping `conversationId`,
-// `project.root` and open-note toggles out of `systemPrompt` prevents invalidating the
-// downstream ~12k-token tool-schema KV prefix cache on every new session.
+// is delivered in the Turn-1 user prompt (`<rho_work_state_digest>` / `<rho_session_context>`)
+// or `SessionStart` hook. Keeping `conversationId`, `project.root` and per-session open-note
+// toggles out of `systemPrompt` preserves the downstream ~12k-token tool-schema KV prefix cache
+// across sessions while staying <= 2.6 KB across all configuration combinations.
 export function staticNotesInstructions(
-  options: { notebook?: boolean; workGraph?: boolean } = {},
+  options: { notebook?: boolean; workGraph?: boolean; openNotes?: boolean; managedOps?: boolean } = {},
 ): string {
+  const includeOpenNotes = options.openNotes !== false;
+  const includeManagedOps = options.managedOps !== false;
   return [
-    `Rho session (see Turn-1 \`<rho_work_state_digest>\` or \`<rho_session_context>\` for session ID, root, external sources and open notes): write scripts, results, figures and ${projectNotesPath} inside the working folder with relative paths.`,
-    `- Shared notes (<= 30 lines at milestones in the person's language; skip read-only/no-change checks): 1-step \`rho_call({ operation: "notes.append", input: { changeId, title, sections: { question, dataAndMethod, keyResults, choices, files, todo }, replies? } })\` (Rho binds \`<!-- rho:session -->\` automatically; lead \`keyResults\` with the main fact, number and primary [path](path) — first link leads Overview & Studio; skip greetings/filler and list only final deliverables in \`files\`; tag derived tables \`[N=..., filter=...]\` — \`stale: false\` checks bytes only; never full-read from line 1).`,
-    'To add a follow-up without replacing prior notes, use `notes.append` with `{changeId, mode:"extend", title, body}`.',
-    '- Figures & code: skip decorative plots; prefer `rho_visual_read({ mode: "scan", preset: "integrity"|"delta" })` for visual audits & S0->S1 checks (unchanged repeat scans omit duplicate pixels unless `includeImage: true`). Above top-level statements creating reported values/files, put `# means: …` (< 200 chars).',
-    '- Hygiene: write outputs once core math succeeds; put temp scratch ONLY inside `.rho/scratch/` (auto-ignored; never write in `.rho/` root or `/tmp`; avoid `rm -rf *`). Never parse `.rho/rho/*`, `.rho/plugins/*`, or `~/.claude/projects/*.jsonl`; exclude `.rho/` from `find`/`grep`.',
-    ...(options.workGraph !== false ? [
-      '- Orientation: call `rho_graph_read` (`{}` overview, `{ claimId }`/`{ path }` lineage, `{ nodeId }` expand, `{ query }` search) before scanning folders/logs. Skills live in `skill.list`/`skill.read`.',
+    `Rho session (Turn-1 \`<rho_work_state_digest>\`/\`<rho_session_context>\` gives ID, root, sources & open notes): keep scripts, results, figures & ${projectNotesPath} in cwd via relative paths.`,
+    `- Shared notes (<=30L at milestones, person's language; skip read-only): \`rho_call({ operation: "notes.append", input: {changeId, title, sections:{question,dataAndMethod,keyResults,choices,files,todo}, replies?} })\` (auto-binds \`<!-- rho:session -->\`; omit empty; lead \`keyResults\` with main fact, number & primary [path](path) (leads Overview); no filler; final files only in \`files\`; \`- [ ] open, - [x] done\`; derived tables \`[N=..., filter=...]\`, \`stale: false\` checks bytes only; extend: \`{changeId, mode:"extend", title, body}\`). ${findingMaintenanceGuidance}`,
+    coreWritingGuidance,
+    figuresAndCodeGuidance,
+    hygieneGuidance,
+    ...(options.workGraph !== false ? [orientationGuidance] : []),
+    ...(includeOpenNotes ? [
+      '- Open notes: reply via `rho_call({ operation: "annotation.reply", input: {annotationId, expectedVersion, handoffEpoch?, changeId, text, resolve?} })` or `notes.append` `replies`. Tables: `data.page` (`{ resource: { id, version }, offset: 0, limit: 50 }`).',
     ] : []),
-    '- Open notes & tables: reply via `rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, handoffEpoch?, changeId, text, resolve? } })` or `notes.append` `replies` (pass `resolve: true` only when closing; no extra `annotation.update` needed). Page tables via `data.page` (`{ resource: { id, version }, offset: 0, limit: 50 }`).',
-    '- Managed ops: inspect via `action.lookup` (`{ operationId }`) & `resource.list`/`data.page` (never `.rho/`). Keep `"unknown"` execution outcomes honest; never replay.',
-    ...(options.notebook ? [
-      '- Live Notebook (`rho_kernel_run`): pick one execution surface per step. For iterative work, heavy libs, or >=3 `.xlsx`/`.rds`/`.tsv.gz` files, prefer `rho_kernel_run({ language: "python"|"r", code })` (keep reproducible scripts on disk).',
-    ] : []),
+    ...(includeManagedOps ? [managedOpsGuidance] : []),
+    ...(options.notebook ? [notebookGuidance] : []),
   ].join('\n');
 }
 

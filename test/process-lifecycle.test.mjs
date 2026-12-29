@@ -69,6 +69,10 @@ test('classifyOsCommand and verifyProcessIdentity distinguish Rho roles and dete
     classifyOsCommand('/Users/me/bin/rho-core serve --project /Users/me/proj --state-dir /Users/me/proj/.rho'),
     { role: 'core-host', projectRoot: '/Users/me/proj', stateDir: '/Users/me/proj/.rho' },
   );
+  assert.deepEqual(
+    classifyOsCommand('/Users/me/bin/rho-core serve --project /Users/me/My Research/深层目录 --state-dir /Users/me/My Research/深层目录/.rho --executor r=/usr/local/bin/Rscript'),
+    { role: 'core-host', projectRoot: '/Users/me/My Research/深层目录', stateDir: '/Users/me/My Research/深层目录/.rho' },
+  );
 
   // PID reuse check against an unrelated OS command or drifted start timestamp.
   const nowMs = Date.now();

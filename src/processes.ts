@@ -5,6 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { inspectKernelLeases, kernelLimits, stopDetachedKernelLease, type KernelLeaseSummary } from '@rho-workspace/plugin-kernel';
+import { isTrustedCoreShortSocket, resolveCoreUnixSocket, trustedCoreRuntimeDirs } from './bridge.js';
 import { checkServiceBuildFreshness } from './build-stamp.js';
 import {
   foundationPaths,
@@ -144,6 +145,8 @@ function extractFlagValue(command: string, flag: string): string | undefined {
   const escaped = flag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const quoted = command.match(new RegExp(`${escaped}(?:=|\\s+)(?:"([^"]+)"|'([^']+)')`));
   if (quoted) return quoted[1] ?? quoted[2];
+  const untilFlag = command.match(new RegExp(`${escaped}(?:=|\\s+)(.+?)(?=\\s+--[a-zA-Z]|$)`));
+  if (untilFlag) return untilFlag[1]!.trim();
   const bare = command.match(new RegExp(`${escaped}(?:=|\\s+)(\\S+)`));
   return bare?.[1];
 }
@@ -295,19 +298,38 @@ async function probeUnixSocketRefused(socketPath: string): Promise<boolean> {
   });
 }
 
-async function findOrphanKernelSockets(liveSockets: Set<string>): Promise<string[]> {
+async function findOrphanSockets(liveSockets: Set<string>): Promise<string[]> {
   if (process.platform === 'win32') return [];
-  const dirs = [...new Set(['/tmp', os.tmpdir()].map(d => path.resolve(d)))];
+  const kernelDirs = [...new Set(['/tmp', os.tmpdir()].map(d => path.resolve(d)))];
   const seen = new Set<string>();
   const orphans: string[] = [];
   const nowMs = Date.now();
-  for (const dir of dirs) {
+  for (const dir of kernelDirs) {
     const realDir = await realOrResolve(dir);
     if (seen.has(realDir)) continue;
     seen.add(realDir);
     const entries = await fs.readdir(dir).catch(() => [] as string[]);
     for (const name of entries) {
       if (!name.startsWith('rho-ks-') || !name.endsWith('.sock')) continue;
+      const full = path.join(dir, name);
+      const realFull = await realOrResolve(full);
+      if (liveSockets.has(full) || liveSockets.has(realFull)) continue;
+      const stat = await fs.lstat(full).catch(() => null);
+      if (!stat || !stat.isSocket()) continue;
+      if (nowMs - stat.mtimeMs < 10_000) continue;
+      if (await probeUnixSocketRefused(full)) {
+        orphans.push(full);
+      }
+    }
+  }
+  const coreSeen = new Set<string>();
+  for (const dir of await trustedCoreRuntimeDirs()) {
+    const realDir = await realOrResolve(dir);
+    if (coreSeen.has(realDir)) continue;
+    coreSeen.add(realDir);
+    const entries = await fs.readdir(dir).catch(() => [] as string[]);
+    for (const name of entries) {
+      if (!/^h-[0-9a-f]{32}\.sock$/.test(name)) continue;
       const full = path.join(dir, name);
       const realFull = await realOrResolve(full);
       if (liveSockets.has(full) || liveSockets.has(realFull)) continue;
@@ -475,6 +497,7 @@ export async function inspectRhoProcesses(
 
   // 3. Reconcile live OS Rho processes (catches unregistered services, legacy supervisors, orphan runners, core hosts).
   const osRunners: Array<{ proc: OsProcessInfo; info: ClassifiedOsProcess }> = [];
+  const coreStateDirByPid = new Map<number, string>();
   if (osSnap.available) {
     for (const proc of osSnap.processes) {
       if (proc.pid === process.pid) continue;
@@ -490,7 +513,11 @@ export async function inspectRhoProcesses(
         osRunners.push({ proc, info });
         continue;
       }
-      if (info.stateDir) await addStateDir(info.stateDir);
+      if (info.role === 'core-host') {
+        if (info.stateDir) coreStateDirByPid.set(proc.pid, path.resolve(info.stateDir));
+      } else if (info.stateDir) {
+        await addStateDir(info.stateDir);
+      }
       const existing = entriesByPid.get(proc.pid);
       const osStartedAt = proc.startedAtMs ? new Date(proc.startedAtMs).toISOString() : undefined;
       if (existing) {
@@ -499,7 +526,9 @@ export async function inspectRhoProcesses(
         existing.ppid = proc.ppid;
         existing.command = proc.command;
         existing.startedAt ??= osStartedAt;
-        existing.stateDir ??= info.stateDir ? path.resolve(info.stateDir) : undefined;
+        if (info.role !== 'core-host') {
+          existing.stateDir ??= info.stateDir ? path.resolve(info.stateDir) : undefined;
+        }
         existing.projectRoot ??= info.projectRoot ? path.resolve(info.projectRoot) : undefined;
         existing.leaseFile ??= info.leaseFile ? path.resolve(info.leaseFile) : undefined;
         existing.sessionId ??= info.sessionId;
@@ -514,7 +543,7 @@ export async function inspectRhoProcesses(
           registered: false,
           osVerified: true,
           ...(osStartedAt ? { startedAt: osStartedAt } : {}),
-          ...(info.stateDir ? { stateDir: path.resolve(info.stateDir) } : {}),
+          ...(info.role !== 'core-host' && info.stateDir ? { stateDir: path.resolve(info.stateDir) } : {}),
           ...(info.projectRoot ? { projectRoot: path.resolve(info.projectRoot) } : {}),
           ...(info.leaseFile ? { leaseFile: path.resolve(info.leaseFile) } : {}),
           ...(info.sessionId ? { sessionId: info.sessionId } : {}),
@@ -729,6 +758,14 @@ export async function inspectRhoProcesses(
       const ms = Date.parse(entry.startedAt);
       if (Number.isFinite(ms)) entry.uptimeMs = Math.max(0, nowMs - ms);
     }
+    if (entry.role === 'core-host' && !entry.socketPath) {
+      const coreStateDir = coreStateDirByPid.get(entry.pid)
+        ?? (entry.projectRoot ? path.join(entry.projectRoot, '.rho') : undefined);
+      if (coreStateDir) {
+        const discovered = await resolveCoreUnixSocket(coreStateDir);
+        if (discovered) entry.socketPath = discovered;
+      }
+    }
     if (entry.socketPath) {
       liveSockets.add(entry.socketPath);
       liveSockets.add(await realOrResolve(entry.socketPath));
@@ -817,7 +854,7 @@ export async function inspectRhoProcesses(
     }
   }
 
-  const orphanSockets = scanOrphanSockets ? await findOrphanKernelSockets(liveSockets) : [];
+  const orphanSockets = scanOrphanSockets ? await findOrphanSockets(liveSockets) : [];
 
   const processes = [...entriesByPid.values()].sort((a, b) => {
     const order: Record<RhoProcessRole, number> = { 'rho-service': 0, 'kernel-supervisor': 1, 'kernel-runner': 2, 'core-host': 3 };
@@ -896,10 +933,13 @@ export async function pruneRhoProcesses(
     });
   }
   for (const sock of report.orphanSockets) {
+    const coreSock = await isTrustedCoreShortSocket(sock);
     candidates.push({
       kind: 'orphan-socket',
       target: sock,
-      reason: 'Orphaned kernel supervisor Unix socket (ECONNREFUSED).',
+      reason: coreSock
+        ? 'Orphaned Core Host Unix socket (ECONNREFUSED).'
+        : 'Orphaned kernel supervisor Unix socket (ECONNREFUSED).',
     });
   }
 
@@ -954,7 +994,10 @@ export async function pruneRhoProcesses(
     if (stopped) {
       await fs.rm(path.join(paths.runtime, 'processes', `${entry.pid}.json`), { force: true }).catch(() => {});
       if (entry.leaseFile) await fs.rm(entry.leaseFile, { force: true }).catch(() => {});
-      if (entry.socketPath && process.platform !== 'win32' && path.basename(entry.socketPath).startsWith('rho-ks-')) {
+      if (entry.socketPath && process.platform !== 'win32' && (
+        path.basename(entry.socketPath).startsWith('rho-ks-')
+        || (entry.role === 'core-host' && await isTrustedCoreShortSocket(entry.socketPath))
+      )) {
         await fs.rm(entry.socketPath, { force: true }).catch(() => {});
       }
     }
@@ -1070,7 +1113,9 @@ export function formatProcessTable(report: RhoProcessReport): string {
     lines.push(`Stale records: ${report.staleRecords.length} (${report.staleRecords.map(r => `${r.kind}:${r.reason}`).slice(0, 5).join(', ')})`);
   }
   if (report.orphanSockets.length) {
-    lines.push(`Orphan kernel sockets: ${report.orphanSockets.length} (${report.orphanSockets.slice(0, 3).join(', ')})`);
+    const allKernel = report.orphanSockets.every(sock => path.basename(sock).startsWith('rho-ks-'));
+    const label = allKernel ? 'Orphan kernel sockets' : 'Orphan Unix sockets';
+    lines.push(`${label}: ${report.orphanSockets.length} (${report.orphanSockets.slice(0, 3).join(', ')})`);
   }
   const hints: string[] = [];
   if (report.summary.staleBuild > 0) hints.push('rho restart --if-stale');

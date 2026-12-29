@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { once } from 'node:events';
@@ -32,6 +33,142 @@ export async function command(binary: string, args: string[], stdin?: string, ti
 // started before (by this service before a restart, or by the person) is found among the pipes
 // Core Hosts serve, by the project its capability names; at most maxPipes are asked.
 const windows = process.platform === 'win32', pipeName = /^rho-core\.[0-9a-f]{16}\.host\.sock$/, maxPipes = 64;
+// On POSIX/macOS, when `<state_dir>/host.sock` exceeds `sockaddr_un.sun_path` (103 B on macOS,
+// 107 B on Linux), Core binds a short deterministic socket inside a `0700` user-private runtime
+// directory and records `<state_dir>/host.endpoint.json` under the storage lock.
+export const CORE_ENDPOINT_METADATA_NAME = 'host.endpoint.json';
+const MAX_UNIX_SOCKET_BYTES = process.platform === 'darwin' ? 103 : 107;
+const MAX_ENDPOINT_METADATA_BYTES = 8 * 1024;
+const CORE_SHORT_SOCKET_RE = /^h-[0-9a-f]{32}\.sock$/;
+const SAMPLE_SHORT_SOCKET_NAME = 'h-0123456789abcdef0123456789abcdef.sock';
+
+export function shortCoreSocketFilename(canonicalStateDir: string): string {
+  const hash = createHash('sha256').update(Buffer.from(canonicalStateDir, 'utf8')).digest('hex').slice(0, 32);
+  return `h-${hash}.sock`;
+}
+
+async function isPrivateOwnedDir(dir: string, uid: number): Promise<boolean> {
+  const stat = await fs.lstat(dir).catch(() => null);
+  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) return false;
+  if (stat.uid !== uid) return false;
+  return (stat.mode & 0o077) === 0 && (stat.mode & 0o700) === 0o700;
+}
+
+export async function trustedCoreRuntimeDirs(): Promise<string[]> {
+  if (windows || typeof process.getuid !== 'function') return [];
+  const uid = process.getuid();
+  const candidates: string[] = [];
+  const xdg = process.env.XDG_RUNTIME_DIR;
+  if (xdg && path.isAbsolute(xdg) && await isPrivateOwnedDir(xdg, uid)) {
+    candidates.push(path.join(xdg, 'rho-core'));
+  }
+  const systemdBase = `/run/user/${uid}`;
+  if (await isPrivateOwnedDir(systemdBase, uid)) {
+    candidates.push(path.join(systemdBase, 'rho-core'));
+  }
+  candidates.push(`/tmp/rho-u${uid}`);
+
+  const seen = new Set<string>();
+  const verified: string[] = [];
+  for (const dir of candidates) {
+    if (Buffer.byteLength(path.join(dir, SAMPLE_SHORT_SOCKET_NAME), 'utf8') > MAX_UNIX_SOCKET_BYTES) continue;
+    if (!(await isPrivateOwnedDir(dir, uid))) continue;
+    const real = await fs.realpath(dir).catch(() => path.resolve(dir));
+    if (seen.has(real)) continue;
+    seen.add(real);
+    verified.push(dir);
+  }
+  return verified;
+}
+
+export async function isTrustedCoreShortSocket(socketPath: string): Promise<boolean> {
+  if (windows || !path.isAbsolute(socketPath)) return false;
+  if (!CORE_SHORT_SOCKET_RE.test(path.basename(socketPath))) return false;
+  if (Buffer.byteLength(socketPath, 'utf8') > MAX_UNIX_SOCKET_BYTES) return false;
+  const parent = path.dirname(socketPath);
+  const parentReal = await fs.realpath(parent).catch(() => null);
+  if (!parentReal) return false;
+  const trusted = await trustedCoreRuntimeDirs();
+  for (const dir of trusted) {
+    const dirReal = await fs.realpath(dir).catch(() => path.resolve(dir));
+    if (dirReal === parentReal) return true;
+  }
+  return false;
+}
+
+export async function readCoreEndpointSocket(stateDir: string): Promise<string | undefined> {
+  if (windows) return undefined;
+  const canonicalStateDir = await fs.realpath(stateDir).catch(() => null);
+  if (!canonicalStateDir) return undefined;
+  const metaPath = path.join(canonicalStateDir, CORE_ENDPOINT_METADATA_NAME);
+  const stat = await fs.lstat(metaPath).catch(() => null);
+  if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_ENDPOINT_METADATA_BYTES) return undefined;
+  let parsed: { socket_path?: unknown; state_dir?: unknown } | null = null;
+  try {
+    parsed = JSON.parse(await fs.readFile(metaPath, 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed.socket_path !== 'string' || typeof parsed.state_dir !== 'string') return undefined;
+  if (!path.isAbsolute(parsed.socket_path) || Buffer.byteLength(parsed.socket_path, 'utf8') > MAX_UNIX_SOCKET_BYTES) return undefined;
+  const recordedState = await fs.realpath(parsed.state_dir).catch(() => null);
+  if (recordedState !== canonicalStateDir) return undefined;
+  const direct = path.join(canonicalStateDir, 'host.sock');
+  if (parsed.socket_path === direct) return parsed.socket_path;
+  if (path.basename(parsed.socket_path) !== shortCoreSocketFilename(canonicalStateDir)) return undefined;
+  if (!(await isTrustedCoreShortSocket(parsed.socket_path))) return undefined;
+  return parsed.socket_path;
+}
+
+export async function resolveCoreUnixSocket(stateDir: string): Promise<string | undefined> {
+  if (windows) return undefined;
+  const fromMeta = await readCoreEndpointSocket(stateDir);
+  if (fromMeta && await fs.lstat(fromMeta).then(() => true, () => false)) return fromMeta;
+  const canonicalStateDir = await fs.realpath(stateDir).catch(() => null);
+  if (!canonicalStateDir) return undefined;
+  const direct = path.join(canonicalStateDir, 'host.sock');
+  if (Buffer.byteLength(direct, 'utf8') <= MAX_UNIX_SOCKET_BYTES) {
+    return (await fs.lstat(direct).then(() => true, () => false)) ? direct : undefined;
+  }
+  const filename = shortCoreSocketFilename(canonicalStateDir);
+  for (const dir of await trustedCoreRuntimeDirs()) {
+    const candidate = path.join(dir, filename);
+    if (await fs.lstat(candidate).then(() => true, () => false)) return candidate;
+  }
+  return fromMeta;
+}
+
+async function findStaleUnixSocket(root: string): Promise<string | undefined> {
+  if (windows) return undefined;
+  const stateDir = path.join(root, '.rho');
+  const direct = path.join(stateDir, 'host.sock');
+  const directStat = await fs.lstat(direct).catch((e: any) => {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  });
+  if (directStat) return direct;
+
+  const canonicalStateDir = await fs.realpath(stateDir).catch(() => null);
+  if (!canonicalStateDir) return undefined;
+  const candidates: string[] = [];
+  const fromMeta = await readCoreEndpointSocket(canonicalStateDir);
+  if (fromMeta) candidates.push(fromMeta);
+  if (Buffer.byteLength(path.join(canonicalStateDir, 'host.sock'), 'utf8') > MAX_UNIX_SOCKET_BYTES) {
+    const filename = shortCoreSocketFilename(canonicalStateDir);
+    for (const dir of await trustedCoreRuntimeDirs()) {
+      const candidate = path.join(dir, filename);
+      if (!candidates.includes(candidate)) candidates.push(candidate);
+    }
+  }
+  for (const candidate of candidates) {
+    const stat = await fs.lstat(candidate).catch((e: any) => {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    });
+    if (stat) return candidate;
+  }
+  return undefined;
+}
 // A Windows Host serves one pipe instance at a time: until it makes the next one after taking a
 // connection, another client finds the pipe busy, for longer when the machine is busy. Core then
 // reports the call as not delivered (exit 3), with nothing done, and says to try again; a call
@@ -73,7 +210,7 @@ export interface CoreHostProcessEvent {
 }
 
 export class CoreBridge {
-  private owned = new Map<string, { child: ChildProcess; lines: string[]; hostPid?: number; socketPath?: string; startedAt: string }>();
+  private owned = new Map<string, { child: ChildProcess; lines: string[]; hostPid?: number; socketPath?: string; startedAt: string; unregistered?: boolean }>();
   private pipes = new Map<string, string>();
   constructor(
     public binary: string | undefined,
@@ -89,12 +226,29 @@ export class CoreBridge {
   async call(root: string, method: string, caller?: string, requestId?: string, args: string[] = [], code?: string) {
     if (!this.binary) return { exitCode: 3, reply: { ok: false, error: { kind: 'core_unavailable', message: 'Core is not installed or selected. Native Agent tools remain available; select Core for managed runs or Host activity.' } } };
     await confined(root, '.rho', true);
-    const pipe = this.pipes.get(root) ?? (windows ? await this.findPipe(root) : undefined);
-    const flags = [method, '--socket', pipe ?? path.join(root, '.rho/host.sock')];
-    if (caller) flags.push('--caller', caller);
-    if (requestId) flags.push('--id', requestId);
-    const run = () => command(this.binary!, [...flags, ...args], code);
-    return pipe ? delivered(run) : run();
+    const cached = this.pipes.get(root);
+    const endpoint = cached ?? (windows ? await this.findPipe(root) : await resolveCoreUnixSocket(path.join(root, '.rho')));
+    const runWith = (socket: string) => {
+      const flags = [method, '--socket', socket];
+      if (caller) flags.push('--caller', caller);
+      if (requestId) flags.push('--id', requestId);
+      const run = () => command(this.binary!, [...flags, ...args], code);
+      return windows && endpoint ? delivered(run) : run();
+    };
+    let result = await runWith(endpoint ?? path.join(root, '.rho/host.sock'));
+    // If a cached Unix endpoint went stale (for example, an external Host restarted under a
+    // different runtime dir), re-resolve once before reporting host_unavailable. Never retry
+    // after delivery (exit 4) or any non-unavailable outcome.
+    if (!windows && cached && result.exitCode === 3 && result.reply?.error?.kind === 'host_unavailable' && !unstarted.has(result)) {
+      const refreshed = await resolveCoreUnixSocket(path.join(root, '.rho'));
+      if (refreshed && refreshed !== cached) {
+        this.pipes.set(root, refreshed);
+        result = await runWith(refreshed);
+      } else if (!this.owned.has(root)) {
+        this.pipes.delete(root);
+      }
+    }
+    return result;
   }
   private async findPipe(root: string) {
     const names = await fs.readdir('\\\\.\\pipe\\').then(all => all.filter(name => pipeName.test(name)).slice(0, maxPipes), () => []);
@@ -110,6 +264,8 @@ export class CoreBridge {
     const result = await this.call(root, 'capability');
     if (result.exitCode === 0) {
       requireThat(result.reply.ok && await fs.realpath(result.reply.value.project_root) === await fs.realpath(root), 'scope', 'Existing Core Host belongs to a different project.');
+      const boundSocket = result.reply.value?.socket;
+      if (typeof boundSocket === 'string' && boundSocket.length > 0) this.pipes.set(root, boundSocket);
     }
     return result;
   }
@@ -122,15 +278,12 @@ export class CoreBridge {
       return { ownership: this.owned.has(root) ? 'service' : 'existing-owner', capability: before.reply.value };
     }
     requireThat(before.exitCode === 3 && before.reply.error.kind === 'host_unavailable', 'native', 'Host observation did not establish an available execution boundary.', { cli: before });
-    // A stale socket is evidence of an earlier Host. Recovery is an explicit
-    // operator lifecycle action, never a side effect of reading or resubmission.
-    // A named pipe leaves nothing behind and has no such length limit.
+    // A stale socket (direct or relocated short runtime socket) is evidence of an earlier Host.
+    // Recovery is an explicit operator lifecycle action, never a side effect of reading or
+    // resubmission. A named pipe leaves nothing behind.
     if (!windows) {
-      try { await fs.lstat(path.join(root, '.rho/host.sock')); throw new Fault('condition', 'A prior Host socket remains. Inspect the original requests before explicit Host recovery.'); }
-      catch (e: any) { if (e.code !== 'ENOENT') throw e; }
-      const socketBytes = Buffer.byteLength(path.join(root, '.rho/host.sock'));
-      const maximumBytes = process.platform === 'darwin' ? 103 : 107;
-      requireThat(socketBytes <= maximumBytes, 'condition', 'Project path exceeds the selected Core Unix socket path limit. Select a shorter project location before native execution.', { nativeCondition: 'unix-socket-path-bytes', actualBytes: socketBytes, maximumBytes });
+      const stale = await findStaleUnixSocket(root);
+      if (stale) throw new Fault('condition', 'A prior Host socket remains. Inspect the original requests before explicit Host recovery.');
     }
     await stateDirectory(root, '.rho');
     const args = ['serve', '--project', root, '--state-dir', path.join(root, '.rho'), '--executor', 'r=' + this.rscript, '--executor-arg', 'r=--vanilla'];
@@ -141,51 +294,86 @@ export class CoreBridge {
     const startedAt = new Date().toISOString();
     child.stdout!.on('data', b => { pending += b.toString(); const chunks = pending.split('\n'); pending = chunks.pop()!; lines.push(...chunks); });
     child.stderr!.resume();
-    const record = { child, lines, startedAt } as { child: ChildProcess; lines: string[]; hostPid?: number; socketPath?: string; startedAt: string };
+    const record = { child, lines, startedAt } as { child: ChildProcess; lines: string[]; hostPid?: number; socketPath?: string; startedAt: string; unregistered?: boolean };
     this.owned.set(root, record);
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Fault('native', 'Core Host startup timed out.')), 5000);
-      const onData = () => {
-        const ready = lines.map(s => { try { return JSON.parse(s).ready; } catch { return undefined; } }).find(Boolean);
-        if (!ready) return;
-        if (windows && typeof ready.socket === 'string') this.pipes.set(root, ready.socket);
-        if (typeof ready.socket === 'string') record.socketPath = ready.socket;
-        clearTimeout(timer); child.stdout!.off('data', onData); resolve();
-      };
-      child.stdout!.on('data', onData);
-      child.once('error', () => { clearTimeout(timer); reject(new Fault('unavailable', 'Core binary could not start.')); });
-      child.once('exit', () => { clearTimeout(timer); reject(new Fault('native', 'Core Host exited during startup. Existing Hosts were preserved.')); });
-    });
-    const after = await this.capability(root);
-    requireThat(after.exitCode === 0, 'native', 'Core Host did not become available.');
-    const hostPid = Number.isInteger(after.reply.value?.host?.pid) ? after.reply.value.host.pid as number : child.pid;
-    if (typeof hostPid === 'number' && hostPid > 1) {
-      record.hostPid = hostPid;
-      this.notifyProcess({
-        action: 'register',
-        pid: hostPid,
-        projectRoot: root,
-        socketPath: record.socketPath ?? (windows ? this.pipes.get(root) : path.join(root, '.rho/host.sock')),
-        startedAt,
+    let readyPid: number | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          child.stdout!.off('data', onData);
+          child.off('error', onError);
+          child.off('exit', onExit);
+        };
+        const timer = setTimeout(() => { cleanup(); reject(new Fault('native', 'Core Host startup timed out.')); }, 5000);
+        const onError = () => { cleanup(); reject(new Fault('unavailable', 'Core binary could not start.')); };
+        const onExit = () => { cleanup(); reject(new Fault('native', 'Core Host exited during startup. Existing Hosts were preserved.')); };
+        const onData = () => {
+          const ready = lines.map(s => { try { return JSON.parse(s).ready; } catch { return undefined; } }).find(Boolean);
+          if (!ready) return;
+          if (typeof ready.socket === 'string' && ready.socket.length > 0) {
+            this.pipes.set(root, ready.socket);
+            record.socketPath = ready.socket;
+          }
+          if (Number.isInteger(ready.pid)) readyPid = ready.pid as number;
+          cleanup(); resolve();
+        };
+        child.stdout!.on('data', onData);
+        child.once('error', onError);
+        child.once('exit', onExit);
       });
+      const after = await this.capability(root);
+      requireThat(after.exitCode === 0, 'native', 'Core Host did not become available.');
+      const hostPid = Number.isInteger(after.reply.value?.host?.pid)
+        ? after.reply.value.host.pid as number
+        : (readyPid ?? child.pid);
+      const resolvedSocket = record.socketPath
+        ?? (typeof after.reply.value?.socket === 'string' ? after.reply.value.socket : undefined)
+        ?? (windows ? this.pipes.get(root) : path.join(root, '.rho/host.sock'));
+      if (resolvedSocket) record.socketPath = resolvedSocket;
+      if (typeof hostPid === 'number' && hostPid > 1) {
+        record.hostPid = hostPid;
+        this.notifyProcess({
+          action: 'register',
+          pid: hostPid,
+          projectRoot: root,
+          socketPath: resolvedSocket,
+          startedAt,
+        });
+      }
       child.once('exit', () => {
-        this.notifyProcess({ action: 'unregister', pid: hostPid, projectRoot: root, startedAt });
+        if (this.owned.get(root) === record) this.owned.delete(root);
+        if (record.socketPath && this.pipes.get(root) === record.socketPath) this.pipes.delete(root);
+        if (typeof hostPid === 'number' && hostPid > 1 && !record.unregistered) {
+          record.unregistered = true;
+          this.notifyProcess({ action: 'unregister', pid: hostPid, projectRoot: root, startedAt });
+        }
       });
+      return { ownership: 'service', capability: after.reply.value };
+    } catch (error) {
+      if (this.owned.get(root) === record) this.owned.delete(root);
+      if (record.socketPath && this.pipes.get(root) === record.socketPath) this.pipes.delete(root);
+      if (child.exitCode === null && child.signalCode === null) {
+        if (windows) await fs.writeFile(stopFile(root), '', { flag: 'wx' }).catch(() => {});
+        else try { child.kill('SIGTERM'); } catch {}
+      }
+      throw error;
     }
-    return { ownership: 'service', capability: after.reply.value };
   }
   // A Host stops in order on SIGTERM, or on Windows on its stop file, and reports how its runs
   // ended. There the child is cmd.exe, which ends when the Host does.
   async close() {
     const reports = [];
-    for (const [root, { child, lines, hostPid, startedAt }] of this.owned) {
+    for (const [root, record] of this.owned) {
+      const { child, lines, hostPid, startedAt } = record;
       if (child.exitCode === null && child.signalCode === null) {
         if (windows) await fs.writeFile(stopFile(root), '', { flag: 'wx' }).catch(() => {});
         else child.kill('SIGTERM');
         await Promise.race([once(child, 'exit'), new Promise<void>(resolve => { const t = setTimeout(resolve, 8000); t.unref(); })]);
       }
       if (windows) await fs.rm(stopFile(root), { force: true }).catch(() => {});
-      if (typeof hostPid === 'number' && hostPid > 1) {
+      if (typeof hostPid === 'number' && hostPid > 1 && !record.unregistered) {
+        record.unregistered = true;
         this.notifyProcess({ action: 'unregister', pid: hostPid, projectRoot: root, startedAt });
       }
       const report = lines.flatMap(s => { try { const j = JSON.parse(s); return j.shutdown ? [j.shutdown] : []; } catch { return []; } }).at(-1);

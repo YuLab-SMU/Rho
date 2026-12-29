@@ -5516,7 +5516,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.4",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-tables/dist/contract.js",
-      "entrySha256": "facfc41cd33cc96f90d29cb94613edd1705a19a52e4cf2a0cabc1a6c2bcdb9b3",
+      "entrySha256": "01d1469dd3cbda97580d951ffcb4a9945ca98c7755cac69f770e12a08036a5a0",
       "exports": {
         "declarationSchema": "e7f2f8ebbb8eca0ef92bd3d82789fe31c8b318c9ba8643018f31fc0a49972c02",
         "columnSchema": "dc688421a80dbc86fcd49a1b27cd0e8d6d40c4e1162bded01b17aa3ea0459493",

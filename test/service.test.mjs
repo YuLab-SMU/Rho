@@ -79,12 +79,34 @@ test('one writer per service and project; failed startup releases its own locks'
 });
 
 // A Windows Host serves a named pipe, which has no such path limit.
-test('long native socket paths fail with an explicit condition before Host startup', { skip: process.platform === 'win32' && 'Windows Hosts serve named pipes' }, async () => {
+// On POSIX/macOS, projects whose `.rho/host.sock` exceeds sun_path relocate to a short 0700 user-private runtime socket.
+test('long native socket paths relocate to a short private Unix socket and clean up on close', { skip: process.platform === 'win32' && 'Windows Hosts serve named pipes' }, async t => {
+  if (!native.coreBinary) { t.skip('requires RHO_CORE_BINARY or bundled rho-core'); return; }
   const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-long-'));
-  const project = path.join(root, 'project-' + 'x'.repeat(80)); await fs.mkdir(project);
+  const project = path.join(root, 'project-深层目录-' + 'x'.repeat(80));
+  await fs.mkdir(project);
+  const realProject = await fs.realpath(project);
   const { CoreBridge } = await import('../dist/bridge.js');
-  const bridge = new CoreBridge(native.coreBinary, native.rscript);
-  await assert.rejects(bridge.ensureOwnedHost(await fs.realpath(project)), e => e.kind === 'condition' && e.details.nativeCondition === 'unix-socket-path-bytes');
-  await assert.rejects(fs.stat(path.join(project, '.rho/host.sock')), { code: 'ENOENT' });
-  assert.deepEqual(await bridge.close(), []);
+  const rscript = path.isAbsolute(native.rscript) ? native.rscript : '/bin/sh';
+  const bridge = new CoreBridge(native.coreBinary, rscript);
+  try {
+    const started = await bridge.ensureOwnedHost(realProject);
+    assert.equal(started.ownership, 'service');
+    const boundSocket = started.capability.socket;
+    assert.equal(typeof boundSocket, 'string');
+    const maximumBytes = process.platform === 'darwin' ? 103 : 107;
+    assert.ok(Buffer.byteLength(boundSocket, 'utf8') <= maximumBytes, boundSocket);
+    assert.notEqual(boundSocket, path.join(realProject, '.rho/host.sock'));
+    await assert.rejects(fs.stat(path.join(realProject, '.rho/host.sock')), { code: 'ENOENT' });
+    const meta = JSON.parse(await fs.readFile(path.join(realProject, '.rho/host.endpoint.json'), 'utf8'));
+    assert.equal(meta.socket_path, boundSocket);
+    const reports = await bridge.close();
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].confirmed, true);
+    await assert.rejects(fs.lstat(boundSocket), { code: 'ENOENT' });
+    await assert.rejects(fs.lstat(path.join(realProject, '.rho/host.endpoint.json')), { code: 'ENOENT' });
+  } finally {
+    await bridge.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
