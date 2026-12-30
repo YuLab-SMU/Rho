@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Assemble the public documentation site from docs/ and check its coverage.
 //
-// docs/ stays the single source of truth. This script discovers Markdown files in
-// docs/ and its published subdirectories (code-guide/, records/), copies
+// docs/ stays the single source of truth, including the guide in docs/README.md.
+// This script discovers Markdown files in docs/, code-guide/ and records/, copies
 // each page into site/content/<section>/, rewrites relative links using real file
 // resolution, records the exact source of every published page, and fails when a
 // document is neither published nor explicitly withheld.
@@ -10,8 +10,7 @@
 //   node scripts/site/docs-site.mjs            assemble site/content
 //   node scripts/site/docs-site.mjs --check    verify coverage without writing
 //
-// A rewritten link is recorded in site/.vitepress/generated/links.json so the
-// release record can say which source line produced which target.
+// site/.vitepress/generated/links.json maps source links to published targets.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +41,7 @@ const SECTIONS = {
     'CODE-ARCHITECTURE',
   ],
   reference: [
+    'GUIDE',
     'STATUS',
     'HEADLESS',
     'FRONTEND',
@@ -57,9 +57,7 @@ const SECTIONS = {
   ],
 };
 
-// Withheld on purpose: docs/README.md is replaced by the site's own navigation,
-// and reports/ holds standalone multi-part technical reports linked on GitHub.
-const WITHHELD = new Set(['README.md']);
+// reports/ holds standalone multi-part technical reports linked on GitHub.
 const WITHHELD_DIRS = new Set(['assets', 'reports']);
 
 const SECTION_TITLES = {
@@ -72,7 +70,7 @@ const SECTION_INTROS = {
   concepts:
     'Who owns what, how work advances, and which guarantees hold. These pages describe Rho as it is implemented.',
   reference:
-    'Contracts, operations, tutorials and current state. Reference pages are checked against the code in this repository.',
+    'Start with the guide to find a task, or check Status for current behavior and open questions.',
   records:
     'Selected milestone episodes and acceptance records kept with their observations, failures and limits. Earlier per-iteration records remain in Git history.',
 };
@@ -82,6 +80,7 @@ const toPosix = (p) => p.split('\\').join('/');
 
 // GitHub anchors that differ from VitePress IDs, translated only in site copies.
 const SITE_ANCHORS = {
+  'records/AGENT-EVIDENCE-REVIEW.md': { 'finding-an-editors-comment': 'finding-an-editor-s-comment' },
   'RELEASE.md': { 'version-0512-publication': 'version-0-5-12-publication' },
   'records/FOUNDATION-COSTS.md': {
     'preparing-rho-0538': 'preparing-rho-0-5-38',
@@ -121,20 +120,20 @@ function titleOf(markdown, fallback) {
   return match[1].replace(/`/g, '').trim();
 }
 
-// A record opens with the date it was updated and then the question it answers.
-// The index shows that first sentence, not a truncated line.
+// Skip headings and date-only setup lines to find the first piece of prose.
 function summaryOf(markdown) {
   const body = markdown.replace(/^#[^\n]*\n+/, '');
   const paragraphs = body.split(/\n\s*\n/);
   for (const paragraph of paragraphs) {
+    if (/^\d{4}-\d{2}-\d{2}\s+·/.test(paragraph)) continue;
     const text = paragraph
       .split('\n')
-      .filter((line) => !line.trim().startsWith('|') && !line.trim().startsWith('```'))
+      .filter((line) => !/^\s*(?:\||```|#{1,6}\s)/.test(line))
       .join(' ')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/[`*_]/g, '')
       .replace(/\s+/g, ' ')
-      .replace(/^(\d{4}-\d{2}-\d{2}\.?\s*)+/, '')
+      .replace(/^(?:Updated:?\s+)?\d{4}-\d{2}-\d{2}\.?\s+/, '')
       .trim();
     if (text.length < 40 || /^Updated:?\s/.test(text)) continue;
     const sentence = /^(.{40,200}?[.!?])\s/.exec(text);
@@ -156,11 +155,10 @@ const problems = [];
 
 for (const file of files) {
   const relPath = toPosix(relative(docsDir, file));
-  if (WITHHELD.has(relPath)) continue;
-  const name = relPath.replace(/\.md$/, '').split('/').pop();
+  const name = relPath === 'README.md' ? 'GUIDE' : relPath.replace(/\.md$/, '').split('/').pop();
   const section = sectionOf(relPath, name);
   if (!section) {
-    problems.push(`${toPosix(relative(repo, file))}: no section. Add it to SECTIONS, records/ or WITHHELD.`);
+    problems.push(`${toPosix(relative(repo, file))}: no section. Add it to SECTIONS or records/.`);
     continue;
   }
   if (published.has(name)) {
@@ -196,6 +194,13 @@ function rewriteLinks(markdown, name, sourceFile) {
     const [rawTarget, anchor] = target.split('#');
     if (!rawTarget) return whole;
     const resolved = resolve(sourceDir, rawTarget);
+    if (!existsSync(resolved)) {
+      problems.push(`${toPosix(relative(repo, sourceFile))}: missing local target "${target}".`);
+    }
+    if (resolved === join(docsDir, 'records')) {
+      rewritten.push({ from: name, target, url: '/records/' });
+      return `[${text}](/records/)`;
+    }
     const assetRel = toPosix(relative(docsAssetsDir, resolved));
     if (bang && !assetRel.startsWith('..')) {
       usedAssets.add(assetRel);
@@ -250,7 +255,7 @@ for (const [section, items] of Object.entries(navigation)) {
       return a.text.localeCompare(b.text);
     }
     if (section === 'reference') {
-      const rank = (x) => (x.link.endsWith('/status') ? 0 : 1);
+      const rank = (x) => x.link.endsWith('/guide') ? 0 : x.link.endsWith('/status') ? 1 : 2;
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
     }
     return a.text.localeCompare(b.text);
@@ -282,10 +287,12 @@ const linksReport = {
   rewritten_links: rewritten.sort((a, b) => a.from.localeCompare(b.from) || a.target.localeCompare(b.target)),
 };
 
-const withheld = [
-  ...files.map((file) => toPosix(relative(docsDir, file))).filter((relPath) => WITHHELD.has(relPath)),
-  ...[...WITHHELD_DIRS].filter((dir) => existsSync(join(docsDir, dir))).map((dir) => `${dir}/`),
-];
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
+
+const withheld = [...WITHHELD_DIRS].filter((dir) => existsSync(join(docsDir, dir))).map((dir) => `${dir}/`);
 
 const MAX_UNREFERENCED_ASSET_BYTES = 500 * 1024;
 
@@ -328,6 +335,21 @@ function findLargeUnreferencedAssets() {
 }
 
 if (process.argv.includes('--check')) {
+  // The development guide lists local npm checks. Historical records can
+  // legitimately refer to commands that no longer exist in this checkout.
+  const { scripts } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  const development = readFileSync(join(docsDir, 'DEVELOPMENT.md'), 'utf8');
+  const commands = development.matchAll(/`(npm run [\w:.-]+|acceptance:[\w:.-]+)`/g);
+  for (const [, example] of commands) {
+    const command = example.replace(/^npm run /, '');
+    if (!Object.hasOwn(scripts, command)) {
+      problems.push(`docs/DEVELOPMENT.md: npm run ${command} is missing from package.json.`);
+    }
+  }
+  if (problems.length) {
+    console.error(problems.join('\n'));
+    process.exit(1);
+  }
   const existing = existsSync(navFile) ? JSON.parse(readFileSync(navFile, 'utf8')) : null;
   if (!existing) {
     console.error('No generated navigation. Run `npm run docs:assemble` first.');

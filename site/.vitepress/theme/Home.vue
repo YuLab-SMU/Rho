@@ -16,7 +16,7 @@ onMounted(async () => {
 });
 
 const install = `npm install -g @rho-workspace/rho
-rho --root /absolute/projects --state-dir /absolute/service-state`;
+rho`;
 
 const copied = ref(false);
 async function copyInstall() {
@@ -34,15 +34,15 @@ const shot = (name: string) => withBase(`/shots/${name}`);
 const claims = [
   {
     title: 'The same files',
-    body: 'The Agent edits the project you have open, through its own tools. When it changes a file while you have unsaved text, Rho tells you whose version is on screen before anything is written.',
+    body: 'Edit a script in Studio or with your own tools. If the file on disk changes while you have unsaved edits, Rho checks for a conflict before saving.',
   },
   {
     title: 'The same runs',
-    body: 'Commands run in your project and their output is kept with the exit code and duration. A failed run stays visible as a failure; nothing is retried behind your back under a new identity.',
+    body: 'Inspect a shared Notebook cell, its output and any error. After a disconnect, check the original request to see what finished and what remains unknown.',
   },
   {
     title: 'A record of what happened',
-    body: 'Every question, file, run and decision is joined in one graph. It is the same record the Agent reads when you ask a follow-up, and the same record you export.',
+    body: 'Trace a finding to a saved table or figure. People and Agents can follow the same links and leave an open question for the next session.',
   },
 ];
 
@@ -51,8 +51,8 @@ const verified = [
     label: 'Checked',
     tone: 'ok',
     items: [
-      'Each release of @rho-workspace/rho is published from the exact candidate the CI suite tested, with provenance.',
-      'The suite runs on macOS, Linux and Windows; the packed candidate is installed offline on each, and on Linux also with Node 24 and 26.',
+      'The release workflow checks the tested package and its installation records before npm publication.',
+      'Full installation checks cover macOS arm64, Linux x64 and arm64, and Windows x64.',
       'The example project ships with the application and is copied once into your projects folder.',
     ],
   },
@@ -60,9 +60,9 @@ const verified = [
     label: 'Limited',
     tone: 'warn',
     items: [
-      'macOS x64 starts only under Rosetta.',
-      'Releases since 0.5.2 carry platform installs and package checks; the full 0.5.1 acceptance was not repeated on them.',
-      'Row questions on an ordinary CSV still need a declared key column or a row position.',
+      'A session can change a file outside Rho without the change appearing in Overview.',
+      'A value can agree with a table even when the analysis used the wrong rows.',
+      'Local Mac and Windows desktop previews have separate installation checks.',
     ],
   },
   {
@@ -71,7 +71,7 @@ const verified = [
     items: [
       'Use by an independent researcher is unobserved. No usability claim is made.',
       'Scientific novelty and human benefit are not established by the existing checks.',
-      'The desktop client is deferred; this delivery is npm plus a local WebUI.',
+      'Official signed desktop distribution remains open.',
     ],
   },
 ];
@@ -80,16 +80,16 @@ const verified = [
 <template>
   <main class="rho-home">
     <section class="hero">
-      <p class="eyebrow">Scientific workbench for R<template v-if="version"> · {{ version }}</template></p>
-      <h1><span>An Agent works in your project.</span><span>You see everything it did.</span></h1>
+      <p class="eyebrow">Rho workspace<template v-if="version"> · {{ version }}</template></p>
+      <h1><span>Pick up a project </span><span>where you left it.</span></h1>
       <p class="lede">
-        Rho puts a person and an external Agent on the same R project: the same files, the same
-        runs, the same results — and one record of how each result was reached. The Agent keeps
-        its own tools and permissions. Rho is the workspace they share.
+        You and your Agent can follow a question back to the code, data and results,
+        change the work and leave a note for whoever continues next.
+        Rho runs locally. Your Agent keeps its own tools and permissions.
       </p>
       <div class="cta">
         <a class="btn primary" :href="withBase('/start/')">Install Rho</a>
-        <a class="btn ghost" :href="withBase('/reference/headless')">Read the documentation</a>
+        <a class="btn ghost" :href="withBase('/reference/guide')">Read the documentation</a>
         <a class="btn ghost" :href="withBase('/reference/deepseek-harness')">DeepSeek Harness plugin</a>
       </div>
       <div class="repro">
@@ -123,12 +123,11 @@ const verified = [
 
     <section class="feature">
       <div class="feature-text">
-        <p class="kicker">Understand a result before you accept it</p>
-        <h2>The answer, with what produced it</h2>
+        <p class="kicker">Overview</p>
+        <h2>Check a result against its sources</h2>
         <p>
-          An answer is not a paragraph. Rho shows the question, the result files, the method, the
-          commands that ran, and the report they produced — each one openable at the version it was
-          captured at.
+          Open the version of a table or figure linked to an answer. Compare it with the
+          current file, inspect the method and leave a question on the part that changed.
         </p>
         <p class="asides">
           <a :href="withBase('/reference/frontend')">Browser application</a>
@@ -151,15 +150,14 @@ const verified = [
 
     <section class="feature reverse">
       <div class="feature-text">
-        <p class="kicker">The record is the interface</p>
-        <h2>What the Agent did, folded by what it means</h2>
+        <p class="kicker">Work Graph</p>
+        <h2>Find the work behind a decision</h2>
         <p>
-          Questions, findings, choices, files and runs become one graph. Meaning and process are
-          separated so you can read the reasoning or the sequence, and failures stay in the count
-          instead of disappearing from it.
+          Follow links between files, runs and findings. Use the timeline to check which
+          steps failed or were refused before a later attempt succeeded.
         </p>
         <p class="asides">
-          <a :href="withBase('/records/graph-layers-episode')">The Graph as linked levels</a>
+          <a :href="withBase('/reference/frontend#work-graph')">Explore the graph</a>
           <a :href="withBase('/concepts/agent-activity')">Agent activity</a>
         </p>
       </div>
@@ -172,20 +170,19 @@ const verified = [
           alt="Rho Graph: cards for questions, findings, choices and results linked by edges, above a timeline of 267 actions with failed or refused actions counted separately."
         />
         <figcaption>
-          <span class="tag">Graph</span> 267 actions over 8 messages, with refused and failed ones
-          counted, not hidden.
+          <span class="tag">Earlier Graph view</span> 267 actions over 8 messages, including
+          refused and failed actions.
         </figcaption>
       </figure>
     </section>
 
     <section class="feature">
       <div class="feature-text">
-        <p class="kicker">One workspace, chosen by you</p>
-        <h2>Arrange the views, keep the ownership</h2>
+        <p class="kicker">Studio</p>
+        <h2>Keep code and results side by side</h2>
         <p>
-          Code, tables, figures, notebooks and conversations are separate components with their own
-          owners. Rho arranges them in tabs and splits without taking over their content, so closing
-          a view releases the view, not the work.
+          Arrange code, tables, figures and conversations in tabs and splits.
+          You can close a view while a task keeps running.
         </p>
         <p class="asides">
           <a :href="withBase('/concepts/architecture')">Architecture</a>
@@ -234,8 +231,8 @@ const verified = [
     </section>
 
     <section class="ownership">
-      <p class="kicker">Four repositories, separate owners</p>
-      <h2>Nothing here is one monolith</h2>
+      <p class="kicker">Source and research</p>
+      <h2>Where to find the code and evidence</h2>
       <div class="repo-grid">
         <a class="repo" href="https://github.com/YuLab-SMU/Rho">
           <strong>Rho</strong>
@@ -259,12 +256,11 @@ const verified = [
     <section class="start-block">
       <div>
         <p class="kicker">Start</p>
-        <h2>Node 22, 24 or 26, R, and one of your own Agent clients</h2>
+        <h2>Open the example with Node.js and npm</h2>
         <p>
-          Rho is a local service with a WebUI, on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. R and any project
-          packages are yours to install, and so are the Agent clients: conversations drive the
-          Claude Code or Codex you already have. DeepSeek Harness connects as an external Agent
-          through the dsh-rho plugin. The service, documents and readers work without R.
+          Use Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. Run <code>rho</code>
+          after installing to try the bundled example. Add R, Python or an Agent client
+          when your work needs one.
         </p>
         <p class="asides">
           <a :href="withBase('/start/')">Installation and first project</a>

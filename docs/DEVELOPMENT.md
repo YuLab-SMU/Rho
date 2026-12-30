@@ -1,19 +1,10 @@
 # Developing Rho
 
-Rho is developed by trying things on real work and learning from what happens.
-Each stage produces a concrete result, such as a run, a screen or a person using
-it, and the next step comes from analyzing that result. Documents record what
-results have shown. They do not prescribe screens, plugins, interaction
-vocabularies or visual values that have not been built and observed. Written
-ahead of results, such rules turn guesses into requirements, and later work is
-judged against the guesses instead of against what people need.
-
-Start with [Status](STATUS.md) for where each part stands,
-[Architecture](ARCHITECTURE.md) for the boundaries that are not open to experiment
-and [Roadmap](ROADMAP.md) for the questions being worked on. [Frontend](FRONTEND.md)
-describes the browser application as it is. The backend's
-[build, check and assembly commands](HEADLESS.md#budgets-verification-and-assembly)
-exercise the headless composition.
+Start with a real task and inspect what happened before choosing a change.
+[Status](STATUS.md) summarizes the evidence, [Roadmap](ROADMAP.md) explains
+the current question and [Architecture](ARCHITECTURE.md) identifies the owner.
+For a specific change, jump to [one iteration](#one-iteration),
+[recording a result](#record-what-was-learned) or [checks](#checks).
 
 ## What is fixed and what is open
 
@@ -35,8 +26,8 @@ deliberately, together with its tests.
 ## Stages
 
 A capability, plugin, screen or episode moves through these stages. Different parts
-of Rho are at different stages at the same time; [Status](STATUS.md#current-focus)
-records each one.
+of Rho can be at different stages. Read the [current question](STATUS.md#current-focus)
+and its linked episode before deciding what that evidence supports.
 
 | Stage | Question | Result to produce | Not yet |
 | --- | --- | --- | --- |
@@ -83,15 +74,10 @@ Each iteration answers one question with one real run.
    can follow it.
 5. **Analyze, improve and record**, as described below.
 
-The brief is a few lines of working material, not another document:
-
-```text
-Question:       what this run should tell us
-Setup:          project, data, Agent or fixture, window sizes, failure to inject
-Change:         what changes, in which owner
-Look at:        the screens, outputs or behavior that will answer the question
-Change course:  the result that would show the approach is wrong
-```
+Keep the brief to a few working notes. Name the question, the change and
+its owner. Identify the project, data, Agent or fixture, window sizes and
+failure to try. Decide which screen or output would answer the question
+and what result would change your mind.
 
 ## Analyze the result
 
@@ -195,8 +181,10 @@ criterion, and it does not prescribe a style.
   setup, how to rerun it, the evidence of each run and each run's review:
   observations, analysis, decision and what the next run should show. Add a review
   for every run and keep the earlier ones, so that the trajectory stays visible.
-- **[Status](STATUS.md)** keeps where each part stands, its open problems and the next
-  step, in under 300 lines.
+- **[Status](STATUS.md)** is the single current summary. Replace the relevant
+  finding or open question when it changes and link to the evidence. Leave
+  commands, file lists and per-run counts in the episode. Keep the summary
+  under 300 lines and readable without opening the history.
 - A **lesson** is an observed problem with its understood cause and the change that
   addressed it. It stays in the episode record. When it holds in a second episode or
   consumer, write it as guidance in the document it concerns (this one for method,
@@ -232,43 +220,46 @@ Component repositories retain their own workflows.
 
 ## Checks
 
-Checks follow the stage and the claim: a stage-1 run needs its record, and hardening
-needs regression tests. Only executed checks count, each for its recorded scope.
+Choose a check for the claim you need to make. The commands below run in
+the Rho checkout and come from [package.json](../package.json). For runtime
+work, build the selected owners and Rho first. A documentation-only change
+needs the documentation checks and inspection of the rendered pages.
 
-- **Documents**: check local links and anchors, render the changed batch and inspect
-  every changed page for missing content or glyphs, clipping and broken tables.
-  Recheck affected pages after fixes.
-- **Browser**: real Chrome with actual resources at the window sizes the episode
-  needs; the base-R runs use 1440, 1024, 768 and 390 CSS px. Verify the native IME,
-  focus, keyboard, clipboard, undo and external-write behavior that an episode
-  touches; synthetic key events alone do not show native input behavior.
-- **Layout**: `rho-screen-check <url or page.html>` opens the page at 1440, 1024, 768 and
-  390 CSS px and writes a screenshot and `report.json` for each. It reports what the page
-  does; read each screenshot yourself for what a person can follow (`rho-screen-check`).
-- **Suites**: `acceptance:frontend`, `acceptance:base-r`, `acceptance:interaction`,
-  `acceptance:continuity`, `acceptance:shell`, `acceptance:plugin-dx` and the owner
-  suites supply bounded evidence; read their assertions before claiming coverage.
-  Deterministic consumers and real Agent runs are different evidence. Record the
-  command, the selected source/composition, the result, failures and limits.
-- **Agent trials**: `node ../Rho-research/harness/agent-trials.mjs <case.json> --runs N` gives one
-  case's prompt to a real Agent through the Agent panel's own operation N times in
-  parallel, each run with an owned service and a disposable project, and tallies where
-  scripts ran, the shell commands, which saved images are figures and which CSVs the
-  answer board previews. Ask questions
-  about what Agents do this way: one hand-driven run shows that something can happen,
-  several runs how often. Drive the browser when a screen changed.
-- **People**: usability claims need target users doing the episode without
-  coaching. Record completion, wrong beliefs about state, where they stopped, help
-  needed and recovery effort, with the participants and task in scope.
-- **Execution**: use disposable projects and owned Hosts. Inspect existing work
-  before starting another Host on the same project. Preserve user sessions, original
-  request identity, partial output and unknown outcomes. Resource budgets name the
-  protected resource, its configuration and the exceeded-limit behavior.
+| Check and command | What still needs review |
+| --- | --- |
+| **Documentation** · `npm run docs:build` then `npm run docs:check` | The site checks local targets and this guide's npm scripts. Check anchors and inspect each changed page. |
+| **Operation definitions** · `npm run check:contracts` and `npm run test:contracts` | Generated types, schemas and parity checks cover declarations. Exercise the operation with the selected components. |
+| **Packaging** · `npm run check:pack` | This checks budget limits and pin format. [Installation](RELEASE.md#ci-and-npm-publication) needs the actual candidate. |
+| **Code growth** · `npm run check:engineering` | [Size and duplication trends](records/ENGINEERING-REPAIRS.md#interpreting-the-growth-report) are advisory. Review the cause of each change. |
+| **Shared views** · `npm run test:documents`, `npm run test:studio-layout` or `npm run test:ui` | Inspect saved versions, undo, conflicts and the actual screens in the affected flow. |
+| **Lost replies** · `npm run acceptance:execution` and [recovery tests](../test/kernel-recovery.test.mjs) | Check the original identity and output. Unknown outcomes can remain after an interruption. |
 
-Generic Core contract regressions stay in Core. Component/domain checks and reusable
-Agent evaluations stay in Rho-plugins. Application interaction and composition checks
-belong here. Never run Cargo builds/tests concurrently. Documentation-only changes do
-not need runtime builds or new execution runs.
+The [backend guide](HEADLESS.md#build-and-package) gives the managed acceptance,
+recovery and packaging commands. Use disposable projects and owned Hosts.
+Inspect existing work before starting a Host. Keep user sessions intact and
+retain failures, skipped checks and partial output. Never run Cargo builds
+or tests concurrently.
+
+### Check the result in context
+
+- **Browser.** Run the episode in Chrome on real resources, including failure
+  and recovery. `rho-screen-check <url-or-page.html>` captures 1440, 1024,
+  768 and 390 CSS px. Read the screenshots. Exercise the native input, focus,
+  clipboard and external edits that the change touches.
+- **Agents.** For repeated behavior, use
+  `node ../Rho-research/harness/agent-trials.mjs <case.json> --runs N`.
+  Compare the actual prompts, transcripts and saved outputs across parallel
+  runs. In the [handoff trials](records/AGENT-EVIDENCE-REVIEW.md#how-the-trials-were-judged)
+  nine of ten delivered prompts contained tool suggestions.
+- **People.** Observe someone doing the task without coaching before making
+  usability claims. Record what they completed, misunderstood or needed help
+  with and how they recovered.
+
+Record only executed checks with the source selection, overrides, results
+and limits. The [verification runner](../scripts/ci/verification.mjs)
+records both checkouts and separate test counts. Core owns generic execution
+checks, Plugins owns component behavior, Rho checks the assembled flow and
+`../Rho-research` owns the evaluation harnesses.
 
 ## Composition and delivery
 
@@ -281,11 +272,9 @@ remote heads and trees.
 
 Deliver changes in batches. During a batch Rho runs against the local Plugins
 checkout, which its `node_modules` links to. At the end, commit and push each owner,
-select the Plugins commit in Rho and let CI run once. A CI result is recorded with the
-next substantive change, not in a commit of its own; Status names current capability
-and open work, not the run of each step. On 2026-11-08, 13 of 38 CI runs only recorded
+select the Plugins commit in Rho and let CI run once. Record CI results with the
+next substantive change. On 2026-11-08, 13 of 38 CI runs only recorded
 the result of the run before.
 
-Follow [Release](RELEASE.md) for source publication and distribution. Keep the
-[Status](STATUS.md) summary focused on current implementation, evidence and next
-work, under 300 lines. Credentials and private diagnostics stay out of source.
+Follow [Release](RELEASE.md) for source publication and distribution. Keep
+credentials and private diagnostics out of source.

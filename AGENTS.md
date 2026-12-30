@@ -14,15 +14,16 @@ available without routing the observed work through Core. Preserve existing
 managed identities and honest partial/unknown facts; native actions do not acquire
 managed guarantees by being observed.
 
-Read [Status](docs/STATUS.md), [Architecture](docs/ARCHITECTURE.md),
-[Roadmap](docs/ROADMAP.md), the [execution bridge](docs/EXECUTION.md) and the
-[documentation index](docs/README.md) first.
-Rho contains a versioned local backend, client and headless acceptance scripts.
-Read [Headless backend](docs/HEADLESS.md) and its
-[acceptance record](docs/records/BACKEND-ACCEPTANCE.md). The current browser implementation is described in [Frontend](docs/FRONTEND.md).
-For product, interface and plugin work, read [Development](docs/DEVELOPMENT.md):
-work advances in stages, and each next step comes from analyzing the result of the
-last one.
+Start with [Status](docs/STATUS.md), [Architecture](docs/ARCHITECTURE.md),
+[Roadmap](docs/ROADMAP.md), the [execution bridge](docs/EXECUTION.md)
+and the [documentation guide](docs/README.md). Follow the task into the
+relevant reference.
+
+- For backend work, read [Headless backend](docs/HEADLESS.md) and its
+  [original acceptance record](docs/records/BACKEND-ACCEPTANCE.md).
+- For browser work, read [Frontend](docs/FRONTEND.md).
+- For product, interface or plugin work, read [Development](docs/DEVELOPMENT.md).
+  Use its [checks](docs/DEVELOPMENT.md#checks) to match evidence to a change.
 
 ## Source ownership
 
@@ -37,13 +38,11 @@ harnesses. Read each owner's AGENTS.md before editing there. Keep the five
 independent repositories and use documented public capabilities at selected
 versions. Component semantics and results stay with their source owner.
 
-Follow [Technology stack](docs/TECHSTACK.md). The first integrated flow exercises
-shared work-state continuity: a person and an external Agent use code/table/plot
-context and movable views within one browser window, delivered through npm and a
-local WebUI. Native desktop clients and cross-window movement follow later.
-Deliver bounded owner changes toward the [acceptance](docs/ROADMAP.md#first-integrated-flow).
-Application composition records immutable source/artifact identities, explicit
-local overrides and acceptance of the chosen combination.
+Follow the [technology stack](docs/TECHSTACK.md). Verify the
+[integrated flow](docs/ROADMAP.md#first-integrated-flow) in the chosen
+composition. Record immutable source and artifact identities, explicit
+local overrides and acceptance. Keep npm, browser and
+[desktop preview](docs/records/DESKTOP-PLATFORMS.md) evidence separate.
 
 ## Behavioral boundaries
 
@@ -72,16 +71,13 @@ consumer. Extend public boundaries for a concrete requirement.
 
 ## Work and verification
 
-Advance one real episode at a time: run it on real resources, look at the actual
-result, write down what you observe, find the cause in its owner, make the smallest
-change that addresses it and run the same episode again. Record observations,
-decisions and their evidence in the episode record and Status. Match rigor to the
-stage: explore quickly while a question is open, and harden with tests and written
-guidance only what results have confirmed. Ask what Agents do with several parallel
-runs of `../Rho-research/harness/agent-trials.mjs` rather than one hand-driven run. Take up a
-capability's gaps when a real run hits them; until then they are open work in Status. Do not write specifications, design
-values or acceptance criteria for screens or plugins that have not been built and
-observed.
+Run one real episode, inspect the result, identify its owner, make the
+smallest change and repeat the episode. Record observations, decisions,
+evidence and failures in the episode record. Use several parallel runs of
+`../Rho-research/harness/agent-trials.mjs` to investigate Agent behavior.
+Explore quickly while a question is open. Harden what results confirm.
+Keep unobserved gaps in Status until a run encounters them. Do not specify
+screens, plugins or design values ahead of observed work.
 
 Inspect Git status before editing and preserve unrelated work and local user data.
 Routine Rho work stays on `main`. Use temporary worktrees for independent tasks
@@ -97,7 +93,8 @@ Documentation needs link/anchor checks and a rendered coherent batch. Inspect al
 changed pages, fix visible defects and recheck affected pagination. Reuse valid
 observations of unchanged content. Keep failures, incomplete evidence and domain
 limits. [Status](docs/STATUS.md) is the single current summary, under 300 lines;
-update it when behavior, verification, focus or unresolved work changes.
+replace outdated entries and link to the episode when behavior, verification,
+focus or unresolved work changes.
 
 The previous frontend plans, design boards and visual acceptance rulers were withdrawn
 at the user's request on 2026-10-25, as was the interaction and frontend design

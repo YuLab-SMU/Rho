@@ -108,6 +108,15 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
+/* Reserve the two frames above the browser guide's section links while they load. */
+.vp-doc img[src*="/demo."] {
+  width: 100%;
+  aspect-ratio: auto 1000 / 540;
+}
+.vp-doc img[src*="/frame-studio."] {
+  width: 100%;
+  aspect-ratio: auto 2000 / 1028;
+}
 .vp-doc table {
   display: block;
   overflow-x: auto;

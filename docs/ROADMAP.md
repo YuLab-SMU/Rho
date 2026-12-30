@@ -1,87 +1,70 @@
 # Rho product direction
 
-Rho is a shared work-state layer for long-running work in which people and external
-Agents enter the same projects, materials and progress. Functional capabilities
-stay in Rho-plugins; managed execution stays in Rho-core. The application connects
-them so that any participant can understand the current state, change it and leave
-explicit context for whoever continues next.
-
-[Status](STATUS.md) records current behavior, checks and the stage of each part;
-[Frontend](FRONTEND.md) describes the browser application as it is.
+The next question is whether someone returning to a project can find a
+request, check the work and change a decision without starting over.
+[Status](STATUS.md) summarizes the current implementation and open evidence.
 
 ## First integrated flow
 
-A person or an external Agent enters a project, reads the current work and continues
-from its explicit context. Either can edit code, inspect a table or figure, ask
-about an exact selection, change a resource or leave a linked reply for the next
-participant. Workspaces arrange those objects without changing who owns their
-content.
+A person or an Agent opens a project and picks up a question about a particular
+table row, figure region or line of code. Either participant can edit the
+analysis, run it, compare the results and leave a reply linked to the evidence.
+Moving a view preserves the underlying work.
 
-When execution fails, the actual error can be handed to the Agent for a new repair
-run. When a reply is lost, the original request remains the one to observe. Closing
-views, returning to a project or reconnecting must preserve acknowledged work and
-must not silently rerun it. Exports contain actual artifacts and provenance.
-
-Current code and behavioral tests implement this flow, and the
-[base-R episode](records/BASE-R-EPISODE.md) has run it with a real Agent. Whether people can
-follow it from the screens is the open question below.
+A failed run can lead to a deliberate repair. Losing the reply to a submission
+leaves the original request to inspect. Closing a view or reconnecting must
+preserve acknowledged work without silently repeating it. Exports keep the
+actual artifacts and their provenance.
 
 ## How the roadmap advances
 
-The roadmap is a sequence of questions, each answered by a real result. The next
-question is chosen from the review of the last result, so the order below is
-expected to change. [Development](DEVELOPMENT.md#stages) describes how results are
-produced, analyzed and acted on. The roadmap does not specify screens, interaction
-vocabularies or visual values ahead of those results.
+Each run determines which question to ask next. The
+[development stages](DEVELOPMENT.md#stages) distinguish a working path,
+review of its screens and observation of someone using it independently.
+
+### What the ozone example taught us
+
+In the [first base-R run](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run),
+an Agent changed the filter and linked the results. Finding the answer still
+required comparing two tables. A later [Studio review](records/OZONE-REVIEW.md#which-24-changed)
+showed May changing from 24 complete rows to 26 rows with an ozone reading.
+The reviewer could also return to the May bar after zooming and reloading.
+
+The [next handoff](records/AGENT-EVIDENCE-REVIEW.md#what-the-work-revealed)
+exposed a harder problem. A reply got both counts right and listed seven
+changed days. Only May 6 and 11 differed. A person continuing the work needs
+to be able to question the row selection even when the totals agree.
+
+### Can the next participant find and check the request?
+
+An [editor's comment](records/AGENT-EVIDENCE-REVIEW.md#finding-an-editors-comment)
+was easy to miss when it lived separately from the table. Even when the
+Agent found it, a resolved comment could still point to a faulty revision.
+A separate [Codex exercise](records/EXTERNAL-CODEX-RECONNECT.md) showed that a
+known note, reply and completed cell could survive a restart.
+
+The next useful comparison starts with the original table and a pending
+comment. Can another participant find it without a hint about a tool,
+identify the affected rows and explain when to restore the earlier rule?
+Check the saved files against the original inputs, including changes that
+Overview missed. Keep discovery, delivery and correctness as separate results.
+
+### What remains to learn
+
+- Can someone who did not build Rho follow the evidence without coaching,
+  spot an incorrect revision and leave a usable explanation for the next person?
+- If a save or handoff is interrupted while another participant edits the
+  same file, what can each establish about the surviving version?
+  [Concurrent submissions](records/GRAPH-PARALLEL.md) and
+  [request recovery](records/REQUEST-RECOVERY.md) cover parts of this question.
+- Which findings carry over to other work? The [literature reproductions](records/LITERATURE-REPRO-EPISODE.md)
+  and [analysis cases](records/ANALYSIS-CONTINUITY.md) provide further examples.
+  Each project still needs its own domain checks.
 
 ### Research evaluation track
 
-The empirical research track (the M5 research evaluation pilot, bioscience research roadmap, benchmark runners and `B0`–`B3` multi-arm trial harness) lives in the dedicated sibling repository `../Rho-research`, paired with manuscripts in [Rho-paper](https://github.com/YuLab-SMU/Rho-paper). It begins with an internal capability comparison on two task families and uses the pilot review to decide whether the native workflow comparison is ready. The three evidence layers remain separate while this work moves from system observations toward researcher-use and scientific-quality evidence.
-
-### Now: can a person read the answer?
-
-The [2026-10-25 base-R run](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run) showed
-that a real Agent can answer an anchored question, change the analysis, run it and
-link the new results, and that the person's place and work survive a disconnection.
-It also showed that the screens do not present the answer. The change between the
-results has to be found by comparing two tables, and implementation facts stand
-where the question and its answer should be.
-
-The next run presents the same episode around the question: what was asked, what
-the Agent changed and what changed in the results, with tables, figure, code and
-provenance one step away. It is judged on its retained screens first, then by a
-person who did not build it.
-
-### Then, provisionally in this order
-
-1. **Can someone else do it?** A researcher who did not build Rho asks the question,
-   follows the Agent's work and says what changed, why, and what evidence would
-   change their mind (distinguishing checks passed from deeper understanding, and
-   catching unpreviewed or silently flawed outputs rather than rubber-stamping),
-   without help. Test in
-   [small, repeated rounds](https://www.nngroup.com/articles/why-you-only-need-to-test-with-5-users/):
-   a few people, fixes, then another round (tracked in `../Rho-research` `E5`).
-2. **Do failures stay understandable?** Run the episode with failures it has not yet
-   exercised: an outside edit to the script while the Agent edits it, a lost save
-   acknowledgement, a reply that never arrives and a result that arrives in part.
-3. **What carries over to real analysis?** Repeat with a DESeq2 project, several
-   results and its own domain checks. Presentation moves into shared owners only
-   where both episodes need it; the scientific method stays in the project and
-   plugins.
-4. **When should the Agent change the workspace?** Suggested and followed views,
-   protected views and the person's place, explored once an episode needs the Agent
-   to rearrange what the person sees.
-
-## Remaining product work
-
-Future changes should follow a concrete user need. Project Notebook would need a
-real content/structure owner and stable page identities before its interface can
-claim those capabilities; a frontend text field does not supply that owner. A
-conversation started in Rho has one: Rho holds its input and connects the selected
-Claude or Codex session, while sessions started elsewhere
-keep their own input.
-
-Rho ships through npm with a local WebUI. The [Mac preview](records/MAC-DESKTOP.md)
-also opens that application from Finder on Apple Silicon. Other desktop platforms
-and official installers remain open. The [release process](RELEASE.md#official-distribution)
-defines promotion and signing separately from scientific actions.
+`../Rho-research` owns controlled Agent trials, researcher studies and
+scientific evaluation. [Rho-paper](https://github.com/YuLab-SMU/Rho-paper)
+owns the paper and its claims. The application records what happened in each
+episode. A browser replay alone cannot establish comprehension or scientific
+validity.

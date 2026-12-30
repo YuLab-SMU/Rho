@@ -5,15 +5,18 @@ the goal, progress, resources, actions, results and open questions of a task so
 that a person or an Agent can enter, understand, change and continue the same
 work.
 
-The first release brings natural-language interaction, code/data/graphics and
-arranged views within one browser window into one workflow. It is distributed
-through npm and runs as a local service with a WebUI. People and Agents can join
-the same project state, inspect the same resources, make changes and leave
-explicit context for whoever continues the work.
+Open a project in the local WebUI, edit code, inspect a table or figure
+and leave a question linked to its source. A person or an Agent can continue
+from that point.
+
+[Documentation guide](docs/README.md) · [中文教程](docs/TUTORIAL.md) ·
+[Current status](docs/STATUS.md) · [Contributing](CONTRIBUTING.md)
 
 ## Quick start (5 steps, no Agent required)
 
-You do not need Claude Code, Codex, or any AI Agent to start using Rho on your own project folder.
+You can start without an Agent. If you have used Rho before, check the
+[backup and migration steps](#upgrading-an-existing-notebook) before opening
+an existing project.
 
 1. **Check Node.js** (22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x): `node -v`
 2. **Install Rho**:
@@ -27,7 +30,7 @@ You do not need Claude Code, Codex, or any AI Agent to start using Rho on your o
    - Windows PowerShell: `rho.cmd open C:\path\to\your\project`
 4. **Optional — enable live R Notebook cells** (skip if you only inspect files or use Python):
    - `Rscript -e "if (!requireNamespace('jsonlite', quietly = TRUE)) install.packages('jsonlite', repos = 'https://cloud.r-project.org')"`
-5. **Work in the browser page that opens** — edit R/Python scripts, inspect CSV tables, plots, and PDFs, compare table changes, and record findings in `project-notes.md`. Connect an external Agent later whenever you want (`rho --grant`).
+5. **Work in the browser page that opens** — edit R/Python scripts, inspect CSV tables, plots, and PDFs, compare table changes, and record findings in `project-notes.md`. [Connect an external Agent](docs/HEADLESS.md#connect-your-own-agent) when you need one.
 
 ## Upgrading an existing Notebook
 
@@ -83,44 +86,23 @@ cell to find out whether it ran.
 
 ## Architecture
 
-| Repository | Responsibility |
+| Owner | Responsibility |
 | --- | --- |
-| [Rho-core](https://github.com/YuLab-SMU/Rho-core) | Optional managed execution, retained execution facts, activity observation and resident Host |
-| [Rho-plugins](https://github.com/YuLab-SMU/Rho-plugins) | Reusable document/code, file/artifact, runtime/object, requirement, table, media/chart and Agent capabilities; optional reusable domain adapters |
-| Rho | Component selection and assembly, local service, workspace layout, shared interaction and presentation; native windows in a later client |
+| Rho | Application assembly, local service, workspace layout, shared interactions and desktop previews |
+| [Rho-core](https://github.com/YuLab-SMU/Rho-core) | Optional managed execution, retained requests, activity observation and the resident Host |
+| [Rho-plugins](https://github.com/YuLab-SMU/Rho-plugins) | Components for files, editors, tables, figures, runtime sessions, Agents and domain tools |
 
-Components may expose CLI, Skills, MCP and UI entries as their consumers require.
-They retain their implementation, conditions and results across headless and
-application use. Agents use native tools normally; Rho connects shared workspace capabilities and
-uses Core only for selected managed operations or activity observation.
-
-A specific analysis workflow is project code or an acceptance example, not a
-plugin. [Architecture](docs/ARCHITECTURE.md) and the
-[capability model](https://github.com/YuLab-SMU/Rho-plugins/blob/main/docs/PLUGIN-MODEL.md)
-define the reusable plugin boundary. Version 0.4 independently packages eight selected capabilities and keeps workflow
-actions and recipes outside those packages; an ordinary R project and the original analysis use the same declared
-execution, dependency, resource and selection contracts.
+Agents keep their native tools and permissions. The [execution bridge](docs/EXECUTION.md)
+covers optional managed runs and observation. [Architecture](docs/ARCHITECTURE.md)
+and the [plugin model](https://github.com/YuLab-SMU/Rho-plugins/blob/main/docs/PLUGIN-MODEL.md)
+describe how components share a workspace.
 
 ## Technology direction
 
-The first release is an npm launcher and local service with a React, TypeScript
-and Vite WebUI. The workspace lays out the owners' views in Rho's own tabs and
-splits, arranged by the Agent and the person through one conditional layout
-contract. Electron is reserved for a later desktop client that reuses the WebUI
-and component boundaries. Functional views use CodeMirror 6, AG Grid Community
-and ECharts.
-
-Install it with `npm install -g @rho-workspace/rho` on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x, start
-`rho`, and connect an external Agent with `rho --grant`
-([Install and start](docs/HEADLESS.md#install-and-start)). Projects,
-files, execution records and workspaces are available through the local WebUI.
-The Agent uses the same scoped capabilities; a browser request copied to an external
-Agent is explicitly a handoff.
-
-The frontend was reconstructed on 2026-10-25 after withdrawing the earlier design
-plans and visual rules. See [Frontend](docs/FRONTEND.md) for the current interface,
-[Status](docs/STATUS.md) for executed checks and limits, and the
-[documentation index](docs/README.md) for backend and release information.
+The npm package runs a local service and a React WebUI. People and Agents
+arrange views through the same layout contract. [Desktop previews](docs/records/DESKTOP-PLATFORMS.md)
+on macOS and Windows reuse that WebUI. See the [technology stack](docs/TECHSTACK.md)
+for the libraries and [release guide](docs/RELEASE.md) for delivery boundaries.
 
 ## Set up with an Agent
 
@@ -141,18 +123,21 @@ page at <https://yulab-smu.top/Rho/skills/rho/SKILL.md>.
 
 <https://yulab-smu.top/Rho/> runs the real interface on the shipped example project,
 replaying a recorded session without a backend, and gives the sentence above for an Agent.
-The documentation is published at <https://yulab-smu.top/Rho/docs/>. The site is
-generated from this repository's `docs/` directory, which stays the only source of
-truth: every page names the file it came from and links to it.
+The [documentation site](https://yulab-smu.top/Rho/docs/) publishes the
+[same task guide](docs/README.md) and reference pages as the repository.
+Edit the Markdown in `docs/`. The site assembles the reference pages and
+dated records from those sources.
 
 ```sh
-npm run docs:dev      # assemble and serve locally
-npm run docs:build    # assemble, then build the static site into site/.vitepress/dist
-npm run docs:check    # fail if a document in docs/ is neither published nor withheld
-npm run pages:build   # front page, demo and documentation into site/.pages (add -- --home for the front page alone)
-npm run pages:check   # walk the demo and the front page in a browser
-npm run pages:capture # record the demo again from this checkout's service (after npm run build)
+npm run docs:dev      # serve the docs locally
+npm run docs:build    # build site/.vitepress/dist
+npm run docs:check    # check pages, links, development scripts and assets
+npm run pages:build   # build the front page, demo and docs in site/.pages
+npm run pages:check   # walk the demo and front page in a browser
+npm run pages:capture # record the demo again after npm run build
 ```
+
+Use `npm run pages:build -- --home` for the front page alone.
 
 `@rho-workspace/rho` is published to npm. The registry entry for 0.5.2 carries no
 README, so its package page shows no description; from 0.5.3 the packer ships this README.

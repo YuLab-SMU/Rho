@@ -8,13 +8,10 @@ managed records keep the identity, continuity and honest facts described below.
 
 Rho reaches [Rho-core](https://github.com/YuLab-SMU/Rho-core) only through its
 documented public CLI. Core owns the managed execution contract and the resident
-Host. The first-release local Rho service invokes that CLI; the browser WebUI uses
-the service's scoped application operations. This document owns the application
-side of that boundary: request identity, the exit-code state machine, Host lifetime
-and bounded observation. [Headless backend](HEADLESS.md) selects versioned
-HTTP JSON and SSE for the application service; concrete authentication and library
-versions remain to be implemented under the
-[technology boundary](TECHSTACK.md#local-service-and-workspace).
+Host. The local service invokes that CLI. Browser and Agent clients use
+[scoped service operations](HEADLESS.md#public-contract-and-client) over
+authenticated HTTP, with SSE for observation. This guide covers request
+identity, CLI outcomes, Host lifetime and bounded reads.
 
 [Architecture](ARCHITECTURE.md) defines ownership; [Status](STATUS.md) records
 implementation; [Roadmap](ROADMAP.md) selects the flow that exercises it. The
@@ -61,17 +58,19 @@ The local Rho service owns the lifecycle of Hosts it starts. An existing Host
 retains its original owner. No browser tab, view, window or Agent session owns a
 Host, and none of their lifetimes is a reason to stop or restart it.
 
-- At service startup Rho uses the public CLI's `capability` command to
-  observe a Host at `state_dir/host.sock` and check its project. An existing Host
-  is reused without transferring lifecycle ownership. A second Host on the same
-  `state_dir` would fail at the storage lock, so Rho does not start one.
-- If no Host exists, an authorized service/project start can start
+- Before starting a Host for a managed run, the [bridge](../src/bridge.ts)
+  calls `capability` and checks the project and selected R executor. It reuses
+  a compatible Host under its existing owner. An incompatible Host blocks the run.
+- The project state stays under `.rho/`. On macOS and Linux the usual socket
+  is `.rho/host.sock`. When its path exceeds 103 or 107 UTF-8 bytes respectively,
+  Core can bind a shorter socket in a private runtime directory. Rho validates
+  `.rho/host.endpoint.json` against that project and can also locate the
+  deterministic short name. A [stale socket](../test/short-unix-socket.test.mjs)
+  blocks automatic startup pending inspection of the original requests.
+- If no Host exists, an authorized managed operation can start
   `rho-core serve --project ... --state-dir ...`, read the single `ready` JSON line
   and hold the child process. A browser observation or reconnect alone does not
   start a Host or recover a native session.
-- The state directory is `.rho/` inside the project, already listed in `.gitignore`.
-  One Host serves one project. An existing Host on a project is adopted, never
-  replaced.
 - On explicit service exit Rho sends SIGTERM only to a Host it started and reads
   that child's `shutdown` report. It releases observation of an existing
   Host without stopping it; stopping that Host requires existing authorization
@@ -91,8 +90,7 @@ Host, and none of their lifetimes is a reason to stop or restart it.
   console, which has no window. A Host takes Ctrl+Break as an end without its report,
   so Rho starts it with `RHO_CORE_STOP_FILE` and creates that file instead of sending
   SIGTERM. A Host serves one pipe instance at a time; a call that finds it busy is
-  not delivered (exit 3) and is tried up to five times
-  (see [Status](STATUS.md)).
+  not delivered (exit 3) and is tried up to five times in total.
 
 Reads are bounded observations. A read never starts or recovers a Host or a native
 session.

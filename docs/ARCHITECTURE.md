@@ -49,13 +49,14 @@ and model interaction. Each repository delivers and verifies its own boundary.
 The application is an npm-distributed local service and browser
 WebUI. The browser reaches scoped application operations through that service;
 it does not invoke Core or native tools directly. The service uses Core's public
-CLI for explicitly selected managed operations and Host activity. A missing Core
-binary does not block workspace startup or native Agent tools. The [Mac preview](records/MAC-DESKTOP.md) opens the same WebUI in sandboxed
-Electron windows. The CLI owns service startup and the service outlives the windows.
+CLI for explicitly selected managed operations and Host activity. A source
+checkout can open a workspace without Core. The [packaged launcher](HEADLESS.md#runtime-and-plugin-selection)
+verifies the selected Core before startup. The [Mac and Windows previews](records/DESKTOP-PLATFORMS.md)
+open the same WebUI in Electron windows. The service outlives the windows.
 
 ## Interaction model
 
-Four concepts connect components to the container. The finite 0.2 backend exposes
+Four concepts connect components to the container. The local service exposes
 their concrete [operation contracts](../protocol/index.json), HTTP/SSE service and
 client. Plugins supplies independently packaged headless owners. Rho selects a
 finite allowlisted package list, checks versions/service requirements and injects
@@ -98,7 +99,7 @@ a resident Core Host alone does not establish a live R session.
 | Window arrangement, active view and component availability | Rho |
 | Cursor, scrolling and rendering resources | Individual view as appropriate |
 | Agent session and model context | The Agent runtime owns model context; Rho retains session identity and bounded observations |
-| A session's input and conversation record | Whoever started the session: its own window, or Rho |
+| Conversation input | The client currently holding the session. Observing another client does not transfer input. |
 
 Multiple views of a document share one logical unsaved-buffer owner. Switching
 tabs or moving a view between splits preserves content and undo. Native windows
@@ -111,22 +112,18 @@ shared Documents buffer. Its cursor is an invalidation cursor, not a transaction
 or a common resource version. ACP and native transcript identities are not merged
 merely because their ID strings match.
 
-A session of the same Agent continues wherever it started (the user's decision of
-2026-11-07, replacing the 2026-10-25 rule that its starter held its input). Rho lists
-Claude Code and Codex sessions in the project folder from the Agents' own records,
-and Harness sessions from the dsh-rho observation. Continuing one loads that native
-session over ACP; Rho adds no session identity of its own. While another process
-holds the session (Claude Code's live-session registry, Codex's thread lock, a
-Harness turn in progress), Rho refuses to write into it and offers a copy (ACP fork)
-instead. A conversation started or
-continued in Rho has the Agent panel as its input, and outlives the panel, a
-reload and a service restart. A message whose outcome Rho did not observe stays
-unknown and is not sent again. Agent 0.4.11 owns the Claude and Codex ACP connections,
-permission requests and session loading; it retains each tool's bounded human title,
-ACP category and identifying input so the application can present the action without
-reading native output. Rho owns the durable message identity, transcript and local input. Rho MCP calls retain their project grant;
-Native tools retain their Agent's own permissions and OS authority. ACP session IDs are kept separately from unobserved native transcript IDs. Core is unchanged.
-Cancellation and recovery scope are summarized in [Status](STATUS.md).
+Rho can list sessions discovered in native project records and through
+adapters such as dsh-rho. For a supported continuation, the Agent plugin
+loads the existing session over ACP. While another process holds that session,
+Rho refuses to write into it. A fork, where available, creates a separate copy.
+
+The Agent panel holds input for a conversation started or continued in Rho.
+Rho retains the message identity and transcript across panel closure, reload
+and service restart. A missing outcome stays unknown. Reconnection sends no
+new message. The Agent plugin owns ACP connections, permission requests and
+session loading. MCP calls keep their project grant. Native tools keep the
+Agent's own permissions. See [session and draft recovery](FRONTEND.md#access-and-recovery).
+
 An external client can select the Agent plugin's stdio relay to expose a bounded
 session projection under its project. Rho reads that projection without acquiring
 the input, permissions or process lifetime. Existing sessions load in their original
@@ -197,9 +194,9 @@ principals. See [Security](../SECURITY.md).
 
 Rho bounds the resources it actually owns and names the exceeded-limit behavior.
 The headless owners expose the selected defaults and exceeded-limit behavior in
-[backend budgets](HEADLESS.md#budgets-verification-and-assembly). Browser drawing
-and rendering budgets still need their actual UI implementation; the application
-does not invent a global quota for the user's environment.
+[backend budgets](HEADLESS.md#budgets-verification-and-assembly). The following
+table describes which resource each control protects. Concrete limits belong to
+the implementation of each view, such as the [PDF reader](FRONTEND.md#notes-and-handoffs).
 
 | Protected resource | Configuration | Exceeded-limit behavior |
 | --- | --- | --- |

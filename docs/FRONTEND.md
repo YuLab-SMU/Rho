@@ -1,75 +1,56 @@
 # Browser application
 
-Updated 2026-12-17. The frontend was reset at the user's request. Previous frontend
-plans, visual specifications, Paper references and appearance rulers have been
-removed from the working repository. Git retains their history; they do not govern
-this implementation. This document describes the current application, not another
-prescriptive design system. How it changes next is decided by reviewing real runs
-([Development](DEVELOPMENT.md#stages)); the current
-[base-R review](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run) records what the
-screens do not yet show. Avoid unnecessary secondary labels and descriptions: let the
-layout do the explaining.
+Read the latest work in Overview, change it in Studio and trace a result
+in Graph. A person or an Agent can pick up the same project from a saved
+workspace, file version or question.
+
+- [Open a project](#projects-and-overview) or [connect an Agent](HEADLESS.md#connect-your-own-agent).
+- [Run a cell](#notebook-and-figures), [inspect a server session](#sessions-and-servers)
+  or [reopen a note](#notes-and-handoffs).
+- [Trace a finding](#work-graph), [recover a draft](#access-and-recovery)
+  or [start the development server](#from-source).
+
+The clip and frame below show earlier builds. For recent observations see
+the [Studio review](records/OZONE-REVIEW.md) and [reconnect exercise](records/EXTERNAL-CODEX-RECONNECT.md).
 
 ![The application during a short session](assets/demo.gif)
 
-The clip runs for about 30 seconds: the projects list, the answer board with its figure and
-table, a script and a table opened, and panes moved and resized while the work stays in place.
-It was recorded before the frame below; the places and the work are the same.
+The clip follows a project from the answer board to its script, tables and movable panes.
 
 ## The frame
 
-Every page of a project has the same three regions. The sidebar says where the person is and what
-is going on there: the projects, then the open project's tasks, then its files. The project's
-places are tabs above the work, which is one panel. One panel beside the work holds the Agent's
-conversation or the project's notes. Each can be switched with one click from any page, and
-switching never changes what is running.
+The project sidebar switches between projects, conversations, workspaces
+and files. The center shows the selected page. Use **Notes** or **Agent**
+to open the side panel without interrupting a running session.
 
 ![The frame: projects, tasks and files; the places as tabs; the work; the Agent](assets/frame-studio.jpg)
 
-- **Projects** lists the eight most recently opened projects by name, in the service's order, the
-  one on screen marked and a dot on each one whose Agent is answering (from one bounded
-  `conversation.list` per project every five seconds while the page is visible; the open project's
-  own record also says when it needs a choice). Choosing one returns to where it was left in this
-  tab; `+` and Rho open the projects list, where a project chosen opens on its Overview. A
-  project is a folder, and the cross on its row here or in the projects list takes it off Rho's
-  list and leaves the folder and its files as they are (`project.remove`), with Undo for fifteen
-  seconds (`project.restore`). While an Agent answers in it, or a session, terminal or command
-  of the person's runs in it, the service refuses with their counts and the page asks before
-  each is stopped. A project
-  whose folder is gone from disk is removed the same way, and `rho remove [FOLDER]` does it
-  from a shell.
-- **Agent** holds the project's Agents and their conversations in one place. The row opens the
-  Agents that work here and says when one is working or needs a choice; `+` starts a new
-  conversation, and is the one New while this list is on screen. Under it are the open project's
-  conversations, newest first (eight, then "All N", which opens every conversation with its
-  search, usage and trash), each one line: its Agent's mark, its title (from its section of the
-  project notes, else the Agent's title, else its first message) and how long ago it last moved,
-  or that it is working or needs a choice. Choosing one opens its Studio with its conversation in
-  the panel, whichever window its session began in. The conversation the panel shows is tinted,
-  on any page. The person's own workspaces follow, with New workspace.
-- **Sources** lists the project's files by kind, as described below.
-- At the foot, what the project is set up with: Plugins, Project settings, and the connection's
-  state with Connection & access.
-- **The tabs** include Overview, Studio, Graph and Skills. Review appears when open,
-  when records exist or when a saved result can be questioned. The Notebook, the
-  Terminal and the project's files are views of a
-  Studio workspace, beside each other, and have no tab or page of their own. The settings or another page
-  reached from the sidebar is named after the tabs while it shows. A bar without room keeps the icons and the name of
-  the place on screen. At the bar's end: what the Agent is doing while it works, then Notes and Agent,
-  which open the panel beside the work.
-- Below 768 CSS px the sidebar is a drawer that also lists the places, the bar names only where the
-  tab is, and the panel is a sheet over the page.
-- **Explicit URL addressing, Agent Visual Lens and Export capture**: read-only hash fragments accept `project`, `page`,
+- **Projects** shows work and pending choices. Removing a project from the
+  list leaves the folder intact. Rho checks for active work before removal.
+  See [removal and restore](HEADLESS.md#named-workspaces-and-selected-source-folders).
+- **Conversations** opens a session in Studio. A connected client can be
+  idle. [Studio activity](records/EXTERNAL-CODEX-RECONNECT.md#what-changed)
+  distinguishes a live connection from a running cell or an active note claim.
+- **Overview**, **Studio** and **Graph** are the main project tabs.
+  Notebook, Terminal and files can sit side by side in Studio.
+- Open **Settings & tools** for Skills, plugins and theme settings. On the
+  local machine, **MCP Servers** lists available client configurations.
+  [Configuration checks](records/ENGINEERING-REPAIRS.md#local-mcp-configuration)
+  cover editing and sync limits.
+
+### Addresses and capture
+
+- **Addresses.** Read-only hash fragments accept `project`, `page`,
   `workspace`, `conversation`, `panel` (`none|agent|notes`), `replayAt` (epoch ms), `chrome`
   (`full|stage`, hiding the sidebar and topbar for clean stage captures), plus read-only focus keys
   `view` (activates and scrolls to a `[data-rho-view-id]` Studio view without altering saved layouts),
   `note` (expands and scrolls to a sticky note anchor), and `lines` (scrolls an editor read-only to a line range).
-  While a local tab (`browser:local`) is visible, a debounced observer (`web/visual-lens.ts`, disabled in headless
+- **Agent Visual Lens.** While a local tab (`browser:local`) is visible, a debounced observer (`web/visual-lens.ts`, disabled in headless
   renderers via `window.__rhoVisualRenderer`) syncs its active address, viewport, theme and bounded DOM/Shadow-DOM/iframe
   visual tree (`<= 8 KiB`) into server memory via `visual.session.sync` so external Agents calling `rho_visual_read`,
   `visual.read`, or `rho visual tree|shot|live` can inspect what the person currently sees (or fall back honestly to
-  the warm headless renderer). On the local machine
-  (`browser:local` only; absent from `--pair` links and Agent grants), the topbar **Export** menu
+  the warm headless renderer).
+- **Export** is available to the local browser only. The topbar menu
   calls `capture.export` to save a 2× PNG snapshot, clean-stage PNG, or read-only conversation replay
   GIF/MP4 into an exclusive folder under `exports/captures/<exportId>/` beside a redacted
   `capture-manifest.json`, without starting R/Python sessions or Core Hosts. For deterministic
@@ -89,56 +70,51 @@ Project files, unsaved buffers and sessions are separate.
 
 ## Starting from the work
 
-A person needs to find a project, work on its contents, ask an Agent for help and
-inspect what happened. The application gives those actions direct places:
+### Projects and Overview
 
-- **Projects** lists and searches available projects, names the working folder each one
-  saves to (explicitly distinguishing legacy managed workspaces from real project folders
-  and attached source folders), opens folders, and creates a real folder-backed project
-  directly at a chosen empty/matching folder or as a new subfolder inside a chosen parent
-  location, with optional external source folders under a collapsed disclosure. It
-  opens as one list with one primary action, and with no projects it shows what can
-  be started instead of an empty page. A new service state also holds the study Rho
-  ships with: the application copies it into the projects folder once, under the name
-  it is listed with, and from then on it is an ordinary project the person reads,
-  edits, continues or removes.
-- **Overview** links to the most recently listed saved question and indicates whether
-  the latest Agent reply links versions. The answer board uses the Graph to show
-  the newest message that produced results. It shows the topic and answer, then the results by
-  role. The figure or table the answer names leads, with the other results beside and
-  below it. Then come the method (an outline of the script), the run that produced
-  them with its command and output, the message's other commands (which open in the
-  Console), the data it read and any report. A result or script the project notes
-  describe carries that description, and the session's choices follow the results:
-  what each is about and what was taken, with any other option the notes name, under
-  the choice or in the same sentence, in a well below with what it gives. Each result has Ask, and selecting a
-  passage of the answer offers Ask about this. Either one sends a question to the
-  same conversation with what it is about (the exact kept version for a file).
-  Questions that make no new results are listed under Asked since with their
-  answers, and the board stays on the answer they ask about; a header link names a
-  question being answered now. Use this answer (or Accept with note… to record an
-  optional basis separating Checks passed from Understood, an evidence rationale,
-  and what would change your mind) or Needs changes (with a note, also
-  sent to the Agent) records the person's word for the file versions that message
-  kept; before accepting, the board names kept files not shown or opened here,
-  and afterward it names results it does not cover and files changed since.
-  Earlier answers are chosen from a menu. Below the board come a count for each kind
-  of step (asked, read, edited, ran, changed on disk, answered), which is also the
-  legend and filter of the Graph's timeline below it, in at most three rows: each conversation
-  a named piece, with the person's own work and callers outside Rho among them. A project where only the person has
-  worked shows the same strip as What you did.
-  Without conversations, the results show as pictures, newest first: the newest at
-  twice the size, then two or five more, with the rest in Files. A side column draws
-  each workspace as its panes, opens the shared notes, and lists the files the
-  Agent's tools named, most used first, each with a bar for its tool calls. Its Work
-  progress shows Agent sessions started outside Rho and any choice waiting in a
-  session; conversations started in Rho answer on the board. Work in the Notebook is
-  work: a Notebook section names each session with cells (where it runs, its cells
-  and values) and the three newest cells by their purpose, each opening the Notebook
-  at that cell; a project with only Notebook cells is not shown as empty.
-  A project with no work recorded in Rho offers its existing Markdown and text
-  documents, up to five with shallower paths first. Browse files and Work with
-  Agent remain available even when a folder listing fails.
+**Open a project.** Search in Projects to see which folder each project
+writes to. The list distinguishes working folders, legacy managed workspaces
+and attached sources. Open an existing folder or create a project in an
+empty or matching folder, or in a new subfolder. Expand the source options
+to attach data from elsewhere. A fresh service copies the bundled example
+once. You can edit or remove it like any other project.
+
+**Find the answer.** Overview links to the latest saved question and says
+whether the latest reply links to file versions. The answer board shows
+the most recent message that produced results. It starts with the answer
+and the figure or table it named. Follow the script outline, the run and
+its output, the input data and any report. Other commands open in Console.
+Descriptions from project notes appear with the files they describe.
+The choices below the results show the decision and any recorded alternatives.
+
+**Ask a follow-up.** Choose **Ask** on a result or select text and choose
+**Ask about this**. The question goes to the same conversation with the
+passage or exact file version attached. Follow-ups that produce no new
+results stay under **Asked since**. The header links to a question still
+in progress. The menu opens earlier answers.
+
+**Record a decision.** Check which files the board has yet to show or open.
+**Use this answer** applies to the versions kept with that message.
+**Accept with note** lets you distinguish checks that passed from what
+you understood, give the evidence and name what would change your mind.
+**Needs changes** sends your note to the Agent. After a decision the board
+identifies uncovered results and files that changed later.
+
+**Look beyond the answer.** Counts of questions, reads, edits, runs, disk
+changes and answers filter the timeline. It includes conversations, your
+own work and activity outside Rho. The side column opens workspaces and
+shared notes, lists files by tool use and shows external Agent sessions
+and pending choices under **Work progress**. The Notebook section links
+to the three latest cells and names the sessions, locations and values.
+
+**Without a conversation**, Overview shows recent results first and
+the timeline as **What you did**. Notebook cells count as work on their
+own. If Rho has recorded no work, it offers up to five existing Markdown
+or text files, starting with the shallowest paths. **Browse files** and
+**Work with Agent** remain available if the folder listing fails.
+
+### Files and terminals
+
 - **Sources** counts the project's Data, Code, Results & figures and Notes from one
   bounded walk of its folders, by file name. A project that holds them also lists
   Workflows (`Makefile`, `Snakefile`, `.smk`, `.nf`, `.wdl`, `_targets.R`…), Reports (`.Rmd`,
@@ -149,24 +125,21 @@ inspect what happened. The application gives those actions direct places:
   is in one row, while the Graph and the board keep calling a file by what it is. Variables,
   between Code and Results, lists what the live R and Python sessions hold, by session, each
   name with its type, read again (at most once a second) as cells run.
-  A kind's row shows the kind in the person's workspace, as a view at the workspace's left edge:
-  its files in a list (by folder for what the work starts from, newest first for results and
-  reports, each with its size and when it last changed, a filter and Read again); for Files, an
-  explorer of the project's folders and the source folders it works in (a folder opens in place,
-  one level at a time; hidden files on request; a file found by name among the files the sidebar
-  counted, the first 200 shown); for Variables, the Variables view of the live sessions. These
-  share one pane as tabs, a fifth of the workspace wide when first placed, and widened again
-  when another view would squeeze it under 15%. A file chosen in a list, in the explorer or in
-  the sidebar opens as a view of the same workspace, so the list stays on screen beside it: a CSV
-  as a table, an image, a Markdown file in the Markdown reader (its to-dos tick in place; Edit
-  shows the editor with a formatting toolbar), an HTML file as its page (below), other text in
-  the editor, highlighted when Rho has its language, a registered result as its exact version. A
-  script opens right of the lists. The workspace is the person's own one on screen, else the one
-  they last used; a conversation's Studio is not written to. The chevron at a row's end lists
-  the kind in the sidebar instead, without changing the workspace: the top level first, then by
-  folder, at most 40 there. A tab that cannot arrange views (one opened from a link) keeps the
-  kind's page and a file's own page, with ← and → through the kind and Open in Studio.
-  `+` adds a source folder.
+- **Browse by kind.** Select a row to list files on the left of the workspace.
+  Inputs appear by folder, results and reports newest first. Filter the
+  list or choose **Read again** to refresh sizes and modification times.
+  The chevron shows up to 40 entries in the sidebar without changing the
+  workspace. Use `+` to attach a source folder.
+- **Find files.** Files opens project and source folders one level at a
+  time, with an option to show hidden files. Name search shows the first
+  200 matches among files the sidebar counted. Files, filtered lists and
+  Variables share a pane, initially a fifth of the workspace wide.
+- **Open a file.** The list stays visible beside the file. A CSV opens
+  as a table. Markdown opens in a reader with checkboxes and an **Edit**
+  button. HTML opens as a page and scripts in the editor. Registered
+  results open at the recorded version. Rho uses your current or last
+  workspace and leaves the conversation's Studio intact. In a tab opened
+  by link, use the arrows to browse the list or **Open in Studio**.
 - **Terminal** is a view of a Studio workspace, placed along its foot from a group's + or the
   command palette, with two forms chosen in its header. Terminal is the person's own login
   shell on a pseudo-terminal in the project folder, drawn with xterm.js: its prompt and colours,
@@ -182,9 +155,9 @@ inspect what happened. The application gives those actions direct places:
   the start of what it printed and reads all that is kept, and the full screen a program such as
   `less` left, when asked. Only the
   person at this machine draws one; a tab opened from a link shows Commands. It needs `python3`
-  on macOS or Linux; on Windows the view says so and offers Commands. Commands is the record
-  the Console page showed, also opened by the board's command count.
-  It runs the person's own single shell commands in the project folder. Newest
+  on macOS or Linux. On Windows the view offers Commands.
+- **Commands** opens from the board's command count. It runs individual
+  shell commands in the project folder. Newest
   first, it lists each message's commands under that message in the order they ran,
   with the person's commands and the commands typed in the terminals (In the terminal, each
   naming You or the Agent) between them, and Rho's managed runs at the end. Each
@@ -199,72 +172,68 @@ inspect what happened. The application gives those actions direct places:
   without clearing the prompt. The board's command count opens the Console
   at that message. Only the person at this machine can run or stop commands; an
   Agent may read them.
-- **Notebook** is a view of a Studio workspace, from a group's +, the command palette, Skills or
-  the Overview (offered while the Notebook plugin is selected). Each Notebook put on a workspace,
-  the first too,
-  is a notebook with R and Python sessions of its own: a value made in one is
-  not in another. A workspace can hold several:
-  once a page has one, a group's + offers New notebook (Notebook 2, 3, …, renamed from its tab's
-  menu). An Agent's cells run in the project's own sessions unless it names a notebook; they show
-  in its conversation's Studio and, from a cell's link, in a Project notebook view. A Notebook
-  saved before this without a notebook of its own stays the Project notebook.
-  A notebook split beside itself or shown on another page is the same notebook.
-  Starting or restoring a session in Sessions opens its notebook in the right
-  language. Open notebook returns to an active session. In Notebook or Console,
-  click the language and status at the top to choose a running session by
-  notebook, host and job ID. This opens its notebook without running a cell.
-  If Run would request another Slurm job for the same language on the same
-  server, a message above the prompt offers the existing session.
-  Each lists only its own cells. A script's line, a table to explore and an expression from a
-  value's view go to the notebook the person last worked in, and Variables, Plots and Data flow
-  show its sessions (at first the first Notebook drawn), with a choice of notebook in their
-  header when more than one has a session.
-  Sessions lists every notebook's sessions, by notebook. Cells read in the order
-  they ran, drawn as a notebook draws them:
-  the cell's count in the gutter beside the first line of its code (`[3]`, `[*]` while it
-  runs, red when it failed); above the code, who ran it (the Agent's name opens its
-  conversation) and its purpose, for an Agent's cell or a named one only; the code
-  highlighted; under it how long it took or how it ended, and when; then what it printed,
-  streamed while it runs, with messages, warnings and errors in their place and its plots.
-  In the local browser, **Ask Agent about this error** opens an editable question
-  below the conversation in the Agent panel. It adds the failed cell's identity,
-  code and diagnostic to the draft. Long excerpts show an omission marker. Check
-  the text before sending. The button also works for past errors in Console and
-  Notebook. **Ask Agent about this cell** covers unknown outcomes and cells that
-  did not run. Neither action runs the cell.
-  A cell names its language only in a notebook that holds cells of both. Long code and
-  output show their first lines. Where a session started or ended the list says so, and
-  that values from before an end are gone. A cell is edited where it stands: pressing its code,
-  or Edit over its corner, makes it a box to type in with the caret where it was pressed;
-  Shift+Enter (or ⌘/Ctrl+Enter) runs it there, Esc leaves it as it was, and code left
-  unchanged is a cell again once the keyboard leaves it. Run again, the other icon, runs it
-  there too. The run is a new cell in the same place (`kernel.run` with `replaces`), with
-  its own count; the runs it took the place of stay in the record and open under it from
-  "1 earlier run". The new cell stays at the foot, drawn as a cell, with a hint from what
-  the session holds; under the code R or Python, and Run. Both boxes are Rho's editor
-  (`codeBox`): the language's colours, matching and closing brackets, indentation, undo, and
-  the names the live session offers (`kernel.complete`) once a name is three letters long,
-  at once after `$`, `@`, `::`, a dot in Python or an open quote in a subscript, and on
-  Tab: its values, a table's columns, a call's arguments, files, installed packages. Esc
-  closes the list; in the new cell Esc then Tab moves on from the box. With no session to
-  ask, or one running a cell, the values it listed last are offered.
-  On the person's own page the Notebook is the cells and that line, and leaves the rest to
-  the other views of the sessions:
-  a plot of a live session is a picture in its cell, numbered as Plots counts it, that brings
-  it forward in the Plots view, which is put on the page when it has none; a value named under
-  a cell opens in its own view; and the session's state ("R 4.5.2 · idle"), in the view's own
-  bar beside the form switch, opens Sessions, with where the session runs next to it when the
-  project names a server. Interrupt stays at the new cell while a cell runs. A wide view
-  centers the cells; under 840 px where the session runs moves to the new cell, which is one
-  line there, and below 420 px the code takes its own line above R or Python and Run. Elsewhere (a conversation's
-  Studio, and the Notebook page of a tab that may not arrange one) the Notebook keeps the
-  sessions' state, variables and latest plots beside the cells, or folded into one line above
-  them in a view under 840 px. A conversation's Studio
-  has a Notebook view of the sessions its Agent ran cells in, with the person's cells
-  since the conversation began, cut at the moment shown; on the person's own pages it
-  shows the sessions whole. The view scrolls itself and stays at the newest cell while
-  the reader is there, also when it is shown again or resized. Only the reader's own
-  wheel, touch, keys or scroll bar take it off the end.
+
+### Notebook and figures
+
+**Choose a notebook.** With the plugin selected, open Notebook from a
+group's `+`, the command palette, Skills or Overview. Use **New notebook**
+for separate R and Python sessions. Rename a notebook from its tab menu.
+Splitting it or showing it on another page keeps the same sessions.
+An Agent uses the project sessions unless it names a notebook. Its cells
+appear in the conversation's Studio and link to the project notebook.
+Older views without their own notebook continue to use the project notebook.
+
+**Check the session before running code.** In Notebook or Console, click the
+language and status to choose a session by notebook, host and job ID.
+This opens the notebook without running a cell. Starting or restoring a
+session in Sessions opens the matching notebook and language. If Run would
+request another Slurm job for the same language on that server, a message
+above the prompt offers the existing one.
+
+Script lines, table exploration and expressions from a value view go to
+the last notebook you worked in. Variables, Plots and Data flow follow
+that notebook. Their headers let you switch when several have sessions.
+Sessions lists all notebooks and their sessions.
+
+**Run or change a cell.** Type R or Python at the bottom and choose **Run**.
+Click existing code or **Edit** to change it. Shift+Enter or ⌘/Ctrl+Enter
+runs the change. Esc leaves the original code intact. **Run again** repeats
+the code. Each replacement gets its own count and a link to earlier runs
+(`kernel.run` with `replaces`). Use **Interrupt** beside the prompt while a
+cell is running.
+
+The editor offers completion after three letters, after `$`, `@` or `::`,
+after a Python dot, or after an opening quote in a subscript. Tab requests
+suggestions and Esc closes the list. When the session is busy or unavailable
+the editor uses the last values it received.
+
+**Read the result.** Cells appear in execution order. The gutter shows
+`[*]` while a cell runs, then its number, in red if it failed. An Agent
+cell links to its conversation. Named cells show their purpose. Beneath
+the code, check the duration or outcome, streamed output, diagnostics and
+plots. Long code and output initially show their first lines. A session
+end marks the loss of its live values. Cells identify the language when
+the notebook uses both languages.
+
+**Investigate an error.** In the local browser, **Ask Agent about this
+error** opens an editable question with the cell identity, code and
+diagnostic. Long excerpts mark omissions. Check the draft before sending.
+This also works for earlier errors in Console and Notebook. For an unknown
+outcome or a cell that did not run, use **Ask Agent about this cell**.
+Neither action reruns the cell.
+
+**Inspect values and plots.** Select a plot in a cell to open it in Plots.
+Select a value to inspect it or the session status to open Sessions.
+In a conversation's Studio, the notebook shows the Agent's sessions and
+your cells since the conversation began, up to the replay position. Your
+own workspace shows the full sessions. Scroll away from the bottom to
+pause automatic scrolling.
+
+In a narrow view the run location moves next to the new cell below 840 px.
+Below 420 px the code gets its own line above the language and Run controls.
+A conversation's Studio and a read-only layout keep session details,
+variables and recent plots beside the cells, folded above them below 840 px.
+
 - **Figures.** An R plot built with ggplot2 (directly or by a package on it) is drawn in the
   cell and in the Plots view from its figure record. Pointing at a mark shows its row;
   click, Shift/⌘-click or drag selects, Esc clears, and the rows behind the selection are
@@ -298,6 +267,9 @@ inspect what happened. The application gives those actions direct places:
   beside the prompt switches language, as the one under the notebook form's new cell does. A click in the transcript puts the keyboard in the prompt. A Studio view
   saves its form with the page (`props.form`). A
   Notebook placed under a script by running one of its lines starts as a console.
+
+### Tables and scripts
+
 - **Text** in Files opens CSV, TSV and TAB files as read-only UTF-8 text.
   In a table header it reads the displayed resource version. Use Previous
   and Next to page through large files. Snapshot and read limits still apply.
@@ -324,6 +296,9 @@ inspect what happened. The application gives those actions direct places:
   is in the editor, saved or not. A page without the Notebook gets one under the script; one
   in another pane comes forward there, and the script keeps the keyboard. Lines run in the
   order they were sent.
+
+### Sessions and servers
+
 - **Sessions**, **Variables** and **Plots** are views of the live sessions of their own
   (`rho.sessions`, `rho.variables`, `rho.plots`), added from a group's +, an empty page or a
   link in another view of the sessions. Variables or Plots takes a column along the page's
@@ -338,20 +313,20 @@ inspect what happened. The application gives those actions direct places:
   is waiting with no live process, it shows Saved checkpoint with Restore, Start clean and Discard,
   and otherwise says how the session ended and where the next starts, with Start. Sessions that
   ended earlier are listed under them.
-  In **Servers → Edit**, choose **Slurm compute node** and enter the partition,
+- **Slurm.** In **Servers → Edit**, choose **Slurm compute node** and enter the partition,
   CPU count, memory in MiB and time in minutes. Each R or Python session
   requests its own job. The time limit includes idle time. **Save and check**
   tests the login host. **Start** requests a worker. If a direct session is
   still open, new cells are blocked. **Stop** can save eligible values from
   an idle session. **Restart on Slurm** starts clean after confirmation.
-  **Remaining** counts down locally. **Auto-save** shows when Rho will try
+- **Remaining** counts down locally. **Auto-save** shows when Rho will try
   to save, then the result. Keep Rho connected. The default window starts
   two minutes before expiry, or halfway through a shorter job if later.
   Running cells continue. Rho saves once the session is idle and updates the
   checkpoint if more cells finish in time. The next cell in the same notebook
   and language at the same place restores the active checkpoint. **Restore**
   starts with those values and **Start clean** skips them.
-  The Notebook server chooser opens over the workspace in both layouts.
+- **Run location.** The Notebook server chooser opens over the workspace.
   Press Escape to close it without changing the next session's location.
   For a remote session, **Run host** names the machine reported by the runner.
   **Sessions** samples once on display and again on **Refresh**. Direct process
@@ -359,7 +334,7 @@ inspect what happened. The application gives those actions direct places:
   Slurm lists the job, partition, assigned nodes, requested and allocated
   resources, time and step usage when available. Node CPU and memory allocation
   cover all jobs. A failed refresh leaves the previous sample and its time visible.
-  **Variables** is an environment pane of the session the
+- **Variables** is an environment pane of the session the
   newest cell ran in (or the one chosen): its state (opening Sessions), Save checkpoint when idle,
   Find, and a table of Data (two-dimensional values: a data frame's observations and variables, a
   matrix's dimensions), Values (the value at a glance as the session prints it, with its length)
@@ -369,7 +344,8 @@ inspect what happened. The application gives those actions direct places:
   Python, with Restore and Start clean. A name opens the value; its arrow unfolds a table's
   columns with their first values, or a list's parts, and the cell that made it and those
   that read it, each opening in the Notebook. Under 440 px the type is left to the value's
-  words. Plots shows the newest plot of the live sessions at the size of the view with the
+  words.
+- **Plots** shows the newest plot of the live sessions at the size of the view with the
   cell that drew it (Show the cell brings it forward in the Notebook), steps back through the
   24 newest (arrows, or the strip below), and brings a new one forward as it is drawn, or the
   one a cell's picture asked for. Plots of an ended session stay with their cells in the
@@ -444,7 +420,10 @@ inspect what happened. The application gives those actions direct places:
   shown, and when it is shown again; hidden behind another tab it reads nothing. While a cell
   runs, or after the value or its session is gone, the last reading stays, dimmed, with
   what it is and when it was read.
-- **Skills** (listed as a project place while the Skills plugin is selected) holds how work is
+
+### Skills and Agents
+
+- **Skills** in **Settings & tools** shows how work is
   done in the project: the methods the person chose, the conventions they keep and the traps
   its work ran into, as `SKILL.md` files in `.claude/skills/` that Claude Code loads by itself
   and other Agents read through Rho. The subtitle counts them and names the newest change.
@@ -468,7 +447,7 @@ inspect what happened. The application gives those actions direct places:
   page says what will appear and how, with two things to tell the Agent. Below 760 px of page
   one region shows at a time: the list, then a skill with All skills to go back. The Overview's
   side column shows the three newest changes, each opening its skill.
-- **Rho Skills** is the application-level catalog in the navigation footer beside Plugins.
+- **Rho Skills** is the application-level catalog.
   It lists Rho-owned operation Skills and the observed Server, Extension and Agent-local
   sources. Search and layer filters narrow the inventory. A detail keeps the owner, source,
   digest or version, mutability and read/write routes visible, then reads the body through
@@ -510,7 +489,10 @@ inspect what happened. The application gives those actions direct places:
   and session Studio through `agent.sessions.read`. File links in a native answer are
   reported results; current bytes are not labelled historical. A continued native session
   is listed once. Notebook cells join its timeline by exact cell IDs in their receipts,
-  not by assuming every call on one connection belongs to that conversation. See [Status](STATUS.md) for current Harness checks.
+  not by assuming every call on one connection belongs to that conversation. See [Harness](DEEPSEEK-HARNESS.md) for client checks.
+
+### Studio and replay
+
 - **Studio** shows how a conversation's work was done. The sidebar lists each
   recorded Agent session under Agent and then the person's own workspaces, marking the one
   shown; a conversation's Studio names its conversation in a bar above it.
@@ -530,107 +512,114 @@ inspect what happened. The application gives those actions direct places:
   panel or on the answer board. A file picked in a result stack opens with
   that conversation. Use **New workspace** for a blank layout.
 
-  **By time** shows conversation windows in order of first appearance.
-  The person's request and the Agent's own updates appear between windows.
-  Expand a selection to see what went with a message. A new conversation
-  started in an empty Studio follows the work automatically.
-  Each file keeps its place through edits. Commands and Notebook each appear once.
-  Click a window title to fold it or drag its lower corner to change its height.
-  Folded Commands and Notebook show up to two activities and counts by
-  outcome. A running step or a problem can stay visible through later successes.
-  The ring on the left turns while work is in progress or a file is opening.
-  A batch of similar files shares a window. Click the count to see the filenames
-  or use the arrows to switch files. Inspect an output jumps to that file, even in
-  a folded stack. Studio groups files with the same extension in the same
-  folder and pane. The count on a tab opens its list. Separate panes can
-  show different members side by side. In Replay, files are grouped within
-  each step.
+**By time** shows conversation windows in order of first appearance.
+The person's request and the Agent's own updates appear between windows.
+Expand a selection to see what went with a message. A new conversation
+started in an empty Studio follows the work automatically.
+Each file keeps its place through edits. Commands and Notebook each appear once.
+Click a window title to fold it or drag its lower corner to change its height.
+Folded Commands and Notebook show up to two activities and counts by
+outcome. A running step or a problem can stay visible through later successes.
+The ring on the left turns while work is in progress or a file is opening.
+A batch of similar files shares a window. Click the count to see the filenames
+or use the arrows to switch files. Inspect an output jumps to that file, even in
+a folded stack. Studio groups files with the same extension in the same
+folder and pane. The count on a tab opens its list. Separate panes can
+show different members side by side. In Replay, files are grouped within
+each step.
 
-  Ordinary workspaces also offer **By time** and **Studio**. They start
-  with the saved window order and append windows opened in this session.
-  The numbers are positions. Opening timestamps are unavailable. Switching
-  layouts keeps the editor and its undo history and leaves saved splits
-  intact. See [the browser check](records/VISUAL-REVIEW.md#opening-the-same-windows).
+Ordinary workspaces also offer **By time** and **Studio**. They start
+with the saved window order and append windows opened in this session.
+The numbers are positions. Opening timestamps are unavailable. Switching
+layouts keeps the editor and its undo history and leaves saved splits
+intact. See [the browser check](records/VISUAL-REVIEW.md#opening-the-same-windows).
 
-  A completed turn ending in text shows the full **Answer**. A leading
-  illustration can sit beside the next section when space allows. File links
-  use the last copy captured by the message time. When there is no such
-  copy, **Current file** identifies an existing project file. Only clicking
-  it requests its bytes. Files over the ordinary 8 MiB snapshot limit show
-  a copyable project path instead. Missing files stay unavailable.
+A completed turn ending in text shows the full **Answer**. A leading
+illustration can sit beside the next section when space allows. File links
+use the last copy captured by the message time. When there is no such
+copy, **Current file** identifies an existing project file. Only clicking
+it requests its bytes. Files over the ordinary 8 MiB snapshot limit show
+a copyable project path instead. Missing files stay unavailable.
 
-  In **Replay** with **By time**, each recorded message starts a new section.
-  Notebook cells, commands and files appear under the update they followed.
-  Open a cell to see its code. Output appears after the recorded finish.
-  Playback marks the next step before the first window appears. Pausing
-  leaves a still ring for work in progress at that moment. See the
-  [folded activity](records/VISUAL-REVIEW.md#folded-activity-in-studio) example.
-  **Previous use** shows the last use from an earlier section in place.
-  Escape returns to the current step. Scrolling in the stream pauses playback.
-  A file preview shows the last capture available by that step or says when
-  none was kept. Closing Replay restores the ordinary windows.
-  See the [recorded check](records/VISUAL-REVIEW.md#returning-to-the-notebook-in-replay).
+In **Replay** with **By time**, each recorded message starts a new section.
+Notebook cells, commands and files appear under the update they followed.
+Open a cell to see its code. Output appears after the recorded finish.
+Playback marks the next step before the first window appears. Pausing
+leaves a still ring for work in progress at that moment. See the
+[folded activity](records/VISUAL-REVIEW.md#folded-activity-in-studio) example.
+**Previous use** shows the last use from an earlier section in place.
+Escape returns to the current step. Scrolling in the stream pauses playback.
+A file preview shows the last capture available by that step or says when
+none was kept. Closing Replay restores the ordinary windows.
+See the [recorded check](records/VISUAL-REVIEW.md#returning-to-the-notebook-in-replay).
 
-  In a live document view, click a code line or select a passage in code or
-  Markdown and choose **Add note** beside it. The line label shows the target.
-  Formatted Markdown uses a unique match within the selected blocks when
-  possible and the source lines of those blocks otherwise. Read and Edit
-  share the same document and notes.
+### Notes and handoffs
 
-  On interactive charts, select marks and choose **Add note** or **Note on
-  selection**. **Stick note on area** lets you mark any part of the drawing.
-  In a static image or PDF, click or drag directly. Select a pin to reopen
-  the note. The header lists notes even when the original marks are missing.
+In a live document view, click a code line or select a passage in code or
+Markdown and choose **Add note** beside it. The line label shows the target.
+Formatted Markdown uses a unique match within the selected blocks when
+possible and the source lines of those blocks otherwise. Read and Edit
+share the same document and notes.
 
-  **Ask Agent** saves the note and requests a handoff. With an available
-  conversation in Rho, **Sent to Agent** means the conversation accepted
-  the message. **Read** and **Replied** require separate evidence. If the
-  card says **Prompt copied**, paste it into the Agent conversation.
-  **Requested** means Rho has a saved handoff request. You may see this
-  when reopening a card. If delivery is uncertain, check the conversation
-  before using **Nudge Agent** to send again from the same note.
-  See the [handoff check](records/VISUAL-REVIEW.md#sending-a-sticky-note).
+On interactive charts, select marks and choose **Add note** or **Note on
+selection**. **Stick note on area** lets you mark any part of the drawing.
+In a static image or PDF, click or drag directly. Select a pin to reopen
+the note. The header lists notes even when the original marks are missing.
 
-  The PDF reader displays one page at a time within the media byte budget.
-  It lowers the render scale beyond six million pixels per page
-  (`PdfPage.maxPixels`) or 8192 pixels along either edge. It reports a
-  read or render failure with a retry. Each page occupies an equal vertical
-  band of the resource's normalized region. A note on a different PDF version
-  stays in the list without assuming the page still matches.
-  See [the browser check](records/VISUAL-REVIEW.md#reading-an-answer-and-marking-its-files).
+**Ask Agent** saves a handoff request. Select an existing conversation,
+start one in Rho or copy the prompt for an external Agent. **Requested**
+means the request was recorded. **Sent to Agent** means a Rho conversation
+accepted it. **Read** and **Replied** require their own evidence.
 
-  **Tabs** uses one pane before the first saved arrangement. **Studio** groups the work by role,
-  with the inputs, script, Notebook and Commands beside figures, tables and reports.
-  Each role has a limit in these layouts (`studioLimits`). A stage under 1100 px
-  wide (`studioWidths`) or 700 px high uses rows for the split.
-  One line above a file says what it
-  holds and, when the work kept more than one version, which one shows, with earlier and later.
-  The parts of the work sit in a chip in the Studio bar, named by the Agent's own words
-  between steps or by what the steps did, with rounds of editing and running; time runs
-  down the stage's right edge beside the Agent panel, long pauses folded, with the cells and
-  commands its Agent and the person ran since it began. In Tabs and Studio,
-  a moment at one of them brings its view forward. Choosing a
-  moment there, a part, or another version replays it: the views, the commands, the
-  part and the conversation in the Agent panel all show the record as it stood then, to
-  the second, and a text file shows its version kept then, read only, or says that none was kept.
-  Arranging views from Tabs or Studio saves the layout as `conversation-<id>`.
-  Later files join their role's place and
-  files the person closed stay closed. Selecting a specific output outside
-  the saved panes opens it temporarily. A moment replayed still shows every view the work
-  had then, also those closed. With every view closed, Lay out the work again lays them out
-  by role once more, and each group's + lists the work's closed views to open one there.
-  Studio opens on the work going on now, else the
-  Studio last open, else the newest conversation's. The person's workspace is shared with
-  the Agent. Sending a message keeps an occupied workspace in place. An empty
-  workspace or a conversation's Studio follows the conversation receiving the
-  message. On the Overview the board follows the turn. Pressing the topbar's
-  Agent chip in Studio opens the running conversation's Studio.
-  The tab of an open file the Agent last
-  named says Reading, Edited, Ran…, and the topbar names the Agent's newest action on
-  every project page. Files open from the board, the Graph and Sources.
-  Eight views render at once: those on screen, then the most recently shown, then the
-  rest in layout order. A hidden view past that unmounts and mounts again from its
-  owner when shown, keeping its buffer and undo but not its scroll or selection.
+**Stick & copy** and **Copy for Codex** put text on the clipboard. Paste it
+into the intended client. If copying fails, keep the draft and retry.
+If delivery is uncertain, inspect the original conversation before sending
+again. See the [clipboard exercise](records/EXTERNAL-CODEX-RECONNECT.md#handoff-during-editing)
+and [earlier handoff](records/VISUAL-REVIEW.md#sending-a-sticky-note).
+
+The PDF reader displays one page at a time within the media byte budget.
+It lowers the render scale beyond six million pixels per page
+(`PdfPage.maxPixels`) or 8192 pixels along either edge. It reports a
+read or render failure with a retry. Each page occupies an equal vertical
+band of the resource's normalized region. A note on a different PDF version
+stays in the list without assuming the page still matches.
+See [the browser check](records/VISUAL-REVIEW.md#reading-an-answer-and-marking-its-files).
+
+### Saved layouts and replay
+
+**Tabs** uses one pane before the first saved arrangement. **Studio** groups the work by role,
+with the inputs, script, Notebook and Commands beside figures, tables and reports.
+Each role has a limit in these layouts (`studioLimits`). A stage under 1100 px
+wide (`studioWidths`) or 700 px high uses rows for the split.
+One line above a file says what it
+holds and, when the work kept more than one version, which one shows, with earlier and later.
+The parts of the work sit in a chip in the Studio bar, named by the Agent's own words
+between steps or by what the steps did, with rounds of editing and running; time runs
+down the stage's right edge beside the Agent panel, long pauses folded, with the cells and
+commands its Agent and the person ran since it began. In Tabs and Studio,
+a moment at one of them brings its view forward. Choosing a
+moment there, a part, or another version replays it: the views, the commands, the
+part and the conversation in the Agent panel all show the record as it stood then, to
+the second, and a text file shows its version kept then, read only, or says that none was kept.
+Arranging views from Tabs or Studio saves the layout as `conversation-<id>`.
+Later files join their role's place and
+files the person closed stay closed. Selecting a specific output outside
+the saved panes opens it temporarily. A moment replayed still shows every view the work
+had then, also those closed. With every view closed, Lay out the work again lays them out
+by role once more, and each group's + lists the work's closed views to open one there.
+Studio opens on the work going on now, else the
+Studio last open, else the newest conversation's. The person's workspace is shared with
+the Agent. Sending a message keeps an occupied workspace in place. An empty
+workspace or a conversation's Studio follows the conversation receiving the
+message. On the Overview the board follows the turn. Pressing the topbar's
+Agent chip in Studio opens the running conversation's Studio.
+The tab of an open file the Agent last
+named says Reading, Edited, Ran…, and the topbar names the Agent's newest action on
+every project page. Files open from the board, the Graph and Sources.
+Eight views render at once: those on screen, then the most recently shown, then the
+rest in layout order. A hidden view past that unmounts and mounts again from its
+owner when shown, keeping its buffer and undo but not its scroll or selection.
+
 - **Review** can also be opened with Review results in the command palette when
   questions are available. Before the first result, Browse files leads to Studio
   when the connection can capture results there. Review brings a frozen question,
@@ -651,89 +640,47 @@ inspect what happened. The application gives those actions direct places:
   Graph. Reloading an explicit project page returns to that page. Review remembers
   its chosen record within the tab. Evidence export
   previews that record and its retained references before writing a static offline reader.
-- **Graph** opens Findings for recorded lines with findings or choices. A direct
-  result link or following live work opens Activity map. Findings presents the
-  question, reported statements and pending items in the notes. The
-  [handoff replay](records/READING-A-HANDOFF.md) shows why the trace to a note
-  is separate from other captures at the same path.
-  - The reader compares the two most recent distinct dated versions of a named
-    JSON file. It shows changes to common top-level string, number and boolean
-    fields. Numbers appearing in the note affect display order only. The board
-    text budget of 256 KiB per file bounds parsing. Truncated or invalid input
-    leaves the individual versions available without a computed difference.
-  - A simple literal such as `method=revised` can trigger a column check.
-    To bound browser reads, `maxPaths` limits it to four named CSV or TSV paths
-    with two captures per path. The Tables plugin accepts complete UTF-8 captures
-    within 1 MiB and 100,000 records each. Skipped files are disclosed. A count
-    says how many rows match the text. It cannot validate the method.
-  - Trace on map focuses the selected statement. The map opens down to each
-    recorded step ([levels](records/GRAPH-LAYERS-EPISODE.md)), reading the same server-owned
-  projection that Agents query through `graph.read` and `rho_graph_read`. On the local
-  machine (`browser:local`), both the Graph page and the Overview `WorkStrip` load from
-  one homogeneous `project.graph.read` request refreshed on SSE snapshot cursors (falling
-  back to per-conversation reads only on narrowed `--pair` links that omit
-  `project.graph.read`). Closed, the project is its lines of
-  work in the order they began, joined by 3-gate complete-linkage clustering (concurrent
-  2.5 s write disambiguation, primary-write overlap with utility-file guards, and
-  business-context similarity): a section of the notes with its conversations, or work
-  the notes do not cover. A card carries the question, the newest figure
-  and counts, and an arrow says that one line builds on files another made.
-  Conversations that changed no file stand below. A line that several conversations
-  worked on lists them on its card, and open it groups each conversation into its own
-  collapsible `Talk` row (`t:<convId>`) above that conversation's messages; a conversation
-  chosen there or in the timeline shows its messages and the files it changed. Past eight
-  lines of work the closed cards are names and counts, so that all of them read at once.
-  An open line reads left to right: the files it used, the work, the files the work
-  made, and what the notes conclude from them. The work opens in place, a multi-session
-  line into its `Talk` rows, a message into its activities (looking around, cells, a
-  script written and run in rounds, the notes, the answer) and an activity into its steps.
-  A line to a file says whether the Agent reported it, a command or Tree-Sitter script AST
-  statically named it, or a runtime I/O hook or disk change was observed, and it is drawn
-  on the deepest open node that stands for the step it was recorded on. Nothing is left out
-  for size: what is drawn is what is open, and Close all returns to the lines.
-  Commands typed in a terminal are steps too: an
-  Agent's within the message it was answering, the rest under Typed in the terminal by whoever
-  entered them, which is not a message and is not answered; a file is a command's when it
-  changed while that command ran (or marked `concurrent_changed` without causal merge when
-  two sessions run concurrently).
-  Choosing a finding or choice lights the files it rests on and the work behind them,
-  names how many recorded steps that is, and offers the step that wrote it, anchored
-  through a dual-hash `mdast` birth ledger (`anchorHash` + W3C `TextQuoteSelector` line
-  resolution and `substantiveSig`) and naming the exact later step (`changedByStep`) when
-  an underlying file has changed since the statement was written. Choosing a file shows the version
-  kept, its reviews, what happened to it step by step and what is concluded from it;
-  opening the current file is a separate action. A step shows its command, output,
-  ending and the files as kept after it. A choice shows the option in use beside the
-  others; Use this instead drafts a message the person edits and sends. Search covers
-  every level and opens what it finds. Arrow keys open and close a node and move along
-  its column.
-  The timeline below draws time where work happened
-  ([many conversations](records/GRAPH-LAYERS-EPISODE.md#many-conversations)). A conversation is
-  a named piece from its first message to its last, and pieces that do not overlap share
-  a row, so sixteen conversations held over five days are four rows and all in sight.
-  A message is a band and its steps are columns stacked by kind (read, edited, ran,
-  changed on disk, versions kept), taller where more happened, with a dot under a column
-  that holds a failed, refused or unknown step. What the plugins record joins it: each
-  plugin may name a read of who did what and when (Notebook cells, Console commands),
-  and each event goes to the piece of whoever did it: You, or the conversation whose
-  Agent did it, wherever that conversation was started. An Agent the person connected
-  from its own window (Claude Code in a terminal, WorkBuddy) has a piece under its name
-  for what no session's record names; the `rho` command and callers whose access is gone
-  have the two left. Every stretch of time is wide enough for its steps before the rest
-  is shared by duration, pauses fold to a short gap, and the axis names each day. The
-  timeline zooms and scrolls; hovering names the conversation, the message and the steps
-  under the pointer; a message or a conversation's name chosen there is chosen in the
-  graph, and what is chosen in the graph is marked there. The legend counts and filters
-  the steps, and the work replays at 1×, 2× or 4× from the axis; replay hides what came
-  later than its cursor.
-  While the Agent works the Graph stays and follows it: its line and message open and
-  its flag sits on the node that stands for the step it is on. A step waiting for the
-  person's choice turns amber and is answered there. The map of the whole shows while
-  the person moves the view; the key to the lines opens from a button.
-  While a message runs, each file it writes is read once it rests: its facts (a table's
-  rows and columns, an image's size, a script's lines and functions) show at once, then
-  a sentence from the model the conversation's Agent uses, marked with that model and
-  the version it read. The notes' words replace both when the Agent writes them.
+
+### Work Graph
+
+Open **Graph** to see the connections Rho recorded between work, files
+and findings. Search for a file name, error text or phrase from a note.
+Select a result to inspect its source. **Findings** shows recorded claims
+and choices when present. A number can match its table even if the wrong
+rows went into the calculation. [Trace the source](records/RUN-EVIDENCE.md#reading-the-evidence)
+before relying on a match.
+
+The map suggests a view from the available records. You can switch views
+without changing the underlying work.
+
+| View | Use it to |
+| --- | --- |
+| Flow | Follow connections between inputs, scripts, results and claims. |
+| Branches | Compare a line of work with its exploratory files. |
+| Clusters | Find groups of related work and the files they share. |
+| Arcs | Compare activity across sessions and inspect conflicting writes or a handoff. |
+| Orbit | Inspect the links up to two steps upstream and downstream of a selected item. |
+
+Select a finding to compare the cited file version with the current file.
+An exact match confirms only the values checked. A partial scan can leave
+other rows unchecked. See the [claim review](records/FINDING-CHECKS.md)
+and [handoff replay](records/READING-A-HANDOFF.md).
+
+A reference in a script, an observed change on disk and a recorded write
+have different meanings. In the [parallel handoff](records/GRAPH-PARALLEL.md),
+five observations came from four writes. A blocked handoff can have no
+conversation turn. Inspect the conflict or refusal before deciding who
+should continue.
+
+Use the timeline to inspect earlier activity. Replay changes what is shown
+without running the work again. **Agent Lens** shows the context available
+to the Agent. The [backend guide](HEADLESS.md#read-the-work-graph) covers
+the equivalent project reads and their limits. The [earlier graph](records/GRAPH-LAYERS-EPISODE.md)
+and [map revisions](records/GRAPH-MAP-NOTES.md) document the previous layouts.
+
+
+### Workspace layout
+
 - **Workspaces** hold real owner views in tabs and splits, which the person arranges by
   hand. The shown tab has a close button; any tab closes with a middle click, Delete or
   its menu, and a close names what it closed with Undo while the layout is as it left
@@ -775,6 +722,9 @@ inspect what happened. The application gives those actions direct places:
   down to room for the shown tab's name and every other tab's icon (168 px for one tab, 44 px
   more for each other); below that the controls take a row of their own, and a control that
   comes with a selection can then move the view.
+
+### The Agent panel
+
 - **The Agent panel** opens beside any page from the Agent button at the end of the
   tabs' bar, from a conversation in the sidebar, or from Continue on the Agent page. Its one header is the
   conversation's title and Close; New conversation joins them while the sidebar's Agent list, which
@@ -849,18 +799,14 @@ last description to its result, and the last lines it printed, opened at their e
 the panel row and the Graph's run card and details (`commandEnd`, `stepDuration` in
 `src/conversation-presentation.ts`). A leading `rtk` output wrapper is left out of the
 command's name; the row's details keep what ran.
-`src/work-graph.ts` builds the Graph from `conversation.read` records (a finished
-message keeps the project files that changed on disk while it ran) and the folder walk
-(`project.entries` gives each file's `modifiedAt`): questions, file versions and runs with their
-reported, named and observed edges (`ranFiles` tells a script a command ran from one it only
-looked at). `src/work-layers.ts` builds the levels on it without a DOM: the workspace, lines of
-work, messages, activities and steps (`buildWorkLayers`), the touches between work and files,
-the statements of the notes with the step that wrote each, and the reads over them
-(`trajectory`, `links`, `shownAs`, `lineFiles`, `flows`, `support`). `src/layers-layout.ts` places
-what is open (`layoutLayers`; `sizes.roomy` is the count of lines past which closed cards are
-brief). `web/work-turns.ts` reads every session for the Graph, `turnLimits.sessionsAtOnce` at a
-time and each in pages of `turnLimits.pageTurns` messages. `web/graph.tsx` draws the levels and
-the inspector; `web/timeline.tsx` draws the timeline, also the Overview's `WorkStrip`, as
+
+### Graph and session views
+
+[WorkLayersService](../src/graph/service.ts) supplies both `project.graph.read`
+for the [browser](../web/use-graph-projection.ts) and `graph.read` for scoped
+queries. The [graph model](../src/graph/grammar.ts) identifies nodes and
+relationships. [Graph](../web/graph.tsx) renders the selected layout and
+inspector. `web/timeline.tsx` draws the timeline and Overview's `WorkStrip` as
 `src/timeline-layout.ts` places it without a DOM (`layoutTimeline`, `timelineSizes`). `web/timeline-events.ts` reads each plugin's `timeline` read named in
 the catalog, and `src/timeline-events.ts` places its events in lanes by principal. `src/answer-board.ts` derives the Overview's answer board from
 the same graph: `answerBoard` gives each file and command of a message a role,
@@ -870,10 +816,10 @@ about, and `src/asking.ts` writes and reads back what a question was asked about
 `web/console.tsx` draws the Console from the same graph, with the person's command line and
 records from the Console plugin's `./ui` (`useCommands`, `useCommandLine`, `CommandLine`,
 `CommandRecord`); the Agent's commands and the managed runs stay Rho's.
-The live sessions' views come from the Kernel plugin's `./ui` (Rho-plugins, Notebook 0.4.0):
-the Notebook, Variables, Plots, Data flow, Servers and a value's view (`rho.notebook`,
-`rho.variables`, `rho.plots`, `rho.flow`, `rho.servers`, `rho.object` at version 1), registered
-in `web/ui-entries.json` and drawn through the registry like the other plugin views.
+
+The Kernel plugin supplies Notebook, Sessions, Variables, Plots, Data flow,
+Servers and individual value views. The [view registry](../web/ui-entries.json)
+lists their component IDs, versions and required operations.
 `web/entries/kernel.tsx` hands them the page's services from `web/shell/workspace-views.ts`:
 opening a value or a server's file as a view, code waiting for the Notebook's line, saving the
 Notebook's form with the page, which views the page has, and a conversation's share of the
@@ -978,6 +924,8 @@ split or move. The original view and its selection retain their own version;
 reload restores the saved arrangement. No unrelated preview is saved with it.
 The [base-R episode](records/BASE-R-EPISODE.md) exercises this path with a real Agent reply.
 
+### Access and recovery
+
 Opening the service URL on this machine is the access: the tab starts as the local
 person, so there is no link to redeem, no session credential in tab storage and no
 first screen asking for one. A deliberately narrower link (`rho --pair`, one folder
@@ -1005,7 +953,7 @@ it, the box is disabled with where it is open and a link to continue a copy; Rho
 reloads a session whose record changed after its own last message.
 
 The palette and responsive dialogs use native dialog focus containment and Escape.
-Typography, color and layout are implemented in the three CSS files under `web/`.
+Typography, color and layout are implemented in stylesheets under `web/`.
 These are current implementation values, not an accepted design system; they change
 when a reviewed result calls for it. The shared CSS variable interface lets owner
 views use the application's colors.
@@ -1038,7 +986,6 @@ layout checks (`390x844`–`1440x900`) in headless Chrome without substituting f
 service contracts. For multi-session live Agent trials and controlled ablations, use the
 dedicated sibling research repository `../Rho-research` (`npm run trial:agent`).
 
-Only executed checks in [Status](STATUS.md) are current evidence. Native physical
-IME behavior and human usability require their own evidence; functional browser
-checks show that paths work, not that screens can be read without observation
-(see the [base-R review](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run)).
+See the [check guide](DEVELOPMENT.md#checks) for scope and
+[Status](STATUS.md) for results and open work. Physical IME behavior and
+independent use require direct observation.

@@ -28,8 +28,7 @@ const MONTHS = [
   'December',
 ];
 
-// Records are a dated log. Grouping by month keeps a 36-entry list readable and
-// says when each record was written without opening it.
+// Group the historical records by month so readers can see their dates.
 function recordGroups() {
   const groups = new Map<string, { text: string; link: string }[]>();
   for (const item of sections.records ?? []) {
@@ -54,7 +53,7 @@ export default defineConfig({
   srcDir: 'content',
   lang: 'en-US',
   title: 'Rho',
-  description: 'An agent-native scientific workbench for R.',
+  description: 'A local workspace where people and Agents can pick up the same project.',
   cleanUrls: true,
   lastUpdated: false,
   appearance: false,
@@ -63,13 +62,13 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}rho.svg` }],
     ['meta', { name: 'theme-color', content: '#1e6b52' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'Rho — an agent-native scientific workbench for R' }],
+    ['meta', { property: 'og:title', content: 'Rho — a shared workspace for people and Agents' }],
     [
       'meta',
       {
         property: 'og:description',
         content:
-          'A person and an external Agent work on the same R project: the same files, the same runs, the same results, and a record of what happened.',
+          'Follow a question back to the files and runs behind it, make a change and leave a record for whoever continues next.',
       },
     ],
     // Social cards need an absolute URL, not a path the build prefixes.
@@ -90,6 +89,7 @@ export default defineConfig({
     sidebar: {
       '/start/': [{ text: 'Get started', items: [
         { text: 'Install and open a project', link: '/start/' },
+        { text: 'Documentation guide', link: '/reference/guide' },
         { text: 'DeepSeek Harness plugin', link: '/reference/deepseek-harness' },
       ] }],
       '/concepts/': [sidebarGroup('concepts', 'Concepts', false)],

@@ -1,21 +1,20 @@
 # Rho local backend
 
-Rho selects nine independent capability packages: annotations plus documents, files, R,
-requirements, tables, media, charts and Agent. Shared contracts contain generic envelopes/service ports and ordinary-file
-primitives. Each resource/requirement/script schema belongs to its provider
-through a pure `./contract` entry; contracts has no format registry, capability
-state or catalog. Rho retains its selected schema snapshot and checks provider
-parity without importing absent implementations. The reusable backend exposes `/api/v2` to calling clients and the project-scoped
-stdio MCP adapter. Its sole registered execution action is `r.execute`: an
-explicit project script, requirements, arguments and output declarations.
-Agents normally use their native tools under existing permissions. Select managed
-execution only for a concrete need for continuity or a retained application run.
-`r.execute` accepts user-written R; the R action catalog does not restrict methods.
-Activity observation remains independent of managed execution.
-Analysis recipes and scientific checkers are external consumers, excluded from
-the application and Plugins npm packages. The browser consumes the same public capabilities.
-The public contract lists each owner’s HTTP operations; earlier extraction and split acceptance records remain in Git history. Current browser behavior
-is documented in [Frontend](FRONTEND.md).
+Rho serves project operations to the browser, command line and external
+Agents through a local service. Clients share the same operation contracts
+and each caller keeps its own permissions.
+
+- [Install and start](#install-and-start), [open a folder](#open-a-folder)
+  or [connect an Agent](#connect-your-own-agent).
+- [Read the work graph](#read-the-work-graph), [write a file conditionally](#conditional-file-writes)
+  or [use a live Notebook](#live-r-and-python-sessions-notebook).
+- [Call the HTTP API](#public-contract-and-client), [submit a managed R script](#execute-an-explicit-project)
+  or [check limits and package the application](#budgets-verification-and-assembly).
+
+Agents normally use native tools. Choose managed execution when a script
+needs a retained request or execution continuity. Activity observation is
+independent of that choice. See [Execution](EXECUTION.md) for request
+identity and [Frontend](FRONTEND.md) for the browser.
 
 ## Headless collaboration extension
 
@@ -26,42 +25,55 @@ feedback, explicit replies, context delivery facts, DOM-free snapshot/event
 coordination and explicit format-3 archives. These are additive capabilities of
 the single served contract. Workspace exports older than format 3 reject
 collaboration state they cannot represent.
-The new `annotations` owner requires Documents and optionally Tables for entities.
+The `annotations` owner requires Documents and optionally Tables for entities.
 Service `--plugins` remains a finite allowlist; project configuration cannot expand
 it. Missing browser renderers do not disable the headless protocol.
 
 ## Install and start
 
-The selected baseline is macOS arm64, Node 22.22.3 (engine range
-`^22.22.3 || ^24.15.0 || ^26.0.0`; the suite and the installed check also passed on Node 24.22.2 and
-26.13.0), npm 10.9.8, Python 3 with `fcntl`, and Rscript 4.5.2. Windows x64
-was checked with Node 22.23.4 and Rscript 4.5.1; its writer lock needs no Python, and
-there `rho.cmd` starts Rho, and Ctrl+Break on its console or `rho --stop` stops it in order.
-From 0.5.36, `@rho-workspace/rho` bundles Plugins and selects an exact Core package through
-npm optional dependencies. Keep them enabled with `--include=optional`. CI installs the matching
-Core on macOS arm64, Linux x64 and arm64, and Windows x64.
-R and any project-selected packages are external prerequisites, and so are the Agent
-clients: conversations drive the person's installed Claude Code or Codex.
-The service, documents, declared files and saved resource readers work without R.
-An unavailable Rscript returns an unknown dependency probe and prevents managed R execution.
-Other platforms are unverified.
+Use Node.js `^22.22.3 || ^24.15.0 || ^26.0.0` with npm. The
+[package manifest](../package.json) records the supported versions.
+The npm package bundles Plugins and selects a platform Core through optional
+dependencies. Keep them enabled with `--include=optional`. The targets are
+macOS arm64, Linux x64 and arm64, and Windows x64. On Windows use `rho.cmd`.
+
+The service can open documents, files and saved results without R or an
+Agent client. Install the interpreter and packages needed for the work you
+run. Missing Rscript leaves the dependency probe unknown and blocks managed
+R execution. For an older project, see [backup and migration](../README.md#upgrading-an-existing-notebook)
+before opening it.
 
 ```sh
 npm install -g @rho-workspace/rho
-rho install
-rho start --profile default
+rho open /path/to/project
 ```
 
-`rho install` creates platform directories and records an installation manifest. `rho start` creates selected project and state directories and records the profile, PID, port and lock owner.
+Run `rho` without arguments to try the bundled example. For a persistent
+profile, `rho install` creates platform directories and an installation
+manifest. `rho start --profile default` records the profile, process ID,
+port and lock owner.
 
-`rho paths` prints effective configuration, state, runtime, cache, log, project, host and manifest paths. `rho paths --project [FOLDER] [--state-dir DIR] [--json]` reads a project's canonical path map cold (working `root`, `kind: "folder" | "managed-workspace"`, attached external `@<sourceId>` `sources` with live disk status, configured kernel `remotePlaces`, and addressing conventions; matches either the project root or an attached external source folder without starting any service or kernel). `rho upgrade --check [--force] [--json]` checks installed vs latest npm release (6-hour local cache under `<cache>/update-check.json`, offline-safe, disabled by `RHO_NO_UPDATE_CHECK=1`), detects install mode (`global-npm`, `local-prefix`, `source-checkout`), and inspects stale running services and outdated Agent-local Rho Skill copies; `rho upgrade --apply [--restart]` installs `@rho-workspace/rho@latest`, refreshes Agent-local Skills, and optionally reloads stale services via `rho restart --if-stale`. `rho doctor [--check-update] --json` reports permissions, legacy roots, profiles, runtime notes, host registrations, temporary usage, update freshness and package identity. `rho doctor --repair` applies repairs with recorded ownership.
+### Paths, updates and diagnostics
+
+- `rho paths` lists the effective directories. `rho paths --project [FOLDER] --json`
+  reads the working root, attached source folders and remote places without
+  starting a service or kernel.
+- `rho upgrade --check` compares the installation with the registry and
+  reports stale services and Skill copies. Results are cached for six hours.
+  Use `--force` to refresh or `RHO_NO_UPDATE_CHECK=1` to disable the check.
+- `rho upgrade --apply` installs the latest release and refreshes local
+  Skills. Adding `--restart` also restarts stale services.
+- `rho doctor --json` reports permissions, paths, runtimes, registrations and
+  package identity. `--check-update` adds the update check.
+  `rho doctor --repair` applies repairs with recorded ownership.
 
 `rho doctor --bundle FILE` writes a redacted diagnostic package. `rho service install NAME` writes a platform-native LaunchAgent, systemd user unit or Windows task descriptor under the Rho service directory. Add `--apply` to register it with that platform's manager; `rho service uninstall NAME --apply` removes the registration. Descriptor generation is safe to inspect in a disposable HOME.
 
 `rho migrate --dry-run` inventories legacy roots. `rho migrate --apply` copies recognized service state into the platform state directory, verifies copied digests and records an operation journal. `rho migrate --rollback OPERATION_ID` removes only unchanged imported entries and leaves changed entries for review. `rho uninstall --dry-run` lists package, shims, staging directories, host entries and Rho-owned data. `rho uninstall` completes package and shim cleanup and can resume a failed operation with `--resume OPERATION_ID`. `rho uninstall --purge` also removes Rho-owned state, cache, runtime and logs after the operation has been reviewed; its journal and receipt remain in the application data directory.
 
-A person who has no folders to name runs the package with no arguments instead (from
-0.5.4; 0.5.3 prints its usage and exits 2):
+### Service startup and shutdown
+
+To try the package without a global installation, run
 
 ```sh
 npx @rho-workspace/rho
@@ -125,6 +137,8 @@ record with `kind`, `owner`, `mutable`, `source`, native `access` routes, the ta
 `dir` and copied `files`. The Agent's own loader reads that directory. `rho --version`
 prints the version.
 
+### Open a folder
+
 `rho open [FOLDER]` (the current folder without it) uses the running Rho that already has the
 folder as a project, else the one for `--state-dir` (the platform state directory), which it starts with
 `--background` on the platform project root and any start flags given when nothing runs there.
@@ -137,13 +151,15 @@ alone (`selectedProjects`, as a folder chosen in the system dialog), kept across
 or an Agent still names folders inside its root. An earlier Rho refuses the full path, and the
 command says how to proceed.
 
-`rho tool index|resolve|call|read|graph_read|visual_read [INPUT | -] --as NAME [--project FOLDER] [--out FILE]` serves an Agent whose
+`rho tool index|resolve|call|read|graph_read|visual_read|kernel_run [INPUT | -] --as NAME [--project FOLDER] [--out FILE]` serves an Agent whose
 client cannot load the MCP server in the current session. It grants the project to session NAME
 as `rho connect` does (the same NAME keeps the same credential), starts `rho --mcp` on that grant
 for one call, and prints the tool's JSON reply (writing any multimodal image block to `--out FILE` when supplied), exiting 1 on an error reply. `rho tool list`
 prints the granted tools' input schemas. Work done this way is the Agent session's, as over MCP.
 
 `rho visual tree|shot|live|doctor [PROJECT_FOLDER]` exposes the read-only Agent Visual Lens directly from a shell: `tree` and `live` inspect the person's active synced browser tab visual tree (`< 20 ms`, zero Chromium launch when a live tab is open) or fall back to the server's idle-evicting warm headless renderer (`120 s` TTL); `shot --out FILE` writes a bounded WebP/PNG screenshot (`<= 1.5 MiB`) alongside the visual tree; `doctor` reports Chromium availability and active resource budgets.
+
+### Runtime and plugin selection
 
 `--port`, `--rscript`, `--core`, `--plugins` and `--limits` are explicit
 operator selections; `RHO_RSCRIPT`, `RHO_CORE_BINARY` and `RHO_PYTHON` select
@@ -168,21 +184,24 @@ An explicitly selected missing binary or invalid bundled artifact still fails
 startup; no alternate executable silently replaces it. Execution acceptance needs
 an explicit Core selection. General project diagnosis does not treat absent R as
 a broken workspace; diagnosis for the managed `run-r` intent does.
-Core uses the canonical project path plus `/.rho/host.sock`; macOS permits at
-most 103 UTF-8 bytes. A longer path fails before Host startup. A Windows Host serves a
-named pipe instead, with no such limit.
 
-`--plugins documents,files` selects only those owners; `--plugins ""` selects
-none. The default selects all nine. The allowlisted package identities and exact
-0.4.0 versions are checked before wiring their typed service ports. Files is required by R object reads and resource resolution; Requirements is
-required only by the `r.execute` action. Buffer execution also requires Documents.
+For long project paths on Unix, Core can use a short socket in a private
+runtime directory. Windows uses a named pipe. See [Host lifetime](EXECUTION.md#host-lifetime)
+for endpoint discovery and recovery.
+
+`--plugins documents,files` selects those two built-in owners.
+`--plugins ""` selects none. By default Rho selects all entries in the
+[plugin loader](../src/plugins.ts). It checks the selected package versions
+before connecting their services. Files is required for R object reads and
+resource resolution. The `r.execute` action needs Requirements.
+Buffer execution also requires Documents.
 Files is required by Tables/Media; Tables by Charts. Agent
 context requests need only the sources they actually use. Missing/incompatible
 packages and missing required services report `unavailable`; nothing is installed
 implicitly. `capability.list` returns selected package availability and only the
 available owners' actions/entries. `unavailableActions` names missing action
 providers. Selecting only Files/R retains `r-objects` and object reads without
-Requirements, Documents or an R installation; managed R execution stays unavailable. Wire API 2.0 and action/view 0.2.0 remain stable.
+Requirements, Documents or an R installation; managed R execution stays unavailable.
 
 Owner removal preserves retained request identities, bytes, drafts/undo and layout
 references. Existing accepted intent delivery returns its original record;
@@ -242,8 +261,7 @@ Agent and tells the Agent the rest in its reply:
 It returns the prompt and the command, without credential contents. Reading or
 copying starts no Agent, grants no access and edits no client configuration. The
 Agent uses its own supported configuration mechanism and writes its own entry; the
-ready entries only spare it the search. Historical connection trial records in Git history
-records the actual clients checked and the limits.
+ready entries only spare it the search. See the [external Codex trial](records/EXTERNAL-CODEX-RECONNECT.md) for a checked connection.
 
 The running service's operator connection also grants one project to a named Agent
 directly, which setup prompts gave before `rho connect`:
@@ -259,19 +277,17 @@ available for a folder relative to `--root`; select exactly one form. Choose a
 stable session name for each Agent and reuse it on retry. Without `--session`, the
 legacy default is `claude-code`.
 
-The JSON reply supplies `mcp.name`, `mcp.command` and `mcp.args` for the Agent to
-register in its own client. `rho --mcp FILE` serves that project grant on stdio with
-`rho_index`, `rho_resolve`, `rho_call` and `rho_read`, plus direct read-only
-`rho_graph_read` (flat 8-parameter progressive disclosure over `overview`, `node`,
-`support` and `search`, returning both a tree topology and `structuredContent`, with
-`RHO_WIRE_SCHEMA=strict` nullable-required normalization when needed) and SEP-2640
-`skills/list` & `skills/get` (`rho.work-graph`) whenever the grant authorizes
-`graph.read`. Cold shell callers and `SessionStart` hooks can also run
-`rho graph digest [--project FOLDER] [--hook-json]` (≤ 350-token `<rho_work_state_digest>`)
-or `rho graph read [--project FOLDER] [--mode ...] [--json]`, which read the project's
-derived `.rho/cache/work-graph.sqlite` WAL cache and on-disk records without waking any
-service, Core Host or kernel process. Connection files are credentials;
-keep their contents out of prompts and projects. The reply also holds ready entries
+Register `mcp.name`, `mcp.command` and `mcp.args` from the reply in the
+Agent client. `rho --mcp FILE` serves that project grant over stdio.
+Keep connection files private and out of prompts and projects.
+
+The general tools are `rho_index`, `rho_resolve`, `rho_call` and `rho_read`.
+Depending on the grant, `rho_graph_read` reads the graph, `rho_visual_read`
+inspects the browser and `rho_kernel_run` executes a Notebook cell. Check the
+client's tool list for availability. Use `skills/list` and `skills/get` for
+the [operation Skills](SKILLS-MAP.md).
+
+The reply also holds ready entries
 for the clients whose own mechanism has been used with Rho: `claude` and `codex`
 (their `mcp add` commands), `opencode` (the project's `.opencode/opencode.json` and
 the entry to merge) and `dsh` (the DeepSeek Harness profile patch and the entry to
@@ -291,7 +307,9 @@ available. They use those clients' own `mcp add` commands (Claude Code in the pr
 folder, Codex in user configuration). They are no longer the page's setup workflow.
 A stopped service is reported with exit 1; an unknown CLI option exits 2 with usage.
 
-Agent 0.4.11 provides persistent Claude and Codex ACP entries and retains each
+### Agent sessions over ACP
+
+The Agent plugin provides persistent Claude and Codex ACP entries and retains each
 tool step's human title, ACP category and one identifying input (command, file path,
 pattern or query; bounded). Since 0.4.17 a command also keeps its exit code and the last
 20 lines it printed (at most 2 KiB), and Rho records when each step started. Since 0.4.23
@@ -300,7 +318,7 @@ Code's Bash description; one line of at most 200 characters) when it gave them. 
 output is not kept, and a message that is full gives up a command's output first. The Agent panel
 selects a backend for a new conversation; existing records retain their choice.
 `--claude PATH` / `RHO_CLAUDE` selects the native CLI; its existing provider/model
-configuration is used. The four Rho MCP tools retain a project grant, while native
+configuration is used. Rho MCP tools retain a project grant, while native
 tools follow the selected Agent's own permission policy. A native permission request displays
 only its offered choices to this machine's browser. It adds no Rho approval to an
 already authorized operation. `--agent-backend claude-cli` / `RHO_AGENT_BACKEND`
@@ -420,10 +438,38 @@ directory is performed. Callers must choose explicit sources and inputs. The exi
 macOS socket-path bound still applies to an actual execution. Native folder selection is
 platform-specific; source references do not expand scope.
 
+## Read the work graph
+
+Use `rho_graph_read` through MCP or call `graph.read` with the project grant.
+Start with the overview, then ask for one node, the support behind a claim or
+a search result. In the CLI, run these commands from a registered project.
+Replace the example path with a file in that project.
+
+```sh
+rho graph digest .
+rho graph read . --mode support --path results/monthly_ozone.csv --json
+rho graph coordination .
+rho graph topology .
+rho graph impact . --path results/monthly_ozone.csv
+```
+
+The digest summarizes current work. Support identifies retained evidence.
+Coordination shows recorded writes, conflicts and handoffs. Topology describes
+the graph structure. Impact follows links around the selected item. A link
+can reflect a static reference or a disk observation. Check the
+[original records](records/RUN-EVIDENCE.md#reading-the-evidence) before
+attributing an output to a particular run.
+
+These CLI reads do not start a service, Core Host or kernel. The
+[local graph cache](../src/graph/sqlite-store.ts) is disposable. Project
+records and the claim ledger preserve evidence separately.
+
 ## Public contract and client
 
-`RhoClient` is a Node caller: it uses filesystem-backed connection/intent files.
-It has no generated method-specific types. Its event method returns a raw stream.
+The Node [`RhoClient`](../src/client.ts) reads a connection file and can
+retain an operation on disk before submission. Its `call` method uses
+[generated input and output types](../src/contracts/contract.generated.ts)
+for each operation. Its `events` method returns a raw stream.
 The separate `@rho-workspace/rho/observation` transport entry provides DOM-free
 HTTP/SSE parsing and snapshot-first reconnect reconciliation without Node files. Browser consumers should use the versioned HTTP/SSE boundary.
 
@@ -438,8 +484,11 @@ Documents, resources, compositions and event cursors have independent versions.
 
 ```js
 import { RhoClient } from '@rho-workspace/rho';
-const rho = await RhoClient.fromFile('/absolute/service-state/connection.json');
-const project = await rho.call('project.create', { name: 'my-project' });
+const file = '/absolute/service-state/connection.json';
+const rho = await RhoClient.fromFile(file);
+const project = await rho.call('project.create', {
+  name: 'my-project'
+});
 const check = await rho.call('requirements.check', {
   projectId: project.id, requirements: []
 });
@@ -447,36 +496,40 @@ const check = await rho.call('requirements.check', {
 
 | Operations | Contract |
 | --- | --- |
-| `project.open/create/list`, `capability.list` | Scoped projects and versioned action/component catalog. Reads do not start a Host. |
-| `requirements.check/prepare` | Explicit unique package declarations: `{package,source:"cran"\|"bioconductor",minimumVersion?}`. Base-R probe, environment/timestamp and present/missing/unknown facts. Explicit preparation installs missing packages into the project library and rechecks. |
-| `action.submit/lookup/observe/retry/cancel/list/output` | Original durable caller intent, Core identity, delivery/native facts and bounded logs. Any principal of the project reads a run by `operationId` (lookup, observe, output, `artifact.check`); a missing, guessed or other project's ID gets one `not_found`. Only the submitter retries. The submitter cancels, and so may a browser tab whose access includes the project; `cancellation.requestedBy` names who asked. `repairOf` names the failed or unknown run a new submission repairs. While no Host answers, a read reports `execution: "unknown"` and leaves the stored facts unchanged. |
-| `document.open/read/edit/undo/save` | One shared UTF-8 buffer, UTF-16 offsets, conditional transactions, authors, undo, snapshots and disk conditions. |
-| `resource.register/list/read`, `artifact.check` | Declared existing or produced bytes, independent digests, provenance, partial availability and byte-inventory checks. |
-| `data.page/plot/compare`, `selection.set` | Explicit table types/null encodings, string entity keys/namespaces, numeric chart fields and two-input keyed joins. |
+| `project.open`, `project.create`, `project.list`, `capability.list` | Scoped projects and versioned action/component catalog. Reads do not start a Host. |
+| `requirements.check`, `requirements.prepare` | Declare each `package` once with a `source` of `cran` or `bioconductor` and an optional `minimumVersion`. The probe reports the environment, time and present, missing or unknown status. Explicit preparation installs missing packages into the project library and rechecks. |
+| `action.submit`, `action.lookup`, `action.observe`, `action.retry`, `action.cancel`, `action.list`, `action.output` | Original durable caller intent, Core identity, delivery/native facts and bounded logs. Any principal of the project reads a run by `operationId` (lookup, observe, output, `artifact.check`); a missing, guessed or other project's ID gets one `not_found`. Only the submitter retries. The submitter cancels, and so may a browser tab whose access includes the project; `cancellation.requestedBy` names who asked. `repairOf` names the failed or unknown run a new submission repairs. While no Host answers, a read reports `execution: "unknown"` and leaves the stored facts unchanged. |
+| `document.open`, `document.read`, `document.edit`, `document.undo`, `document.save` | One shared UTF-8 buffer, UTF-16 offsets, conditional transactions, authors, undo, snapshots and disk conditions. |
+| `resource.register`, `resource.list`, `resource.read`, `artifact.check` | Declared existing or produced bytes, independent digests, provenance, partial availability and byte-inventory checks. |
+| `data.page`, `data.plot`, `data.compare`, `selection.set` | Explicit table types/null encodings, string entity keys/namespaces, numeric chart fields and two-input keyed joins. |
 | `media.describe`, `object.read` | Original media reference and declared dimensions/pages; bounded exported JSON object snapshots. Neither starts R or decodes an interactive view. |
-| `context.create/read` | Exact buffer/version/range, declared selected entities, a media rectangle with page and pixels/points, or one run (`run: {operationId}`): its state, exit, stop, the last 8 KiB of retained stderr with its byte offset and Core's truncation flag, the script reference, args and declared files. |
-| `session.grant`, `binding.open/close/list/activity` | Operator-selected method grant, external binding metadata and bounded tool receipts. Agent grants include the read-only `project.entries` and no other `project.*` method. |
+| `context.create`, `context.read` | Exact buffer/version/range, declared selected entities, a media rectangle with page and pixels/points, or one run (`run: {operationId}`): its state, exit, stop, the last 8 KiB of retained stderr with its byte offset and Core's truncation flag, the script reference, args and declared files. |
+| `session.grant`, `binding.open`, `binding.close`, `binding.list`, `binding.activity` | Operator-selected methods, external binding metadata and bounded tool receipts. The [project rules](../src/operations/rules/project.ts) allow `project.entries` and `project.paths` in the default Agent grant. Check the actual grant before calling either. |
 | `session.connect` | The person at this machine only: grants Claude Code or Codex access to one project and runs that Agent's own `mcp add` (`claude mcp add -s local` in the project folder, `codex mcp add`) with the project-scoped connection. A grant that still reaches this service is kept; a new one the Agent refuses is removed. Each CLI call: 20 s and 8 KiB of output, then stopped with what it printed. |
-| `conversation.start/send/stop/read/permission` | Only the browser on this machine. Original message identities, retained text/tool steps and one selected Agent session. New conversations use the selected Claude or Codex ACP connection; `continue: {session, copy}` instead loads a session listed by `agent.sessions.list` under its own native ID, or forks it, and is refused while another process holds that session. Cancel is confirmed by the original prompt response; lost transport keeps an unknown outcome. Reads and reconnect never replay a prompt. Native permission choices are scoped to the original pending request. Limits are in `conversationLimits` and `--limits`. |
-| `agent.sessions.list/read` | Only the browser on this machine; excluded from Agent grants. Claude Code and Codex sessions in the project folder read from their own records, and observed Harness conversations, each with where it started, whether another window holds it now and its resume command. Reading starts no Agent and is bounded (`nativeSessionLimits` in the Agent plugin). |
-| `composition.put/read/apply/undo`, `view.close` | Registered entry/version, props and binding checks; `apply`/`undo` are conditional tree transactions with receipts ([Collaboration](COLLABORATION.md#composition-and-selection)). Uninstalled UI is explicitly unavailable. `rho.action` (version `1`, no bindings) is Rho's own form for one proposed action: props `{title, action, actionVersion, operationId, input, repairOf?}`, and the action must be registered at that version. |
-| `workspace.save/export/restore` | Drafts/undo, bytes/provenance, selections and composition intent; native execution is not replayed. |
+| `conversation.start`, `conversation.send`, `conversation.stop`, `conversation.read`, `conversation.permission` | Only the browser on this machine. Original message identities, retained text/tool steps and one selected Agent session. New conversations use the selected Claude or Codex ACP connection; `continue: {session, copy}` instead loads a session listed by `agent.sessions.list` under its own native ID, or forks it, and is refused while another process holds that session. Cancel is confirmed by the original prompt response; lost transport keeps an unknown outcome. Reads and reconnect never replay a prompt. Native permission choices are scoped to the original pending request. Limits are in `conversationLimits` and `--limits`. |
+| `agent.sessions.list`, `agent.sessions.read` | Only the browser on this machine; excluded from Agent grants. Claude Code and Codex sessions in the project folder read from their own records, and observed Harness conversations, each with where it started, whether another window holds it now and its resume command. Reading starts no Agent and is bounded (`nativeSessionLimits` in the Agent plugin). |
+| `composition.put`, `composition.read`, `composition.apply`, `composition.undo`, `view.close` | Registered entry/version, props and binding checks; `apply`/`undo` are conditional tree transactions with receipts ([Collaboration](COLLABORATION.md#composition-and-selection)). Uninstalled UI is explicitly unavailable. `rho.action` (version `1`, no bindings) is Rho's own form for one proposed action: props `{title, action, actionVersion, operationId, input, repairOf?}`, and the action must be registered at that version. |
+| `workspace.save`, `workspace.export`, `workspace.restore` | Drafts/undo, bytes/provenance, selections and composition intent; native execution is not replayed. |
 | `action.export` | One run as ordinary files in a new project folder (default `exports/<operationId>`): `script/` holds the code that ran, from the run's own record; `outputs/` holds each declared file as the run left it; `provenance.json` and `PROVENANCE.md` give the run, script digest, arguments, inputs, each file's SHA-256 and whether it matches the inventory the run wrote. A declared file that was not written, or no longer matches that inventory, is named and left out, and the export says `partial`. When the script has unsaved changes the call must say `unsaved: "include"` (written as `<name>.unsaved.<ext>`, marked as never run) or `"leave"`. Runs nothing; never writes into an existing folder. |
 | `observation.snapshot`, `GET /api/v2/events` | Current facts and finite event cursors. Gaps require a new snapshot. `activity` holds the recorded calls of Agents granted on the project (method, time, outcome, refusal kind, recorded ids; no inputs), and each recorded call emits `activity.changed`, including reads and requests the schema refused. `agents` lists the Agent sessions with access (label, granted methods, expiry, latest recorded call); no token. `conversations` lists the conversations started in Rho, for the browser on this machine only. `project.runs` adds `stop` (`requested`, `signalled`, `stopped`, `finished-first`, `unconfirmed`, with who asked and Core's exit) and `repairOf`. |
 
 ## Execute an explicit project
 
-Retain the exact input and identity before delivery. A saved script uses
+This example assumes the project already contains `analysis.R`. Retain
+the exact input and identity before delivery. A saved script uses
 `{kind:"disk",path,digest}`; an unsaved script uses the exact buffer version.
 
 ```js
 const document = await rho.call('document.open', {
   projectId: project.id, path: 'analysis.R'
 });
-const intent = await rho.retainOperation('/absolute/caller/intent.json', {
+const intentFile = '/absolute/caller/intent.json';
+const intent = await rho.retainOperation(intentFile, {
   projectId: project.id, action: 'r.execute', actionVersion: '0.2.0',
   input: {
-    script: { kind: 'buffer', documentId: document.id, version: document.version },
+    script: {
+      kind: 'buffer', documentId: document.id, version: document.version
+    },
     args: [], requirements: [], artifacts: [], completion: null
   }
 });
@@ -536,18 +589,30 @@ units and bounds. Rendering, raster decoding, zoom and accessibility are UI work
 An object is an explicit JSON `exported-snapshot` with classes/provenance.
 Batch Rscript supplies no live R variables or R-memory recovery.
 
-Registered UI contracts include `rho.editor`, `rho.table`,
-`rho.scatter`, `rho.media` and `rho.object`, version 0.2.0. Availability is
-reported by the selected owner entry; `rho.object` currently has no browser renderer.
-The owner
-validates props and resource roles; scatter requires explicit numeric `x`/`y`
-and an entity key. Rho persists the chosen bindings and layout intent.
+Selected owners declare the available views and validate their properties
+and resource roles. Scatter plots require explicit numeric `x` and `y`
+fields and an entity key. Rho persists the chosen bindings and layout.
+[Live values](FRONTEND.md#sessions-and-servers) use the Kernel plugin.
 
 Document edits reject stale versions, surrogate splits and invalid Unicode.
 Human and Agent share content and undo. Save checks the expected buffer version
 and actual base disk digest immediately before replacement; this is not a
 filesystem CAS against outside writers. A kernel writer lease protects each
 project. Acknowledgement follows fsync, rename and directory fsync.
+
+### Conditional file writes
+
+For direct file changes, read the current digest with `rho file stat PATH --json`.
+Supply the digest you actually inspected to `rho file write PATH --expect-digest SHA256 --from FILE`.
+Use `none` to require a new file. `any` removes the digest precondition.
+The [CLI](../src/file-cli.ts) also accepts `--stdin` or `--content TEXT`.
+
+Exit 3 reports a conflict, such as a stale digest, an existing file, an
+observed unsaved buffer or a lock timeout. Inspect the receipt and current
+version before deciding how to reconcile the change. Retain the original
+`--change-id` when retrying the same request. The [concurrency tests](../test/concurrent-file-cas.test.mjs)
+exercise cooperating writers. An unrelated editor can bypass that lock.
+Use the document operations above to change an open buffer and preserve undo.
 
 ## External Agent and compatibility
 
@@ -594,6 +659,8 @@ Artifact inventories allow 128 files. Native execution retains Core's own
 budgets and OS authority; these limits do not constrain R memory or provide
 an OS sandbox. Closing observers/views does not cancel tasks.
 
+### Build and package
+
 ```sh
 # npm ci in Rho-plugins first, then Rho
 npm run build
@@ -602,10 +669,12 @@ RHO_CORE_BINARY=/absolute/rho-core npm run acceptance -- \
   /absolute/trial /absolute/explicit-project
 RHO_CORE_BINARY=/absolute/rho-core npm run recovery
 npm run pack:local -- --core darwin-arm64=/absolute/mac/rho-core \
-  --core linux-x64=/absolute/linux-x64/rho-core --core linux-arm64=/absolute/linux-arm64/rho-core \
+  --core linux-x64=/absolute/linux-x64/rho-core \
+  --core linux-arm64=/absolute/linux-arm64/rho-core \
   --core win32-x64=/absolute/win32-x64/rho-core.exe \
   --core-source /absolute/Rho-core --plugins /absolute/Rho-plugins
-node scripts/ci/ci-install-check.mjs /absolute/candidate-dir /absolute/ordinary-project
+node scripts/ci/ci-install-check.mjs \
+  /absolute/candidate-dir /absolute/ordinary-project
 ```
 
 The same packaged acceptance runner reads an explicit project specification and
@@ -661,8 +730,313 @@ unpacks the Agent adapters' optional platform clients (Codex 462 MiB, the Claude
 SDK 284 MiB), which the package leaves out. In one run that took 14.5 of its 15
 minutes ([#112](https://github.com/YuLab-SMU/Rho/issues/112)).
 
+## Retained review evidence
 
-## Native artifact intake (phase 1)
+`resource.capture` copies a project file into Files' independent immutable store;
+`resource.register` retains its existing semantics. A Documents snapshot records
+its confirmed buffer version/dirty state separately from disk. `annotation.decide`
+is browser-person-only and records accepted, needs-changes (reason required) or a
+withdrawal/correction against an exact Agent reply and result refs. Agent grants do
+not include this operation. New results never inherit decisions. `data.compare`
+accepts `fields: [{leftField,rightField}, ...]` while preserving old single-field
+requests; stable keys, namespaces and an explicit mapping remain required.
+
+`conversation.start/send` accept optional `contexts` containing frozen context IDs.
+Those IDs join the original message digest. Only turns started by Rho automatically
+capture explicit file locations and final identified changes; reads do not backfill.
+`conversation.read.evidence` records captures, pending/interrupted/unavailable states
+and omissions. Buffer and disk bytes have separate provenance. A capture is an
+observation, not proof of process input/output. The browser Review/Graph and offline
+export share the Graph derivation of retained reported/named/observed relationships.
+
+Local-browser-only `evidence.preview` takes an annotation ID; `evidence.export`
+also requires the preview's digest and an original `exportId`. It writes a new
+`exports/ID` directory with static `index.html`, original selected bytes and the
+final `evidence.json`. It does not include full conversation/tool output or discover
+unstated dependencies. `rho --verify-evidence PATH` checks it without starting Rho.
+A complete package can contain explicit missing analysis evidence. This read-only
+format does not restore a workspace or run an analysis.
+
+| Protected resource | Configuration and default | Exhaustion |
+| --- | --- | --- |
+| Automatic file capture | `conversations.maxSnapshotBytes` 8 MiB | Keep a gap, no partial file. |
+| Turn captures | `maxCaptureFiles` 64, `maxCaptureBytes` 32 MiB in `conversations` | Keep obtained versions/output; count omissions. |
+| Project capture workers | `conversations.maxCaptureConcurrent` 2 (initial collector serializes) | Queue only bounded turn candidates. |
+| Project Files store | `resources.maxArtifactBytes` 512 MiB, `maxResources` 1024 | Refuse new versions, preserve earlier data. |
+| Offline package | `evidence.maxBytes` 512 MiB, `maxFiles` 128, `maxMetadataBytes` 4 MiB | Refuse expansion; retain incomplete directory without final success. |
+
+New capture/export limits can be lowered through `--limits`; observation diagnostics
+expose them. Table/text previews are bounded to 200 rows, 20 columns and 64 KiB.
+See [Status](STATUS.md) for current trials and open user observation.
+
+### File descriptions while a message runs
+
+While a message started in Rho runs, its project is compared with the start every
+`describe.everyMs`; each changed file that has rested `settleMs` is read for facts and
+recorded in `conversation.read` as the message's `descriptions`, bound to the digest of
+the bytes read (the same digest Files gives a kept version). Each file is then
+described in one sentence by the person's own Claude Code with no tools (Agent's
+`describeFile`), using the model the conversation uses. A text file is described from
+its facts and first lines. A PNG, JPEG, GIF or WebP figure is sent as an image when
+[models.dev](https://models.dev) lists the model as taking images; otherwise, and for a
+PDF or another binary file, it is described from what made it: the command that wrote it, the lines of the scripts that
+command ran around where the figure is named, and the Agent's last words before it
+(`strategy` `context`, with `from` naming the scripts and `why` saying why the image
+was not sent). A model that refuses the image is given that context once, and the
+message's later figures are not sent as images. A binary file with nothing in the
+record that made it keeps its facts. A later version with the same facts keeps its
+sentence.
+
+Each sentence names its model, the version it read, its strategy and its `cost`:
+Claude Code's own figure when it knows the model's list price (`reported`), else the
+tokens it reports at the price models.dev lists (`estimated`, naming the listing used),
+else `unknown` with Claude Code's guess named. The message's `descriptionSpend` counts
+its calls, their dollars and how many were estimated or unknown; it is not part of the
+session cost the Agent reports. Rho keeps the models.dev catalog in `models-dev.json`
+in its state folder and reads it again once a day.
+
+`conversation.settings.update` with `describe: { enabled: false }` switches describing
+off for every conversation of the person: facts are still read, and no model is asked.
+Codex sessions and a service started without a named Claude binary record facts only.
+A description still being written when Rho stops reads back as `unknown`. Facts are
+observations; a sentence is generated and checks nothing.
+
+| Protected resource | Configuration and default | Exhaustion |
+| --- | --- | --- |
+| Disk comparison while a message runs | `describe.everyMs` 5 s, `settleMs` 2 s, `conversations.maxComparedFiles` | A file still being written waits for the next check. |
+| File reads for facts | `describe.maxFactBytes` 4 MiB, `maxDigestBytes` 256 MiB | Facts say "at least"; a larger file is not described. |
+| Files described per message | `describe.maxPerMessage` 24 | Further files are counted in `descriptionsOmitted`. |
+| The person's model budget | `describe.maxCalls` 24 per message, `againMs` 60 s per file, Agent `describeLimits` | Keep the facts and say the limit was reached. |
+| Memory for a figure sent as an image | `describe.maxImageBytes` 3.5 MiB | Describe it from what made it. |
+| Memory for what made a figure | file-describer `contextLimits`: 6 KiB of context, scripts up to 256 KiB, 25 lines before and 3 after | Cut the context; a larger script is not read. |
+| Network and disk for the model catalog | `modelsDev` in the service configuration; Agent `modelCatalogLimits`: 16 MiB, 20 s, once a day, 10 min after a failure | Keep the last catalog; without one, figures are described from what made them and costs Claude Code does not know are `unknown`. |
+
+### Decisions on an answer and the Console
+
+`conversation.decide` is local-browser-only. It records `accepted` or `needs-changes`
+(a note is required) on one finished message of a conversation started in Rho. The
+decision holds the exact resource versions that message kept (`results`); a file
+changed later is not covered by it. A request is retried under its `changeId`.
+A different intent under the same identity is a conflict. A later decision names the
+one it `supersedes`, and every earlier decision is retained. Agent grants exclude it.
+
+The Console plugin runs a person's shell commands in the project folder. `console.run`
+and `console.stop` accept only the local browser principal. An operator credential
+or Agent grant cannot use them, while `console.list` and `console.output` can be
+granted to read the record. Each command keeps its text, folder, `changeId`, who ran
+it, pid, start/end, exit code or signal and bounded output in
+`.rho/plugins/console/` in the project. Stop signals the command's process group,
+then kills it after a grace period. After a restart, a command still alive reads
+`continuing` and a vanished one `unknown`. Neither is run again.
+
+| Protected resource | `console` in `--limits`, default | Exhaustion |
+| --- | --- | --- |
+| Command records | `maxRecords` 200 | The oldest finished record and its output make room; running ones stay. |
+| Running commands | `maxRunning` 4 | Refuse to start another (`limit`, named). |
+| Kept output | `maxOutputBytes` 1 MiB, then `tailBytes` 64 KiB | Keep head and tail, count the bytes between. |
+| Output reads | `maxReadBytes` 64 KiB per page | Refuse a larger page. |
+| Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
+
+## Live R and Python sessions (Notebook)
+
+The Kernel plugin (`@rho-workspace/plugin-kernel`) manages shared R and
+Python sessions. `kernel.run` queues a cell in the selected notebook and
+language, starting a session if needed. `waitMs` waits up to `maxWaitMs`
+for the cell to end.
+
+Since Notebook 0.5.3 a cell may name `interpreter`, a program in a folder of the project
+such as an environment's `.venv/bin/python`; the project keeps it for that language's later
+sessions, and a session in which only that caller ran cells starts again with it, while one
+where anyone else ran a cell is refused. Each session and each cell records the program
+(relative to the project when it is in it) and the version that ran it.
+`kernel.read` returns the sessions, their variables and the cells, and never starts
+a session. `kernel.inspect` returns one value of a live session as its session
+describes it: its kind (table, model, vector, list, function, value or other), class,
+size and facts, a page of its rows, elements or parts, the code that reaches it and
+each part (`path` names parts by position), and the cell it was read after. A table
+sorts by a column on request; a model gives its fit and coefficients, and with
+`picture` an R value that draws when printed comes with a PNG of what it drew. It
+answers `none` without a live session, `missing`, `timeout`, `failed` or `ended`, and
+never starts, waits for or changes a session; a cell asked for during a reading of
+the session waits for it. While a cell runs, a local R session on macOS or Linux is
+read from a copy of itself forked when that cell started: the value is as it was then,
+`runningCell` names the cell and `afterCell` the one before it. On Windows, in Python and on servers, set `snapshot: true`
+to accept a dated reading of the preceding completed cell. An identical earlier
+inspection can supply a page. A listed top-level value can supply a summary and
+its identified drawing. The response describes the preview in `problem`. A
+request without an available preview still returns `busy`. `kernel.plot` returns one kept plot as PNG bytes. `kernel.interrupt` names
+a cell: a running cell is stopped with SIGINT and its session and values stay; a
+waiting cell is not run; an ended cell is returned unchanged. `kernel.stop` names a
+session and ends it (SIGTERM, then SIGKILL after `stopGraceMs`); its running cell
+ends with an error and its waiting cells are not run. Agent grants receive run, read,
+inspect, plot and interrupt; `kernel.stop` accepts only the local browser principal. These
+operations do not wait in the project's request queue (only their activity record
+does), so a run waiting for a long cell holds no read and no interrupt.
+
+`kernel.run` with `replaces` runs a cell in the place of an ended cell of the same
+notebook and language: a new cell that names the earlier one, which stays in the
+record. A notebook shows the newest run where the first stood; a transcript lists
+both. `kernel.complete` gives the names a live session offers after a line being
+typed (`line`, up to the cursor): its values and attached packages' names, a value's
+parts after `$`, `@` or a dot, a table's columns or a dict's keys inside the quotes of
+a subscript, a call's arguments and files in R, installed packages inside `library()`.
+`from` is where the name being completed starts. A value named before `$` or a dot is
+read, as R's console completion reads it; a call is never run and a Python property is
+not read. It starts no session and waits for no cell (`busy` while one runs or waits),
+gives at most `completeItems` (200) names with a count of the rest, and a session that
+has not answered after `completeTimeoutMs` (2 s) is interrupted.
+
+A cell keeps its `changeId` per caller: the same identity returns the same cell and
+never runs it twice. Cells run one at a time per session, in the order they came,
+and record who ran them (`by`), their purpose, code, printed output, messages,
+warnings and error in the order printed, plots, and how they ended: `done`,
+`error`, `interrupted` (with who asked and when), `not-run` or `unknown`. R output
+reaches Rho as it is printed; each answer about a cell follows a numbered mark on
+standard output, so it lands after the text printed before it. After each cell the
+session lists its variables (type, size, one-line summary; Python leaves out modules
+and imported classes and functions), and the cell names the values it made or changed
+(`defined`) and, when neither list was cut, removed (`removed`). R draws on one device
+that stays open for the session, as the console's does: a later cell can draw over an
+earlier cell's plot and reports the plot it changed, and each page a cell starts is kept
+(a sourced script with two plots has both). Python closes its figures after each cell.
+State lives in `.rho/plugins/kernel/` in the
+project. Under `keepSessions: true` (the CLI default), local R and Python sessions run
+under a detached wrapper (`supervisor.mjs`, authenticated over a local socket under
+`.rho/plugins/kernel/leases/`) so a normal service restart reattaches to the running
+processes and keeps their values and in-flight cells; an unattached session whose
+process ended is recorded as `rho-closed`, a running cell as `unknown` and a waiting
+one as `not-run`, and nothing reruns. Stopping an idle session with `kernel.stop` or saving explicitly
+with `kernel.checkpoint` keeps serializable values at the same place. Local
+payloads live in `.rho/plugins/kernel/checkpoints/`. SSH and Hoploom payloads
+stay in the remote account's `~/.cache/rho/checkpoints/`. The next start uses the
+matching notebook, language and place. A failed restore leaves queued code
+`not-run`. The person can start clean with `restore: false` or discard that
+place's copy with `discard: true`.
+
+To branch a session, pass `forkTo` and a new `changeId` to `kernel.checkpoint`.
+Use `fromCheckpointId` for an exact saved copy. Otherwise the source must be idle.
+The destination starts on demand and owns its checkpoint. Inspect `skipped`
+before relying on the copied values. Files remain shared within the project.
+
+A saved PDF's page is addressed with `figure.read` or `figure.select` using
+`path`, optionally `sha256` and a one-based `page`. An external PNG can carry a
+sibling `.rho.json` file whose regions explicitly list their source rows.
+The [analysis episode](records/ANALYSIS-EXTENSIONS.md) describes the tested cases.
+
+Rho prompts its sessions to explore data in the Notebook and keep the code
+behind results in project scripts.
+
+### Notebook limits
+
+| Protected resource | `kernel` in `--limits`, default | Exhaustion |
+| --- | --- | --- |
+| Processes | One session per language and notebook, `maxSessions` 8 per project | A cell joins its matching session. A new session above the limit is refused. |
+| Waiting cells | `maxQueued` 16 per session | Refuse the cell (`limit`, named). |
+| Code | `maxCodeBytes` 64 KiB | Refuse the cell (`invalid`). |
+| Kept output | `maxOutputBytes` 256 KiB per cell | Keep the first bytes, count the rest, mark the cell `cut`. |
+| Plots | `maxPlots` 8 per cell, `maxPlotBytes` 4 MiB each | Keep the first plots; a larger file is dropped with a note in the cell. |
+| Cell records | `maxCells` 500 | The oldest ended cell and its plots make room. |
+| Variables listed | `maxVariables` 200 | List the first, count the rest (`variablesOmitted`). |
+| A value read | `inspectRows` 50 (up to 200 asked), `inspectColumns` 50, `inspectChildren` 200, `inspectCellChars` 120, `inspectTextBytes` 16 KiB | Return the page; count the rest (`columnsTotal`, `total`); cut text is marked `cut`. |
+| Sorting a table | `inspectSortRows` 1,000,000 rows | Return the rows unsorted with the reason (`sortRefused`). |
+| Reading time | `inspectTimeoutMs` 10 s, then `inspectGiveUpMs` 5 s | Interrupt the reading (SIGINT), answer `timeout`; the session and its values stay. |
+| Waiting for a cell | `maxWaitMs` 10 min | Return the cell as it stands; read it later. |
+| Start | `startTimeoutMs` 30 s | Kill the process; waiting cells are not run, with what it printed. |
+| Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
+| Ended sessions kept | `maxEndedSessions` 20 | The oldest ended session record goes. |
+| Busy inspection cache | `inspectSnapshotBytes` 4 MiB per session | Evict older pages first, skip oversize pages, clear after the next cell. |
+| Checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 24 hours | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end the local wrapper after 24 hours unattached. A failed restore leaves queued cells unexecuted. |
+| Notebook run identities | `maxReceipts` 4,096 detailed receipts, at least `maxCells`, plus `maxRetiredRequests` 65,536 compact identities | Return the original cell ID on retry. Reject new runs when both budgets fill. |
+| Remote supervision | `keepSessions` with the POSIX shim, `idleDetachMs` 24 hours | Reconcile the original session at startup. Unverified remote leases block workspace restore. Cold reads do not connect. |
+| Places | `maxPlaces` 16 | Refuse another (`limit`, named). |
+| Start on a server | `remoteStartTimeoutMs` 90 s | End its ssh or Hoploom; waiting cells are not run, with what they and the login printed. |
+| A place's check, listing, signal | `remoteCheckTimeoutMs` 60 s, `remoteListTimeoutMs` 30 s, `remoteSignalTimeoutMs` 15 s | End that ssh or Hoploom; say it took too long. |
+| A session through Hoploom | `serverctlSessionS` 7 days, Hoploom's own limit for one command | Hoploom ends it, the session ends with that said. |
+| Reading Hoploom's registry, a server's skill | `serverctlReadMs` 15 s; `serverSkillBytes` 256 KiB | Report the Hoploom error or that it took too long; refuse a larger skill (`limit`, named) with its path. |
+| A listing | `remoteEntries` 500 from `remoteListBytes` 1 MiB | List the first, count the rest (`omitted`), mark a cut listing (`cut`). |
+| A copy from a server | `remoteCopyBytes` 64 MiB, `remoteCopyTimeoutMs` 10 min; `maxCopies` 500 records | Refuse a larger file (`limit`, named) before it is sent; a file that changed while copied is refused. |
+
+Memory and time used by a cell's own code are not bounded. `--python` (or
+`RHO_PYTHON`) names Python; R is `--rscript` and needs the `jsonlite` package. `--ssh`
+(or `RHO_SSH`) names the ssh program sessions on a server use; it is `ssh`, with the
+person's own config, unless named. Use `--hoploom` or `RHO_HOPLOOM` to name the managed
+program. The older `--serverctl` and `RHO_SERVERCTL` settings still work. Flags take
+precedence over environment settings. Without an override, Rho looks for `hoploom`
+on PATH first, then `serverctl`. The service's `SSM_*` settings select the registry.
+New managed places use `via: hoploom` with Hoploom. Existing `via: serverctl` places
+keep their identity. `kernel.servers` includes `tool.version` when available.
+The Notebook's
+operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.place.list` and
+`kernel.place.copy` name and check places, choose where each language runs, and list and copy
+a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
+and the skills bound to each.
+
+### Remote sessions and server files
+
+The local browser or operator can set `place.slurm` in `kernel.place.set`
+with `partition`, `cpus`, `memoryMiB` and `minutes`. Omitting this field keeps
+the current choice. A server with `srun` and `scontrol` refuses direct launches.
+Each scheduled session needs Python 3 and shared home and project directories.
+The relay requests one task on a single node and excludes the login host.
+The compute step verifies the job before setup and restore. Allocation waits
+up to 30 seconds within the remote startup timeout. Failed starts leave
+queued cells unrun. The session reports `jobId`, `loginHost` and the worker's
+`host` and `pid`.
+
+After allocation, `session.slurmTime` records the expected `endAt`, planned
+`saveAt`, source (`scheduler` or a `request` estimate) and save status. A
+verified resource refresh can correct the deadline. A connected kernel host
+schedules the save with `slurmCheckpointLeadMs` (120,000 ms by default,
+capped at half the allocation). No open view is needed. A busy session waits
+until idle and can miss the deadline. The automatic checkpoint limits above
+apply. Inspect `skipped` and `autoRestore` before relying on a saved value.
+The timer never launches another job.
+
+The local browser or operator can call `kernel.session.resources` with
+`projectId` and a live remote `sessionId` from `kernel.read`. Scheduled
+sessions expose job and step accounting where available. The sample omits
+process metrics across hosts. A direct process sample requires Python 3
+and access to the runner's Linux process information on the same host. It never starts or reconnects a session. The `slurm` field
+distinguishes a verified job (`job`), an unverified job identifier
+(`unverified`), no detected allocation (`not-detected`) and unavailable
+scheduler evidence (`unknown`). Omitted fields have no measurement.
+
+The local browser or operator can use `kernel.place.connection` with
+`projectId`, `placeId`, the current place's `at` from `kernel.places` and
+`connected` set to true to open or renew a read-only Hoploom connection.
+Set it to false to close it. This requires access to `kernel.place.list`.
+Still use `kernel.place.list` and `document.open` to read. The connection
+expires after five idle minutes by default. No analysis session starts.
+
+The local browser and operator can open a server text file with `document.open`.
+Send a relative `path` and a `server` object with the exact `placeId`, `via`,
+`destination` and `folder` from `kernel.places`. The response carries the bound
+source, a `server://` display path and the normal document ID. Use that ID for
+`document.edit` and `document.save`. Saving requires `changeId`, `expectedRevision`,
+`expectedVersion` and the original `expectedDiskDigest`. A document-only grant
+cannot open or write server files. Reading a retained draft stays local.
+
+Existing regular UTF-8 files use the Documents buffer limit (4 MiB by default
+in Rho) and `remoteListTimeoutMs` per transfer. Missing files, binary input,
+links below the server root and changes to the configured location are refused.
+A Python 3 helper checks content on the server before replacing the file in
+its parent directory. The last check and replacement cannot exclude simultaneous
+external writes. An unconfirmed save retains its original request for retry.
+The editor keeps history and drafts in project state. Only `kernel.place.copy`
+creates a local project file.
+
+Historical remote-server trial records in Git history describe how a session
+runs there and ends, and how a server's skills are used.
+
+## Earlier integration trials
+
+The five phases below record the original native artifact, presentation
+and feedback trials. Their package versions, tool lists, budgets and test
+counts describe the candidates exercised then. For the current interface
+use the [operation index](../protocol/index.json) and
+[Agent connection guide](#connect-your-own-agent).
+
+### Native artifact intake (phase 1)
 
 The phase-1 source candidate selects Agent 0.4.1 independently; unchanged owners
 stay at 0.4.0. Core, Files, Tables and Documents need no source changes. This is
@@ -750,7 +1124,7 @@ This phase does not accept automatic side-by-side UI, DOM visibility, reliable
 feedback delivery, queue/ACK recovery, same-project multi-task isolation, native
 execution exactly-once or an independently installed application composition.
 
-## Automatic base presentation and DOM receipts (phase 2)
+### Automatic base presentation and DOM receipts (phase 2)
 
 The phase-2 source candidate selected Agent 0.4.1 and Tables 0.4.1; other owners
 remained at 0.4.0. This continuation authorizes the scoped phase 2–5 implementation.
@@ -831,7 +1205,7 @@ outside-checkout installation. The remaining phases must repeat those actual
 flows with Claude Code and the selected Westlake HPC model.
 
 
-## Original-session feedback and durable delivery (phase 3)
+### Original-session feedback and durable delivery (phase 3)
 
 `configureFeedback(projectId, { draftPath, relatedDocumentId })` is an explicit
 Node control-plane selection after task routing. Documents opens the ordinary
@@ -918,7 +1292,7 @@ provider request ran in this phase, so subject model calls/input/output tokens a
 0/0/0. Actual live-Claude consumption and native computation counts, optional
 presentation enhancement and outside-checkout installation remain phases 4–5.
 
-## Optional presentation and layered MCP (phase 4)
+### Optional presentation and layered MCP (phase 4)
 
 The selected Agent source candidate is 0.4.3; Documents/Tables/Annotations keep
 0.4.1/0.4.2/0.4.1 and Core is unchanged. `session.grant` or the trusted Node
@@ -1034,7 +1408,7 @@ receipts and 1600/390 widths. These use fixture native metadata and SDK clients,
 with zero model requests/tokens. The following phase-5 evidence covers the selected
 real model and installed consumer; same-project multi-task remains unselected.
 
-## Installed native grades acceptance (phase 5)
+### Installed native grades acceptance (phase 5)
 
 The darwin-arm64 local candidate was packed with the explicit dirty-source override
 and installed offline outside all three source checkouts. Its 3,887 installed
@@ -1078,297 +1452,3 @@ requirements, exact identities, filtered actual traces and failure accounting.
 The 900px view retains internal scrolling/column ellipsis. Human usability, accessibility, same-project multi-task, OS execution deduplication
 and official distribution are not accepted by this bounded flow. No registry
 publication or signing was performed.
-
-
-## Retained review evidence
-
-`resource.capture` copies a project file into Files' independent immutable store;
-`resource.register` retains its existing semantics. A Documents snapshot records
-its confirmed buffer version/dirty state separately from disk. `annotation.decide`
-is browser-person-only and records accepted, needs-changes (reason required) or a
-withdrawal/correction against an exact Agent reply and result refs. Agent grants do
-not include this operation. New results never inherit decisions. `data.compare`
-accepts `fields: [{leftField,rightField}, ...]` while preserving old single-field
-requests; stable keys, namespaces and an explicit mapping remain required.
-
-`conversation.start/send` accept optional `contexts` containing frozen context IDs.
-Those IDs join the original message digest. Only turns started by Rho automatically
-capture explicit file locations and final identified changes; reads do not backfill.
-`conversation.read.evidence` records captures, pending/interrupted/unavailable states
-and omissions. Buffer and disk bytes have separate provenance. A capture is an
-observation, not proof of process input/output. The browser Review/Graph and offline
-export share the Graph derivation of retained reported/named/observed relationships.
-
-Local-browser-only `evidence.preview` takes an annotation ID; `evidence.export`
-also requires the preview's digest and an original `exportId`. It writes a new
-`exports/ID` directory with static `index.html`, original selected bytes and the
-final `evidence.json`. It does not include full conversation/tool output or discover
-unstated dependencies. `rho --verify-evidence PATH` checks it without starting Rho.
-A complete package can contain explicit missing analysis evidence. This read-only
-format does not restore a workspace or run an analysis.
-
-| Protected resource | Configuration and default | Exhaustion |
-| --- | --- | --- |
-| Automatic file capture | `conversations.maxSnapshotBytes` 8 MiB | Keep a gap, no partial file. |
-| Turn captures | `maxCaptureFiles` 64, `maxCaptureBytes` 32 MiB in `conversations` | Keep obtained versions/output; count omissions. |
-| Project capture workers | `conversations.maxCaptureConcurrent` 2 (initial collector serializes) | Queue only bounded turn candidates. |
-| Project Files store | `resources.maxArtifactBytes` 512 MiB, `maxResources` 1024 | Refuse new versions, preserve earlier data. |
-| Offline package | `evidence.maxBytes` 512 MiB, `maxFiles` 128, `maxMetadataBytes` 4 MiB | Refuse expansion; retain incomplete directory without final success. |
-
-New capture/export limits can be lowered through `--limits`; observation diagnostics
-expose them. Table/text previews are bounded to 200 rows, 20 columns and 64 KiB.
-See [Status](STATUS.md) for current trials and open user observation.
-
-### File descriptions while a message runs
-
-While a message started in Rho runs, its project is compared with the start every
-`describe.everyMs`; each changed file that has rested `settleMs` is read for facts and
-recorded in `conversation.read` as the message's `descriptions`, bound to the digest of
-the bytes read (the same digest Files gives a kept version). Each file is then
-described in one sentence by the person's own Claude Code with no tools (Agent's
-`describeFile`), using the model the conversation uses. A text file is described from
-its facts and first lines. A PNG, JPEG, GIF or WebP figure is sent as an image when
-[models.dev](https://models.dev) lists the model as taking images; otherwise, and for a
-PDF or another binary file, it is described from what made it: the command that wrote it, the lines of the scripts that
-command ran around where the figure is named, and the Agent's last words before it
-(`strategy` `context`, with `from` naming the scripts and `why` saying why the image
-was not sent). A model that refuses the image is given that context once, and the
-message's later figures are not sent as images. A binary file with nothing in the
-record that made it keeps its facts. A later version with the same facts keeps its
-sentence.
-
-Each sentence names its model, the version it read, its strategy and its `cost`:
-Claude Code's own figure when it knows the model's list price (`reported`), else the
-tokens it reports at the price models.dev lists (`estimated`, naming the listing used),
-else `unknown` with Claude Code's guess named. The message's `descriptionSpend` counts
-its calls, their dollars and how many were estimated or unknown; it is not part of the
-session cost the Agent reports. Rho keeps the models.dev catalog in `models-dev.json`
-in its state folder and reads it again once a day.
-
-`conversation.settings.update` with `describe: { enabled: false }` switches describing
-off for every conversation of the person: facts are still read, and no model is asked.
-Codex sessions and a service started without a named Claude binary record facts only.
-A description still being written when Rho stops reads back as `unknown`. Facts are
-observations; a sentence is generated and checks nothing.
-
-| Protected resource | Configuration and default | Exhaustion |
-| --- | --- | --- |
-| Disk comparison while a message runs | `describe.everyMs` 5 s, `settleMs` 2 s, `conversations.maxComparedFiles` | A file still being written waits for the next check. |
-| File reads for facts | `describe.maxFactBytes` 4 MiB, `maxDigestBytes` 256 MiB | Facts say "at least"; a larger file is not described. |
-| Files described per message | `describe.maxPerMessage` 24 | Further files are counted in `descriptionsOmitted`. |
-| The person's model budget | `describe.maxCalls` 24 per message, `againMs` 60 s per file, Agent `describeLimits` | Keep the facts and say the limit was reached. |
-| Memory for a figure sent as an image | `describe.maxImageBytes` 3.5 MiB | Describe it from what made it. |
-| Memory for what made a figure | file-describer `contextLimits`: 6 KiB of context, scripts up to 256 KiB, 25 lines before and 3 after | Cut the context; a larger script is not read. |
-| Network and disk for the model catalog | `modelsDev` in the service configuration; Agent `modelCatalogLimits`: 16 MiB, 20 s, once a day, 10 min after a failure | Keep the last catalog; without one, figures are described from what made them and costs Claude Code does not know are `unknown`. |
-
-### Decisions on an answer and the Console
-
-`conversation.decide` is local-browser-only. It records `accepted` or `needs-changes`
-(a note is required) on one finished message of a conversation started in Rho. The
-decision holds the exact resource versions that message kept (`results`); a file
-changed later is not covered by it. A request is retried under its `changeId`.
-A different intent under the same identity is a conflict. A later decision names the
-one it `supersedes`, and every earlier decision is retained. Agent grants exclude it.
-
-Console 0.1.0 runs a person's shell commands in the project folder. `console.run`
-and `console.stop` accept only the local browser principal. An operator credential
-or Agent grant cannot use them, while `console.list` and `console.output` can be
-granted to read the record. Each command keeps its text, folder, `changeId`, who ran
-it, pid, start/end, exit code or signal and bounded output in
-`.rho/plugins/console/` in the project. Stop signals the command's process group,
-then kills it after a grace period. After a restart, a command still alive reads
-`continuing` and a vanished one `unknown`. Neither is run again.
-
-| Protected resource | `console` in `--limits`, default | Exhaustion |
-| --- | --- | --- |
-| Command records | `maxRecords` 200 | The oldest finished record and its output make room; running ones stay. |
-| Running commands | `maxRunning` 4 | Refuse to start another (`limit`, named). |
-| Kept output | `maxOutputBytes` 1 MiB, then `tailBytes` 64 KiB | Keep head and tail, count the bytes between. |
-| Output reads | `maxReadBytes` 64 KiB per page | Refuse a larger page. |
-| Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
-
-### Live R and Python sessions (Notebook)
-
-Notebook 0.1.0 (`@rho-workspace/plugin-kernel`) keeps one live R session and one
-live Python session per project, in the project folder, shared by the person and
-their Agent. `kernel.run` queues a cell in its language's session and starts the
-session when none is live; `waitMs` waits up to `maxWaitMs` for it to end.
-Since Notebook 0.5.3 a cell may name `interpreter`, a program in a folder of the project
-such as an environment's `.venv/bin/python`; the project keeps it for that language's later
-sessions, and a session in which only that caller ran cells starts again with it, while one
-where anyone else ran a cell is refused. Each session and each cell records the program
-(relative to the project when it is in it) and the version that ran it.
-`kernel.read` returns the sessions, their variables and the cells, and never starts
-a session. `kernel.inspect` returns one value of a live session as its session
-describes it: its kind (table, model, vector, list, function, value or other), class,
-size and facts, a page of its rows, elements or parts, the code that reaches it and
-each part (`path` names parts by position), and the cell it was read after. A table
-sorts by a column on request; a model gives its fit and coefficients, and with
-`picture` an R value that draws when printed comes with a PNG of what it drew. It
-answers `none` without a live session, `missing`, `timeout`, `failed` or `ended`, and
-never starts, waits for or changes a session; a cell asked for during a reading of
-the session waits for it. While a cell runs, a local R session on macOS or Linux is
-read from a copy of itself forked when that cell started: the value is as it was then,
-`runningCell` names the cell and `afterCell` the one before it. On Windows, in Python and on servers, set `snapshot: true`
-to accept a dated reading of the preceding completed cell. An identical earlier
-inspection can supply a page. A listed top-level value can supply a summary and
-its identified drawing. The response describes the preview in `problem`. A
-request without an available preview still returns `busy`. `kernel.plot` returns one kept plot as PNG bytes. `kernel.interrupt` names
-a cell: a running cell is stopped with SIGINT and its session and values stay; a
-waiting cell is not run; an ended cell is returned unchanged. `kernel.stop` names a
-session and ends it (SIGTERM, then SIGKILL after `stopGraceMs`); its running cell
-ends with an error and its waiting cells are not run. Agent grants receive run, read,
-inspect, plot and interrupt; `kernel.stop` accepts only the local browser principal. These
-operations do not wait in the project's request queue (only their activity record
-does), so a run waiting for a long cell holds no read and no interrupt.
-
-`kernel.run` with `replaces` runs a cell in the place of an ended cell of the same
-notebook and language: a new cell that names the earlier one, which stays in the
-record. A notebook shows the newest run where the first stood; a transcript lists
-both. `kernel.complete` gives the names a live session offers after a line being
-typed (`line`, up to the cursor): its values and attached packages' names, a value's
-parts after `$`, `@` or a dot, a table's columns or a dict's keys inside the quotes of
-a subscript, a call's arguments and files in R, installed packages inside `library()`.
-`from` is where the name being completed starts. A value named before `$` or a dot is
-read, as R's console completion reads it; a call is never run and a Python property is
-not read. It starts no session and waits for no cell (`busy` while one runs or waits),
-gives at most `completeItems` (200) names with a count of the rest, and a session that
-has not answered after `completeTimeoutMs` (2 s) is interrupted.
-
-A cell keeps its `changeId` per caller: the same identity returns the same cell and
-never runs it twice. Cells run one at a time per session, in the order they came,
-and record who ran them (`by`), their purpose, code, printed output, messages,
-warnings and error in the order printed, plots, and how they ended: `done`,
-`error`, `interrupted` (with who asked and when), `not-run` or `unknown`. R output
-reaches Rho as it is printed; each answer about a cell follows a numbered mark on
-standard output, so it lands after the text printed before it. After each cell the
-session lists its variables (type, size, one-line summary; Python leaves out modules
-and imported classes and functions), and the cell names the values it made or changed
-(`defined`) and, when neither list was cut, removed (`removed`). R draws on one device
-that stays open for the session, as the console's does: a later cell can draw over an
-earlier cell's plot and reports the plot it changed, and each page a cell starts is kept
-(a sourced script with two plots has both). Python closes its figures after each cell.
-State lives in `.rho/plugins/kernel/` in the
-project. Under `keepSessions: true` (the CLI default), local R and Python sessions run
-under a detached wrapper (`supervisor.mjs`, authenticated over a local socket under
-`.rho/plugins/kernel/leases/`) so a normal service restart reattaches to the running
-processes and keeps their values and in-flight cells; an unattached session whose
-process ended is recorded as `rho-closed`, a running cell as `unknown` and a waiting
-one as `not-run`, and nothing reruns. Stopping an idle session with `kernel.stop` or saving explicitly
-with `kernel.checkpoint` keeps serializable values at the same place. Local
-payloads live in `.rho/plugins/kernel/checkpoints/`. SSH and Hoploom payloads
-stay in the remote account's `~/.cache/rho/checkpoints/`. The next start uses the
-matching notebook, language and place. A failed restore leaves queued code
-`not-run`. The person can start clean with `restore: false` or discard that
-place's copy with `discard: true`.
-
-To branch a session, pass `forkTo` and a new `changeId` to `kernel.checkpoint`.
-Use `fromCheckpointId` for an exact saved copy. Otherwise the source must be idle.
-The destination starts on demand and owns its checkpoint. Inspect `skipped`
-before relying on the copied values. Files remain shared within the project.
-
-A saved PDF's page is addressed with `figure.read` or `figure.select` using
-`path`, optionally `sha256` and a one-based `page`. An external PNG can carry a
-sibling `.rho.json` file whose regions explicitly list their source rows.
-The [analysis episode](records/ANALYSIS-EXTENSIONS.md) describes the tested cases.
-
-Rho-started sessions are told
-to run exploratory code there and to keep the code results rest on in scripts.
-
-| Protected resource | `kernel` in `--limits`, default | Exhaustion |
-| --- | --- | --- |
-| Processes | One session per language and notebook, `maxSessions` 8 per project | A cell joins its matching session. A new session above the limit is refused. |
-| Waiting cells | `maxQueued` 16 per session | Refuse the cell (`limit`, named). |
-| Code | `maxCodeBytes` 64 KiB | Refuse the cell (`invalid`). |
-| Kept output | `maxOutputBytes` 256 KiB per cell | Keep the first bytes, count the rest, mark the cell `cut`. |
-| Plots | `maxPlots` 8 per cell, `maxPlotBytes` 4 MiB each | Keep the first plots; a larger file is dropped with a note in the cell. |
-| Cell records | `maxCells` 500 | The oldest ended cell and its plots make room. |
-| Variables listed | `maxVariables` 200 | List the first, count the rest (`variablesOmitted`). |
-| A value read | `inspectRows` 50 (up to 200 asked), `inspectColumns` 50, `inspectChildren` 200, `inspectCellChars` 120, `inspectTextBytes` 16 KiB | Return the page; count the rest (`columnsTotal`, `total`); cut text is marked `cut`. |
-| Sorting a table | `inspectSortRows` 1,000,000 rows | Return the rows unsorted with the reason (`sortRefused`). |
-| Reading time | `inspectTimeoutMs` 10 s, then `inspectGiveUpMs` 5 s | Interrupt the reading (SIGINT), answer `timeout`; the session and its values stay. |
-| Waiting for a cell | `maxWaitMs` 10 min | Return the cell as it stands; read it later. |
-| Start | `startTimeoutMs` 30 s | Kill the process; waiting cells are not run, with what it printed. |
-| Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
-| Ended sessions kept | `maxEndedSessions` 20 | The oldest ended session record goes. |
-| Busy inspection cache | `inspectSnapshotBytes` 4 MiB per session | Evict older pages first, skip oversize pages, clear after the next cell. |
-| Checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 24 hours | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end the local wrapper after 24 hours unattached. A failed restore leaves queued cells unexecuted. |
-| Notebook run identities | `maxReceipts` 4,096 detailed receipts, at least `maxCells`, plus `maxRetiredRequests` 65,536 compact identities | Return the original cell ID on retry. Reject new runs when both budgets fill. |
-| Remote supervision | `keepSessions` with the POSIX shim, `idleDetachMs` 24 hours | Reconcile the original session at startup. Unverified remote leases block workspace restore. Cold reads do not connect. |
-| Places | `maxPlaces` 16 | Refuse another (`limit`, named). |
-| Start on a server | `remoteStartTimeoutMs` 90 s | End its ssh or Hoploom; waiting cells are not run, with what they and the login printed. |
-| A place's check, listing, signal | `remoteCheckTimeoutMs` 60 s, `remoteListTimeoutMs` 30 s, `remoteSignalTimeoutMs` 15 s | End that ssh or Hoploom; say it took too long. |
-| A session through Hoploom | `serverctlSessionS` 7 days, Hoploom's own limit for one command | Hoploom ends it, the session ends with that said. |
-| Reading Hoploom's registry, a server's skill | `serverctlReadMs` 15 s; `serverSkillBytes` 256 KiB | Report the Hoploom error or that it took too long; refuse a larger skill (`limit`, named) with its path. |
-| A listing | `remoteEntries` 500 from `remoteListBytes` 1 MiB | List the first, count the rest (`omitted`), mark a cut listing (`cut`). |
-| A copy from a server | `remoteCopyBytes` 64 MiB, `remoteCopyTimeoutMs` 10 min; `maxCopies` 500 records | Refuse a larger file (`limit`, named) before it is sent; a file that changed while copied is refused. |
-
-Memory and time used by a cell's own code are not bounded. `--python` (or
-`RHO_PYTHON`) names Python; R is `--rscript` and needs the `jsonlite` package. `--ssh`
-(or `RHO_SSH`) names the ssh program sessions on a server use; it is `ssh`, with the
-person's own config, unless named. Use `--hoploom` or `RHO_HOPLOOM` to name the managed
-program. The older `--serverctl` and `RHO_SERVERCTL` settings still work. Flags take
-precedence over environment settings. Without an override, Rho looks for `hoploom`
-on PATH first, then `serverctl`. The service's `SSM_*` settings select the registry.
-New managed places use `via: hoploom` with Hoploom. Existing `via: serverctl` places
-keep their identity. `kernel.servers` includes `tool.version` when available.
-The Notebook's
-operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.place.list` and
-`kernel.place.copy` name and check places, choose where each language runs, and list and copy
-a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
-and the skills bound to each.
-
-The local browser or operator can set `place.slurm` in `kernel.place.set`
-with `partition`, `cpus`, `memoryMiB` and `minutes`. Omitting this field keeps
-the current choice. A server with `srun` and `scontrol` refuses direct launches.
-Each scheduled session needs Python 3 and shared home and project directories.
-The relay requests one task on a single node and excludes the login host.
-The compute step verifies the job before setup and restore. Allocation waits
-up to 30 seconds within the remote startup timeout. Failed starts leave
-queued cells unrun. The session reports `jobId`, `loginHost` and the worker's
-`host` and `pid`.
-
-After allocation, `session.slurmTime` records the expected `endAt`, planned
-`saveAt`, source (`scheduler` or a `request` estimate) and save status. A
-verified resource refresh can correct the deadline. A connected kernel host
-schedules the save with `slurmCheckpointLeadMs` (120,000 ms by default,
-capped at half the allocation). No open view is needed. A busy session waits
-until idle and can miss the deadline. The automatic checkpoint limits above
-apply. Inspect `skipped` and `autoRestore` before relying on a saved value.
-The timer never launches another job.
-
-The local browser or operator can call `kernel.session.resources` with
-`projectId` and a live remote `sessionId` from `kernel.read`. Scheduled
-sessions expose job and step accounting where available. The sample omits
-process metrics across hosts. A direct process sample requires Python 3
-and access to the runner's Linux process information on the same host. It never starts or reconnects a session. The `slurm` field
-distinguishes a verified job (`job`), an unverified job identifier
-(`unverified`), no detected allocation (`not-detected`) and unavailable
-scheduler evidence (`unknown`). Omitted fields have no measurement.
-
-The local browser or operator can use `kernel.place.connection` with
-`projectId`, `placeId`, the current place's `at` from `kernel.places` and
-`connected` set to true to open or renew a read-only Hoploom connection.
-Set it to false to close it. This requires access to `kernel.place.list`.
-Still use `kernel.place.list` and `document.open` to read. The connection
-expires after five idle minutes by default. No analysis session starts.
-
-The local browser and operator can open a server text file with `document.open`.
-Send a relative `path` and a `server` object with the exact `placeId`, `via`,
-`destination` and `folder` from `kernel.places`. The response carries the bound
-source, a `server://` display path and the normal document ID. Use that ID for
-`document.edit` and `document.save`. Saving requires `changeId`, `expectedRevision`,
-`expectedVersion` and the original `expectedDiskDigest`. A document-only grant
-cannot open or write server files. Reading a retained draft stays local.
-
-Existing regular UTF-8 files use the Documents buffer limit (4 MiB by default
-in Rho) and `remoteListTimeoutMs` per transfer. Missing files, binary input,
-links below the server root and changes to the configured location are refused.
-A Python 3 helper checks content on the server before replacing the file in
-its parent directory. The last check and replacement cannot exclude simultaneous
-external writes. An unconfirmed save retains its original request for retry.
-The editor keeps history and drafts in project state. Only `kernel.place.copy`
-creates a local project file.
-
-Historical remote-server trial records in Git history describe how a session
-runs there and ends, and how a server's skills are used.

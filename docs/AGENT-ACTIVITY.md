@@ -1,25 +1,26 @@
 # Agent activity in Rho
 
-**Activity from the project Host**, at the foot of the Agent page's Agents tab,
-shows selected Claude Code and dsh observations retained by Core; it is read only
-while open, and opening it brings it into view. It shows tool requests,
-corresponding returns, refusals, native exit codes and output files. Opening this view sends no message and starts no Agent or Host; a session
-is continued from Conversations (see [Frontend](FRONTEND.md)).
+**Activity from the project Host** shows selected Claude Code and dsh
+observations retained by Core. Open it at the foot of the Agents tab to
+inspect tool requests, replies, refusals, native exit codes and output files.
+Rho reads activity only while this view is open. Opening it sends no message
+and starts no Agent or Host. Use [Conversations](FRONTEND.md#the-frame)
+to continue a session.
 
 ## Connect an existing session
 
 Select an activity-capable Core build and the Agent collector described in
 [the owner guide](https://github.com/YuLab-SMU/Rho-plugins/blob/main/examples/agent-observation/README.md).
-The application selects Agent 0.4.15 and Tables 0.4.3. Core state format 4 is
-required for this stream; old state is refused intact. Do not replace an existing
+See the [plugin selection](../src/plugins.ts) for current package versions.
+Core state format 4 is required for this stream. Do not replace an existing
 project's Host or remove its state to make the view connect.
 
 Runs 1–6 used Agent 0.4.7 from [Plugins 0a755161](https://github.com/YuLab-SMU/Rho-plugins/commit/0a7551617299f6c7464c79a5e1904ac7d2d32df2)
 with [Core 4f5bed86](https://github.com/YuLab-SMU/Rho-core/commit/4f5bed8631e15acad44cc86b63ea4779ab8af342); runs 7–8 below record theirs.
 
-Rho reads the project's existing `.rho/host.sock`, in the fixed Core caller
-namespace `rho-agent-observe`. The operator attaches a collector to that same
-Host and selects one exact native session:
+Rho reads the project's existing Host in the fixed Core caller namespace
+`rho-agent-observe`. Use that Host's [actual endpoint](EXECUTION.md#host-lifetime)
+and select one native session. This example uses the default Unix socket.
 
 ```sh
 rho-agent-observe collect \
@@ -86,8 +87,8 @@ reopens the saved version without running the analysis.
   lexical CSV declarations. Files owns captured bytes; Media owns image display.
 - Three owner operations, `agent.activity.read`, `agent.activity.outputs` and
   `agent.activity.capture`, use the normal scoped HTTP contract. Browser scope
-  includes them. They are excluded from default Agent grants, which still fit
-  the existing 64-method profile. No browser can select another Core caller.
+  includes them. Agents need an [explicit grant](../src/operations/rules/agent.ts)
+  for them. No browser can select another Core caller.
 - A read page is at most 128 events / 256 KiB; the view retains a suffix of at
   most 256 events / 1 MiB serialized JSON. Core gaps and view eviction are visible.
   Missing request/return evidence stays incomplete. These are serialized budgets,
@@ -106,7 +107,8 @@ reopens the saved version without running the analysis.
 Run the automated native observation and activity checks from the source checkout:
 
 ```sh
-RHO_CORE_BINARY=/absolute/rho-core node --test test/agent-observation.test.mjs test/external-work.test.mjs
+RHO_CORE_BINARY=/absolute/rho-core node --test \
+  test/agent-observation.test.mjs test/external-work.test.mjs
 ```
 
 The harness creates disposable projects and private client configurations. Both
@@ -155,7 +157,6 @@ checks old and new snapshots independently. A separate HTTP check verifies the
 project and caller boundary, missing-Host reads, unchanged default grants and
 the exact lexical table through the served response schema.
 
-The final executed results and composition are recorded in [Status](STATUS.md).
 The local episode report records Core binary/source identities, browser asset
 hashes, source input hashes and explicit local overrides. This is application
 integration evidence; source publication, installation and signed distribution
@@ -166,7 +167,7 @@ committed as `977638a`) and Core source `1e95dd79` with Chrome 155; the applicat
 held unrelated untracked files, so both reports mark it locally overridden. Opening
 scrolls before the first read arrives, so the section lands part-way down rather than at
 the top. Evidence: `work/agent-activity/run-7/`, `run-8/` (ignored by Git). Checks after
-run 8: Rho 218/218 and Plugins 92/92 ([ledger](VERIFICATION.json)), `frontend` 13/13,
+run 8: Rho 218/218 and Plugins 92/92 ([October ledger](https://github.com/YuLab-SMU/Rho/blob/3b5d14cb5fc0cee9768ccc67975e8a7f7e36f632/docs/VERIFICATION.json)), `frontend` 13/13,
 pages at four widths and plugin UI. In that serial batch `agent-page` met a Codex row still
 Working and `continuity` waited over 30 s for Connected after its restart; each passed 7/7
 when run again alone.

@@ -1,5 +1,33 @@
 # Engineering repairs
 
+## Finding the current evidence
+
+On 2026-12-30, following the documentation link on the home page opened the
+backend manual. In [the previous Status](https://github.com/YuLab-SMU/Rho/blob/c95ee4ca7d68515c8296f92ef8e5c2d99a74ecde/docs/STATUS.md),
+131 entries under Current focus put the capability table roughly 45,700 CSS
+pixels down the page in Chrome at 1440 × 900. The file was under 300 lines.
+Adding each run as one long entry hid the current question.
+
+The home page now opens the [same task guide](../README.md) as the repository.
+[Status](../STATUS.md) links to the individual runs and the full earlier log.
+At the same viewport the table heading appeared about 680 pixels from the
+top. This measures where the information appears. We have no observations
+of an independent reader using the new guide.
+
+The previous site check passed with a link to a removed verification file
+and six missing npm scripts in Development. The [site builder](../../scripts/site/docs-site.mjs)
+now checks local link targets, and `npm run docs:check` compares the
+[development commands](../DEVELOPMENT.md#checks) with the package scripts.
+The [activity record](../AGENT-ACTIVITY.md#real-episode-and-review) points
+to the ledger at the commit that recorded the run.
+
+Following [Notes and handoffs](../FRONTEND.md#notes-and-handoffs) from the
+guide reached the right URL but landed in the preceding section. Two
+images loaded above the target and moved its heading from 134 to 859
+pixels below the top of the viewport. Reserving their space kept the
+heading at 134 pixels in Chrome at both 1440 and 390 pixels wide, including
+a replay with delayed image responses.
+
 ## Local MCP configuration
 
 On 2026-12-28, disabling a test server removed its startup timeout and the

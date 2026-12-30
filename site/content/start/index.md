@@ -1,8 +1,9 @@
 # Install and open a project
 
-Rho is a local service with a WebUI. It runs on your machine, in a folder you choose,
-and it talks to an Agent client you already have. Nothing is sent to a Rho server,
-because there is no Rho server.
+Use Rho on your machine to open a project in the browser. You can try the
+bundled example without configuring an Agent. For an existing project,
+check the [upgrade and backup instructions](https://github.com/YuLab-SMU/Rho/blob/main/README.md#upgrading-an-existing-notebook)
+before opening it with a newer version.
 
 ## Requirements
 
@@ -12,11 +13,11 @@ because there is no Rho server.
 | R | Only for R work. The service, documents, readers and saved results work without R; a missing `Rscript` reports an unknown dependency probe instead of pretending. |
 | R packages | Yours to install. Rho does not install project packages implicitly. |
 | Agent client | Rho's Agent panel drives your own Claude Code or Codex. DeepSeek Harness can connect as an external Agent through the [dsh-rho plugin](/reference/deepseek-harness). |
-| Python | Only for the file writer lock on platforms that need it. Windows does not. |
+| Python | Required for Python cells and for file locking on platforms that use Python for it. |
 
-macOS arm64 is the checked baseline. Windows x64 was checked with Node 22.23.4 and Rscript 4.5.1;
-Linux x64 and arm64 carry platform installs. On macOS x64 the application starts only under
-Rosetta.
+The npm package selects a Core for macOS arm64, Linux arm64 or x64, or
+Windows x64. Keep optional dependencies enabled. See the
+[installation reference](/reference/headless#install-and-start) for details.
 
 ## Or ask your Agent
 
@@ -35,9 +36,8 @@ steps, including the Skill and a connection to the example project.
 npm install -g @rho-workspace/rho
 ```
 
-If the global prefix belongs to root, this fails with `EACCES`; installing it with `sudo` was
-performed and worked. The package declares its Node range, so a Node outside it prints one
-`EBADENGINE` warning rather than failing silently.
+If the global install fails with `EACCES`, check that your npm prefix is writable.
+You can also start the example with `npx @rho-workspace/rho`.
 
 ## Start the service
 
@@ -85,12 +85,12 @@ The [dsh-rho plugin](/reference/deepseek-harness) connects Harness to an existin
 Rho project. Its **Rho** tab and sidebar entry open the complete Rho in Harness
 Desktop's Browser pane; Web Harness uses a separate browser window. Analyse in the
 shared Notebook, inspect a result in Rho, then copy a selected-row question back
-to the same Harness conversation. The guide covers the public prebuilt 0.1.4 Git
-package and Rho's own market index, matching the conversation's project grant,
-installation, upgrading the old configuration and connection recovery.
+to the same Harness conversation. The guide covers the adapter, project grants,
+installation, upgrades and connection recovery.
 
 ## What to read next
 
+- [Documentation guide](/reference/guide) — find the right instructions for your task.
 - [Headless backend](/reference/headless) — HTTP, SSE, Agent adapters, persistence and budgets.
 - [Architecture](/concepts/architecture) — which repository owns what.
 - [Status](/reference/status) — what has been checked, what is limited, and what remains open.
