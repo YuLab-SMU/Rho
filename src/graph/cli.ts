@@ -60,8 +60,11 @@ const isWithinFolder = (candidate: string, base: string) =>
 export async function discoverProjectRecord(folder: string, explicitStateDir?: string): Promise<DiscoveredProject | null> {
   const candidates = new Set<string>();
   if (explicitStateDir) candidates.add(path.resolve(explicitStateDir));
-  for (const note of await running()) candidates.add(path.resolve(note.stateDirectory));
-  candidates.add(path.resolve(foundationPaths().state));
+  else {
+    // Never let another service's registered ancestor swallow an isolated cold project.
+    for (const note of await running()) candidates.add(path.resolve(note.stateDirectory));
+    candidates.add(path.resolve(foundationPaths().state));
+  }
 
   const parseSources = (raw: unknown): Array<{ id: string; name?: string; root: string }> =>
     Array.isArray(raw)

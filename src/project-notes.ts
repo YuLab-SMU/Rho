@@ -14,7 +14,7 @@ export const sessionMarker = (conversationId: string) => `<!-- rho:session ${con
 const coreWritingGuidance =
   '- Writing: include decisive limits in each copyable conclusion; read `rho.clear-writing` via `skill.read` before reports/reviews; lead new result tables with IDs & key results; keep chat to qualified finding & main link unless full chat output is asked.';
 const findingMaintenanceGuidance =
-  'Verifiable `Finding`: exact paths & row keys/fields (state missing keys; never alter numbers to clear conflicts); `Choice` with per-option links only at real forks.';
+  'Verifiable `Finding`: exact paths & row keys/fields (state missing keys; never alter numbers to clear conflicts); `Choice` with per-option links only at real forks. When to switch?';
 const figuresAndCodeGuidance =
   '- Figures & code: skip decorative plots; use `rho_visual_read({mode:"scan",preset:"integrity"|"delta"})` for S0->S1/visual audits instead of re-reading high-res images. Put `# means: …` (< 200 chars, person\'s language) above top-level statements making reported values/files.';
 const hygieneGuidance =

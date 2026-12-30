@@ -10,7 +10,7 @@ import type { LinkedFigureSelection } from '@rho-workspace/plugin-tables/ui';
 
 const LINK_CHANNEL_NAME = 'rho.workspace.link.v2:';
 const MAX_RELAY_BYTES = 64 * 1024;
-const MAX_RELAY_ROWS = 200;
+export const MAX_RELAY_ROWS = 200;
 
 interface RemoteFigureEntry {
   figureKey: string;
@@ -25,6 +25,8 @@ interface RemoteFigureEntry {
     keyColumn: string | null;
   };
   selectedKeys?: string[];
+  layer: number;
+  marks: string[];
   selectedRows: Record<string, unknown>[];
   hasSelection: boolean;
   ownerWindowId: string;
@@ -44,6 +46,7 @@ type FigureLinkMessage =
   | { kind: 'table.select-rows'; from: string; rows: Record<string, unknown>[] }
   | { kind: 'table.select-entities'; from: string; query: EntitySelectPayload }
   | { kind: 'figure.clear'; from: string; figureKey: string }
+  | { kind: 'table.marks'; from: string; owner: string; figureKey: string; revision?: string; layer: number; marks: string[] }
   | { kind: 'figure.hello'; from: string };
 
 const windowToken = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -52,7 +55,7 @@ const windowToken = typeof crypto !== 'undefined' && typeof crypto.randomUUID ==
 
 const figures = new Map<string, FigureTableDataset>();
 const remoteFigures = new Map<string, RemoteFigureEntry>();
-const openTables = new Map<string, number>();
+const openTables = new Map<string, Map<symbol, number | undefined>>();
 const listeners = new Set<() => void>();
 let lastSelectedKey: string | null = null;
 let version = 0;
@@ -100,6 +103,8 @@ function toRemoteEntry(dataset: FigureTableDataset): RemoteFigureEntry {
     ...(dataset.sourceBinding ? { sourceBinding: dataset.sourceBinding } : {}),
     ...(selectedKeys?.length ? { selectedKeys } : {}),
     selectedRows,
+    layer: dataset.layer,
+    marks: dataset.selectedMarks.size <= MAX_RELAY_ROWS ? [...dataset.selectedMarks] : [],
     hasSelection: dataset.selectedMarks.size > 0,
     ownerWindowId: windowToken,
     updatedAt: Date.now(),
@@ -112,7 +117,13 @@ function postLink(projectId: string, msg: FigureLinkMessage) {
   const channel = channels.get(projectId);
   if (!channel) return;
   try {
-    if (new TextEncoder().encode(JSON.stringify(msg)).length > MAX_RELAY_BYTES) return;
+    const bytes = (value: FigureLinkMessage) => new TextEncoder().encode(JSON.stringify(value)).length;
+    if (bytes(msg) > MAX_RELAY_BYTES) {
+      if (msg.kind !== 'figure.state') return;
+      // Preserve layer identity even when a wide row cannot be relayed.
+      msg = { ...msg, entry: { ...msg.entry, selectedRows: [], selectedKeys: [] } };
+      if (bytes(msg) > MAX_RELAY_BYTES) return;
+    }
     channel.postMessage(msg);
   } catch {}
 }
@@ -124,17 +135,28 @@ function openLink(projectId: string) {
   channel.onmessage = ev => {
     const msg = ev.data as FigureLinkMessage | null;
     if (!msg || typeof msg !== 'object' || msg.from === windowToken) return;
-    if ('figureKey' in msg && projectOf(msg.figureKey) !== projectId) return;
-    if (msg.kind === 'figure.state' && msg.entry?.figureKey && projectOf(msg.entry.figureKey) === projectId) {
+    if ('figureKey' in msg && (typeof msg.figureKey !== 'string' || projectOf(msg.figureKey) !== projectId)) return;
+    if (msg.kind === 'figure.state' && typeof msg.entry?.figureKey === 'string' && msg.entry.ownerWindowId === msg.from && projectOf(msg.entry.figureKey) === projectId) {
       remoteFigures.set(msg.entry.figureKey, msg.entry);
       if (msg.entry.hasSelection) lastSelectedKey = msg.entry.figureKey;
       else if (lastSelectedKey === msg.entry.figureKey) lastSelectedKey = findAnySelectedKey();
       emit();
     } else if (msg.kind === 'figure.unmount') {
-      if (remoteFigures.delete(msg.figureKey)) {
+      if (remoteFigures.get(msg.figureKey)?.ownerWindowId === msg.from && remoteFigures.delete(msg.figureKey)) {
         if (lastSelectedKey === msg.figureKey) lastSelectedKey = findAnySelectedKey();
         emit();
       }
+    } else if (msg.kind === 'table.marks' && msg.owner === windowToken) {
+      const fig = figures.get(msg.figureKey);
+      if (!fig || fig.revision !== msg.revision || fig.layer !== msg.layer ||
+          !Array.isArray(msg.marks) || msg.marks.length > MAX_RELAY_ROWS) return;
+      if (!msg.marks.length) { fig.clear(); return; }
+      const pending = new Set(msg.marks);
+      for (const row of fig.rows) {
+        for (const mark of row.__marks) pending.delete(mark);
+        if (!pending.size) break;
+      }
+      if (!pending.size) fig.selectMarks(msg.marks);
     } else if (msg.kind === 'table.select-entities' && msg.query && Array.isArray(msg.query.keys)) {
       for (const fig of figures.values()) {
         if (projectOf(fig.figureKey) === projectId) fig.selectByEntityKeys?.(msg.query);
@@ -158,7 +180,7 @@ function openLink(projectId: string) {
 }
 
 function releaseLink(projectId: string) {
-  if (consumers.has(projectId) || [...figures.keys()].some(key => projectOf(key) === projectId)) return;
+  if (consumers.has(projectId) || [...openTables.keys()].some(k => projectOf(k) === projectId) || [...figures.keys()].some(key => projectOf(key) === projectId)) return;
   channels.get(projectId)?.close();
   channels.delete(projectId);
   for (const key of remoteFigures.keys()) if (projectOf(key) === projectId) remoteFigures.delete(key);
@@ -204,12 +226,17 @@ export function publishFigure(key: string, dataset: FigureTableDataset | null) {
   emit();
 }
 
-export function retainFigureTable(key: string): () => void {
-  openTables.set(key, (openTables.get(key) ?? 0) + 1);
+export function retainFigureTable(key: string, layer?: number): () => void {
+  openLink(projectOf(key));
+  const token = Symbol();
+  const registered = openTables.get(key) ?? new Map<symbol, number | undefined>();
+  registered.set(token, layer);
+  openTables.set(key, registered);
   emit();
   return () => {
-    const next = (openTables.get(key) ?? 1) - 1;
-    if (next <= 0) openTables.delete(key); else openTables.set(key, next);
+    registered.delete(token);
+    if (!registered.size) openTables.delete(key);
+    releaseLink(projectOf(key));
     emit();
   };
 }
@@ -219,9 +246,26 @@ export function useFigureDataset(key: string): FigureTableDataset | null {
   return figures.get(key) ?? null;
 }
 
-export function useFigureTableOpen(key: string): boolean {
+export function useRemoteTable(key: string, revision?: string) {
   useSyncExternalStore(subscribe, () => version);
-  return (openTables.get(key) ?? 0) > 0;
+  const entry = remoteFigures.get(key);
+  return entry && entry.revision === revision && Number.isSafeInteger(entry.layer) && entry.layer >= 0 &&
+    Array.isArray(entry.marks) && entry.marks.length <= MAX_RELAY_ROWS && entry.marks.every(m => typeof m === 'string') ? entry : null;
+}
+
+export function selectRemoteMarks(entry: RemoteFigureEntry, marks: string[]) {
+  if (marks.length > MAX_RELAY_ROWS || remoteFigures.get(entry.figureKey) !== entry) return false;
+  postLink(projectOf(entry.figureKey), {
+    kind: 'table.marks', from: windowToken, owner: entry.ownerWindowId, figureKey: entry.figureKey,
+    revision: entry.revision, layer: entry.layer, marks,
+  });
+  return true;
+}
+
+export function useLinkedTable(key: string) {
+  useSyncExternalStore(subscribe, () => version);
+  const retained = openTables.get(key);
+  return { linkedTableOpen: !!retained, linkedTableLayer: retained?.values().next().value };
 }
 
 // Broadcasts versioned entity-key selections (preferred) or legacy unversioned row clicks from

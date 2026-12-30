@@ -351,15 +351,15 @@ export function GraphNetworkCanvas({
   }, []);
 
   const fitView = (sc: TopologyScene, dims = box, rightReserved = inspectorOpen ? Math.min(410, Math.round(dims.width * 0.36)) : 0) => {
-    const padX = 28;
+    const padX = dims.width < 520 ? 10 : 28;
     const padTop = 22;
-    // Reserve 58px at bottom so no bottom swimlane border or label EVER touches the footer legend / zoom HUD!
-    const padBottom = 58;
-    const availW = Math.max(240, dims.width - rightReserved - padX * 2);
-    const availH = Math.max(180, dims.height - padTop - padBottom);
+    // Narrow canvases stack the profile and zoom controls.
+    const padBottom = dims.width < 540 ? 92 : 58;
+    const availW = Math.max(1, dims.width - rightReserved - padX * 2);
+    const availH = Math.max(1, dims.height - padTop - padBottom);
     const scaleX = availW / Math.max(1, sc.width);
     const scaleY = availH / Math.max(1, sc.height);
-    const k = Number(Math.max(0.45, Math.min(1.18, Math.min(scaleX, scaleY))).toFixed(3));
+    const k = Math.min(1.18, scaleX, scaleY);
     const x = Math.round(padX + (availW - sc.width * k) / 2);
     const y = Math.round(padTop + (availH - sc.height * k) / 2);
     setView({ x, y, k });
@@ -432,7 +432,7 @@ export function GraphNetworkCanvas({
     const py = e.clientY - rect.top;
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     setView(prev => {
-      const nextK = Math.max(0.35, Math.min(2.2, Number((prev.k * factor).toFixed(3))));
+      const nextK = Math.max(Math.min(0.05, prev.k), Math.min(2.2, prev.k * factor));
       const ratio = nextK / prev.k;
       return { k: nextK, x: Math.round(px - (px - prev.x) * ratio), y: Math.round(py - (py - prev.y) * ratio) };
     });
@@ -470,7 +470,7 @@ export function GraphNetworkCanvas({
   const zoomStep = (mult: number) => {
     userTouchedRef.current = true;
     setView(prev => {
-      const nextK = Math.max(0.35, Math.min(2.2, Number((prev.k * mult).toFixed(3))));
+      const nextK = Math.max(Math.min(0.05, prev.k), Math.min(2.2, prev.k * mult));
       const cx = box.width / 2;
       const cy = box.height / 2;
       const ratio = nextK / prev.k;

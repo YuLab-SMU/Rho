@@ -540,6 +540,9 @@ export class State {
   }
   async close() {
     await this.settleAcquisitions();
+    // Transport identity writes can outlive the request that scheduled them.
+    // Finish those writes before handing the state directory to another service.
+    await this.principalWrites.catch(() => {});
     for (const release of this.releases.splice(0).reverse()) await release();
     this.projectLeases.clear();
     this.leaseIdentities.clear();

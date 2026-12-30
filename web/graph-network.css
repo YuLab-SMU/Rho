@@ -1,6 +1,7 @@
 /* First-Principles Atomic Graph Canvas — flat editorial cartography, zero card-bricks */
 
 .gn-canvas {
+  container: graph-canvas / inline-size;
   /* Stream / Community palette — ZERO red/crimson so red stays 100% exclusive to conflicts & failures! */
   --gn-p0: #2563eb;
   --gn-p1: #0d9488;
@@ -772,6 +773,21 @@
 .gn-legend-col i.ln.takeover { border-top-color: var(--gn-takeover); }
 .gn-legend-col i.ln.scratch { border-top-color: var(--gn-scratch); border-top-style: dotted; }
 .gn-legend-col i.ln.region { border-top-color: var(--gn-p0); border-top-style: dashed; border-top-width: 1.2px; }
+
+@container graph-canvas (width < 540px) {
+  .gn-profile-whisper {
+    bottom: 54px;
+    max-width: calc(100% - 28px);
+    gap: 6px;
+  }
+  .gn-inline-key { display: none; }
+  .gn-legend-pop {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: calc(100cqw - 28px);
+    max-height: min(45vh, 300px);
+    overflow: auto;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .gn-edge,

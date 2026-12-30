@@ -22,6 +22,7 @@ export function useGraphReplay(data: GraphData, model: GraphScene, agentNow: Age
   const [jumpMilestoneId, setJumpMilestoneId] = useState<string | null>(null);
 
   const timelineMilestones = useMemo((): TimelineMilestone[] => {
+    if (!mapNotes.visible) return [];
     const firstAt = process.events[0]?.at ?? marks[0]?.at ?? 0;
     const lastAt = process.events.at(-1)?.at ?? marks.at(-1)?.at ?? firstAt;
     const clampAt = (t: number) => (firstAt && lastAt ? Math.min(lastAt, Math.max(firstAt, t || lastAt)) : t);
@@ -68,7 +69,7 @@ export function useGraphReplay(data: GraphData, model: GraphScene, agentNow: Age
       seenIds.add(n.id);
     }
     return out.sort((a, b) => a.at - b.at);
-  }, [mapNotes.inquiry, mapNotes.web, layers, process.events, marks]);
+  }, [mapNotes.visible, mapNotes.inquiry, mapNotes.web, layers, process.events, marks]);
 
   const hasUpdatesDefault = updates.length > 0 && updates.some(u => u.kind !== 'Question' && u.kind !== 'Reply');
   const effectiveReplayMode: 'pivots' | 'updates' | 'actions' = replayChoice === 'pivots' && timelineMilestones.length > 0

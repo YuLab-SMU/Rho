@@ -51,7 +51,7 @@ export function useMapNotes(client: BrowserClient, snapshot: WorkspaceSnapshot, 
   const [contentLoaded, setContentLoaded] = useState(false);
   const [refresh, reload] = useState(0);
   const [autoSynthesize, setAutoSynthesizeState] = useState<boolean>(() => {
-    try { return localStorage.getItem(autoSynthStorageKey) !== '0'; } catch { return true; }
+    try { return localStorage.getItem(autoSynthStorageKey) === '1'; } catch { return false; }
   });
   const setAutoSynthesize = useCallback((on: boolean) => {
     setAutoSynthesizeState(on);
@@ -98,7 +98,7 @@ export function useMapNotes(client: BrowserClient, snapshot: WorkspaceSnapshot, 
 
   const saved = useMemo(() => new Map((content === null ? [] : readMapNotes(content)).map(n => [n.node, n])), [content]);
   const web = useMemo(() => readInquiryWeb(content), [content]);
-  const inquiry = useMemo(() => bindInquiryToLayers(layers, web), [layers, web]);
+  const inquiry = useMemo(() => bindInquiryToLayers(layers, visible ? web : null), [layers, web, visible]);
   const fingerprint = useMemo(() => projectWorkFingerprint(layers), [layers]);
 
   const triggerSynthesize = useCallback((force = false) => {
@@ -132,6 +132,7 @@ export function useMapNotes(client: BrowserClient, snapshot: WorkspaceSnapshot, 
         setSynth(statusRes);
         const serverFp = statusRes.fingerprint;
         const shouldAutoRun = autoSynthesize
+          && statusRes.state !== 'failed'
           && statusRes.state !== 'unavailable'
           && statusRes.state !== 'empty'
           && statusRes.state !== 'running'
@@ -242,12 +243,13 @@ export function MapNotesMenu({ open, toggle, select }: { open: boolean; toggle: 
   const state = useContext(MapNotes)!;
   const { entries, visible, show, problem, retry, web, inquiry, synth, canSynthesize, autoSynthesize, setAutoSynthesize, triggerSynthesize } = state;
   const manualEntries = [...entries.values()].filter(e => e.note?.conversation !== autoNoteConversation || e.draft);
-  const count = inquiry.pivots.length || manualEntries.length || (web ? web.nodes.length : 0);
+  const count = visible ? inquiry.pivots.length || manualEntries.length || (web ? web.nodes.length : 0) : 0;
   const running = synth.state === 'running';
+  const failed = synth.state === 'failed';
   return <div className="graph-pop-wrap">
     <button className={'small-button map-notes-button' + (open ? ' open' : '') + (running ? ' synth-running' : '')} aria-expanded={open} onClick={toggle}>
       <Icon name="spark" size={14} />
-      <span>{running ? uiText("Updating…") : uiText("Agent notes")}</span>
+      <span>{running ? uiText("Updating…") : failed ? uiText("Distillation failed") : uiText("Agent notes")}</span>
       {!running && count > 0 && <span>{count}</span>}
       {problem && ' !'}
     </button>
@@ -263,6 +265,10 @@ export function MapNotesMenu({ open, toggle, select }: { open: boolean; toggle: 
           <Icon name="refresh" size={12} />
           <span>{running ? uiText("Updating…") : uiText("Refresh")}</span>
         </button>
+      </div>}
+      {failed && <div role="alert" className="graph-popover-note">
+        <strong>{uiText("Distillation failed")}</strong> {synth.error}
+        <p>{uiText("The previous notes were kept. Refresh to try again.")}</p>
       </div>}
       {web && <p className="graph-popover-note"><strong>{web.agent}{web.model ? ` · ${web.model}` : ''}</strong> — {web.headline}</p>}
       {!web && <p className="graph-popover-note">{uiText("Select work and ask the side Agent for a note. Check its interpretation against the sources before saving it to")} {mapNotesPath}.</p>}

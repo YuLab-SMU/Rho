@@ -268,7 +268,8 @@ export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapsh
     if (!made) return null;
     const projectId = snapshot.project.id;
     for (let attempt = 0; ; attempt++) {
-      const current = await client.call('composition.read', { projectId, compositionId }).catch(error => {
+      const absent = attempt === 0 && !snapshot.compositions.some(c => c.compositionId === compositionId);
+      const current = absent ? null : await client.call('composition.read', { projectId, compositionId }).catch(error => {
         if (error instanceof BrowserApiError && error.error.kind === 'not_found') return null;
         throw error;
       }) as { version: number; rootId?: string; nodes?: unknown[] } | null;

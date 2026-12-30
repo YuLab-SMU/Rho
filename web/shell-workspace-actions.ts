@@ -2,6 +2,7 @@ import { uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { BrowserApiError, type BrowserClient, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import type { InstalledExtension } from '../src/extensions.js';
+import { MAX_RELAY_ROWS } from './figure-link.js';
 import type { FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { askPlot, showNotebook as selectNotebook, type Prepared, type useLiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import { compositionName, openExtensionInWorkspace, openInWorkspace, processConversation, type FilePlacement, type ResourceTarget, type ServerFileTarget } from './canvas.js';
@@ -387,6 +388,8 @@ export function useWorkspaceActions({
       figureKey: dataset.figureKey,
       figureLabel: dataset.label,
       figureRef: dataset.ref,
+      figureLayer: dataset.layer,
+      figureMarks: dataset.selectedMarks.size <= MAX_RELAY_ROWS ? [...dataset.selectedMarks] : null,
     }, besideId)).then(tableViewId => {
       layout(page, tableViewId);
     }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : uiText("Rho couldn't open the linked table."))));

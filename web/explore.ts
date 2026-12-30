@@ -316,7 +316,9 @@ export const figureTableComponent = 'rho.figure-table';
 export interface FigureTableProps {
   figureKey: string;
   figureLabel: string;
-  figureRef: { cellId?: string; plot?: number; path?: string; sha256?: string };
+  figureRef: { revision?: string; cellId?: string; plot?: number; path?: string; sha256?: string; page?: number };
+  figureLayer?: number;
+  figureMarks?: string[] | null;
 }
 export function figureTableViewId(figureKey: string) {
   let hash = 0;
@@ -329,7 +331,11 @@ export function withFigureTable(tree: LayoutTree | null, props: FigureTableProps
   const title = props.figureLabel.replace(/\.(png|jpe?g|svg|pdf|webp)$/i, '') + ' · Data';
   const view: LayoutNode = { id, kind: 'view', component: figureTableComponent, version: '1', props: { title, ...props }, bindings: {} };
   if (!tree) return { rootId: 'root', nodes: [{ id: 'root', kind: 'group', children: [view.id] }, view] };
-  if (tree.nodes.some(n => n.id === id)) return null;
+  const existing = tree.nodes.find(n => n.id === id);
+  if (existing) {
+    if (existing.component !== figureTableComponent) return null;
+    return { ...tree, nodes: tree.nodes.map(n => n === existing ? { ...n, props: { ...(n.props as object), ...props } } : n) };
+  }
   const figureGroup = besideViewId ? tree.nodes.find(n => n.kind === 'group' && n.children?.includes(besideViewId) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split') : undefined;
   // Join an existing figure-table or table tab group in a different pane so figure and table stay side-by-side.
   const otherTable = tree.nodes.find(n => n.kind === 'view' && (n.component === figureTableComponent || n.component === 'rho.table') && (!figureGroup || !figureGroup.children?.includes(n.id)));
@@ -343,8 +349,12 @@ export function withFigureTable(tree: LayoutTree | null, props: FigureTableProps
 }
 export async function addFigureTable(client: BrowserClient, projectId: string, compositionId: string, props: FigureTableProps, besideViewId?: string | null): Promise<string> {
   const id = figureTableViewId(props.figureKey);
-  return addToPage(client, projectId, compositionId, nodes => (nodes as LayoutNode[] | undefined)?.some(n => n.id === id) ? id : null,
-    tree => withFigureTable(tree, props, besideViewId), 'fig-table');
+  return addToPage(client, projectId, compositionId, nodes => {
+    const old = (nodes as LayoutNode[] | undefined)?.find(n => n.id === id);
+    if (!old) return null;
+    const previous = old.props as Partial<FigureTableProps> | undefined;
+    return previous?.figureLayer === props.figureLayer && JSON.stringify(previous?.figureMarks) === JSON.stringify(props.figureMarks) ? id : null;
+  }, tree => withFigureTable(tree, props, besideViewId), 'fig-table');
 }
 
 // The person's own Studio pages are named in order after the first.
@@ -357,11 +367,14 @@ export function nextWorkspace(ids: string[]) {
 // A new page holds nothing until the person adds a view to it.
 export async function createWorkspace(client: BrowserClient, projectId: string, ids: string[]) {
   const compositionId = nextWorkspace(ids);
-  const retained = await client.call('composition.read', { projectId, compositionId }).catch(error => {
-    if (error instanceof BrowserApiError && error.error.kind === 'not_found') return null;
-    throw error;
-  });
-  if (retained && !('deleted' in retained && retained.deleted)) throw new Error(uiText("That workspace was created in another window. Refresh and try again."));
-  await client.call('composition.apply', { projectId, compositionId, expectedVersion: retained?.version ?? 0, changeId: 'new-' + compositionId + '-' + crypto.randomUUID().slice(0, 8), operations: [{ op: 'replace', rootId: 'root', nodes: [{ id: 'root', kind: 'group', children: [] }] }] } as never);
+  const create = (expectedVersion: number) => client.call('composition.apply', { projectId, compositionId, expectedVersion, changeId: 'new-' + compositionId + '-' + crypto.randomUUID().slice(0, 8), operations: [{ op: 'replace', rootId: 'root', nodes: [{ id: 'root', kind: 'group', children: [] }] }] } as never);
+  // Try the unused name conditionally. Only a retained tombstone can be reused.
+  try { await create(0); }
+  catch (error) {
+    if (!(error instanceof BrowserApiError) || error.error.kind !== 'stale') throw error;
+    const retained = await client.call('composition.read', { projectId, compositionId });
+    if (!('deleted' in retained && retained.deleted)) throw new Error(uiText("That workspace was created in another window. Refresh and try again."));
+    await create(retained.version);
+  }
   return compositionId;
 }

@@ -929,6 +929,13 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const answerRef = useRef<HTMLDivElement>(null);
   const [turnOverrides, setTurnOverrides] = useState<Record<string, TurnRecord>>({});
   const [showFullTranscript, setShowFullTranscript] = useState(false);
+  const [sourcesFirst, setSourcesFirst] = useState(() => {
+    try { return localStorage.getItem('rho.board.sourcesFirst') === '1'; } catch { return false; }
+  });
+  const toggleSources = () => {
+    setSourcesFirst(!sourcesFirst);
+    try { localStorage.setItem('rho.board.sourcesFirst', sourcesFirst ? '0' : '1'); } catch { /* This view only. */ }
+  };
   const lastDriftKey = useRef<string | null>(null);
 
   const shownTurnEntry = shown ? turns.find(t => t.conversationId + '/' + t.turn.id === shown.id) : undefined;
@@ -1070,8 +1077,8 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   return <section className="project-section answer-board" data-register={register} aria-labelledby="board-title">
     <header className="board-head">
       <div className="board-ask">
-        <span className="board-eyebrow">{boardEyebrow}</span>
-        <h2 id="board-title" title={question.text}>{title && convThreadCount === 1 ? title : question.title}</h2>
+        <span className="board-eyebrow">{sourcesFirst ? uiText("Question and sources") : boardEyebrow}</span>
+        <h2 id="board-title" title={question.text}>{sourcesFirst ? question.text || question.title : title && convThreadCount === 1 ? title : question.title}</h2>
         <p className="board-meta"><span className={'work-state ' + (question.state ?? '')}>{record && agentTurnLimit(record) ? uiText("Turn limit reached") : ended[question.state ?? ''] ?? question.state}</span>
           {shown.agent && <> · <span className="board-agent"><ProviderMark name={shown.agent} size={13} /><span>{shown.agent}</span>{isMcpProjected && <span className="board-agent-via"> · {uiText("Rho CLI / MCP")}</span>}</span></>}
           {record && <> · {day(record.endedAt ?? record.sentAt)}{record.endedAt && took(record.startedAt ?? record.sentAt, record.endedAt) ? (" " + uiText("· took") + " ") + took(record.startedAt ?? record.sentAt, record.endedAt) : ''}</>}
@@ -1079,6 +1086,9 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
           {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{uiText("Answering “")}{askingNow.title}”</button></>}</p>
       </div>
       <div className="board-actions">
+        <button type="button" className="small-button" onClick={toggleSources} aria-pressed={sourcesFirst}>
+          {sourcesFirst ? uiText("Show answer text") : uiText("Hide answer text")}
+        </button>
         {threads.length > 1 && <TurnSwitcher threads={threads} shownId={shown.id} graph={graph} onChoose={id => {
           setChosen(id);
           const turn = threads.find(t => t.turn.id === id)?.turn;
@@ -1087,11 +1097,11 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
         <button className="small-button board-conv-btn" onClick={() => onConversation(shown.conversationId)}><Icon name="chat" size={13} /><span>{uiText("Conversation")}</span></button>
       </div>
     </header>
-    {findings.length > 0 && <ul className="board-takeaways" aria-label={uiText("Key findings from project notes")}>
+    {!sourcesFirst && findings.length > 0 && <ul className="board-takeaways" aria-label={uiText("Key findings from project notes")}>
       {findings.slice(0, 3).map(finding => {
         const cleanText = withoutPaths(finding.text, finding.links).trim() || finding.text;
         return <li key={finding.line} className="board-takeaway">
-          <Icon name="check" size={13} stroke={2} />
+          <Icon name="document" size={13} stroke={2} />
           <div className="board-takeaway-body">
             <span>{cleanText}</span>
             {finding.links.length > 0 && <span className="board-takeaway-meta">
@@ -1105,7 +1115,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
       <p className="board-verdict-form-head"><strong>{uiText("Decisive limits")}</strong></p>
       {decisiveLimits.slice(0, 4).map((limit, idx) => <p key={idx} className="board-meta">· {limit}</p>)}
     </div>}
-    {answerMarkdown ? (
+    {sourcesFirst ? null : answerMarkdown ? (
       suppressInlineTranscript && !showFullTranscript ? (
         <p className="board-meta" data-transcript-collapsed="true">
           {uiText("Full details are in the linked results and report below.")}{' '}
@@ -1155,7 +1165,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     </div>}
     {/* Choices the Agent took and went on with, each beside what the other options give. Nothing
         here waits on the person; another option is theirs to ask for. */}
-    {choices.length > 0 && <div className="board-choices">
+    {!sourcesFirst && choices.length > 0 && <div className="board-choices">
       <p className="board-results-why"><strong>{uiText("Choices")}</strong> {uiText("· what the Agent went with")}{choices.some(c => c.alternatives?.length) ? uiText(", and the other option where the notes name one") : ''}</p>
       {choices.map(choice => <ChoiceOptions key={choice.line} statement={choice} trace={meaning.traces.get(choice)} conversationId={external ? null : conversationId} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => (onAsked ?? onConversation)(id)} />)}
     </div>}

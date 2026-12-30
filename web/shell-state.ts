@@ -41,13 +41,23 @@ export function useShellConnection(initialLink: BrowserConnection | null, linkNo
     setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError({ cause: e });
   }
   function reread() { setError(null); setReconnect(v => v + 1); }
-  // A browser can remain offline longer than the bounded stream retries.
-  // The online event reopens observation only, using the current tab's grant.
+  // Restarting a local service never fires the browser's online event. After the
+  // stream retries, reopen observation only. Keep the last snapshot and tab grant.
+  const readRetries = useRef(0);
   useEffect(() => {
+    if (phase === 'live') readRetries.current = 0;
     if (phase !== 'offline') return;
+    const delay = [1000, 2000, 4000, 8000, 15000][readRetries.current];
+    const timer = navigator.onLine && delay !== undefined ? window.setTimeout(() => {
+      readRetries.current++;
+      reread();
+    }, delay) : undefined;
     window.addEventListener('online', reread, { once: true });
-    return () => window.removeEventListener('online', reread);
-  }, [phase]);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', reread);
+    };
+  }, [phase, reconnect, client]);
   function useLocalAccess(message = '') {
     sessionStorage.removeItem(sessionKey); confirmReturn.current = null;
     setLink(null); setNotice(message, 'global'); setConfirming(false); setError(null); setReconnect(v => v + 1);

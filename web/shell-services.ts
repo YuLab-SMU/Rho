@@ -5,7 +5,7 @@ import type { ShellServices } from '../src/ui-contract.js';
 import type { Entry } from './project.js';
 import type { FigureAsk, FigurePinNote, FigureProps, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { readFile, readImage } from './previews.js';
-import { figureRefKey, publishFigure, useFigureTableOpen } from './figure-link.js';
+import { figureRefKey, publishFigure, useLinkedTable } from './figure-link.js';
 import { useStudioCollab } from './studio-collab.js';
 import { rememberPdfPage } from './shell-routes.js';
 
@@ -22,7 +22,7 @@ function LinkedFigure(props: FigureProps) {
     ...(props.file ?? { cellId: props.cellId, plot: props.plot }),
     ...(resolvedRevision ? { revision: resolvedRevision } : {}),
   });
-  const linkedTableOpen = useFigureTableOpen(key);
+  const linkedTable = useLinkedTable(key);
   const [inlinePin, setInlinePin] = useState<FigurePinNote | null>(null);
   // Only the media host can place page-aware PDF notes. An explicitly
   // supplied action slot also owns its annotation permission.
@@ -32,7 +32,7 @@ function LinkedFigure(props: FigureProps) {
     { fallback: props.fallback ?? null },
     createElement(LazySemanticFigure, {
       ...props,
-      linkedTableOpen,
+      ...linkedTable,
       onResolved: meta => {
         if (meta.revision && /^fr-[a-f0-9]{32}$/.test(meta.revision)) setResolvedRevision(meta.revision);
         props.onResolved?.(meta);
