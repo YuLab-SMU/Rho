@@ -52,7 +52,8 @@ test('WorkBuddy previews the input, script, observed table and original cell in 
     await fs.writeFile(path.join(bucket, sessionId + '.jsonl'), rows.join('\n') + '\n');
     const replacement = await run('other', 'with open("unrelated.csv", "w") as f: f.write("id\\n1\\n")', { replaces: cell.cellId });
     assert.equal(replacement.cell.state, 'done');
-    const [s] = (await person.call('agent.sessions.list', { projectId })).sessions;
+    const s = (await person.call('agent.sessions.list', { projectId })).sessions.find(item => item.sessionId === sessionId);
+    assert.ok(s);
     const page = await launched.browser.newPage({ viewport: { width: 697, height: 820 }, reducedMotion: 'reduce' });
     page.setDefaultTimeout(8000);
     await page.goto(service.url + '/#project=' + projectId + '&page=studio&panel=none&conversation=' + s.id);
@@ -132,7 +133,8 @@ test('By time opens the exact WorkBuddy plot even after newer plots in the share
     const bucket = path.join(process.env.WORKBUDDY_HOME, 'projects', project.root.replace(/^[/\\]+/, '').replace(/[^\p{L}\p{N}_-]/gu, '-'));
     await fs.mkdir(bucket, { recursive: true });
     await fs.writeFile(path.join(bucket, sessionId + '.jsonl'), rows.join('\n') + '\n');
-    const [s] = (await reader.call('agent.sessions.list', { projectId })).sessions;
+    const s = (await reader.call('agent.sessions.list', { projectId })).sessions.find(item => item.sessionId === sessionId);
+    assert.ok(s);
     const page = await launched.browser.newPage({ viewport: { width: 697, height: 820 }, reducedMotion: 'reduce' });
     page.setDefaultTimeout(10000);
     const timeline = service.url + '/#project=' + projectId + '&page=studio&panel=none&conversation=' + s.id;
@@ -243,7 +245,8 @@ test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens
       { type: 'input_text', text: '<system-reminder>private injection</system-reminder>' },
       { type: 'input_text', text: '<user_query>' + prompt + '</user_query>' }] });
     const link = sidebar.locator('.nav-row.nav-session', { hasText: prompt });
-    const [s] = (await person.call('agent.sessions.list', { projectId })).sessions;
+    const s = (await person.call('agent.sessions.list', { projectId })).sessions.find(item => item.sessionId === sessionId);
+    assert.ok(s);
     assert.equal(s.producer, 'workbuddy');
     assert.equal(s.inputOwner, 'external');
     assert.equal(s.open?.where, 'WorkBuddy');
