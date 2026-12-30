@@ -17,6 +17,7 @@ import { peekDocument } from '@rho-workspace/plugin-documents';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import { WorkLayersService } from './service.js';
 import { createProjectGraphPorts } from './ports.js';
+import { compileAtomicGraph, computeBlastRadius } from './grammar.js';
 import {
   COORDINATION_LIMITS,
   computeSceneSignals,
@@ -788,8 +789,8 @@ export async function graphCli(args: string[]): Promise<number> {
     process.stdout.write(graphCliUsage);
     return 0;
   }
-  if (!['digest', 'read', 'stop-check', 'coordination'].includes(sub)) {
-    return fail(2, `Unknown graph subcommand "${sub}". Use "digest", "read", "stop-check" or "coordination".\n\n` + graphCliUsage);
+  if (!['digest', 'read', 'stop-check', 'coordination', 'topology', 'impact'].includes(sub)) {
+    return fail(2, `Unknown graph subcommand "${sub}". Use "digest", "read", "stop-check", "coordination", "topology" or "impact".\n\n` + graphCliUsage);
   }
 
   const rawFolder = values.project ?? positionals[0] ?? process.cwd();
@@ -862,6 +863,74 @@ export async function graphCli(args: string[]): Promise<number> {
       coldPorts.claims = { read: () => reader.read('metadata', 'rho/claims-ledger.json'), publish: async () => false };
     }
     if (discovered) coldPorts.execution = {};
+    if (sub === 'topology' || sub === 'impact') {
+      const { hot, projection } = await service.syncProject(project, coldPorts);
+      const compiled = compileAtomicGraph(hot.layers, {
+        sceneSignals: projection.sceneSignals ?? null,
+        scriptAst: projection.scriptAst ?? null,
+      });
+      if (sub === 'topology') {
+        const payload = {
+          project: { id: project.id, name: project.name, root: project.root },
+          profile: compiled.profile,
+          nodes: compiled.nodes.length,
+          edges: compiled.edges.length,
+        };
+        if (values.json) {
+          process.stdout.write(JSON.stringify(payload) + '\n');
+        } else {
+          const p = compiled.profile;
+          const out = [
+            `Graph topology for ${project.name} (${p.nodeCount} nodes · ${p.edgeCount} links)`,
+            `Recommended: ${p.recommendedTopology} — ${p.recommendedReason}`,
+            `Structure: ${p.agentCount} agents, ${p.fileCount} files, ${p.claimCount} claims, ${p.scratchCount} scratch, ${p.communityCount} communities, hubConcentration=${p.hubConcentration}`,
+            ...(p.topHub ? [`Top hub: ${p.topHub.label} (degree ${p.topHub.degree}, conflicts ${p.topHub.conflicts})`] : []),
+            ...p.communities.slice(0, 6).map(c => `  - Cluster #${c.id + 1}: ${c.label} (${c.nodeIds.length} nodes, ${c.fileCount} files, ${c.claimCount} claims, ${c.conflicts} conflicts)`),
+          ];
+          process.stdout.write(out.join('\n') + '\n');
+        }
+        return 0;
+      }
+      const queryTarget = values.node ?? values.path ?? positionals[1] ?? compiled.profile.topHub?.nodeId ?? null;
+      const resolved = queryTarget
+        ? (compiled.nodeById.get(queryTarget)?.id
+          ?? compiled.nodes.find(n => n.path === queryTarget || n.selectId === queryTarget || n.title === queryTarget || (n.path && n.path.endsWith('/' + queryTarget)))?.id
+          ?? null)
+        : null;
+      if (!resolved) {
+        return fail(1, `Could not resolve node or path "${queryTarget ?? ''}" in graph.`);
+      }
+      const blast = computeBlastRadius(compiled, resolved);
+      if (!blast) return fail(1, `No blast radius available for "${resolved}".`);
+      const describe = (ids: string[]) => ids.map(id => {
+        const n = compiled.nodeById.get(id);
+        return n ? { id: n.id, kind: n.entityKind, title: n.title, path: n.path ?? null, epistemicStatus: n.epistemicStatus } : { id };
+      });
+      const payload = {
+        focal: describe([blast.focalId])[0],
+        upstream1: describe(blast.upstream1),
+        upstream2: describe(blast.upstream2),
+        downstream1: describe(blast.downstream1),
+        downstream2: describe(blast.downstream2),
+        scratchOffshoots: describe(blast.scratchOffshoots),
+        affectedClaims: blast.affectedClaims,
+        affectedFiles: blast.affectedFiles,
+      };
+      if (values.json) {
+        process.stdout.write(JSON.stringify(payload) + '\n');
+      } else {
+        const f = compiled.nodeById.get(blast.focalId)!;
+        const lines = [
+          `Impact orbit for ${f.title} (${f.entityKind}${f.path ? ` · ${f.path}` : ''})`,
+          `Upstream: ${blast.upstream1.length} direct, ${blast.upstream2.length} 2-hop`,
+          `Downstream: ${blast.downstream1.length} direct, ${blast.downstream2.length} 2-hop (${blast.affectedClaims.length} claims, ${blast.affectedFiles.length} files)`,
+          ...(blast.scratchOffshoots.length ? [`Scratch offshoots: ${blast.scratchOffshoots.length}`] : []),
+        ];
+        process.stdout.write(lines.join('\n') + '\n');
+      }
+      return 0;
+    }
+
     if (sub === 'digest') {
       const maxTokens = values['max-tokens'] ? Number.parseInt(values['max-tokens'], 10) : 350;
       if (!Number.isFinite(maxTokens) || maxTokens < 50 || maxTokens > 2000) {

@@ -77,8 +77,8 @@
 .graph-search-wrap { position: relative; }
 .graph-search { position: relative; display: flex; align-items: center; }
 .graph-search > svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--color-meta); pointer-events: none; }
-.graph-search input { width: 184px; min-height: 28px; padding: 4px 28px 4px 28px; font-size: 12.5px; transition: width .16s ease; }
-.graph-search input:focus { width: 236px; }
+.graph-search input { width: 148px; min-height: 28px; padding: 4px 26px 4px 26px; font-size: 12px; transition: width .16s ease; }
+.graph-search input:focus { width: 210px; }
 .graph-search small { position: absolute; right: 10px; color: var(--color-meta); font-size: 11.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .graph-search-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 42; display: flex; flex-direction: column; width: min(380px, calc(100vw - 32px)); max-height: min(60vh, 400px); border: 1px solid var(--color-hairline-strong); border-radius: 11px; background: var(--color-surface); box-shadow: 0 14px 36px -12px #1c2a2444; overflow: hidden; }
 .graph-search-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-well); color: var(--color-muted); font-size: 11.5px; font-weight: 550; font-variant-numeric: tabular-nums; }

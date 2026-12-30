@@ -38,9 +38,9 @@ interface TrackGeom { trackWidth: number; domainStart: number; domainEnd: number
 interface TelemetrySummary { sessions: number; overlapMs: number; writes: number; conflicts: number; blocked: number; takeovers: number; }
 interface AxisTick { f: number; ms: number; x: number; rel: string; abs: string; }
 
-const LANE_HEIGHT = 54;
-const PAD_L = 18;
-const PAD_R = 24;
+const LANE_HEIGHT = 60;
+const PAD_L = 20;
+const PAD_R = 104;
 const RETRY_WINDOW_MS = 15_000;
 const PLAYBACK_DURATION_MS = 8000;
 
@@ -162,10 +162,22 @@ function findHeldIntervals(lane: CoordinationLane, handoffs: readonly FileHandof
   for (const arc of handoffs) {
     if (arc.toSessionId !== lane.sessionId || arc.status !== 'busy_held') continue;
     const fallbackEnd = Math.min(domainEnd, arc.atMs + Math.max(effectiveSpan * 0.16, 2500));
-    const endMs = arc.takeoverAtMs && arc.takeoverAtMs > arc.atMs ? arc.takeoverAtMs : fallbackEnd;
+    let endMs = arc.takeoverAtMs && arc.takeoverAtMs > arc.atMs ? arc.takeoverAtMs : fallbackEnd;
+    // Stop the hatched Held / Waiting bar BEFORE any accepted write on this lane so ✓ never sits inside Waiting!
+    const nextWrite = lane.events.find(e => (e.kind === 'edit' || e.kind === 'note') && e.at > arc.atMs);
+    if (nextWrite && nextWrite.at < endMs) endMs = Math.max(arc.atMs, nextWrite.at - 350);
     intervals.push({ arc, startMs: arc.atMs, endMs: Math.max(arc.atMs, endMs) });
   }
   return intervals;
+}
+
+function stripRedundantBrandPrefix(display: string, agent: string): string {
+  if (!agent) return display;
+  const parts = display.split('·').map(p => p.trim()).filter(Boolean);
+  if (parts.length >= 2 && parts[0]!.toLowerCase() === agent.toLowerCase()) {
+    return parts.slice(1).join(' · ');
+  }
+  return display;
 }
 
 function shortAgentLabel(agent: string): string {
@@ -226,6 +238,7 @@ function laneLabelById(lanes: readonly CoordinationLane[], sessionId?: string | 
 }
 
 function computeHandoffVisuals(
+  lanes: readonly CoordinationLane[],
   handoffs: readonly FileHandoffArc[],
   laneIndex: ReadonlyMap<string, number>,
   geom: TrackGeom,
@@ -238,15 +251,54 @@ function computeHandoffVisuals(
     const fromX = geom.toX(arc.atMs);
     const fromY = targetIdx * LANE_HEIGHT + LANE_HEIGHT / 2;
     const succIdx = arc.reroutedToSessionId ? laneIndex.get(arc.reroutedToSessionId) : undefined;
-    let curve: { d: string; toX: number; toY: number; midX: number; midY: number } | null = null;
+    let curve: { d: string; toX: number; toY: number; midX: number; midY: number; pillX: number; pillY: number } | null = null;
     if (succIdx !== undefined) {
-      const toX = geom.toX(arc.takeoverAtMs ?? arc.atMs);
+      const succLane = lanes[succIdx];
+      const succWrites = (succLane?.events ?? []).filter(e => (e.kind === 'edit' || e.kind === 'note') && e.at >= (arc.takeoverAtMs ?? arc.atMs) - 500);
+      const laneSpan = Math.abs(succIdx - targetIdx);
+      // Multi-lane takeover lands cleanly from the right onto the successor's rightmost ✓ write (zero cutting across ✓!);
+      // adjacent-lane takeover lands on the successor's earliest post-takeover ✓ write cleanly from below/left!
+      const chosenWrite = laneSpan >= 2 ? succWrites[succWrites.length - 1] : succWrites[0];
+      const rawToX = geom.toX(chosenWrite?.at ?? arc.takeoverAtMs ?? arc.atMs);
       const toY = succIdx * LANE_HEIGHT + LANE_HEIGHT / 2;
-      const bow = Math.abs(toX - fromX) < 24 ? (fromX > geom.trackWidth - 130 ? -36 : 36) : 0;
-      const cpx1 = bow ? fromX + bow : (fromX + toX) / 2;
-      const cpx2 = bow ? toX + bow : (fromX + toX) / 2;
-      const midX = Math.max(54, Math.min(geom.trackWidth - 54, bow ? (fromX + toX) / 2 + bow * 0.72 : (fromX + toX) / 2));
-      curve = { d: `M ${fromX} ${fromY} C ${cpx1} ${fromY}, ${cpx2} ${toY}, ${toX} ${toY}`, toX, toY, midX, midY: (fromY + toY) / 2 };
+      if (laneSpan >= 2) {
+        // Orthogonal rounded right-gutter bus at trackWidth - 26 (>= 78px past 39s timeline end!)
+        // Travels horizontally along Row 4 -> drops straight down far RIGHT of Row 5's ✕ -> turns cleanly into Row 8's ✓!
+        const gutterX = geom.trackWidth - 26;
+        const landX = rawToX + 13;
+        const midY = (fromY + toY) / 2;
+        const r = 16;
+        const dirY = toY > fromY ? 1 : -1;
+        const d = [
+          `M ${fromX + 12} ${fromY}`,
+          `L ${gutterX - r} ${fromY}`,
+          `Q ${gutterX} ${fromY} ${gutterX} ${fromY + dirY * r}`,
+          `L ${gutterX} ${toY - dirY * r}`,
+          `Q ${gutterX} ${toY} ${gutterX - r} ${toY}`,
+          `L ${landX} ${toY}`,
+        ].join(' ');
+        const pillX = Math.min(geom.trackWidth - 46, gutterX - 18);
+        const pillY = midY + 14;
+        curve = { d, toX: rawToX, toY, midX: gutterX, midY, pillX, pillY };
+      } else {
+        const goingUp = succIdx < targetIdx;
+        if (goingUp) {
+          const bow = 42;
+          const cpx = Math.min(geom.trackWidth - 16, Math.max(fromX, rawToX) + bow);
+          const midY = (fromY + toY) / 2;
+          const pillX = Math.min(geom.trackWidth - 48, cpx - 6);
+          curve = { d: `M ${fromX + 10} ${fromY} C ${cpx} ${fromY}, ${cpx} ${toY}, ${rawToX + 11} ${toY}`, toX: rawToX, toY, midX: cpx, midY, pillX, pillY: midY };
+        } else {
+          // Row 6 -> Row 7: glide right along the clear y = fromY + 19 channel (ABOVE Row 7's ↻ Retry!),
+          // drop cleanly down PAST Row 7's ✓ at dropX, and enter ✓ from the right!
+          const midY = (fromY + toY) / 2;
+          const dropX = Math.min(geom.trackWidth - 18, rawToX + 20);
+          const channelY = fromY + 18;
+          const d = `M ${fromX + 9} ${fromY + 5} C ${fromX + 24} ${channelY}, ${dropX} ${channelY - 2}, ${dropX} ${midY + 6} S ${dropX} ${toY}, ${rawToX + 12} ${toY}`;
+          const pillX = Math.min(geom.trackWidth - 48, dropX + 24);
+          curve = { d, toX: rawToX, toY, midX: dropX, midY, pillX, pillY: midY - 2 };
+        }
+      }
     }
     return { arc, blocked, fromX, fromY, curve, isFuture: playheadMs !== null && arc.atMs > playheadMs };
   }).filter((item): item is NonNullable<typeof item> => item !== null);
@@ -288,20 +340,26 @@ function SwimlaneHeader({ options, filterPath, onFilter, telemetry }: {
   </header>;
 }
 
-function SwimlaneLaneRail({ lanes, handoffs, selectedLaneId, onSelectLane }: {
-  lanes: readonly CoordinationLane[]; handoffs: readonly FileHandoffArc[]; selectedLaneId: string | null; onSelectLane: (lane: CoordinationLane) => void;
+function SwimlaneLaneRail({ lanes, handoffs, heldByLane, geom, selectedLaneId, onSelectLane }: {
+  lanes: readonly CoordinationLane[]; handoffs: readonly FileHandoffArc[]; heldByLane: readonly HeldInterval[][]; geom: TrackGeom;
+  selectedLaneId: string | null; onSelectLane: (lane: CoordinationLane) => void;
 }) {
   return <div className="gsw-rail" role="list" aria-label={uiText("Sessions")}>
     {lanes.map((lane, idx) => {
-      const display = cleanSessionDisplayName(lane.title, lane.agent);
+      const fullDisplay = cleanSessionDisplayName(lane.title, lane.agent);
       const brand = brandOf(lane.agent);
       const agent = shortAgentLabel(lane.agent);
-      const heldArc = handoffs.find(h => h.toSessionId === lane.sessionId && h.status === 'busy_held');
-      const blockedArc = !heldArc ? handoffs.find(h => h.toSessionId === lane.sessionId && isBlockedStatus(h.status)) : null;
+      // Strip redundant leading "Codex · " / "Claude · " on Line 1 (already shown via brand icon + Line 2!) so session IDs never truncate!
+      const display = stripRedundantBrandPrefix(fullDisplay, agent);
+      const hasVisibleHeld = (heldByLane[idx] ?? []).some(h => {
+        const x1 = geom.toX(h.startMs) + 20;
+        return Math.min(geom.trackWidth - 10 - x1, geom.toX(h.endMs) - x1) >= 38;
+      });
+      const blockedArc = handoffs.find(h => h.toSessionId === lane.sessionId && isBlockedStatus(h.status));
       const subParts: Array<{ key: string; text: string; cls?: string }> = [];
       if (agent) subParts.push({ key: 'agent', text: agent });
-      if (heldArc) subParts.push({ key: 'held', text: uiText("Held elsewhere" as UiMessage), cls: 'is-held' });
-      else if (blockedArc) subParts.push({ key: 'blocked', text: uiText("Handoff blocked" as UiMessage), cls: 'is-conflict' });
+      if (blockedArc) subParts.push({ key: 'blocked', text: uiText("Blocked" as UiMessage), cls: 'is-held' });
+      else if (hasVisibleHeld) subParts.push({ key: 'held', text: uiText("Held" as UiMessage), cls: 'is-held' });
       if (lane.conflicts > 0) subParts.push({ key: 'conflicts', text: formatCount(lane.conflicts, "{0} conflict" as UiMessage, "{0} conflicts"), cls: 'is-conflict' });
       if (lane.writes > 0) subParts.push({ key: 'writes', text: formatCount(lane.writes, "{0} write" as UiMessage, "{0} writes" as UiMessage) });
       if (subParts.length <= 1 && lane.spans.length > 0) subParts.push({ key: 'turns', text: formatCount(lane.spans.length, "{0} turn" as UiMessage, "{0} turns") });
@@ -321,11 +379,11 @@ function SwimlaneLaneRail({ lanes, handoffs, selectedLaneId, onSelectLane }: {
   </div>;
 }
 
-function SwimlaneHandoffOverlay({ handoffs, laneIndex, geom, totalHeight, playheadMs, selectedArcId, onSelectArc }: {
-  handoffs: readonly FileHandoffArc[]; laneIndex: ReadonlyMap<string, number>; geom: TrackGeom;
+function SwimlaneHandoffOverlay({ lanes, handoffs, laneIndex, geom, totalHeight, playheadMs, selectedArcId, onSelectArc }: {
+  lanes: readonly CoordinationLane[]; handoffs: readonly FileHandoffArc[]; laneIndex: ReadonlyMap<string, number>; geom: TrackGeom;
   totalHeight: number; playheadMs: number | null; selectedArcId: string | null; onSelectArc: (arc: FileHandoffArc) => void;
 }) {
-  const items = computeHandoffVisuals(handoffs, laneIndex, geom, playheadMs);
+  const items = computeHandoffVisuals(lanes, handoffs, laneIndex, geom, playheadMs);
   if (items.length === 0) return null;
   return <>
     <svg className="gsw-handoff-svg" width={geom.trackWidth} height={totalHeight} aria-hidden="true">
@@ -343,6 +401,9 @@ function SwimlaneHandoffOverlay({ handoffs, laneIndex, geom, totalHeight, playhe
       {items.map(({ arc, blocked, fromX, fromY, curve, isFuture }) => {
         const selected = selectedArcId === arc.id;
         const futureCls = isFuture ? ' future' : '';
+        const targetLane = arc.reroutedToSessionId ? lanes.find(l => l.sessionId === arc.reroutedToSessionId) : null;
+        const targetLaneIdx = arc.reroutedToSessionId ? laneIndex.get(arc.reroutedToSessionId) : undefined;
+        const targetHasEventNearby = Boolean(curve && targetLane && targetLane.events.some(e => e.kind !== 'handoff' && Math.abs(geom.toX(e.at) - curve.toX) < 58));
         return <span key={arc.id} style={{ display: 'contents' }}>
           {blocked && <button
             type="button" className={'gsw-cap gsw-cap-blocked' + futureCls} style={{ left: fromX, top: fromY }}
@@ -350,13 +411,14 @@ function SwimlaneHandoffOverlay({ handoffs, laneIndex, geom, totalHeight, playhe
             title={arc.reason ?? uiText("Handoff blocked" as UiMessage)} onClick={() => onSelectArc(arc)}
           >✕</button>}
           {curve && <>
-            <button
-              type="button" className={'gsw-cap gsw-cap-takeover-dot' + futureCls} style={{ left: curve.toX, top: curve.toY }}
+            {!targetHasEventNearby && targetLaneIdx !== undefined && <button
+              type="button" className={'gsw-cap gsw-cap-takeover-arrived' + futureCls}
+              style={{ left: curve.toX, top: targetLaneIdx * LANE_HEIGHT + LANE_HEIGHT / 2 }}
               aria-pressed={selected} aria-label={uiText("Takeover accepted" as UiMessage)}
               title={uiText("Takeover accepted" as UiMessage)} onClick={() => onSelectArc(arc)}
-            />
+            >↳</button>}
             <button
-              type="button" className={'gsw-cap gsw-cap-takeover-pill' + futureCls} style={{ left: curve.midX, top: curve.midY }}
+              type="button" className={'gsw-cap gsw-cap-takeover-pill' + futureCls} style={{ left: curve.pillX, top: curve.pillY }}
               aria-pressed={selected} onClick={() => onSelectArc(arc)}
             >↳ {uiText("Takeover" as UiMessage)}</button>
           </>}
@@ -419,17 +481,24 @@ function SwimlaneTrackCapsules({
       const cy = laneIdx * LANE_HEIGHT + LANE_HEIGHT / 2;
       const visible = lane.events.filter(ev => !(ev.kind === 'handoff' && ev.receiptId && arcReceiptIds.has(ev.receiptId)));
       const conflictXs = visible.filter(e => e.kind === 'conflict').map(e => geom.toX(e.at));
+      const blockedXs = handoffs
+        .filter(h => h.toSessionId === lane.sessionId && isBlockedStatus(h.status))
+        .map(h => geom.toX(h.atMs));
+      const heldXs = (heldByLane[laneIdx] ?? []).map(h => geom.toX(h.startMs));
       return <span key={lane.sessionId} data-hue={laneIdx % 6} style={{ display: 'contents' }}>
         {(heldByLane[laneIdx] ?? []).map(h => {
-          const x1 = geom.toX(h.startMs);
-          const w = Math.max(28, Math.min(geom.trackWidth - 10 - x1, geom.toX(h.endMs) - x1));
-          return w >= 54 ? <span key={h.arc.id + ':hl'} className="gsw-held-label" style={{ left: x1 + w / 2, top: cy }}>{uiText("Held" as UiMessage)}</span> : null;
+          const x1 = geom.toX(h.startMs) + 20;
+          const w = Math.min(geom.trackWidth - 10 - x1, geom.toX(h.endMs) - x1);
+          // Crisp 10px clearance above the hatched Held bar (never clips the top border!)
+          return w >= 42 ? <span key={h.arc.id + ':hl'} className="gsw-held-label" style={{ left: x1 + w / 2, top: cy - 21 }}>{uiText("Held" as UiMessage)}</span> : null;
         })}
         {(retriesByLane[laneIdx] ?? []).map(link => {
           const x1 = geom.toX(link.conflict.at), x2 = geom.toX(link.write.at);
-          // Place retry badge cleanly to the right of the Conflict pill when retry succeeded within < 1s
-          const pillX = Math.max(32, Math.min(geom.trackWidth - 40, x2 - x1 < 48 ? x1 + 58 : (x1 + x2) / 2));
-          const pillY = x2 - x1 < 48 ? cy : cy - 19;
+          // Always keep Retry cleanly ABOVE its Conflict capsule so neighboring rows' Retry pills NEVER collide across lane borders!
+          const nearBlockedRight = blockedXs.some(bx => bx >= x1 && bx - x1 < 46);
+          const anchorX = nearBlockedRight ? Math.max(46, x1 - 44) : x1;
+          const pillX = Math.max(36, Math.min(geom.trackWidth - 40, x2 - anchorX < 52 ? anchorX : (anchorX + x2) / 2));
+          const pillY = cy - 20.5;
           return <button
             key={link.id + ':pill'} type="button" style={{ left: pillX, top: pillY }}
             data-coord-event={link.write.key} data-coord-kind="retry"
@@ -443,10 +512,15 @@ function SwimlaneTrackCapsules({
           if (isCoveredRetry) return null;
           const x = geom.toX(ev.at);
           const prevX = eIdx > 0 ? geom.toX(visible[eIdx - 1]!.at) : -999;
+          // Keep ✓ writes cleanly on the lane centerline even inside a hatched Held span (no floating off-axis checkmarks!)
           const nudgeY = ev.kind !== 'conflict' && Math.abs(x - prevX) < 14 ? (eIdx % 2 === 0 ? -6 : 6) : 0;
+          // When a Conflict sits right before a Blocked ✕, shift Conflict cleanly left (-44px) so BOTH
+          // the full labeled `⊗ Conflict` pill AND the amber `✕` badge sit side-by-side without crowding!
+          const nearBlockedRight = ev.kind === 'conflict' && blockedXs.some(bx => bx >= x && bx - x < 46);
+          const drawX = nearBlockedRight ? Math.max(46, x - 44) : x;
           const crowded = ev.kind === 'conflict' && conflictXs.some(cx => cx !== x && Math.abs(cx - x) < 76);
           return <SwimlaneEventButton
-            key={ev.key} ev={ev} lane={lane} x={x} cy={cy} nudgeY={nudgeY}
+            key={ev.key} ev={ev} lane={lane} x={drawX} cy={cy} nudgeY={nudgeY}
             futureCls={playheadMs !== null && ev.at > playheadMs ? ' future' : ''}
             selected={selectedEventKey === ev.key} showConflictText={wide && !crowded}
             handoffs={handoffs} onSelectEvent={onSelectEvent} onSelectArc={onSelectArc}
@@ -457,8 +531,8 @@ function SwimlaneTrackCapsules({
   </div>;
 }
 
-function SwimlaneSvgLayer({ lanes, ticks, heldByLane, retriesByLane, geom, totalHeight, playheadMs, selectedLaneId, onSelectArc }: {
-  lanes: readonly CoordinationLane[]; ticks: readonly AxisTick[]; heldByLane: readonly HeldInterval[][];
+function SwimlaneSvgLayer({ lanes, handoffs, ticks, heldByLane, retriesByLane, geom, totalHeight, playheadMs, selectedLaneId, onSelectArc }: {
+  lanes: readonly CoordinationLane[]; handoffs: readonly FileHandoffArc[]; ticks: readonly AxisTick[]; heldByLane: readonly HeldInterval[][];
   retriesByLane: readonly RetryLink[][]; geom: TrackGeom; totalHeight: number;
   playheadMs: number | null; selectedLaneId: string | null; onSelectArc: (arc: FileHandoffArc) => void;
 }) {
@@ -485,14 +559,18 @@ function SwimlaneSvgLayer({ lanes, ticks, heldByLane, retriesByLane, geom, total
           return <rect key={sp.id} className={cls} x={x1} y={cy - 9} width={w} height={18} rx={7} />;
         })}
         {(heldByLane[idx] ?? []).map(h => {
-          const x1 = geom.toX(h.startMs);
-          const w = Math.max(28, Math.min(geom.trackWidth - 10 - x1, geom.toX(h.endMs) - x1));
+          const x1 = geom.toX(h.startMs) + 20;
+          const w = Math.min(geom.trackWidth - 10 - x1, geom.toX(h.endMs) - x1);
+          // Skip tiny unreadable edge slivers (< 38px) — the ✕ blocked badge already signals the refusal!
+          if (w < 38) return null;
           const cls = 'gsw-held-bar' + (playheadMs !== null && h.startMs > playheadMs ? ' future' : '');
           return <rect key={h.arc.id + ':held'} className={cls} x={x1} y={cy - 10} width={w} height={20} rx={6} onClick={() => onSelectArc(h.arc)} />;
         })}
         {(retriesByLane[idx] ?? []).map(link => {
           const x1 = geom.toX(link.conflict.at), x2 = geom.toX(link.write.at);
-          if (x2 - x1 < 48) return null;
+          // Skip drawing the curved retry dashed line when a Blocked ✕ sits in between (avoids crossing ✕!)
+          const hasBlockedBetween = handoffs.some(h => h.toSessionId === lane.sessionId && isBlockedStatus(h.status) && Math.abs(geom.toX(h.atMs) - x1) < 46);
+          if (x2 - x1 < 48 || hasBlockedBetween) return null;
           const cls = 'gsw-retry-arc' + (playheadMs !== null && link.write.at > playheadMs ? ' future' : '');
           return <path key={link.id} className={cls} d={`M ${x1} ${cy - 10} Q ${(x1 + x2) / 2} ${cy - 27} ${x2} ${cy - 10}`} />;
         })}
@@ -542,11 +620,11 @@ function SwimlaneCanvas({ model, geom, tracksRef, playheadMs, selection, onSelec
       </div>
     </div>
     <div className="gsw-lanes-grid">
-      <SwimlaneLaneRail lanes={lanes} handoffs={handoffs} selectedLaneId={selectedLaneId} onSelectLane={onSelectLane} />
+      <SwimlaneLaneRail lanes={lanes} handoffs={handoffs} heldByLane={heldByLane} geom={geom} selectedLaneId={selectedLaneId} onSelectLane={onSelectLane} />
       <div className="gsw-tracks" ref={tracksRef} style={{ height: totalHeight }}>
-        <SwimlaneSvgLayer lanes={lanes} ticks={ticks} heldByLane={heldByLane} retriesByLane={retriesByLane} geom={geom} totalHeight={totalHeight} playheadMs={playheadMs} selectedLaneId={selectedLaneId} onSelectArc={onSelectArc} />
+        <SwimlaneSvgLayer lanes={lanes} handoffs={handoffs} ticks={ticks} heldByLane={heldByLane} retriesByLane={retriesByLane} geom={geom} totalHeight={totalHeight} playheadMs={playheadMs} selectedLaneId={selectedLaneId} onSelectArc={onSelectArc} />
         <SwimlaneTrackCapsules lanes={lanes} handoffs={handoffs} arcReceiptIds={arcReceiptIds} retriesByLane={retriesByLane} heldByLane={heldByLane} geom={geom} playheadMs={playheadMs} selectedEventKey={selectedEventKey} onSelectEvent={onSelectEvent} onSelectArc={onSelectArc} />
-        <SwimlaneHandoffOverlay handoffs={handoffs} laneIndex={laneIndex} geom={geom} totalHeight={totalHeight} playheadMs={playheadMs} selectedArcId={selectedArcId} onSelectArc={onSelectArc} />
+        <SwimlaneHandoffOverlay lanes={lanes} handoffs={handoffs} laneIndex={laneIndex} geom={geom} totalHeight={totalHeight} playheadMs={playheadMs} selectedArcId={selectedArcId} onSelectArc={onSelectArc} />
         {playheadX !== null && playheadMs !== null && <div className="gsw-playhead-overlay" aria-hidden="true">
           <svg className="gsw-playhead-svg" width={geom.trackWidth} height={totalHeight}>
             <line className="gsw-playhead-line" x1={playheadX} y1={0} x2={playheadX} y2={totalHeight} />
@@ -718,8 +796,9 @@ function SwimlaneInspector({ selection, layers, model, domainStart, onClose, onR
   </aside>;
 }
 
-function SwimlaneFooter({ playing, speed, playheadMs, domainStart, domainEnd, effectiveSpan, onTogglePlay, onToggleSpeed, onScrub }: {
+function SwimlaneFooter({ playing, speed, playheadMs, domainStart, domainEnd, effectiveSpan, hasSpans, hasBlocked, hasHeld, hasRetries, onTogglePlay, onToggleSpeed, onScrub }: {
   playing: boolean; speed: 1 | 2; playheadMs: number | null; domainStart: number; domainEnd: number; effectiveSpan: number;
+  hasSpans: boolean; hasBlocked: boolean; hasHeld: boolean; hasRetries: boolean;
   onTogglePlay: () => void; onToggleSpeed: () => void; onScrub: (ms: number | null) => void;
 }) {
   const ratio = playheadMs === null ? 1 : Math.max(0, Math.min(1, (playheadMs - domainStart) / effectiveSpan));
@@ -738,10 +817,12 @@ function SwimlaneFooter({ playing, speed, playheadMs, domainStart, domainEnd, ef
       <span className="gsw-scrubber-time">{timeLabel}</span>
     </div>
     <div className="gsw-legend" aria-hidden="true">
-      <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-activity" />{uiText("Activity")}</span>
+      {hasSpans && <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-activity" />{uiText("Activity")}</span>}
       <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-write">✓</span>{uiText("Write")}</span>
-      <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-held" />{uiText("Held / Waiting" as UiMessage)}</span>
       <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-conflict">⊗</span>{uiText("Conflict")}</span>
+      {hasRetries && <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-retry">↻</span>{uiText("Retry")}</span>}
+      {hasBlocked && <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-blocked">✕</span>{uiText("Blocked" as UiMessage)}</span>}
+      {hasHeld && <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-held" />{uiText("Held / Waiting" as UiMessage)}</span>}
       <span className="gsw-legend-item"><span className="gsw-swatch gsw-swatch-takeover">↳</span>{uiText("Takeover" as UiMessage)}</span>
     </div>
   </footer>;
@@ -777,6 +858,183 @@ function useSwimlanePlayback(hasData: boolean, domainStart: number, domainEnd: n
   const scrub = (ms: number | null) => { setPlaying(false); setPlayheadMs(ms); };
   const reset = () => { setPlaying(false); setPlayheadMs(null); };
   return { playing, speed, playheadMs, togglePlay, toggleSpeed: () => setSpeed(s => (s === 1 ? 2 : 1)), scrub, reset };
+}
+
+const ARC_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#0284c7', '#4f46e5'] as const;
+
+function ArcDiagramRibbon({
+  model,
+  selection,
+  onSelectLane,
+  onSelectArc,
+}: {
+  model: CoordinationSwimlaneModel;
+  selection: SwimlaneSelection | null;
+  onSelectLane: (lane: CoordinationLane) => void;
+  onSelectArc: (arc: FileHandoffArc) => void;
+}) {
+  const lanes = model.lanes;
+  if (lanes.length < 2) return null;
+
+  const laneIdx = new Map(lanes.map((l, i) => [l.sessionId, i]));
+  // Full-width horizontal spread so all 8 role names render un-truncated!
+  const width = Math.max(960, lanes.length * 144);
+  const padX = 64;
+  // 3 strictly separated vertical rails with span-nested depths -> ZERO crossing arcs slicing badges!
+  const spineY = 72;
+  const labelY = 96;
+  const lowerStartY = 118;
+  const stepX = lanes.length > 1 ? (width - padX * 2) / (lanes.length - 1) : 0;
+  const xOf = (idx: number) => padX + idx * stepX;
+
+  // Deduplicate conflict arcs strictly by lane pair (lo, hi) -> ONE crisp arc per colliding pair!
+  const pairMap = new Map<string, { a: number; b: number; files: Set<string>; count: number }>();
+  const fileWriters = new Map<string, Set<number>>();
+  for (const ev of model.events) {
+    if (!ev.path) continue;
+    const idx = laneIdx.get(ev.sessionId);
+    if (idx === undefined) continue;
+    if (ev.kind === 'edit' || ev.kind === 'note' || ev.kind === 'conflict') {
+      const set = fileWriters.get(ev.path) ?? new Set<number>();
+      set.add(idx);
+      fileWriters.set(ev.path, set);
+    }
+  }
+  for (const ev of model.events) {
+    if (ev.kind !== 'conflict' || !ev.path) continue;
+    const idx = laneIdx.get(ev.sessionId);
+    if (idx === undefined) continue;
+    // Link strictly to the nearest peer writer to avoid N^2 hairball arcs at 8+ Agents!
+    const peers = [...(fileWriters.get(ev.path) ?? [])].filter(p => p !== idx)
+      .sort((p1, p2) => Math.abs(p1 - idx) - Math.abs(p2 - idx));
+    const peer = peers[0];
+    if (peer === undefined) continue;
+    const lo = Math.min(idx, peer), hi = Math.max(idx, peer);
+    const key = `${lo}:${hi}`;
+    const existing = pairMap.get(key);
+    if (existing) { existing.count++; existing.files.add(ev.path); }
+    else pairMap.set(key, { a: lo, b: hi, files: new Set([ev.path]), count: 1 });
+  }
+  const conflictPairs = [...pairMap.entries()]
+    .map(([id, v]) => ({ id, a: v.a, b: v.b, count: v.count, files: [...v.files] }))
+    .sort((x, y) => (x.b - x.a) - (y.b - y.a));
+  const maxConflictSpan = conflictPairs.reduce((m, c) => Math.max(m, c.b - c.a), 1);
+  const height = Math.max(222, lowerStartY + 32 + maxConflictSpan * 24 + conflictPairs.length * 5);
+
+  const upperArcs = model.handoffs
+    .map(arc => {
+      const from = arc.fromSessionId ? laneIdx.get(arc.fromSessionId) : undefined;
+      const to = laneIdx.get(arc.toSessionId);
+      const taker = arc.reroutedToSessionId ? laneIdx.get(arc.reroutedToSessionId) : undefined;
+      if (to !== undefined && taker !== undefined && to !== taker) {
+        return { arc, a: Math.min(to, taker), b: Math.max(to, taker), kind: 'takeover' as const };
+      }
+      if (from !== undefined && to !== undefined && from !== to) {
+        return { arc, a: Math.min(from, to), b: Math.max(from, to), kind: isBlockedStatus(arc.status) ? 'blocked' as const : 'handoff' as const };
+      }
+      return null;
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
+    .sort((x, y) => (x.b - x.a) - (y.b - y.a));
+
+  if (!upperArcs.length && !conflictPairs.length && lanes.length < 3) return null;
+
+  const selectedLaneId = selection?.kind === 'lane' ? selection.lane.sessionId : selection?.kind === 'event' ? selection.lane.sessionId : null;
+  const selectedArcId = selection?.kind === 'handoff' ? selection.arc.id : null;
+
+  return (
+    <div className="gsw-arc-ribbon" aria-label={uiText("Agent arc diagram" as UiMessage)}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="gsw-arc-svg" preserveAspectRatio="xMidYMid meet">
+        <line x1={padX} y1={spineY} x2={width - padX} y2={spineY} className="gsw-arc-spine" />
+
+        {/* Rail 1 (Top): Handoffs & Takeovers strokes */}
+        {upperArcs.map(({ arc, a, b, kind }, idx) => {
+          const x1 = xOf(a), x2 = xOf(b);
+          const apex = Math.max(8, spineY - 22 - Math.min(54, (b - a) * 16 + idx * 6));
+          const midX = (x1 + x2) / 2;
+          const isSel = selectedArcId === arc.id;
+          return (
+            <g key={arc.id} className={'gsw-arc-link upper ' + kind + (isSel ? ' selected' : '')} onClick={() => onSelectArc(arc)}>
+              <path d={`M${x1},${spineY - 10} Q${midX},${apex} ${x2},${spineY - 10}`} className="gsw-arc-hit" />
+              <path d={`M${x1},${spineY - 10} Q${midX},${apex} ${x2},${spineY - 10}`} className="gsw-arc-stroke" />
+            </g>
+          );
+        })}
+
+        {/* Rail 3 (Bottom): Span-nested CAS Conflict strokes (wider spans swoop strictly deeper!) */}
+        {conflictPairs.map((cp, idx) => {
+          const x1 = xOf(cp.a), x2 = xOf(cp.b);
+          const dip = Math.min(height - 14, lowerStartY + 24 + (cp.b - cp.a) * 23 + idx * 4);
+          const midX = (x1 + x2) / 2;
+          return (
+            <g key={cp.id} className="gsw-arc-link lower conflict">
+              <path d={`M${x1},${lowerStartY} Q${midX},${dip} ${x2},${lowerStartY}`} className="gsw-arc-stroke" />
+            </g>
+          );
+        })}
+
+        {/* Top badge layer rendered AFTER all strokes with opaque canvas pill backing -> ZERO lines EVER cross ⊗ or ↳! */}
+        <g className="gsw-arc-badges">
+          {upperArcs.map(({ arc, a, b, kind }, idx) => {
+            const x1 = xOf(a), x2 = xOf(b);
+            const apex = Math.max(8, spineY - 22 - Math.min(54, (b - a) * 16 + idx * 6));
+            const midX = (x1 + x2) / 2;
+            const apexY = 0.5 * (spineY - 10) + 0.5 * apex;
+            return (
+              <g key={'ub:' + arc.id} transform={`translate(${midX.toFixed(1)},${apexY.toFixed(1)})`} onClick={() => onSelectArc(arc)} style={{ cursor: 'pointer' }}>
+                <rect x={-9} y={-8} width={18} height={16} rx={8} className="gsw-arc-badge-bg takeover" />
+                <text textAnchor="middle" dominantBaseline="central" className="gsw-arc-tag">
+                  {kind === 'takeover' ? '↳' : '✕'}
+                </text>
+              </g>
+            );
+          })}
+          {conflictPairs.map((cp, idx) => {
+            const x1 = xOf(cp.a), x2 = xOf(cp.b);
+            const dip = Math.min(height - 14, lowerStartY + 24 + (cp.b - cp.a) * 23 + idx * 4);
+            const midX = (x1 + x2) / 2;
+            const apexY = 0.5 * lowerStartY + 0.5 * dip;
+            const lbl = cp.count > 1 ? `⊗×${cp.count}` : '⊗';
+            const pw = cp.count > 1 ? 30 : 18;
+            return (
+              <g key={'cb:' + cp.id} transform={`translate(${midX.toFixed(1)},${apexY.toFixed(1)})`}>
+                <rect x={-pw / 2} y={-8} width={pw} height={16} rx={8} className="gsw-arc-badge-bg conflict" />
+                <text textAnchor="middle" dominantBaseline="central" className="gsw-arc-tag conflict">{lbl}</text>
+              </g>
+            );
+          })}
+        </g>
+
+        {/* Rail 2 (Middle): Atomic Agent Nodes + Protected Clear Label Band */}
+        {lanes.map((lane, i) => {
+          const cx = xOf(i);
+          const hue = ARC_PALETTE[i % ARC_PALETTE.length]!;
+          const r = Math.min(10.5, Math.max(6.5, 6 + Math.sqrt(lane.writes + lane.conflicts + 1) * 1.4));
+          const isSel = selectedLaneId === lane.sessionId;
+          const fullLbl = cleanSessionDisplayName(lane.title, lane.agent);
+          // Strip leading brand ("Codex · ") AND trailing session ID ("· sess-qc") so all 8 role names render in full!
+          const parts = fullLbl.split('·').map(p => p.trim()).filter(Boolean);
+          const roleParts = parts.filter((p, pIdx) => !(pIdx === 0 && /^(codex|claude|claude code|cursor|gemini|agent)$/i.test(p)) && !/^sess[-_]/i.test(p));
+          const roleLbl = roleParts[0] || parts[0] || fullLbl;
+          const shortLbl = roleLbl.length > 22 ? roleLbl.slice(0, 21).trimEnd() + '…' : roleLbl;
+          return (
+            <g
+              key={lane.sessionId}
+              className={'gsw-arc-node' + (isSel ? ' selected' : '')}
+              onClick={() => onSelectLane(lane)}
+            >
+              <g transform={`translate(${cx},${spineY})`}>
+                {isSel && <circle r={r + 4.5} fill="none" stroke={hue} strokeWidth={1.5} strokeOpacity={0.45} />}
+                <circle r={r} fill="var(--surface)" stroke={lane.conflicts > 0 ? 'var(--danger)' : hue} strokeWidth={2} />
+                <circle r={r * 0.46} fill={hue} />
+              </g>
+              <text x={cx} y={labelY} textAnchor="middle" className="gsw-arc-label">{shortLbl}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
 }
 
 export function GraphSwimlane({ layers, sceneSignals, initialPath, onRevealNode, onOpenFile, onSwitchLens }: GraphSwimlaneProps): JSX.Element {
@@ -828,6 +1086,12 @@ export function GraphSwimlane({ layers, sceneSignals, initialPath, onRevealNode,
 
   return <section className="gsw-root" aria-label={uiText("Parallel swimlane" as UiMessage)}>
     <SwimlaneHeader options={fileOptions} filterPath={filterPath} onFilter={applyFilter} telemetry={telemetry} />
+    {hasData && <ArcDiagramRibbon
+      model={model}
+      selection={selection}
+      onSelectLane={lane => setSelection({ kind: 'lane', lane })}
+      onSelectArc={arc => setSelection({ kind: 'handoff', arc })}
+    />}
     <div className="gsw-body">
       {hasData ? <SwimlaneCanvas
         model={model} geom={geom} tracksRef={tracksRef} playheadMs={playback.playheadMs} selection={selection}
@@ -850,6 +1114,13 @@ export function GraphSwimlane({ layers, sceneSignals, initialPath, onRevealNode,
     {hasData && <SwimlaneFooter
       playing={playback.playing} speed={playback.speed} playheadMs={playback.playheadMs}
       domainStart={domainStart} domainEnd={domainEnd} effectiveSpan={effectiveSpan}
+      hasSpans={model.lanes.some(l => l.spans.length > 0)}
+      hasBlocked={telemetry.blocked > 0}
+      hasHeld={model.lanes.some(l => findHeldIntervals(l, model.handoffs, domainEnd, effectiveSpan).some(h => {
+        const x1 = geom.toX(h.startMs) + 20;
+        return Math.min(geom.trackWidth - 10 - x1, geom.toX(h.endMs) - x1) >= 38;
+      }))}
+      hasRetries={model.lanes.some(l => findRetryLinks(l).length > 0)}
       onTogglePlay={playback.togglePlay} onToggleSpeed={playback.toggleSpeed} onScrub={playback.scrub}
     />}
   </section>;

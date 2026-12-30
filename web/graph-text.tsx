@@ -118,7 +118,14 @@ export function targetOf(layers: WorkLayers, id: string | null, inquiry?: Inquir
   const claim = layers.claims.find(c => c.id === id);
   if (claim) return { kind: 'claim', claim };
   const cut = id.indexOf('|');
-  return cut > 0 && layers.nodes.has(id.slice(0, cut)) ? { kind: 'file', line: id.slice(0, cut), path: id.slice(cut + 1) } : null;
+  if (cut > 0) {
+    const line = id.slice(0, cut);
+    const filePath = id.slice(cut + 1);
+    if (layers.nodes.has(line) || filePath.includes('.') || filePath.includes('/') || layers.artifacts.has(filePath)) {
+      return { kind: 'file', line, path: filePath };
+    }
+  }
+  return null;
 }
 
 export interface View { x: number; y: number; k: number }

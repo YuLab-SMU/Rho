@@ -1,0 +1,783 @@
+/* First-Principles Atomic Graph Canvas — flat editorial cartography, zero card-bricks */
+
+.gn-canvas {
+  /* Stream / Community palette — ZERO red/crimson so red stays 100% exclusive to conflicts & failures! */
+  --gn-p0: #2563eb;
+  --gn-p1: #0d9488;
+  --gn-p2: #7c3aed;
+  --gn-p3: #d97706;
+  --gn-p4: #0284c7;
+  --gn-p5: #4f46e5;
+
+  --gn-edge: rgba(100, 116, 139, 0.36);
+  --gn-flow: rgba(37, 99, 235, 0.44);
+  --gn-danger: #dc2626;
+  --gn-warn: #d97706;
+  --gn-takeover: #0d9488;
+  --gn-supersede: #7c3aed;
+  --gn-match: #0d9488;
+  --gn-choice: #4f46e5;
+  --gn-epistemic: rgba(79, 70, 229, 0.42);
+  --gn-scratch: rgba(148, 163, 184, 0.65);
+  --gn-data-fill: #475569;
+  --gn-bridge: #0284c7;
+  --gn-muted-ink: #64748b;
+  --gn-orbit-stroke: rgba(100, 116, 139, 0.28);
+  --gn-orbit-text: #475569;
+  --gn-halo-bg: var(--color-canvas);
+
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-canvas);
+  cursor: grab;
+  user-select: none;
+  outline: none;
+}
+
+.gn-canvas:active {
+  cursor: grabbing;
+}
+
+/* Harmonized dark mode — respects Rho's real :root[data-rho-scheme="dark"] token! */
+:root[data-rho-scheme="dark"] .gn-canvas {
+  --gn-p0: #60a5fa;
+  --gn-p1: #2dd4bf;
+  --gn-p2: #c084fc;
+  --gn-p3: #fbbf24;
+  --gn-p4: #38bdf8;
+  --gn-p5: #a5b4fc;
+
+  --gn-edge: rgba(148, 163, 184, 0.88);
+  --gn-flow: rgba(96, 165, 250, 0.84);
+  --gn-danger: #f87171;
+  --gn-warn: #fbbf24;
+  --gn-takeover: #2dd4bf;
+  --gn-supersede: #e9d5ff;
+  --gn-match: #2dd4bf;
+  --gn-choice: #818cf8;
+  --gn-epistemic: rgba(165, 180, 252, 0.68);
+  --gn-scratch: rgba(148, 163, 184, 0.68);
+  --gn-data-fill: #94a3b8;
+  --gn-bridge: #38bdf8;
+  --gn-muted-ink: #cbd5e1;
+  --gn-orbit-stroke: rgba(148, 163, 184, 0.44);
+  --gn-orbit-text: #cbd5e1;
+  --gn-halo-bg: var(--color-canvas);
+}
+
+:root[data-rho-scheme="dark"] .gn-region path {
+  stroke-opacity: 0.58;
+  fill-opacity: 0.085;
+}
+
+.gn-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.gn-svg {
+  display: block;
+  overflow: visible;
+}
+
+/* Spatial Regions */
+.gn-caption-pill {
+  fill: var(--gn-halo-bg);
+  pointer-events: none;
+}
+
+.gn-region-caption {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  opacity: 0.98;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--gn-halo-bg);
+  stroke-width: 8px;
+  stroke-linejoin: round;
+}
+
+.gn-region-caption.orbit-cap {
+  fill: var(--gn-orbit-text);
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+/* Atomic Relations — whisper-quiet at rest so nodes & typography win figure-ground */
+.gn-edge {
+  opacity: 0.68;
+  transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.gn-edge.tone-neutral {
+  opacity: 0.42;
+}
+
+.gn-edge.tone-flow {
+  opacity: 0.44;
+}
+
+/* Dark mode lifts graphical edge contrast comfortably above 3.0:1 against #1a1b21! */
+:root[data-rho-scheme="dark"] .gn-edge.tone-neutral {
+  opacity: 0.72;
+}
+
+:root[data-rho-scheme="dark"] .gn-edge.tone-flow {
+  opacity: 0.74;
+}
+
+.gn-edge.hot {
+  opacity: 1;
+}
+
+.gn-edge.tone-conflict,
+.gn-edge.tone-takeover,
+.gn-edge.tone-supersede {
+  opacity: 0.92;
+}
+
+.gn-edge.dim {
+  opacity: 0.1;
+}
+
+.gn-edge-hit {
+  fill: none;
+  stroke: transparent;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.gn-edge-stroke {
+  fill: none;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.gn-edge-tag {
+  pointer-events: none;
+}
+
+.gn-edge-tag rect {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+:root[data-rho-scheme="dark"] .gn-edge-tag rect {
+  fill: var(--color-surface);
+  stroke: var(--color-hairline-strong);
+  stroke-width: 1.1;
+}
+
+.gn-edge-tag text {
+  font-size: 13px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-claim-q {
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* Displaced Label Leaders — crisp & readable in both Light & Dark modes! */
+.gn-leader {
+  stroke: var(--gn-muted-ink);
+  stroke-opacity: 0.68;
+  stroke-width: 1.25;
+  stroke-dasharray: 2.5 2.5;
+  pointer-events: none;
+  transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:root[data-rho-scheme="dark"] .gn-leader {
+  stroke: #94a3b8;
+  stroke-opacity: 0.9;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2.5;
+}
+
+.gn-leader.dim {
+  opacity: 0.1;
+}
+
+/* Atomic Geometric Node Primitives */
+.gn-node-g {
+  cursor: pointer;
+  transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.gn-node-g.dim {
+  opacity: 0.14;
+}
+
+.gn-node-hit {
+  fill: transparent;
+}
+
+.gn-halo {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-opacity: 0.44;
+}
+
+.gn-halo.danger {
+  stroke-opacity: 0.52;
+  stroke-dasharray: 3 2;
+}
+
+.gn-ring-outer {
+  fill: var(--surface);
+  stroke-width: 2.2;
+}
+
+.gn-ring-core {
+  stroke: none;
+}
+
+.gn-ring-scratch {
+  fill: none;
+  stroke-width: 1.3;
+}
+
+.gn-alert-pip {
+  fill: var(--gn-danger);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.gn-poly-code {
+  fill: var(--surface);
+  stroke-width: 1.8;
+}
+
+.gn-fig-frame {
+  fill: var(--surface);
+  stroke-width: 1.8;
+}
+
+.gn-output-rect {
+  fill: var(--surface);
+  stroke-width: 1.7;
+}
+
+.gn-beacon-shape {
+  stroke-width: 1.8;
+}
+
+.gn-ghost-circle {
+  fill: var(--surface);
+  fill-opacity: 0.96;
+  stroke: var(--gn-warn);
+  stroke-width: 1.75;
+  stroke-dasharray: 2.8 2.2;
+}
+
+.gn-stack-outer {
+  fill: var(--surface);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
+.gn-stack-inner {
+  fill: var(--surface);
+  stroke-width: 1.6;
+}
+
+.gn-stack-count {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-data-solid {
+  stroke: var(--surface);
+  stroke-width: 1.6;
+}
+
+/* Stage Axis Headers */
+.gn-stage-header {
+  position: absolute;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  color: var(--text);
+  opacity: 0.84;
+  pointer-events: none;
+}
+
+.gn-stage-header small {
+  font-size: 12px;
+  font-weight: 550;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Borderless Collision-Solved Typographic Annotations (high specificity kills legacy .lg-claim/.lg-bundle boxes!) */
+.gn-annotations {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gn-canvas .gn-ann,
+.gn-canvas .gn-ann.lg-claim,
+.gn-canvas .gn-ann.lg-bundle,
+.gn-canvas .gn-ann.lg-bundle.output {
+  position: absolute;
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column !important;
+  align-items: flex-start;
+  gap: 2px !important;
+  margin: 0;
+  padding: 1px 4px !important;
+  min-height: 0;
+  width: auto;
+  border: 0;
+  border-radius: 4px;
+  /* Pure transparent label layer + crisp multi-angle cartographic text-halo (ZERO opaque rectangles punching cutouts into translucent hulls!) */
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1), background-color 120ms cubic-bezier(0.4, 0, 0.2, 1);
+  text-shadow:
+    0 0 4px var(--gn-halo-bg),
+    0 0 8px var(--gn-halo-bg),
+    0 0 12px var(--gn-halo-bg),
+    1px 0 3px var(--gn-halo-bg),
+    -1px 0 3px var(--gn-halo-bg),
+    0 1px 3px var(--gn-halo-bg),
+    0 -1px 3px var(--gn-halo-bg);
+}
+
+/* Swiss-cartography contour-break knockouts: 100% invisible on canvas while cleanly breaking ANY crossing edge! */
+.gn-canvas:not([data-topology="communities"]) .gn-ann {
+  background: var(--gn-halo-bg);
+  padding: 1px 5px !important;
+  border-radius: 5px;
+}
+
+.gn-canvas[data-topology="communities"] .gn-ann.is-bridge {
+  background: var(--gn-halo-bg);
+  padding: 1px 5px !important;
+  border-radius: 5px;
+}
+
+.gn-canvas[data-topology="communities"] .gn-ann:not(.is-bridge) .gn-ann-title,
+.gn-canvas[data-topology="communities"] .gn-ann:not(.is-bridge) .gn-ann-meta {
+  background: var(--gn-halo-bg);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+:root[data-rho-scheme="dark"] .gn-canvas .gn-ann-chip,
+:root[data-rho-scheme="dark"] .gn-canvas .gn-ann-note,
+:root[data-rho-scheme="dark"] .gn-canvas .gn-ann-sub {
+  color: #cbd5e1;
+}
+
+.gn-canvas .gn-ann.kind-bundle,
+.gn-canvas .gn-ann.is-bridge {
+  gap: 0 !important;
+}
+
+.gn-canvas .gn-ann.align-center {
+  align-items: center;
+  text-align: center;
+}
+
+.gn-canvas .gn-ann.align-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.gn-canvas .gn-ann.dim {
+  opacity: 0.14;
+}
+
+.gn-canvas .gn-ann:hover,
+.gn-canvas .gn-ann.hovered,
+.gn-canvas .gn-ann.selected {
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  z-index: 5;
+}
+
+.gn-canvas .gn-ann.selected .gn-ann-title {
+  color: var(--accent);
+}
+
+.gn-canvas .gn-ann:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.gn-ann-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.28;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.gn-ann.kind-agent .gn-ann-title {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.gn-ann.kind-claim .gn-ann-title,
+.gn-ann.kind-choice .gn-ann-title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.gn-ann.kind-scratch .gn-ann-title {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.gn-ann.kind-claim[data-check='conflict'] .gn-ann-title {
+  color: var(--gn-danger);
+  font-weight: 620;
+}
+
+:root[data-rho-scheme="dark"] .gn-ann.kind-claim[data-check='conflict'] .gn-ann-title {
+  color: #fca5a5;
+}
+
+.gn-ann-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.gn-ann-note,
+.gn-ann-sub {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-ann-chip {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-ann-chip.danger { color: var(--gn-danger); }
+.gn-ann-chip.warn { color: var(--gn-warn); }
+.gn-ann-chip.takeover { color: var(--gn-takeover); }
+
+.gn-fig-thumb {
+  margin-top: 4px;
+  display: block;
+  width: 112px;
+  height: 70px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.gn-fig-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Floating Focal Orbit & Selection Bar (no mid-word wrapping on narrow 768px viewports!) */
+.gn-orbit-bar,
+.gn-focus-pill {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 12;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  font-size: 12px;
+  color: var(--text);
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gn-orbit-name {
+  min-width: 0;
+  max-width: clamp(110px, 24vw, 230px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-orbit-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.gn-orbit-stat {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gn-orbit-stat.accent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.gn-orbit-stat.warn {
+  color: var(--gn-warn);
+  font-weight: 600;
+}
+
+.gn-orbit-btn,
+.gn-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--color-canvas);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gn-orbit-btn:hover,
+.gn-clear-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.gn-clear-btn {
+  padding: 3px 5px;
+}
+
+/* Bottom-Left Profile Whisper + Always-Visible Compact Inline Symbol Key */
+.gn-profile-whisper {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  max-width: calc(100% - 210px);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gn-profile-whisper .warn { color: var(--gn-warn); font-weight: 600; }
+.gn-profile-whisper .danger { color: var(--gn-danger); font-weight: 600; }
+
+.gn-inline-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.gn-inline-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Neutral monochrome inline legend — teaches SHAPE = entity type without contradicting COLOR = team ownership! */
+.k-sym {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+  flex: none;
+}
+
+.k-svg {
+  display: block;
+  flex: none;
+}
+
+.k-sym.ring { border-radius: 50%; border: 1.8px solid var(--text-muted); background: radial-gradient(circle, var(--text-muted) 36%, transparent 40%); }
+.k-sym.data { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+.k-sym.bridge { width: 9px; height: 9px; border-radius: 50%; background: var(--gn-bridge); box-shadow: 0 -2px 0 -1px var(--gn-bridge), 0 2px 0 -1px var(--gn-bridge), -2px 0 0 -1px var(--gn-bridge), 2px 0 0 -1px var(--gn-bridge); }
+.k-sym.code { border: 1.5px solid var(--text-muted); transform: rotate(30deg) scale(0.82); border-radius: 1.5px; }
+.k-sym.output { width: 12px; height: 8px; border-radius: 2px; border: 1.5px solid var(--text-muted); border-top-width: 2.5px; }
+.k-sym.figure { width: 9px; height: 9px; border-radius: 1.5px; border: 1.5px solid var(--text-muted); background: linear-gradient(135deg, transparent 55%, var(--text-muted) 56%, transparent 64%); }
+.k-sym.bundle { border-radius: 50%; border: 1.5px dashed var(--text-muted); box-shadow: inset 0 0 0 1.5px var(--surface), inset 0 0 0 2.8px var(--text-muted); }
+.k-sym.claim { width: 8px; height: 8px; border: 1.5px solid var(--text-muted); transform: rotate(45deg); }
+.k-sym.choice { width: 9px; height: 9px; background: var(--gn-choice); clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%); }
+.k-sym.conflict { width: 8px; height: 8px; border-radius: 1px; background: var(--gn-danger); transform: rotate(45deg); }
+.k-sym.scratch { border-radius: 50%; border: 1.4px dashed var(--gn-warn); }
+
+@media (max-width: 1020px) {
+  .gn-inline-key {
+    display: none;
+  }
+}
+
+.gn-profile-whisper .lod-tag {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  opacity: 0.85;
+}
+
+/* Bottom-Right Floating Zoom + Full Grammar Legend */
+.gn-hud {
+  position: absolute;
+  bottom: 12px;
+  right: 14px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.gn-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.gn-zoom-val {
+  min-width: 38px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-zoom-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 3px;
+}
+
+.gn-legend-pop {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(155px, auto));
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.gn-legend-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gn-legend-col strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.gn-legend-col span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gn-legend-col i.sym {
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  flex: none;
+}
+
+.gn-legend-col i.sym.ring { border-radius: 50%; border: 2px solid var(--gn-p0); background: radial-gradient(circle, var(--gn-p0) 38%, transparent 42%); }
+.gn-legend-col i.sym.data { border-radius: 50%; background: var(--gn-data-fill); }
+.gn-legend-col i.sym.code { border: 1.5px solid var(--gn-p2); transform: rotate(30deg) scale(0.84); border-radius: 2px; }
+.gn-legend-col i.sym.output { border-radius: 3px; border: 1.5px solid var(--gn-p1); background: color-mix(in srgb, var(--gn-p1) 22%, transparent); }
+.gn-legend-col i.sym.figure { border-radius: 2px; border: 1.5px solid var(--gn-p3); }
+.gn-legend-col i.sym.claim { border: 1.5px solid var(--gn-choice); background: color-mix(in srgb, var(--gn-choice) 16%, transparent); transform: rotate(45deg) scale(0.74); }
+.gn-legend-col i.sym.scratch { border-radius: 50%; border: 1.5px dashed var(--gn-scratch); }
+
+.gn-legend-col i.ln {
+  width: 18px;
+  height: 0;
+  display: inline-block;
+  flex: none;
+  border-top: 2px solid var(--gn-edge);
+}
+
+.gn-legend-col i.ln.stream { border-top-color: var(--gn-flow); border-top-width: 2.5px; }
+.gn-legend-col i.ln.conflict { border-top-color: var(--gn-danger); border-top-style: dashed; }
+.gn-legend-col i.ln.takeover { border-top-color: var(--gn-takeover); }
+.gn-legend-col i.ln.scratch { border-top-color: var(--gn-scratch); border-top-style: dotted; }
+.gn-legend-col i.ln.region { border-top-color: var(--gn-p0); border-top-style: dashed; border-top-width: 1.2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-edge,
+  .gn-node-g,
+  .gn-leader,
+  .gn-canvas .gn-ann {
+    transition: opacity 80ms linear;
+  }
+}

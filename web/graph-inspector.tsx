@@ -108,10 +108,10 @@ export interface InspectorReplayBanner {
 
 // The person's own place to read what is chosen: a level of the work with what it holds, a step's
 // record as it was kept, a file with its kept version, or a statement with what it rests on.
-export function Inspector({ target, layers, open, process, turns, notesText, holds, newest, waiting, serverClaim, client, snapshot, principalId, workspace, cursor, agentOf, replayBanner, cognitive, onStudio, onAgent, onSelect, onToggleLine, onOpenAll, onDrillSwimlane, onClose }: {
+export function Inspector({ target, layers, open, process, turns, notesText, holds, newest, waiting, serverClaim, client, snapshot, principalId, workspace, cursor, agentOf, replayBanner, cognitive, onStudio, onAgent, onSelect, onToggleLine, onOpenAll, onDrillSwimlane, onFocusOrbit, onClose }: {
   target: Target; layers: WorkLayers; open: ReadonlySet<string>; process: Graph; turns: GraphTurn[]; notesText: string; holds: (path: string) => Holds | undefined; newest: (path: string) => GraphNode | undefined; waiting?: NonNullable<GraphNode['waiting']>; serverClaim?: ServerClaimSummary;
   client: BrowserClient; snapshot: WorkspaceSnapshot; principalId?: string; workspace: () => string; cursor: number | null; agentOf: (conversationId: string) => string | undefined; replayBanner?: InspectorReplayBanner | null; cognitive?: CognitiveInspectorBridge;
-  onStudio: (compositionId: string, viewId?: string) => void; onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; onToggleLine: (id: string, wanted?: boolean) => void; onOpenAll: (id: string) => void; onDrillSwimlane?: (path?: string) => void; onClose: () => void;
+  onStudio: (compositionId: string, viewId?: string) => void; onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; onToggleLine: (id: string, wanted?: boolean) => void; onOpenAll: (id: string) => void; onDrillSwimlane?: (path?: string) => void; onFocusOrbit?: () => void; onClose: () => void;
 }) {
   const shell = useContext(ShellContext);
   const mapNotes = useContext(MapNotes);
@@ -216,6 +216,11 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
         {target.kind === 'file' && <p>{target.path}</p>}
       </div>
       <div className="gi-head-actions">
+        {!minimized && onFocusOrbit && (
+          <button type="button" className="icon-button" aria-label={uiText("Impact orbit")} title={uiText("Open Impact Orbit for this node")} onClick={onFocusOrbit}>
+            <Icon name="spark" size={14} />
+          </button>
+        )}
         {!minimized && (
           <button type="button" className="icon-button" aria-pressed={wide} aria-label={wide ? uiText("Normal width") : uiText("Wide view")} title={wide ? uiText("Normal width") : uiText("Wide view")} onClick={toggleWide}>
             <Icon name={wide ? 'collapse' : 'expand'} size={14} />
