@@ -67,7 +67,7 @@
             "$ref": "shared.json#/definitions/activity_1124c9b2"
           },
           "agents": {
-            "$ref": "shared.json#/definitions/agents_f28f1290"
+            "$ref": "shared.json#/definitions/agents_8fced900"
           },
           "annotations": {
             "items": {
@@ -183,7 +183,7 @@
             "$ref": "shared.json#/definitions/activity_1124c9b2"
           },
           "agents": {
-            "$ref": "shared.json#/definitions/agents_f28f1290"
+            "$ref": "shared.json#/definitions/agents_8fced900"
           },
           "annotations": {
             "items": {
@@ -300,7 +300,7 @@
             "$ref": "shared.json#/definitions/activity_1124c9b2"
           },
           "agents": {
-            "$ref": "shared.json#/definitions/agents_f28f1290"
+            "$ref": "shared.json#/definitions/agents_8fced900"
           },
           "catalogDigest": {
             "pattern": "^[a-f0-9]{64}$",
@@ -333,7 +333,7 @@
             "$ref": "shared.json#/definitions/activity_1124c9b2"
           },
           "agents": {
-            "$ref": "shared.json#/definitions/agents_f28f1290"
+            "$ref": "shared.json#/definitions/agents_8fced900"
           },
           "annotations": {
             "items": {

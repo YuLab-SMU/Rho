@@ -17,6 +17,7 @@ export function useConnectSummary(
   snapshot: WorkspaceSnapshot | null,
   externalSessions: readonly ExternalSessionItem[] = [],
 ): ConnectSummary {
+  const { t } = useLanguage();
   const [tick, setTick] = useState(() => Date.now());
   const summary = useMemo(
     () => buildConnectSummary({
@@ -28,11 +29,12 @@ export function useConnectSummary(
       compositions: snapshot?.compositions ?? [],
       annotations: snapshot?.annotations ?? [],
       taskMap: snapshot?.taskMap ?? null,
-      now: tick,
+      now: Date.now(),
+      progressText: t,
       resolveBrand: brandOf,
       resolveName: agentDisplayName,
     }),
-    [snapshot?.agents, snapshot?.activity?.entries, snapshot?.documents, snapshot?.resources, snapshot?.compositions, snapshot?.annotations, snapshot?.taskMap, externalSessions, tick],
+    [snapshot?.agents, snapshot?.activity?.entries, snapshot?.documents, snapshot?.resources, snapshot?.compositions, snapshot?.annotations, snapshot?.taskMap, externalSessions, tick, t],
   );
   useEffect(() => {
     if (summary.nextDecayAt === null) return;
@@ -95,7 +97,7 @@ export function ConnectTrigger({
 }) {
   const { t } = useLanguage();
   const tooltip = triggerTooltip(phase, connectionNote, summary);
-  const agents = phase === 'live' ? summary.badgeAgents : [];
+  const agents = phase === 'live' ? summary.badgeAgents.filter(a => a.online || a.operating || a.recentError) : [];
   const operating = summary.operatingCount > 0;
   const warned = !operating && summary.rejectedCount > 0;
   const tone = phase !== 'live' ? phase : operating ? 'operating' : warned ? 'warn' : 'live';
@@ -107,7 +109,7 @@ export function ConnectTrigger({
     const label = phase === 'offline' ? t.offline
       : phase === 'connecting' ? t.connecting
         : agents.length === 0 ? t.connected
-          : agents.length === 1 ? agents[0]!.name
+          : agents.length === 1 ? agents[0]!.name + (agents[0]!.activeConnections > 1 ? ' · ' + t.mcpConnections(agents[0]!.activeConnections) : '')
             : operating ? t.activeCount(summary.operatingCount) : t.agentCount(agents.length);
     return <button
       ref={buttonRef}
@@ -204,8 +206,8 @@ export function ConnectTrigger({
     ? t.operatingCount(summary.operatingCount)
     : warned
       ? t.refusedCount(summary.rejectedCount)
-      : summary.activeCount > 0
-        ? t.connectedCount(summary.activeCount)
+      : summary.onlineCount > 0
+        ? t.connectedCount(summary.onlineCount)
         : t.connected;
   return <button
     ref={buttonRef}

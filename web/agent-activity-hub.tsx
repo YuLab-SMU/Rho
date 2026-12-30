@@ -12,6 +12,7 @@ import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { compositionName, customConversationTitle } from './canvas.js';
 import { sessionAgent, sessionWhere, type ExternalSummary } from './external-conversations.js';
 import { uiLocale, uiText } from './i18n/messages.js';
+import { getLanguage } from './i18n/index.js';
 import { Icon } from './icons.js';
 import { StudioToolsContext } from './studio-tools-context.js';
 import './agent-activity-hub.css';
@@ -41,6 +42,7 @@ export interface UnifiedSessionFile {
 export interface UnifiedAgentSession {
   id: string;
   agentKey: string;
+  participantKey?: string;
   agentName: string;
   markName: string;
   sessionNumber?: number;
@@ -206,7 +208,6 @@ export function buildUnifiedAgentSessions({
   );
 
   const sessions: UnifiedAgentSession[] = [];
-  const coveredAgentKeys = new Set<string>();
 
   for (const conv of conversations) {
     if (conv.trashedAt) continue;
@@ -273,19 +274,19 @@ export function buildUnifiedAgentSessions({
       usage: conv.usage ? { used: conv.usage.used, size: conv.usage.size } : null,
       costText,
     });
-    if (running || needsInput) coveredAgentKeys.add(agentKey);
   }
 
   for (const ext of externalSessions) {
     if (ext.conversationId) continue;
     const rawAgent = sessionAgent(ext);
-    const agentName = agentDisplayName(rawAgent);
-    const agentKey = agentFamilyKey(rawAgent);
+    const participant = connectSummary?.agents.find(a => a.sessionId === ext.id && a.principals.length);
+    const agentName = participant?.name ?? agentDisplayName(rawAgent);
+    const agentKey = participant?.familyKey ?? agentFamilyKey(rawAgent);
     const live = liveByConv.get(ext.id);
     const studioItem = studioByConv.get(ext.id);
-    const running = ext.state === 'running' || Boolean(live?.running);
+    const running = participant?.operating ?? (ext.state === 'running' || Boolean(live?.running));
     const needsInput = Boolean(live?.waiting || studioItem?.status === 'waiting-input');
-    const isOpen = Boolean(ext.open);
+    const isOpen = participant?.online ?? Boolean(ext.open);
     const status: UnifiedSessionStatus = needsInput
       ? 'waiting-input'
       : running
@@ -315,6 +316,8 @@ export function buildUnifiedAgentSessions({
     const rawTitle = customConversationTitle(projectId, ext.id) || notesTitles?.get(ext.id) || ext.title || where;
     sessions.push({
       id: 'ext:' + ext.id,
+      participantKey: participant?.key,
+      windowCount: participant?.windowCount,
       agentKey,
       agentName,
       markName: rawAgent,
@@ -325,23 +328,21 @@ export function buildUnifiedAgentSessions({
       live: running || needsInput || isOpen,
       needsInput,
       waitingPrompt: live?.waiting ?? studioItem?.waitingPrompt ?? null,
-      currentAction: summarizeLiveSessionAction(live) ?? (running ? (studioItem?.action || uiText("Working in {0}…", where)) : isOpen ? uiText("Open in {0}", where) : null),
+      currentAction: participant?.taskSummary ?? summarizeLiveSessionAction(live) ?? (running ? (studioItem?.action || uiText("Working in {0}…", where)) : isOpen ? uiText("Open in {0}", where) : null),
       files: files.slice(0, 6),
       lastAt: ext.lastAt,
       conversationId: ext.id,
       studioConversationId: ext.id,
-      activeWorkspaceId: studioItem?.activeWorkspaceId ?? null,
+      activeWorkspaceId: participant?.activeWorkspaceId ?? studioItem?.activeWorkspaceId ?? null,
       canStop: false,
       subagent: Boolean(ext.subagent),
       agentRole: ext.agentRole ?? null,
     });
-    coveredAgentKeys.add(agentKey);
   }
 
   for (const agent of connectSummary?.agents ?? []) {
     const hasMatchingNative = Boolean(agent.sessionId && sessions.some(s => s.conversationId === agent.sessionId));
     if (hasMatchingNative) continue;
-    if (agent.state === 'disconnected' && coveredAgentKeys.has(agent.familyKey)) continue;
     const status: UnifiedSessionStatus = agent.state === 'working'
       ? 'running'
       : agent.state === 'idle'
@@ -363,6 +364,7 @@ export function buildUnifiedAgentSessions({
     const rawTitle = agent.taskSummary || agent.sessionTitle || agent.name;
     sessions.push({
       id: 'mcp:' + agent.key,
+      participantKey: agent.key,
       agentKey: agent.familyKey,
       agentName: agent.name,
       markName: agent.markName,
@@ -370,7 +372,7 @@ export function buildUnifiedAgentSessions({
       source: 'mcp-cli',
       sourceLabel: viaLabel,
       status,
-      live: agent.online,
+      live: agent.online || agent.operating,
       needsInput: false,
       waitingPrompt: null,
       currentAction: agent.detail || null,
@@ -424,11 +426,11 @@ export function buildUnifiedFeed({
     const id = `op:${op.cursor}:${op.principal}:${op.method}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const linked = sessions.find(s => (s.id === 'mcp:' + op.agentKey || s.agentKey === op.agentKey) && s.conversationId);
+    const linked = sessions.find(s => s.participantKey === op.agentKey);
     events.push({
       id,
       at: op.at,
-      agentKey: linked?.agentKey ?? agentFamilyKey(op.agentName),
+      agentKey: linked?.agentKey ?? op.familyKey,
       agentName: op.agentName,
       markName: op.markName,
       sessionTitle: linked?.title ?? op.agentName,
@@ -436,22 +438,19 @@ export function buildUnifiedFeed({
       verb: op.label,
       detail: op.target?.label && !op.label.includes(op.target.label) ? op.target.label : op.method,
       filePath: op.target?.path ?? null,
-      outcome: op.outcome === 'rejected' ? 'rejected' : op.live ? 'live' : 'ok',
+      outcome: op.outcome === 'rejected' ? 'rejected' : 'ok',
       source: 'api',
       technical: op.technical,
     });
   }
 
   const apiAgents = new Set(operations.map(op => op.agentKey));
-  const apiFamilies = new Set(operations.map(op => agentFamilyKey(op.agentName)));
   for (const session of sessions) {
     if (!session.lastAt) continue;
-    if (session.source === 'mcp-cli' && apiAgents.has(session.agentKey)) continue;
-    // Projected MCP external sessions already have their real API operations in `operations`.
-    if (session.source === 'external-session' && session.id.startsWith('ext:mcp-') && apiFamilies.has(session.agentKey)) continue;
+    if (session.participantKey && apiAgents.has(session.participantKey)) continue;
     if (session.files.length > 0) {
       for (const file of session.files.slice(0, 3)) {
-        const dedup = `file:${session.agentKey}:${file.path}:${session.lastAt.slice(0, 16)}`;
+        const dedup = `file:${session.id}:${file.path}:${session.lastAt.slice(0, 16)}`;
         if (seen.has(dedup)) continue;
         seen.add(dedup);
         events.push({
@@ -570,6 +569,8 @@ function SessionThreadRow({
               <ProviderMark name={session.markName} size={13} />
             </span>
             {!redundantAgent && <span className="aah-row-agent">{session.agentName}</span>}
+            {session.windowCount && session.windowCount > 1
+              ? <span className="aah-row-via">{getLanguage().t.mcpConnections(session.windowCount)}</span> : null}
             {workspaceLabel && (
               <button
                 type="button"
@@ -718,7 +719,7 @@ export function AgentActivityHub({
         existing.total++;
         if (s.live) existing.live++;
       } else {
-        map.set(s.agentKey, { key: s.agentKey, name: s.agentName, markName: s.markName, total: 1, live: s.live ? 1 : 0 });
+        map.set(s.agentKey, { key: s.agentKey, name: agentDisplayName(s.markName), markName: s.markName, total: 1, live: s.live ? 1 : 0 });
       }
     }
     return [...map.values()].sort((a, b) => b.live - a.live || b.total - a.total || a.name.localeCompare(b.name));

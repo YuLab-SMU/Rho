@@ -38,6 +38,7 @@ import { handleProjectEntries } from './routes/project-inspection.js';
 import { noteBranchLimits } from './routes/note-branches.js';
 import { agentAccess, isLegacyDefault } from './agent-access.js';
 import { interactionLimits } from './interactions.js';
+import { activeAssignments } from './external-progress.js';
 import { taskMapLimits } from './task-map.js';
 import { analysisRunSkillDeclaration, workGraphSkill } from './capabilities.js';
 import { studioLayoutSkill } from './studio-layout-skill.js';
@@ -116,6 +117,7 @@ interface LiveAgentConnection {
   connectedAt: string;
   lastSeenAt: string;
   lastCallAt: string | null;
+  lastMethod?: string;
   disconnectedAt: string | null;
   explicitDisconnect: boolean;
 }
@@ -820,7 +822,7 @@ export class RhoService {
     connectionId: string | null,
     transport: AgentTransport | null,
     client: { name: string; version?: string } | null,
-    opts: { isCall?: boolean; presenceState?: 'connected' | 'heartbeat' | 'disconnected'; pid?: number | null } = {},
+    opts: { method?: string; presenceState?: 'connected' | 'heartbeat' | 'disconnected'; pid?: number | null } = {},
   ): boolean {
     if (!principal.projectId || principal.kind === 'browser' || principal.id === 'operator') return false;
     const effectiveTransport: AgentTransport | null = transport ?? (connectionId ? 'mcp-stdio' : null);
@@ -832,7 +834,7 @@ export class RhoService {
     const prevStatus = existing ? connectionStatusOf(existing, nowMs) : null;
     const explicitDisconnect = opts.presenceState === 'disconnected'
       ? true
-      : opts.presenceState === 'connected' || opts.presenceState === 'heartbeat' || opts.isCall
+      : opts.presenceState === 'connected' || opts.presenceState === 'heartbeat' || opts.method
         ? false
         : existing?.explicitDisconnect ?? false;
     const next: LiveAgentConnection = {
@@ -844,7 +846,8 @@ export class RhoService {
       pid: opts.pid ?? existing?.pid ?? null,
       connectedAt: existing?.connectedAt ?? nowIso,
       lastSeenAt: nowIso,
-      lastCallAt: opts.isCall ? nowIso : (existing?.lastCallAt ?? null),
+      lastMethod: opts.method ?? existing?.lastMethod,
+      lastCallAt: opts.method ? nowIso : (existing?.lastCallAt ?? null),
       disconnectedAt: explicitDisconnect ? nowIso : null,
       explicitDisconnect,
     };
@@ -868,16 +871,27 @@ export class RhoService {
         if (c.state === 'running') runningConversations++;
       }
       const externalPrincipals = new Set(
-        this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator' && !x.conversationId).map(x => x.id),
+        this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator' && !x.conversationId
+          && (!x.expiresAt || Date.parse(x.expiresAt) > nowMs)).map(x => x.id),
       );
-      let connectedExternal = 0;
-      let workingExternal = 0;
+      const connectedPrincipals = new Set<string>();
       const workingPrincipals = new Set<string>();
       for (const conn of this.liveConnections.values()) {
         if (conn.projectId !== p.id || !externalPrincipals.has(conn.principal)) continue;
         const status = connectionStatusOf(conn, nowMs);
-        if (status === 'connected') connectedExternal++;
-        if (conn.lastCallAt && nowMs - Date.parse(conn.lastCallAt) < 15_000) workingPrincipals.add(conn.principal);
+        if (status === 'connected') connectedPrincipals.add(conn.principal);
+      }
+      // Reuse resident owners only. A heartbeat or finished RPC is not a task.
+      const runtime = this.runtimes.existing(p);
+      if (runtime && externalPrincipals.size) {
+        const [notes, tasks] = await Promise.all([
+          runtime.base.owners.retainedAnnotations().catch(() => []),
+          runtime.taskMap.read().catch(() => null),
+        ]);
+        const work = activeAssignments(notes, tasks, nowMs);
+        for (const id of externalPrincipals) {
+          if (work.claims.has(id) || work.declared.has(id)) workingPrincipals.add(id);
+        }
       }
       const existingKernel = this.hosts.existingKernel(p.id);
       if (existingKernel) {
@@ -885,7 +899,8 @@ export class RhoService {
           if (typeof cell.by === 'string' && externalPrincipals.has(cell.by)) workingPrincipals.add(cell.by);
         }
       }
-      workingExternal = workingPrincipals.size;
+      const connectedExternal = connectedPrincipals.size;
+      const workingExternal = workingPrincipals.size;
       const state = waitingConversations > 0
         ? 'waiting'
         : (runningConversations > 0 || workingExternal > 0)
@@ -1040,7 +1055,7 @@ export class RhoService {
           connectionIdOf(req.headers['x-rho-connection']),
           transportOf(req.headers['x-rho-transport']),
           named,
-          { isCall: true },
+          { method },
         );
         if (transitioned) {
           const proj = this.state.projects.find(item => item.id === principal.projectId);
@@ -1181,7 +1196,6 @@ export class RhoService {
     );
     const nowMs = Date.now();
     const activeConnectionPrincipals = new Set<string>();
-    const disconnectedPrincipals = new Set<string>();
     const oneshotPrincipals = new Set<string>();
     const byPrincipalConns = new Map<string, LiveAgentConnection[]>();
     for (const conn of this.liveConnections.values()) {
@@ -1193,7 +1207,6 @@ export class RhoService {
     for (const [pid, list] of byPrincipalConns) {
       const statuses = list.map(c => connectionStatusOf(c, nowMs));
       if (statuses.includes('connected')) activeConnectionPrincipals.add(pid);
-      else if (statuses.length > 0 && statuses.every(s => s === 'disconnected')) disconnectedPrincipals.add(pid);
       else if (list.every(c => c.transport === 'cli-oneshot')) oneshotPrincipals.add(pid);
     }
     const owners = this.plugins.project(p.root, p.id);
@@ -1222,7 +1235,6 @@ export class RhoService {
       annotations,
       taskMap,
       activeConnectionPrincipals,
-      disconnectedPrincipals,
       oneshotPrincipals,
       nowMs,
     };
@@ -1297,15 +1309,21 @@ export class RhoService {
   }
   // The Agent sessions with access to this project, as a person needs them: which session,
   // what it may call, its latest recorded call, and whether its access has ended.
-  private agentSummaries(p: Project, activity: Awaited<ReturnType<RhoService['projectActivity']>>) {
+  private agentSummaries(p: Project, activity: Awaited<ReturnType<RhoService['projectActivity']>>, local: boolean) {
     const nowMs = Date.now();
+    const cells = local ? this.hosts.existingKernel(p.id)?.activeCells() ?? [] : [];
     return this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator').map(x => {
       const last = activity.entries.filter(e => e.principal === x.id).at(-1);
+      const cell = cells.find(c => c.by === x.id && c.state === 'running') ?? cells.find(c => c.by === x.id && c.state === 'queued');
+      const currentCell = cell ? {
+        cellId: cell.cellId, language: cell.language, state: cell.state,
+        ...(cell.purpose?.trim() ? { purpose: cell.purpose.trim() } : {}),
+      } : null;
       const rawConns = [...this.liveConnections.values()]
         .filter(c => c.projectId === p.id && c.principal === x.id)
-        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
-        .slice(0, 16);
-      const connections = rawConns.map(c => ({
+        .sort((a, b) => Number(connectionStatusOf(b, nowMs) === 'connected') - Number(connectionStatusOf(a, nowMs) === 'connected')
+          || b.lastSeenAt.localeCompare(a.lastSeenAt));
+      const connections = rawConns.slice(0, 16).map(c => ({
         connectionId: c.connectionId,
         transport: c.transport,
         status: connectionStatusOf(c, nowMs),
@@ -1313,9 +1331,10 @@ export class RhoService {
         connectedAt: c.connectedAt,
         lastSeenAt: c.lastSeenAt,
         lastCallAt: c.lastCallAt,
+        ...(c.lastMethod ? { lastMethod: c.lastMethod } : {}),
         disconnectedAt: c.disconnectedAt,
       }));
-      const activeConnections = connections.filter(c => c.status === 'connected').length;
+      const activeConnections = rawConns.filter(c => connectionStatusOf(c, nowMs) === 'connected').length;
       const transport: 'mcp-stdio' | 'cli-oneshot' | 'unknown' = connections[0]?.transport
         ?? (x.client?.name?.toLowerCase() === 'rho tool' ? 'cli-oneshot' : 'unknown');
       return {
@@ -1330,6 +1349,7 @@ export class RhoService {
         added: x.added ?? null,
         transport,
         activeConnections,
+        ...(local ? { currentCell } : {}),
         connections,
         last: last ? { at: String(last.at), method: String(last.method), outcome: last.outcome === 'rejected' ? 'rejected' as const : 'returned' as const, ...(last.operationId ? { operationId: String(last.operationId) } : {}) } : null,
       };

@@ -50,7 +50,7 @@ import { useStudioCollab } from './shell-collab.js';
 import { useCaptureExport, CaptureExportBar } from './shell-capture.js';
 import { useProjectRemoval, RemoveProjectDialog, RemovedProjectBar } from './shell-project-remove.js';
 import type { buildShellCommandGroups } from './shell-commands.js';
-import { DisconnectConfirmDialog, SettingsToolsPopover, ShellNavigation, ShellTopbar } from './shell-chrome.js';
+import { DisconnectConfirmDialog, ShellNavigation, ShellTopbar } from './shell-chrome.js';
 import { ClosedWorkspaceBar } from './shell-studio-bars.js';
 import { useWorkspaceActions } from './shell-workspace-actions.js';
 import { useProjectObservation, useShellChromeEffects } from './shell-observation.js';
@@ -62,6 +62,7 @@ import { AnimatePresence, MotionConfig, LazyMotion } from 'motion/react';
 import * as motion from 'motion/react-m';
 import { createRoot } from 'react-dom/client';
 
+const SettingsToolsPopover = lazy(() => import('./settings-tools-popover.js').then(m => ({ default: m.SettingsToolsPopover })));
 const ReviewDrawer = lazy(() => import('./review-drawer.js').then(m => ({ default: m.ReviewDrawer })));
 const TableText = lazy(() => import('./table-text.js').then(m => ({ default: m.TableText })));
 const NotesPanel = lazy(() => import('./project-notes.js').then(m => ({ default: m.NotesPanel })));
@@ -342,10 +343,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     : null;
   const projectList = listedProjects(projects, pinnedIds), projectStates = { ...useProjectStates(client, projectList, !link && chrome !== 'stage' && (navigation || screen === 'home')) };
   if (project) {
-    if (agentNow?.running) projectStates[project.id] = agentNow.waiting ? 'waiting' : 'working';
-    else if (studioAgents.waitingItem) projectStates[project.id] = 'waiting';
+    if (studioAgents.waitingItem) projectStates[project.id] = 'waiting';
     else if (studioAgents.operatingItems.length > 0) projectStates[project.id] = 'working';
-    else if (studioAgents.onlineItems.length > 0 || connectSummary.activeCount > 0) projectStates[project.id] = 'connected';
+    else if (studioAgents.onlineItems.length > 0) projectStates[project.id] = 'connected';
     else delete projectStates[project.id];
   }
   const toggleConnect = () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); setAgentOpen(false); };
@@ -360,8 +360,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       pickingFolder={pickingProjectFolder} onProject={next => pick(() => switchProject(next))()}
     />
   );
-  const settingsPopover = (placement: 'right-end' | 'top-start') => (
-    <SettingsToolsPopover
+  const settingsPopover = (placement: 'right-end' | 'top-start') => toolsMenuOpen && (
+    <Suspense fallback={null}><SettingsToolsPopover
       open={toolsMenuOpen} anchorRef={toolsBtnRef} placement={placement} matchWidth={placement === 'top-start'}
       inProject={inProject} project={project} projects={projects} screen={screen} overview={overview} section={section}
       agentTab={agentTab} link={link} processAttn={processAttn} processSummary={processSummary} phase={phase}
@@ -374,7 +374,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onOpenThemeStudio={() => setThemeStudioOpen(true)}
       onOpenLayoutGallery={arrangeable ? () => setLayoutGallery({ open: true, tab: 'library' }) : undefined}
       onOpenProcesses={openProcesses} onRunCaptureExport={runCaptureExport}
-    />
+    /></Suspense>
   );
   const renderNavigationContents = (railBeside: boolean) => (
     <ShellNavigation

@@ -6,11 +6,14 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { expect } from '@playwright/test';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { buildConnectSummary } from '../dist/connection-activity.js';
 import { classifyManualWorkspace } from '../dist/workspace-kinds.js';
 import { currentBuildStamp, checkServiceBuildFreshness } from '../dist/build-stamp.js';
+import { serviceDigest } from '../scripts/build/service-digest.mjs';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,6 +32,27 @@ async function makeProjectFixture(root) {
   await fs.writeFile(path.join(root, 'scripts/pca.R'), 'plot(1:3, 1:3)\n');
   await fs.writeFile(path.join(root, 'results/pca_qc.png'), TINY_PNG);
 }
+
+test('rebuilding only an imported service module changes the build ID, a new timestamp does not', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-build-stamp-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const dist = path.join(root, 'dist');
+  await fs.mkdir(path.join(dist, 'nested'), { recursive: true });
+  await fs.mkdir(path.join(dist, 'web'));
+  const emit = async builtAt => {
+    const serviceSha256 = await serviceDigest(dist);
+    await fs.writeFile(path.join(dist, 'build-info.json'), JSON.stringify({ builtAt, serviceSha256 }));
+    return currentBuildStamp(root);
+  };
+  const mod = path.join(dist, 'nested', 'plugins.js');
+  await fs.writeFile(mod, 'export const revision = 1;');
+  const first = await emit(1);
+  await fs.writeFile(path.join(dist, 'web', 'old-bundle.js'), 'unrelated');
+  assert.equal((await emit(2)).buildId, first.buildId);
+  await fs.writeFile(mod, 'export const revision = 2;');
+  assert.notEqual((await emit(3)).buildId, first.buildId);
+  assert.equal((await checkServiceBuildFreshness(root, first, null, root)).staleBuild, true);
+});
 
 test('P0-1: CLI --version --json and build freshness detect buildId and origin mismatches', async () => {
   const { stdout } = await execFileAsync(process.execPath, [cliPath, '--version', '--json'], { cwd: repoRoot });
@@ -195,6 +219,9 @@ test('P0-2..P1-3: external Agent presence, multi-Codex isolation, Agent-created 
   assert.equal(wsCreated.ok, true, JSON.stringify(wsCreated));
   assert.equal(wsCreated.value.title, 'PCA 样本检查');
   assert.equal(wsCreated.value.createdBy, gCodexA.principal);
+  for (const id of ['v-plot', 'v-samples', 'v-script']) {
+    assert.deepEqual(wsCreated.value.availability[id], { state: 'entry-installed', visibility: 'unobserved' });
+  }
 
   // P1-3: Duplicate changeId replay returns idempotent receipt without duplicating views or advancing version.
   const wsReplay = await agentCall(gCodexA, 'composition.apply', createBody, { 'x-rho-connection': connA, 'x-rho-transport': 'mcp-stdio' });
@@ -275,6 +302,7 @@ test('P0-2..P1-3: external Agent presence, multi-Codex isolation, Agent-created 
   });
   assert.equal(shortClaim.ok, true);
   assert.equal(shortClaim.value.claim.workspaceId, wsId);
+  assert.equal((await client.projectsActivity([p1.id])).projects[p1.id].workingExternal, 1);
   await new Promise(r => setTimeout(r, 1150));
   const afterExpiry = await client.call('annotation.read', { projectId: p1.id, annotationId: note.annotationId });
   assert.equal(afterExpiry.claim, null);
@@ -302,11 +330,20 @@ test('P0-2..P1-3: external Agent presence, multi-Codex isolation, Agent-created 
   assert.equal(replayedReply.ok, true);
   assert.equal(replayedReply.value.messages.length, 2);
 
+  const beforeRead = (await client.call('agent.sessions.list', { projectId: p1.id })).sessions.find(s => s.sessionId === gCodexA.principal);
+  const probe = await agentCall(gCodexA, 'composition.read', { projectId: p1.id, compositionId: wsId }, { 'x-rho-connection': connA });
+  assert.ok(probe.ok);
+  const afterRead = (await client.call('agent.sessions.list', { projectId: p1.id })).sessions.find(s => s.sessionId === gCodexA.principal);
+  assert.equal(afterRead.state, 'completed');
+  assert.equal(afterRead.lastAt, beforeRead.lastAt);
+  assert.equal(afterRead.sourceCursor, beforeRead.sourceCursor);
+  assert.equal((await client.projectsActivity([p1.id])).projects[p1.id].workingExternal, 0);
+
   // Explicit MCP disconnect transitions Codex A to `disconnected` while Codex B stays online (`connected`).
   await agentPresence(gCodexA, { connectionId: connA, transport: 'mcp-stdio', state: 'disconnected' });
   const snapAfterDisc = await client.call('observation.snapshot', { projectId: p1.id });
   const sumDisc = buildConnectSummary({
-    now: Date.now() + 30_000,
+    now: Date.now(),
     agents: snapAfterDisc.agents ?? [],
     activity: snapAfterDisc.activity?.entries ?? [],
     compositions: snapAfterDisc.compositions ?? [],
@@ -322,4 +359,56 @@ test('P0-2..P1-3: external Agent presence, multi-Codex isolation, Agent-created 
   assert.equal(snapP2.compositions.some(c => c.compositionId === wsId), false);
   assert.equal(snapP2.agents.some(a => a.principal === gCodexA.principal), false);
   assert.ok(snapP2.agents.some(a => a.principal === gOther.principal));
+
+  await t.test('Studio counts connections separately, retains collaborators and clears a closed activity link', async t => {
+    let launched;
+    try { launched = await launchCaptureBrowser('auto'); }
+    catch { return t.skip('No local Chromium/Chrome binary available'); }
+    const { browser } = launched;
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1470, height: 880 }, locale: 'en-US', reducedMotion: 'reduce' });
+    const join = (connectionId, state) => agentPresence(gCodexA, { connectionId, transport: 'mcp-stdio', state });
+    const second = 'mcp-second-window';
+    await join(connA, 'connected');
+    await join(second, 'connected');
+    assert.equal((await client.projectsActivity([p1.id])).projects[p1.id].connectedExternal, 2);
+    const touch = await agentCall(gCodexB, 'composition.apply', {
+      projectId: p1.id, compositionId: wsId, expectedVersion: claudeEdit.value.version,
+      changeId: 'second-review', operations: [{ op: 'meta', purpose: 'Review sample labels' }],
+    }, { 'x-rho-connection': connB });
+    assert.equal(touch.ok, true);
+    await page.goto(`${baseUrl}/#project=${p1.id}&page=studio&panel=none&workspace=${wsId}`);
+    const side = page.getByRole('region', { name: 'Workspaces' });
+    const children = side.getByRole('group', { name: 'Agents' }).getByRole('button');
+    const bar = page.locator('.studio-agents-bar');
+    const shared = bar.getByText('2 MCP connections', { exact: true });
+    await expect(shared).toBeVisible();
+    await shared.click();
+    await expect(page.locator('.studio-connection-list code')).toHaveText([connA, second]);
+    const popup = page.locator('.studio-agent-pop');
+    await page.setViewportSize({ width: 1260, height: 460 });
+    await expect.poll(() => popup.evaluate(el => {
+      const bottom = el.getBoundingClientRect().bottom;
+      const actions = el.querySelector('.studio-agent-pop-actions').getBoundingClientRect();
+      return bottom <= window.innerHeight && (actions.bottom <= bottom || getComputedStyle(el).overflowY === 'auto');
+    })).toBe(true);
+    await page.setViewportSize({ width: 1470, height: 880 });
+    await page.keyboard.press('Escape');
+    await join(second, 'disconnected');
+    await expect(shared).toHaveCount(0);
+    await expect(bar).toContainText('2 connected');
+    await bar.locator('.studio-agents-more').click();
+    await expect(page).toHaveURL(/view=agents/);
+    await page.getByTitle('Close Agent Activity', { exact: true }).click();
+    await expect(page).not.toHaveURL(/view=agents/);
+    await join(connA, 'disconnected');
+    await agentPresence(gCodexB, { connectionId: connB, transport: 'mcp-stdio', state: 'disconnected' });
+    await expect(bar).toHaveCount(0);
+    await page.reload();
+    await expect(children).toHaveCount(3); // two Codex principals and one Claude
+    await expect(children.filter({ hasText: /codex/i })).toHaveCount(2);
+    await expect(page.getByTitle('Close Agent Activity', { exact: true })).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp('workspace=' + wsId));
+    await expect(side.getByRole('button', { name: 'PCA 样本检查', exact: true })).toHaveCount(1);
+  });
 });

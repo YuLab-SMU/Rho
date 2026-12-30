@@ -32,7 +32,7 @@ export const eventParts: Record<string, readonly SnapshotPart[]> = {
   'activity.changed': ['activity', 'agents'],
   'project.sources.changed': ['project', 'documents', 'resources', 'observationIssues'],
   'project.files.changed': [],
-  'kernel.changed': [],
+  'kernel.changed': ['agents'],
   'console.changed': [],
   'figure.changed': [],
   'skills.changed': [],

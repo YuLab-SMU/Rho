@@ -16,7 +16,7 @@ import './project-workspaces.css';
 export function views(composition: CompositionSummary) { return getLanguage().t.viewCount(composition.views.length); }
 
 // Each Agent session with its derived/saved Studio workspace.
-export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; state?: string; when: string; canTrash?: boolean }
+export interface SessionRow { id: string; principal?: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; state?: string; when: string; canTrash?: boolean }
 // How many conversation workspaces the sidebar lists before the rest are reached from the Agent page.
 export const sessionRows = 8;
 // How long ago a task last moved, short enough to sit beside its title: 11m, 3h, 2d, then the
@@ -102,9 +102,11 @@ function buildWorkspaceChildren(
   const childrenByWorkspace = new Map<string, WorkspaceChildAgent[]>();
   const nestedSessionIds = new Set<string>();
   const sessionByConvId = new Map<string, SessionRow>();
+  const sessionByPrincipal = new Map<string, SessionRow>();
   for (const s of sessions) {
     const cid = processConversation(s.id);
     if (cid) sessionByConvId.set(cid, s);
+    if (s.principal) sessionByPrincipal.set(s.principal, s);
   }
 
   for (const item of items) {
@@ -113,7 +115,6 @@ function buildWorkspaceChildren(
     const rows: WorkspaceChildAgent[] = [];
     const seenKeys = new Set<string>();
     const collabPrincipals = new Set(item.collaborators.map(c => c.principal).filter((p): p is string => !!p));
-    const collabNames = new Set(item.collaborators.flatMap(c => [c.name.toLowerCase(), shortAgentLabel(c.name).toLowerCase()]));
 
     const pushRow = (row: WorkspaceChildAgent) => {
       if (seenKeys.has(row.key)) return;
@@ -127,8 +128,10 @@ function buildWorkspaceChildren(
       const principalHit = Boolean(agent.principals?.some(p => collabPrincipals.has(p)));
       const wsHit = agent.activeWorkspaceId === wsId || (item.linkedSessionId && agent.conversationId === item.linkedSessionId);
       if (!principalHit && !wsHit) continue;
-      const linkedSession = agent.conversationId ? sessionByConvId.get(agent.conversationId) : undefined;
-      const lead = linkedSession?.title && !linkedSession.title.toLowerCase().includes(wsTitle)
+      if (agent.activeWorkspaceId && !wsHit) continue;
+      const linkedSession = agent.conversationId ? sessionByConvId.get(agent.conversationId)
+        : agent.principals[0] ? sessionByPrincipal.get(agent.principals[0]) : undefined;
+      const lead = !agent.principals.length && linkedSession?.title && !linkedSession.title.toLowerCase().includes(wsTitle)
         ? shortAgentLabel(linkedSession.title)
         : shortAgentLabel(agent.name);
       const trail = cleanChildTrail(agent.action, lead, agent.name) ?? cleanChildTrail(agent.detail, lead, agent.name);
@@ -144,53 +147,40 @@ function buildWorkspaceChildren(
         glyph,
         when: agent.lastAt || linkedSession?.when || null,
         sessionId: linkedSession?.id ?? null,
-        conversationId: agent.conversationId ?? null,
+        conversationId: agent.conversationId ?? (linkedSession ? processConversation(linkedSession.id) : null),
         tooltip: `${agent.name}${trail ? ` · ${trail}` : ''}`,
       });
     }
 
-    // 2. External/linked sessions whose linkedSessionId, title, or MCP collaborator label belongs to this workspace.
-    for (const s of sessions) {
-      if (nestedSessionIds.has(s.id)) continue;
-      const cid = processConversation(s.id);
-      const sTitleLower = s.title.trim().toLowerCase();
-      const sShortLower = shortAgentLabel(s.title).toLowerCase();
-      const isLinked = Boolean(item.linkedSessionId && cid === item.linkedSessionId);
-      const isTitleMatch = !s.canTrash && wsTitle.length >= 2 && (sTitleLower === wsTitle || sTitleLower.startsWith(wsTitle + ' |') || sTitleLower.startsWith(wsTitle + ' ·'));
-      const isCollabSession = !s.canTrash && (collabNames.has(sTitleLower) || collabNames.has(sShortLower));
-      if (!isLinked && !isTitleMatch && !isCollabSession) continue;
-      const lead = isTitleMatch
-        ? (s.title.slice(wsTitle.length).replace(/^[\s|·:—-]+/, '').trim() || s.agent)
-        : shortAgentLabel(s.title);
-      pushRow({
-        key: `s:${s.id}`,
-        lead,
-        trail: null,
-        markName: s.agent,
-        glyph: sessionRowGlyph(s),
-        when: s.when || null,
-        sessionId: s.id,
-        conversationId: cid,
-        tooltip: `${s.agent} · ${s.title}`,
-      });
-    }
-
-    // 3. Recorded Agent collaborators on the workspace that aren't currently matched by a live session.
+    // A session and a collaborator can describe the same participant even after
+    // the last window closes. Titles and client names are neither unique nor stable.
     for (const collab of item.collaborators) {
-      const pKey = collab.principal ? `p:${collab.principal}` : `c:${collab.key}`;
-      if (seenKeys.has(pKey)) continue;
-      const short = shortAgentLabel(collab.name);
-      if (rows.some(r => r.lead.toLowerCase() === short.toLowerCase() || r.tooltip.toLowerCase().includes(short.toLowerCase()))) continue;
+      const key = collab.principal ? `p:${collab.principal}` : `c:${collab.key}`;
+      const session = collab.principal ? sessionByPrincipal.get(collab.principal) : undefined;
       pushRow({
-        key: pKey,
-        lead: short,
+        key,
+        lead: shortAgentLabel(collab.name),
         trail: null,
         markName: collab.markName,
-        glyph: collab.live ? 'working' : 'done',
-        when: null,
-        sessionId: null,
-        conversationId: null,
+        glyph: collab.live ? 'working' : session && !session.running ? sessionRowGlyph(session) : 'disconnected',
+        when: session?.when ?? null,
+        sessionId: session?.id ?? null,
+        conversationId: session ? processConversation(session.id) : null,
         tooltip: collab.role === 'creator' ? uiText("Created by {0}", collab.name) : collab.name,
+      });
+    }
+    const linked = item.linkedSessionId ? sessionByConvId.get(item.linkedSessionId) : undefined;
+    if (linked && !rows.some(row => row.sessionId === linked.id)) {
+      pushRow({
+        key: linked.principal ? `p:${linked.principal}` : `s:${linked.id}`,
+        lead: shortAgentLabel(linked.agent),
+        trail: cleanChildTrail(linked.title, wsTitle, linked.agent),
+        markName: linked.agent,
+        glyph: sessionRowGlyph(linked),
+        when: linked.when || null,
+        sessionId: linked.id,
+        conversationId: item.linkedSessionId,
+        tooltip: `${linked.agent} · ${linked.title}`,
       });
     }
 

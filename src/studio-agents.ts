@@ -86,6 +86,8 @@ export interface StudioAgentItem {
   recentError: ExternalAgentError | null;
   /** Underlying external principals owned by this item. */
   principals: string[];
+  activeConnections?: number;
+  connections?: ConnectedExternalAgent['connections'];
   /** Latest Studio workspace created or touched by this Agent. */
   activeWorkspaceId: string | null;
   /** Concise human-first phrase for the Studio pill chip. */
@@ -242,6 +244,7 @@ function statusFromExternal(agent: ConnectedExternalAgent): StudioAgentStatus {
 
 function cleanExternalDetail(raw: string | null | undefined): string {
   if (!raw) return '';
+  if (raw.startsWith('Refused · ')) return raw.trim();
   return raw
     .replace(/^Used\s+/i, '')
     .replace(/\s*·\s*[a-z]+(?:\.[a-z0-9_-]+)+(?:\s*·\s*v\d+)?$/i, '')
@@ -320,6 +323,8 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
       transport: ext.transport,
       recentError: ext.recentError,
       principals: ext.principals,
+      activeConnections: ext.activeConnections,
+      connections: ext.connections,
       activeWorkspaceId: ext.activeWorkspaceId,
       action,
       detail: ext.lastMethod && !ext.taskSummary ? `${action} · ${ext.lastMethod}` : action,
@@ -330,7 +335,7 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
       target: ext.lastTarget ?? (files[0] ? { kind: 'document', path: files[0].path, ...(files[0].documentId ? { documentId: files[0].documentId } : {}), label: shortFileName(files[0].path) } : null),
       files,
       lastMethod: ext.lastMethod,
-      source: ext.windowCount > 0 && ext.sessionCount > 0 ? 'both' : ext.windowCount > 0 ? 'api' : 'session',
+      source: ext.principals.length ? (ext.sessionCount > 0 ? 'both' : 'api') : 'session',
     };
   });
 
@@ -338,6 +343,9 @@ export function buildStudioAgents(options: BuildStudioAgentsOptions): StudioAgen
 
   for (const session of runningSessions) {
     if (!session.running) continue;
+    // MCP work already has exact identity and live cell/claim data in the snapshot.
+    // A delayed transcript poll may still describe the previous call or window.
+    if (connectSummary.agents.some(a => a.principals.length && a.sessionId === session.conversationId)) continue;
     const familyKey = normalizeAgentKey(session.agent, resolveBrand);
     const sFiles = sessionFiles(session);
     const sAction = conciseSessionAction(session, projectRoot);
@@ -590,6 +598,9 @@ export function collectLiveSubLoci(
 
   for (const session of runningSessions) {
     if (!session.running) continue;
+    // MCP work already has exact identity and live cell/claim data in the snapshot.
+    // A delayed transcript poll may still describe the previous call or window.
+    if (connectSummary.agents.some(a => a.principals.length && a.sessionId === session.conversationId)) continue;
     const activeFile = session.files.at(-1);
     if (!activeFile) continue;
     const key = `session:${session.conversationId}`;

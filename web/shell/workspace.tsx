@@ -1,3 +1,4 @@
+import { clearClosedView } from '../shell-address.js';
 import { useWorkspaceWindows, useWorkspaceDrag } from './workspace-windows.js';
 import { useLayoutEdits } from './layout-edits.js';
 import { useWorkspaceViewBridge } from './workspace-views-bridge.js';
@@ -207,12 +208,14 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     }
     if (localOnly.length) {
       stopSharing(localOnly);
+      clearClosedView(snapshot.project.id, layout.compositionId, localOnly);
       if (windowMode === 'companion') setOwnedViews(prev => prev.filter(id => !localOnly.includes(id)));
     }
     onPersonMoved?.();
     if (next && next !== now && await writeLayout(next)) {
       const removed = ids.filter(id => !localOnly.includes(id));
       if (windowMode === 'companion') setOwnedViews(prev => prev.filter(id => !removed.includes(id)));
+      clearClosedView(snapshot.project.id, layout.compositionId, removed);
       setClosed({ label, version: latest.current.version, ids: removed });
     }
   }

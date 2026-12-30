@@ -15,6 +15,7 @@ import { getLanguage } from './i18n/index.js';
 import { themeModes, themePresets, type ThemeMode, type ThemePreset } from './theme.js';
 
 export type ShellConversationItem = {
+  principal?: string;
   conversationId: string;
   title: string;
   agent: string;

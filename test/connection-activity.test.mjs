@@ -55,7 +55,7 @@ test('multiple external Agents keep per-instance identity, distinguish persisten
   assert.deepEqual(
     claudeInstances.map(a => [a.name, a.state, a.online]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     [
-      ['Claude Code · claude-pca', 'working', true],
+      ['Claude Code · claude-pca', 'idle', true],
       ['Claude Code · claude-review', 'idle', true],
       ['Claude Code · Terminal check', 'idle', true],
     ],
@@ -68,14 +68,14 @@ test('multiple external Agents keep per-instance identity, distinguish persisten
   const hermes = summary.badgeAgents.find(a => a.brandName === 'Hermes Agent');
   assert.equal(hermes.state, 'authorized');
   assert.equal(hermes.online, false);
-  assert.equal(summary.operatingCount, 2);
+  assert.equal(summary.operatingCount, 1); // Only the running native session, not the returned kernel call.
   assert.equal(summary.rejectedCount, 1);
   assert.equal(summary.onlineCount, 5);
 
   // Operations feed is newest-first with human-readable labels and technical-method classification.
   assert.deepEqual(summary.operations.map(o => [o.agentName, o.label, o.outcome, o.live, o.technical]), [
     ['Claude Code · claude-pca', 'Ran notebook cell', 'returned', true, false],
-    ['Codex', 'Edited document', 'rejected', true, false],
+    ['Codex', 'document.edit', 'rejected', true, false],
     ['Claude Code · claude-review', 'Read work graph', 'returned', false, true],
   ]);
   assert.equal(summary.headline?.agentName, 'Antigravity');
@@ -153,6 +153,60 @@ test('a refusal with no target cannot borrow an older successful read of the sam
   assert.equal(reader.recentError?.errorKind, 'invalid');
   assert.equal(reader.lastTarget, null);
   assert.equal(reader.taskSummary, null);
-  assert.equal(reader.detail, 'Refused · Read document');
+  assert.equal(reader.detail, 'Refused · document.read');
   assert.deepEqual(reader.recentFiles.map(f => f.path), ['README.md']);
+});
+
+test('multiple live windows share one participant, while receipts and heartbeats never restart work', () => {
+  const principal = 'agent:shared';
+  const link = (id, status = 'connected') => ({
+    connectionId: id, connectedAt: ago(120), lastSeenAt: ago(1), transport: 'mcp-stdio', status,
+  });
+  const grant = { principal, methods: [], label: 'codex', transport: 'mcp-stdio', currentCell: null,
+    last: { method: 'composition.read', at: ago(1), outcome: 'returned' } };
+  const observe = (connections, extra = {}) => buildConnectSummary({
+    agents: [{ ...grant, connections, ...extra }], now: baseNow,
+    externalSessions: [{ sessionId: principal, id: 'work', state: 'running', title: 'Stale poll' }],
+  }).agents[0];
+  const shared = observe([link('second'), link('first')]);
+  assert.equal(shared.state, 'idle');
+  assert.equal(shared.recentActivity, true);
+  assert.deepEqual(shared.connections.map(c => c.connectionId), ['first', 'second']);
+  assert.equal(observe([link('first','disconnected'), link('second')]).activeConnections, 1);
+  const ended = observe([link('second','disconnected')]);
+  assert.equal(ended.state, 'disconnected');
+  assert.equal(ended.online, false);
+  const busy = observe([link('second','disconnected')], {
+    currentCell: { cellId: 'abc', state: 'running', language: 'r', purpose: 'Review sample IDs' },
+  });
+  assert.equal(busy.online, false);
+  assert.equal(busy.operating, true);
+  assert.equal(busy.taskSummary, 'Review sample IDs');
+  assert.equal(busy.lastTarget.kind, 'notebook');
+  assert.equal(observe([link('third')]).state, 'idle');
+});
+
+test('live work follows the participant’s receipt or explicit claim and respects task vocabulary', () => {
+  const principal = 'agent:codex';
+  const options = {
+    now: baseNow,
+    agents: [{ principal, methods: [], currentCell: null, label: 'codex', activeConnections: 1 }],
+    compositions: [
+      { compositionId: 'newer', collaborators: [{ principal, lastAt: ago(90) }] },
+      { compositionId: 'older', createdBy: principal, createdAt: ago(120), author: 'browser:local', acknowledgedAt: ago(1) },
+    ],
+    taskMap: { vocabulary: { states: { active: { role: 'done' }, checking: { role: 'working' } } },
+      items: [{ author: principal, state: 'active', title: 'Finished' }] },
+  };
+  const observe = () => buildConnectSummary(options).agents[0];
+  assert.equal(observe().operating, false);
+  assert.equal(observe().activeWorkspaceId, 'newer');
+  options.taskMap.items.push({ author: principal, state: 'checking', title: 'Check sample names' });
+  assert.equal(observe().taskSummary, 'Check sample names');
+  options.annotations = [{ intent: 'Inspect labels', claim: { principal, workspaceId: 'older', expiresAt: ago(-10) } }];
+  assert.equal(observe().activeWorkspaceId, 'older');
+  assert.match(observe().taskSummary, /Inspect labels/);
+  options.now += 11_000;
+  assert.equal(observe().taskSummary, 'Check sample names');
+  assert.equal(observe().activeWorkspaceId, 'newer');
 });

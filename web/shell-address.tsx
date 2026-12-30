@@ -77,6 +77,17 @@ export function address(
   url.hash = fragment.toString();
   history.replaceState(null, '', url.pathname + url.search + url.hash);
 }
+// A save can settle after navigation. Remove only the closed view in this exact
+// project and workspace, preserving panel, conversation and window parameters.
+export function clearClosedView(project: string, workspace: string, ids: readonly string[]) {
+  const url = new URL(location.href);
+  const hash = new URLSearchParams(url.hash.slice(1));
+  const view = hash.get('view');
+  if (!view || !ids.includes(view) || hash.get('project') !== project || hash.get('workspace') !== workspace) return;
+  hash.delete('view');
+  url.hash = hash.toString();
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
 // The service records that person as `browser:local`; naming it here lets owners tell their own
 // changes and undo from another tab's.
 export const localConnection: BrowserConnection = { url: location.origin, principalId: 'browser:local' };

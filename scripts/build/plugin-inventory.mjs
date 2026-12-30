@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { serviceDigest } from './service-digest.mjs';
 import { pluginIds } from '../../dist/plugins.js';
 import { packageFacts, pluginListing } from '../../dist/plugin-inventory.js';
 // A finite, descriptive build inventory. Reduced installations keep this copy
@@ -32,6 +33,7 @@ const pluginsRepo = path.resolve(repoRoot, '..', 'Rho-plugins');
 const buildInfo = {
   schemaVersion: 1,
   builtAt: new Date().toISOString(),
+  serviceSha256: await serviceDigest(path.join(repoRoot, 'dist')),
   gitCommit: gitShortHead(repoRoot),
   gitDirty: gitDirty(repoRoot),
   pluginsCommit: gitShortHead(pluginsRepo),

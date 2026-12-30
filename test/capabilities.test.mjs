@@ -109,3 +109,24 @@ test('all loaded operation declarations match v2 business schemas and dependency
     assert.equal(catalog.operations.find(x => x.method === 'data.plot').state, 'unavailable');
   } finally { await s.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('the renderer matches the package and component versions independently of the descriptor', async () => {
+  const { Plugins } = await import('../dist/plugins.js');
+  const { installedWebEntries } = await import('../dist/web-assets.js');
+  const plugins = await new Plugins({}).load();
+  const entries = await installedWebEntries();
+  const editor = entries.find(e => e.component === 'rho.editor');
+  assert.ok(editor);
+  plugins.installUi(entries, plugins.catalog.operations.map(o => o.method));
+  for (const component of ['rho.editor', 'rho.notebook', 'rho.agent-note']) {
+    const selected = entries.find(e => e.component === component);
+    assert.ok(selected, component);
+    assert.equal(plugins.viewAvailability(component, selected.version).state, 'entry-installed', component);
+  }
+  for (const mismatch of [{ package: 'wrong-package' }, { packageVersion: '0.0.0-mismatch' }, { version: 'wrong-view' }]) {
+    plugins.installUi([{ ...editor, ...mismatch }], []);
+    assert.equal(plugins.viewAvailability(editor.component, editor.version).state, 'unavailable');
+    assert.equal(plugins.catalog.plugins.find(p => p.id === editor.plugin).uiRenderable, false);
+    assert.equal(plugins.catalog.components.find(c => c.id === editor.component).uiPackageVersion, undefined);
+  }
+});

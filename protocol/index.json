@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 375091,
-    "sha256": "ecee4d073788ce7d6d701f686958502df622af5d6ffd81dc0c93e756b8004444"
+    "bytes": 376187,
+    "sha256": "a5174d69510c984b685ba99b1ba5844e160aa4a8fbf65baebd5d168fc28de090"
   },
   "operations": {
     "action.cancel": {
@@ -805,7 +805,7 @@
       "summary": "Read the full project by default. Select parts or use after with a knownCatalogDigest to cover all visible changes since a cursor. A gap requires the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.",
       "path": "operations/observation.snapshot.json",
       "bytes": 12443,
-      "sha256": "24a81a447be689caf10a5944967c6cf01b4d1f624ab73fce9c2d840632dd4705"
+      "sha256": "83a9c1d7af50f2535278598aeae19bcee9b68d09b652f26db91c9f3428cc5bfe"
     },
     "project.create": {
       "summary": "project.create",

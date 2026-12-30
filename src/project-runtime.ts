@@ -88,6 +88,10 @@ export class ProjectRuntime {
 export class ProjectRuntimes {
   private byId = new Map<string, ProjectRuntime>();
   constructor(private host: ServicePorts) {}
+  existing(p: Project) {
+    const runtime = this.byId.get(p.id);
+    return runtime?.p === p ? runtime : undefined;
+  }
   get(p: Project) {
     const found = this.byId.get(p.id);
     const c = this.host.config;

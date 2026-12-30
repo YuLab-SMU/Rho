@@ -3,12 +3,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectPaths } from '@rho-workspace/plugin-files';
 import {
-  computeTableTransitionSummary,
   isSupportedTabularPath,
   profileTabularFile,
   type TableProfile,
   type TableTransitionSummary,
-} from './table-profile.js';
+} from './table-profile-core.js';
 
 const BASELINE_DIR_REL = path.join('.rho', 'cache', 'table-baselines');
 const IGNORED_DIRS = new Set(['.rho', '.git', 'node_modules', '.venv', 'venv', '__pycache__', '.cache', '.ipynb_checkpoints']);
@@ -155,6 +154,7 @@ export async function computeBaselineTableTransition(
   const oldBytes = await fs.readFile(path.join(baseDir, 'blobs', `${prior.sha256}.bin`)).catch(() => null);
   const newBytes = await fs.readFile(currentAbsPath).catch(() => null);
   if (!oldBytes || !newBytes) return null;
+  const { computeTableTransitionSummary } = await import('./table-profile.js');
   const summary = computeTableTransitionSummary(oldBytes, newBytes, {
     path: norm,
     boundSha256: prior.sha256,

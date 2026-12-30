@@ -24,7 +24,7 @@ export async function observationSnapshot(
     return {
       ...base,
       activity,
-      agents: this.agentSummaries(p, activity),
+      agents: this.agentSummaries(p, activity, principal.id === localBrowserId),
       refresh: 'activity',
       ...(b.includeHost ? { host: await this.bridge.capability(p.root) } : {}),
     };
@@ -41,7 +41,7 @@ export async function observationSnapshot(
   if (wants('agents') || wants('activity')) {
     const activity = await this.projectActivity(p);
     if (wants('activity')) result.activity = activity;
-    if (wants('agents')) result.agents = this.agentSummaries(p, activity);
+    if (wants('agents')) result.agents = this.agentSummaries(p, activity, principal.id === localBrowserId);
   }
   const issues: string[] = [];
   if (wants('operations') || wants('observationIssues')) {

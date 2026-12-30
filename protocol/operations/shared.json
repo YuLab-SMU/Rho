@@ -555,7 +555,7 @@
         }
       ]
     },
-    "agents_f28f1290": {
+    "agents_8fced900": {
       "items": {
         "additionalProperties": true,
         "properties": {
@@ -613,6 +613,10 @@
                     }
                   ]
                 },
+                "lastMethod": {
+                  "minLength": 1,
+                  "type": "string"
+                },
                 "lastSeenAt": {
                   "minLength": 1,
                   "type": "string"
@@ -652,6 +656,42 @@
               },
               {
                 "type": "null"
+              }
+            ]
+          },
+          "currentCell": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "additionalProperties": true,
+                "properties": {
+                  "cellId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "language": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "queued",
+                      "running"
+                    ]
+                  }
+                },
+                "required": [
+                  "cellId",
+                  "language",
+                  "state"
+                ],
+                "type": "object"
               }
             ]
           },

@@ -1269,11 +1269,18 @@ export type RhoSharedAgents = {
     connectionId: string;
     disconnectedAt?: string | null;
     lastCallAt?: string | null;
+    lastMethod?: string;
     lastSeenAt: string;
     status: 'connected' | 'stale' | 'disconnected' | 'oneshot';
     transport: 'mcp-stdio' | 'cli-oneshot';
   }[];
   conversationId?: string | null;
+  currentCell?: null | {
+    cellId: string;
+    language: string;
+    purpose?: string;
+    state: 'queued' | 'running';
+  };
   ended: boolean;
   expiresAt: string | null;
   label: string | null;

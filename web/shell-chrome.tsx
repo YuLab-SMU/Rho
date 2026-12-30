@@ -1,7 +1,6 @@
 import type { AppNavigation } from './project-apps.js';
 import { getLanguage, useLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
-import { LanguageSwitcher } from './i18n/language-switcher.js';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import * as motion from 'motion/react-m';
 import type { BrowserClient, BrowserConnection, BrowserProcessReport, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
@@ -17,18 +16,16 @@ import { Icon, type IconName } from './icons.js';
 import { shortcut } from './platform.js';
 import type { PlaceRow, Section, SourceRow } from './project.js';
 import { ProjectActionMenu, ProjectList, type ProjectState } from './project-list.js';
-import { clock, until, type Phase } from './shell-address.js';
-import type { CaptureExportKind, CaptureExportState } from './shell-capture.js';
+import type { Phase } from './shell-address.js';
 import type { ShellConversationItem } from './shell-commands.js';
 import type { SourceItem } from './sources.js';
-import { AnchoredPopover, RollingNumber, springs } from './ui/index.js';
+import { RollingNumber, springs } from './ui/index.js';
 import { StudioToolbarButtons } from './studio-toolbar.js';
 import type { useLiveValues } from '@rho-workspace/plugin-kernel/ui-light';
 import type { useServerSources } from './studio-tools-context.js';
 
 const PluginNavigation = lazy(() => import('./plugins.js').then(module => ({ default: module.PluginNavigation })));
 const ProjectNavigation = lazy(() => import('./project.js').then(module => ({ default: module.ProjectNavigation })));
-const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
 
 export function DisconnectConfirmDialog({
   dialogRef,
@@ -60,180 +57,6 @@ export function DisconnectConfirmDialog({
         <button className="danger" onClick={onConfirm}>{t.useLocal}</button>
       </div>
     </dialog>
-  );
-}
-
-export function SettingsToolsPopover({
-  open,
-  anchorRef,
-  placement = 'top-start',
-  matchWidth = true,
-  inProject,
-  project,
-  projects,
-  screen,
-  overview,
-  section,
-  agentTab,
-  link,
-  processAttn,
-  processSummary,
-  phase = 'connecting',
-  readAt = null,
-  offlineAt = null,
-  connectionNote = '',
-  connectSummary,
-  onReread,
-  onToggleConnect,
-  projectVisible,
-  snapshot,
-  canExportCapture,
-  captureExport,
-  studioOpen,
-  shownProcess,
-  setToolsMenuOpen,
-  closeTools,
-  onShowSection,
-  onShowAgentPage,
-  onChooseProject,
-  onPlugins,
-  onOpenSkills,
-  onOpenMcp,
-  onOpenThemeStudio,
-  onOpenLayoutGallery,
-  onOpenProcesses,
-  onRunCaptureExport,
-}: {
-  open: boolean;
-  anchorRef: RefObject<HTMLButtonElement | null>;
-  placement?: 'top-start' | 'right-end';
-  matchWidth?: boolean;
-  inProject: boolean;
-  project: ProjectSummary | null;
-  projects: ProjectSummary[];
-  screen: 'home' | 'project' | 'plugins' | 'processes';
-  overview: boolean;
-  section: Section;
-  agentTab: AgentTab;
-  link: BrowserConnection | null;
-  processAttn: number;
-  processSummary: BrowserProcessReport['summary'] | null;
-  phase?: Phase;
-  readAt?: Date | null;
-  offlineAt?: Date | null;
-  connectionNote?: string;
-  connectSummary?: ReturnType<typeof useConnectSummary>;
-  onReread?: () => void;
-  onToggleConnect?: () => void;
-  projectVisible: boolean;
-  snapshot: WorkspaceSnapshot | null;
-  canExportCapture: boolean;
-  captureExport: CaptureExportState | null;
-  studioOpen: boolean;
-  shownProcess: string | null;
-  setToolsMenuOpen: (next: boolean | ((v: boolean) => boolean)) => void;
-  closeTools: (run: () => void) => () => void;
-  onShowSection: (section: Section) => void;
-  onShowAgentPage: (tab: AgentTab) => void;
-  onChooseProject: (next: ProjectSummary) => void;
-  onPlugins: () => void;
-  onOpenSkills?: () => void;
-  onOpenMcp?: () => void;
-  onOpenThemeStudio?: () => void;
-  onOpenLayoutGallery?: () => void;
-  onOpenProcesses: () => void;
-  onRunCaptureExport: (kind: CaptureExportKind) => void;
-}) {
-  const { t } = useLanguage();
-  const statusHeading = phase === 'live' ? t.connected : phase === 'offline' ? t.unreachable : t.connecting;
-  const externalCount = phase === 'live' ? (connectSummary?.badgeAgents.length ?? 0) : 0;
-  const statusDetail = phase === 'live'
-    ? (externalCount > 0
-        ? t.connectedCount(externalCount)
-        : readAt ? t.synced(clock(readAt)) : t.liveUpdates)
-    : phase === 'offline'
-      ? (offlineAt ? t.offlineSince(clock(offlineAt)) : t.notReached)
-      : t.reading;
-  return (
-    <AnchoredPopover
-      open={open}
-      anchor={anchorRef.current}
-      placement={placement}
-      matchWidth={matchWidth}
-      role="menu"
-      label={getLanguage().t.settings}
-      className="nav-tools-pop"
-      onClose={refocus => { setToolsMenuOpen(false); if (refocus) anchorRef.current?.focus({ preventScroll: true }); }}
-    >
-      {onToggleConnect && (
-        <>
-          <div className={'nav-tools-conn ' + phase}>
-            <button
-              type="button"
-              role="menuitem"
-              className="nav-tools-conn-main"
-              aria-description={connectionNote}
-              title={t.access + (connectionNote ? ' · ' + connectionNote : '')}
-              onClick={closeTools(onToggleConnect)}
-            >
-              <span className={'rail-status-dot ' + phase} aria-hidden="true" />
-              <span className="nav-tools-conn-copy">
-                <strong>{statusHeading}</strong>
-                <small>{statusDetail}</small>
-              </span>
-              <span className="nav-tools-conn-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-            </button>
-            {onReread && (
-              <button
-                type="button"
-                className={'icon-button nav-tools-conn-refresh' + (phase === 'offline' ? ' offline' : '')}
-                aria-label={phase === 'offline' ? t.reconnect : t.refresh}
-                title={phase === 'offline' ? t.reconnect : t.refresh}
-                onClick={onReread}
-              >
-                <Icon name="refresh" size={13} />
-              </button>
-            )}
-          </div>
-          <div className="nav-tools-sep" role="separator" />
-        </>
-      )}
-      {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => onShowSection('settings'))}><Icon name="context" size={15} /><span>{getLanguage().t.projectSettings}</span></button>}
-      {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => onShowAgentPage('agents'))}><Icon name="spark" size={15} /><span>{getLanguage().t.manageAgents}</span></button>}
-      {(inProject || projects.length > 0) && (
-        <>
-          <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>{getLanguage().t.plugins}</span></button>
-          <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && (section === 'skills' || section === 'rho-skills') ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); if (onOpenSkills) onOpenSkills(); else onShowSection('skills'); })}><Icon name="book" size={15} /><span>{getLanguage().t.skills}</span></button>
-          {!link && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'mcp' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); if (onOpenMcp) onOpenMcp(); else onShowSection('mcp'); })}><Icon name="plug" size={15} /><span>{getLanguage().t.mcpServers}</span></button>}
-          {onOpenLayoutGallery && <button role="menuitem" className="nav-tools-item" onClick={closeTools(onOpenLayoutGallery)}><Icon name="layout" size={15} /><span>{uiText("Workspace layouts")}</span></button>}
-        </>
-      )}
-      {!link && (
-        <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(onOpenProcesses)}>
-          <Icon name="server" size={15} /><span>{getLanguage().t.localProcesses}</span>
-          {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
-        </button>
-      )}
-      {(inProject || projects.length > 0 || !link) && <div className="nav-tools-sep" role="separator" />}
-      <LanguageSwitcher />
-      <div className="nav-tools-sep" role="separator" />
-      <div className="nav-tools-label">{t.appearance}</div>
-      <Suspense fallback={null}><ThemeSwitcher onOpenStudio={onOpenThemeStudio ? closeTools(onOpenThemeStudio) : undefined} /></Suspense>
-      {projectVisible && snapshot && canExportCapture && (
-        <>
-          <div className="nav-tools-sep" role="separator" />
-          <div className="nav-tools-label">{getLanguage().t.exportCapture}</div>
-          <button role="menuitem" className="nav-tools-item" title={getLanguage().t.snapshotHint} disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('shot')}><Icon name="image" size={15} /><span>{getLanguage().t.snapshot}</span></button>
-          <button role="menuitem" className="nav-tools-item" title={getLanguage().t.stageHint} disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('stage')}><Icon name="layout" size={15} /><span>{getLanguage().t.stage}</span></button>
-          {studioOpen && shownProcess && (
-            <>
-              <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>{getLanguage().t.gif}</span></button>
-              <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>{getLanguage().t.mp4}</span></button>
-            </>
-          )}
-        </>
-      )}
-    </AnchoredPopover>
   );
 }
 
@@ -549,7 +372,7 @@ export function ShellNavigation({
                 const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
                 const running = c.state === 'running' || !!live;
                 const owned = !link && !!snapshot?.conversations?.some(sc => sc.conversationId === c.conversationId);
-                return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, state: c.state, when: c.lastAt, canTrash: owned && !running };
+                return { id: processComposition(c.conversationId), principal: c.principal, title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, state: c.state, when: c.lastAt, canTrash: owned && !running };
               })}
               talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
               agentState={agentNow?.waiting ? t.needsYourInput : agentNow?.running ? t.workingSuffix : ''}
@@ -798,7 +621,7 @@ export function ShellTopbar({
               >
                 <span className="agent-chip-stack" aria-hidden="true"><span className="agent-chip-avatar"><ProviderMark name={only.markName} size={13} /></span></span>
                 <span className="pulse-dot" aria-hidden="true" />
-                <strong>{only.name}</strong>
+                <strong>{only.name}{(only.activeConnections ?? 0) > 1 && ' · ' + t.mcpConnections(only.activeConnections!)}</strong>
                 <span className="agent-chip-what">{only.action}</span>
               </button>
             );
@@ -838,7 +661,7 @@ export function ShellTopbar({
               >
                 <span className="agent-chip-stack" aria-hidden="true"><span className="agent-chip-avatar"><ProviderMark name={only.markName} size={13} /></span></span>
                 <span className="status-dot live" aria-hidden="true" />
-                <strong>{only.name}</strong>
+                <strong>{only.name}{(only.activeConnections ?? 0) > 1 && ' · ' + t.mcpConnections(only.activeConnections!)}</strong>
                 <span className="agent-chip-what">{only.action}</span>
               </button>
             );

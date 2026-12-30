@@ -98,10 +98,10 @@ export function ExternalAgentsSection({
   const visibleOps = showAllOps ? activeOps : activeOps.slice(0, 6);
   const pillText = summary.operatingCount > 0
     ? t.operatingCount(summary.operatingCount)
-    : summary.activeCount > 0
-      ? t.connectedCount(summary.activeCount)
+    : summary.onlineCount > 0
+      ? t.connectedCount(summary.onlineCount)
       : t.none;
-  const pillTone = summary.operatingCount > 0 ? 'operating' : summary.rejectedCount > 0 ? 'warn' : summary.activeCount > 0 ? 'verified' : 'muted';
+  const pillTone = summary.operatingCount > 0 ? 'operating' : summary.rejectedCount > 0 ? 'warn' : summary.onlineCount > 0 ? 'verified' : 'muted';
 
   return <>
     <section className="context-section connect-section" aria-labelledby="external-agents-heading">
@@ -121,7 +121,7 @@ export function ExternalAgentsSection({
             if (agent.taskSummary) subParts.push(agent.taskSummary);
             if (agent.detail && agent.detail !== agent.taskSummary) subParts.push(agent.detail);
             else if (!subParts.length && agent.sessionTitle) subParts.push(agent.sessionTitle);
-            if (agent.windowCount > 1) subParts.push(t.windowCount(agent.windowCount));
+            if (agent.windowCount > 1) subParts.push(t.mcpConnections(agent.windowCount));
             const detailLine = subParts.join(' · ') || agentStateWord(agent);
             const targetPath = agent.lastTarget?.path;
             const via = transportLabel(agent.transport);
@@ -166,7 +166,7 @@ export function ExternalAgentsSection({
         <div className="connect-actions-row">
           <button
             type="button"
-            className={'small-button' + (summary.activeCount === 0 ? ' primary' : '')}
+            className={'small-button' + (summary.onlineCount === 0 ? ' primary' : '')}
             disabled={copyState === 'loading'}
             onClick={() => void copySetupPrompt()}
           >

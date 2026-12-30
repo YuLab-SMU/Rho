@@ -160,3 +160,39 @@ test('listMcpAgentSessions & readMcpAgentSession surface connected external Agen
   assert.equal(afterRefusal.length, 1);
   assert.notEqual(afterRefusal[0].state, 'running', 'a refused latest call must not keep session state running');
 });
+
+test('each collaborator keeps their own last workspace and time across another editor’s save and a read-only reconnect', () => {
+  const principal = 'agent:reviewer';
+  const at = '2026-12-29T12:00:00Z';
+  const later = '2026-12-29T12:01:00Z';
+  const latest = '2026-12-29T12:02:00Z';
+  const input = {
+    projectId: 'p', principals: [{ id: principal, kind: 'agent', projectId: 'p', label: 'codex' }],
+    existingSessions: [], kernelCells: [],
+    compositions: [
+      { compositionId: 'review', title: 'Label review', author: 'browser:local', acknowledgedAt: latest,
+        collaborators: [{ principal, lastAt: later }] },
+      { compositionId: 'older', title: 'Earlier', createdBy: principal, createdAt: at, author: 'browser:local', acknowledgedAt: latest },
+    ],
+    activityEntries: ['composition.read', 'annotation.read', 'kernel.read'].map((method, i) =>
+      ({ principal, method, cursor: i + 1, at: latest, outcome: 'returned' })),
+    activeConnectionPrincipals: new Set([principal]),
+  };
+  const [summary] = listMcpAgentSessions(input);
+  assert.equal(summary.title, 'Label review');
+  assert.equal(summary.lastAt, later);
+  assert.equal(summary.state, 'unknown');
+  assert.equal(summary.sourceCursor, 0);
+  assert.equal(summary.open.where, 'MCP');
+  const turn = readMcpAgentSession({ ...input, session: summary.id }).turns[0];
+  assert.match(turn.reply, /No task outcome/);
+  assert.equal(turn.tools.length, 0);
+  const failed = readMcpAgentSession({
+    ...input, session: summary.id, kernelCells: [{
+      by: principal, cellId: 'failed', state: 'error', queuedAt: latest, endedAt: latest,
+      code: 'stop("invalid")', outputs: [], problem: 'invalid',
+    }],
+  });
+  assert.equal(failed.session.state, 'failed');
+  assert.match(failed.turns[0].reply, /cell failed/);
+});

@@ -1,4 +1,5 @@
 import type { RhoOutput } from './contracts/contract.generated.js';
+import { activeAssignments, latestParticipation, type WorkspaceParticipation, type AssignmentMap, type AssignmentNote } from './external-progress.js';
 import { workAgent } from './external-work.js';
 
 export type SnapshotAgent = NonNullable<RhoOutput<'observation.snapshot'>['agents']>[number];
@@ -13,7 +14,7 @@ export const EXTERNAL_AGENT_REJECTED_MS = 120_000;
 
 /**
  * Six distinct, honest external-Agent lifecycle states:
- * - working: confirmed execution, running session, active note claim, declared active task, or recent Rho call (<15s)
+ * - working: confirmed execution, running session, active note claim or declared active task
  * - idle: confirmed live persistent MCP connection or open external window, currently no active execution
  * - connected: confirmed live persistent MCP connection just initialized (no calls yet) or active observation evidence
  * - authorized: valid non-expired project grant exists, no connection or calls observed yet
@@ -72,9 +73,9 @@ export interface ConnectedExternalAgent {
   markName: string;
   /** Six-state honest lifecycle state. */
   state: ExternalAgentState;
-  /** True when actively executing or calling Rho right now (`state === 'working'`). */
+  /** Current work confirmed by the project, independent of transport liveness. */
   operating: boolean;
-  /** True when genuinely online right now (`working | idle | connected`). */
+  /** Transport evidence only. A queued cell or an unexpired claim may outlive a client. */
   online: boolean;
   /** True ONLY during the 15-second recent-activity pulse after a Rho API call. */
   recentActivity: boolean;
@@ -84,7 +85,9 @@ export interface ConnectedExternalAgent {
   transport: ExternalAgentTransport;
   /** Count of live confirmed persistent MCP connections for this identity right now. */
   activeConnections: number;
-  /** Number of non-ended MCP/CLI connection grants represented by this entry. */
+  /** Stable identities of live clients sharing this participant, within the snapshot detail limit. */
+  connections: NonNullable<SnapshotAgent['connections']>;
+  /** Number of live MCP windows represented by this entry. */
   windowCount: number;
   /** Number of active/open external native sessions represented by this entry. */
   sessionCount: number;
@@ -378,19 +381,7 @@ export function describeRhoOperation(method: string, target: ActivityTarget | nu
 
 type DocLookup = ReadonlyArray<{ id: string; path: string }>;
 type ResourceLookup = ReadonlyArray<{ id: string; version?: string; path?: string | null; label?: string | null; provenance?: unknown }>;
-type CompositionLookup = ReadonlyArray<{ compositionId: string; title?: string | null; author?: string; createdBy?: string | null; updatedAt?: string; acknowledgedAt?: string }>;
-type AnnotationLookup = ReadonlyArray<{
-  annotationId?: string;
-  status?: string;
-  intent?: string;
-  claim?: { principal?: string; label?: string; expiresAt?: string; claimedAt?: string } | null;
-  messages?: ReadonlyArray<{ draft?: { text?: string } }>;
-}>;
-type TaskMapLookup = {
-  items?: ReadonlyArray<{ id?: string; title?: string; label?: string; state?: string; status?: string; author?: string; updatedBy?: string }>;
-  goal?: string;
-} | null;
-
+type CompositionLookup = ReadonlyArray<WorkspaceParticipation & { title?: string | null }>;
 function resolveActivityTarget(
   entry: SnapshotActivityEntry,
   docsById: ReadonlyMap<string, string>,
@@ -494,8 +485,13 @@ export interface ConnectSummaryOptions {
   documents?: DocLookup | null;
   resources?: ResourceLookup | null;
   compositions?: CompositionLookup | null;
-  annotations?: AnnotationLookup | null;
-  taskMap?: TaskMapLookup;
+  annotations?: readonly AssignmentNote[] | null;
+  taskMap?: AssignmentMap | null;
+  progressText?: {
+    queuedCell: string;
+    runningCell: string;
+    handlingNote: (intent: string) => string;
+  };
   activeKernelPrincipals?: ReadonlySet<string> | null;
   now?: number;
   activeMs?: number;
@@ -503,8 +499,6 @@ export interface ConnectSummaryOptions {
   resolveBrand?: (name: string) => string | null;
   resolveName?: (name: string) => string;
 }
-
-const ACTIVE_TASK_STATE_RE = /^(?:in[-_\s]?progress|running|active|working|doing|current)$/i;
 
 /**
  * Aggregates external Agent grants, live persistent MCP connections, short-lived CLI calls,
@@ -536,80 +530,16 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     if (!resourcesById.has(res.id)) resourcesById.set(res.id, resPath);
   }
   const compositionTitleById = new Map<string, string>();
-  const latestWorkspaceByPrincipal = new Map<string, string>();
+  const participation = latestParticipation(options.compositions ?? []);
   for (const comp of options.compositions ?? []) {
     if (!comp?.compositionId) continue;
     if (typeof comp.title === 'string' && comp.title.trim()) {
       compositionTitleById.set(comp.compositionId, comp.title.trim());
     }
-    const owner = comp.author || comp.createdBy;
-    if (typeof owner === 'string' && owner.startsWith('agent:')) {
-      latestWorkspaceByPrincipal.set(owner, comp.compositionId);
-    }
   }
 
-  // Active unexpired sticky-note claims by external principal -> concrete work evidence!
-  const activeClaimByPrincipal = new Map<string, { annotationId: string; summary: string; expiresAtMs: number }>();
-  for (const thread of options.annotations ?? []) {
-    if (!thread || thread.status === 'resolved' || !thread.claim?.principal) continue;
-    const expMs = thread.claim.expiresAt ? Date.parse(thread.claim.expiresAt) : 0;
-    if (!Number.isFinite(expMs) || expMs <= now) continue;
-    const rawIntent = typeof thread.intent === 'string' && thread.intent.trim()
-      ? thread.intent.trim()
-      : String(thread.messages?.[0]?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
-    const summary = rawIntent
-      ? `Handling note: ${rawIntent.slice(0, 64)}${rawIntent.length > 64 ? '…' : ''}`
-      : `Handling sticky note ${thread.annotationId ?? ''}`.trim();
-    activeClaimByPrincipal.set(thread.claim.principal, {
-      annotationId: thread.annotationId ?? '',
-      summary,
-      expiresAtMs: expMs,
-    });
-  }
-
-  // Active in-progress declared task items by author principal -> concrete work evidence!
-  const activeTaskByPrincipal = new Map<string, string>();
-  for (const item of options.taskMap?.items ?? []) {
-    const state = String(item?.state ?? item?.status ?? '');
-    if (!ACTIVE_TASK_STATE_RE.test(state)) continue;
-    const who = item?.updatedBy ?? item?.author;
-    const text = String(item?.title ?? item?.label ?? '').trim();
-    if (who && who.startsWith('agent:') && text) {
-      activeTaskByPrincipal.set(who, text.slice(0, 80));
-    }
-  }
-
-  type Acc = {
-    key: string;
-    familyKey: string;
-    name: string;
-    brandName: string;
-    instanceLabel: string | null;
-    markName: string;
-    state: ExternalAgentState;
-    operating: boolean;
-    online: boolean;
-    recentActivity: boolean;
-    recentError: ExternalAgentError | null;
-    transport: ExternalAgentTransport;
-    activeConnections: number;
-    windowCount: number;
-    sessionCount: number;
-    lastAtMs: number;
-    lastAt: string | null;
-    taskSummary: string | null;
-    detail: string;
-    lastMethod: string | null;
-    lastTarget: ActivityTarget | null;
-    activeWorkspaceId: string | null;
-    recentFiles: TouchedFileRef[];
-    clientVersion: string | null;
-    methodCount: number;
-    sessionId: string | null;
-    sessionTitle: string | null;
-    where: string | null;
-    principals: string[];
-  };
+  const { claims, declared } = activeAssignments(options.annotations ?? [], options.taskMap, now);
+  type Acc = ConnectedExternalAgent & { lastAtMs: number };
 
   const entries = new Map<string, Acc>();
   const principalToKey = new Map<string, string>();
@@ -641,29 +571,12 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
       ? grant.label.trim()
       : null;
 
-    const grantAny = grant as SnapshotAgent & {
-      transport?: ExternalAgentTransport;
-      activeConnections?: number;
-      connections?: Array<{
-        connectionId: string;
-        transport: 'mcp-stdio' | 'cli-oneshot';
-        status: 'connected' | 'stale' | 'disconnected' | 'oneshot';
-        connectedAt: string;
-        lastSeenAt: string;
-        lastCallAt?: string | null;
-        disconnectedAt?: string | null;
-      }>;
-    };
-    const connections = Array.isArray(grantAny.connections) ? grantAny.connections : [];
-    const activeConnections = typeof grantAny.activeConnections === 'number'
-      ? grantAny.activeConnections
-      : connections.filter(c => c.status === 'connected').length;
-    const transport: ExternalAgentTransport = grantAny.transport === 'mcp-stdio' || grantAny.transport === 'cli-oneshot'
-      ? grantAny.transport
-      : grant.client?.name?.toLowerCase() === 'rho tool'
-        ? 'cli-oneshot'
-        : connections[0]?.transport ?? 'unknown';
-
+    const connections = grant.connections ?? [];
+    const liveConnections = connections.filter(c => c.status === 'connected')
+      .sort((a, b) => a.connectedAt.localeCompare(b.connectedAt) || a.connectionId.localeCompare(b.connectionId));
+    const activeConnections = grant.ended ? 0 : grant.activeConnections ?? liveConnections.length;
+    const transport: ExternalAgentTransport = activeConnections ? 'mcp-stdio'
+      : grant.transport ?? connections[0]?.transport ?? (grant.client?.name?.toLowerCase() === 'rho tool' ? 'cli-oneshot' : 'unknown');
     const lastCallMs = grant.last ? Date.parse(grant.last.at) : NaN;
     const latestConnMs = connections[0]?.lastSeenAt ? Date.parse(connections[0].lastSeenAt) : NaN;
     const latestTsMs = Math.max(
@@ -675,23 +588,24 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     if (recentCall) noteDecay(lastCallMs, activeMs);
     if (recentRejected) noteDecay(lastCallMs, rejectedMs);
 
-    const activeClaim = activeClaimByPrincipal.get(grant.principal) ?? null;
-    if (activeClaim) noteDecay(activeClaim.expiresAtMs, 0);
-    const activeTask = activeTaskByPrincipal.get(grant.principal) ?? null;
-    const hasKernelWork = Boolean(options.activeKernelPrincipals?.has(grant.principal));
+    const thread = claims.get(grant.principal);
+    const claim = thread?.claim;
+    if (claim?.expiresAt) noteDecay(Date.parse(claim.expiresAt), 0);
+    const activeTask = declared.get(grant.principal);
+    const cell = grant.currentCell;
+    const hasKernelWork = !!cell || Boolean(options.activeKernelPrincipals?.has(grant.principal));
     const linkedMcpSession = mcpSessionByPrincipal.get(grant.principal) ?? null;
-    const sessionRunning = !recentRejected && linkedMcpSession?.state === 'running';
-    const hasExplicitDisconnect = connections.length > 0
-      && activeConnections === 0
-      && connections.every(c => c.status === 'disconnected');
-    const hasStaleHeartbeat = connections.length > 0
-      && activeConnections === 0
-      && connections.some(c => c.status === 'stale');
+    const persistent = connections.filter(c => c.transport === 'mcp-stdio');
+    const hasExplicitDisconnect = persistent.length > 0 && activeConnections === 0
+      && persistent.every(c => c.status === 'disconnected') && transport === 'mcp-stdio';
+    const hasStaleHeartbeat = persistent.some(c => c.status === 'stale');
+    // Older snapshots lack currentCell. Never let a lagging poll override fresh work evidence.
+    const sessionRunning = cell === undefined && !hasExplicitDisconnect && !recentRejected && linkedMcpSession?.state === 'running';
 
     let state: ExternalAgentState;
     if (grant.ended) {
       state = 'disconnected';
-    } else if (recentCall || hasKernelWork || activeClaim || activeTask || sessionRunning) {
+    } else if (hasKernelWork || claim || activeTask || sessionRunning) {
       state = 'working';
     } else if (activeConnections > 0) {
       state = grant.last ? 'idle' : 'connected';
@@ -708,18 +622,22 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     const recentError: ExternalAgentError | null = recentRejected && grant.last
       ? {
           method: grant.last.method,
-          label: describeRhoMethod(grant.last.method),
+          label: grant.last.method,
           errorKind: (lastByPrincipal.get(grant.principal) as { errorKind?: string } | undefined)?.errorKind ?? null,
           at: grant.last.at,
         }
       : null;
 
-    const taskSummary = recentError
-      ? null
-      : (activeClaim?.summary
-        ?? activeTask
-        ?? (linkedMcpSession?.title && !linkedMcpSession.title.endsWith('workspace session') ? linkedMcpSession.title : null)
-        ?? null);
+    const intent = (thread?.intent?.trim() || thread?.messages?.[0]?.draft?.text || '').replace(/\s+/g, ' ').trim();
+    const labels = options.progressText;
+    const cellTitle = cell?.state === 'queued' ? labels?.queuedCell ?? 'Queued notebook cell'
+      : labels?.runningCell ?? 'Running notebook cell';
+    const noteTitle = labels?.handlingNote(intent.slice(0, 80)) ?? (intent ? `Handling note · ${intent.slice(0, 80)}` : 'Handling sticky note');
+    const taskSummary = grant.ended ? null : (cell ? cell.purpose || cellTitle : null)
+      || (claim ? noteTitle : null)
+      || activeTask
+      || (sessionRunning ? linkedMcpSession?.title : null)
+      || null;
 
     let detail = '';
     if (taskSummary) {
@@ -727,7 +645,7 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     } else if (recentError) {
       detail = `Refused · ${recentError.label}`;
     } else if (grant.last) {
-      detail = describeRhoMethod(grant.last.method);
+      detail = grant.last.outcome === 'rejected' ? `Refused · ${grant.last.method}` : describeRhoMethod(grant.last.method);
     } else if (state === 'disconnected') {
       detail = grant.ended ? 'Access ended' : 'Disconnected';
     } else if (state === 'connected') {
@@ -748,7 +666,7 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
       latestCall.set(key, latest);
     }
 
-    const activeWorkspaceId = latestWorkspaceByPrincipal.get(grant.principal) ?? null;
+    const activeWorkspaceId = claim?.workspaceId ?? participation.get(grant.principal)?.workspace.compositionId ?? null;
     const acc: Acc = {
       key,
       familyKey,
@@ -758,19 +676,20 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
       markName: brandName,
       state,
       operating: state === 'working',
-      online: state === 'working' || state === 'idle' || state === 'connected',
+      online: activeConnections > 0,
       recentActivity: recentCall,
       recentError,
       transport,
       activeConnections,
-      windowCount: grant.ended ? 0 : Math.max(1, activeConnections),
+      connections: grant.ended ? [] : liveConnections,
+      windowCount: activeConnections,
       sessionCount: linkedMcpSession ? 1 : 0,
       lastAtMs: latestTsMs,
       lastAt: Number.isFinite(latestTsMs) ? new Date(latestTsMs).toISOString() : null,
       taskSummary,
       detail,
       lastMethod: grant.last?.method ?? null,
-      lastTarget: null,
+      lastTarget: cell ? { kind: 'notebook', label: 'Notebook' } : null,
       activeWorkspaceId,
       recentFiles: [],
       clientVersion: client ? (client.version ? `${client.name} ${client.version}` : client.name) : null,
@@ -811,6 +730,7 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
       recentError: null,
       transport: 'native',
       activeConnections: 1,
+      connections: [],
       windowCount: 0,
       sessionCount: 1,
       lastAtMs: Number.isFinite(sessionMs) ? sessionMs : -Infinity,
@@ -858,14 +778,18 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     const acc = entries.get(agentKey);
     if (!acc) continue;
     const atMs = Date.parse(entry.at);
-    const live = Number.isFinite(atMs) && now - atMs < activeMs;
+    const live = acc.state !== 'disconnected' && Number.isFinite(atMs) && now - atMs < activeMs;
     if (live) noteDecay(atMs);
     const rawError = (entry as { errorKind?: unknown }).errorKind;
     const rawLocus = (entry as { locus?: unknown }).locus;
     const locus: ActivityLocus | null = rawLocus && typeof rawLocus === 'object' ? (rawLocus as ActivityLocus) : null;
     const target = resolveActivityTarget(entry, docsById, resourcesByRef, resourcesById, compositionTitleById);
     let label = describeRhoOperation(entry.method, target);
-    if (locus?.kind === 'table' && locus.filter) {
+    // A refusal records the attempted method. Past-tense success labels such as
+    // "Ran notebook cell" would imply execution even after preflight failed.
+    if (entry.outcome === 'rejected') {
+      label = target?.label ? `${entry.method} · ${target.label}` : entry.method;
+    } else if (locus?.kind === 'table' && locus.filter) {
       const opSym = locus.filter.op === 'lt' ? '<' : locus.filter.op === 'gt' ? '>' : locus.filter.op === 'eq' ? '=' : locus.filter.op === 'neq' ? '≠' : locus.filter.op;
       label = `Filtered ${locus.filter.column} ${opSym} ${locus.filter.value ?? ''}`.trim();
     } else if (locus?.kind === 'document' && locus.lines && target?.label) {
@@ -878,7 +802,7 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     }
     // A failed call may have no recorded target. Never substitute an earlier call to the same method.
     if (latestCall.get(agentKey) === entry && target) {
-      acc.lastTarget = target;
+      if (!acc.taskSummary) acc.lastTarget = target;
       if (!acc.taskSummary) {
         acc.detail = entry.outcome === 'rejected' ? `Refused · ${label}` : label;
       }
@@ -961,7 +885,7 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
       markName: liveOp.markName,
       text: liveOp.outcome === 'rejected' ? `Refused · ${liveOp.label}` : liveOp.label,
       at: liveOp.at,
-      outcome: liveOp.outcome === 'rejected' ? 'rejected' : 'operating',
+      outcome: liveOp.outcome === 'rejected' ? 'rejected' : 'returned',
       sessionId: linked?.sessionId ?? null,
     };
   } else if (workingAgent && workingAgent.lastAt) {

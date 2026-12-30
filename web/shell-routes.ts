@@ -10,7 +10,7 @@ import { studioViewId } from './process-context.js';
 import { type Language, addNewNotebook, addProjectNotebook, notebookNames, type SessionView, type Tool } from './explore.js';
 import { sourceRowOrder, type SourceItem } from './sources.js';
 import { askCell } from '@rho-workspace/plugin-kernel/ui-light';
-import { workAgent, workSessions } from '../src/external-work.js';
+import { workAgent, workSessions, MCP_SESSION_WHERE } from '../src/external-work.js';
 import type { useProjectPanels, useShellConnection, useStudioPlayback } from './shell-state.js';
 import type { useShellWindows } from './shell-windows.js';
 
@@ -298,7 +298,9 @@ export function useShellRoutes(opts: {
   }
 
   function shownConversations() {
-    return workSessions(snapshot?.conversations ?? [], envRef.current.externalSessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, lastAt: s.lastAt, state: s.state }));
+    return workSessions(snapshot?.conversations ?? [], envRef.current.externalSessions).map(s => ({ conversationId: s.id,
+      principal: s.external?.where === MCP_SESSION_WHERE ? s.external.sessionId : undefined,
+      title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, lastAt: s.lastAt, state: s.state }));
   }
 
   function openWorkspace(inspection?: { conversationId: string; path?: string }) {

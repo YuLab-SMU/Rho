@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { Fault } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
-import { computeTableTransitionSummary, TABLE_PROFILE_LIMITS } from '../../graph/table-profile.js';
+import { TABLE_PROFILE_LIMITS } from '../../graph/table-profile-core.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 async function readBoundedTableBytes(absPath: string, maxBytes: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
@@ -62,9 +62,10 @@ export async function dataDiff(this: ServicePorts, { b, p }: ProjectCall) {
     paths.resolve(b.after, true),
   ]);
   const maxBytes = TABLE_PROFILE_LIMITS.maxCsvScanBytes;
-  const [beforeData, afterData] = await Promise.all([
+  const [beforeData, afterData, { computeTableTransitionSummary }] = await Promise.all([
     readBoundedTableBytes(beforeRes.file, maxBytes),
     readBoundedTableBytes(afterRes.file, maxBytes),
+    import('../../graph/table-profile.js'),
   ]);
   const summary = computeTableTransitionSummary(beforeData.bytes, afterData.bytes, {
     path: afterRes.relative,

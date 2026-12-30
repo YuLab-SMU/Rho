@@ -1,7 +1,8 @@
 import { externalSessionId, externalSessionLimits, type ExternalResult, type ExternalSessionSummary, type ExternalTool, type ExternalTurn } from '@rho-workspace/plugin-agent/external-session';
 import type { RhoOutput } from './contracts/contract.generated.js';
-import { describeRhoOperation, EXTERNAL_AGENT_ACTIVE_MS, isTechnicalRhoMethod, shortFileName } from './connection-activity.js';
+import { describeRhoOperation, isTechnicalRhoMethod, shortFileName } from './connection-activity.js';
 import { MCP_SESSION_WHERE } from './external-work.js';
+import { activeAssignments, latestParticipation, type WorkspaceParticipation, type AssignmentMap, type AssignmentNote } from './external-progress.js';
 import type { Principal } from './state.js';
 
 export { MCP_SESSION_WHERE };
@@ -24,33 +25,18 @@ export interface ObservedActivityEntry {
   contextId?: string;
 }
 
-export interface McpSessionWorkspaceRef {
-  compositionId: string;
+export interface McpSessionWorkspaceRef extends WorkspaceParticipation {
   title?: string;
   purpose?: string;
-  createdBy?: string;
-  author?: string;
-  acknowledgedAt?: string;
 }
 
-export interface McpSessionAnnotationRef {
-  annotationId?: string;
-  status?: string;
-  intent?: string;
-  claim?: { principal?: string; label?: string; expiresAt?: string; claimedAt?: string } | null;
-  messages?: ReadonlyArray<{ author?: string; at?: string; draft?: { text?: string } }>;
-}
-
-export interface McpSessionTaskMapRef {
-  goal?: string;
-  items?: ReadonlyArray<{ id?: string; title?: string; label?: string; state?: string; status?: string; author?: string; updatedBy?: string }>;
-}
+export type McpSessionAnnotationRef = AssignmentNote;
+export type McpSessionTaskMapRef = AssignmentMap;
 
 const cut = (text: string, max: number) =>
   text.length <= max ? text : text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '') + '…';
 
 const GENERIC_CLIENTS = new Set(['rho-tool', 'rho tool', 'rho-mcp', 'mcp', 'cli', 'agent', 'rho']);
-const ACTIVE_TASK_STATE_RE = /^(?:in[-_\s]?progress|running|active|working|doing|current)$/i;
 const PASSIVE_READ_PROBES = new Set([
   'document.read',
   'document.history',
@@ -62,6 +48,7 @@ const PASSIVE_READ_PROBES = new Set([
   'kernel.read',
   'composition.read',
   'annotation.list',
+  'annotation.read',
   'task.map.read',
   'skill.list',
   'skill.read',
@@ -294,8 +281,6 @@ export interface McpSessionProjectionInput {
   taskMap?: McpSessionTaskMapRef | null;
   /** Principals currently holding a confirmed live persistent MCP stdio connection. */
   activeConnectionPrincipals?: ReadonlySet<string>;
-  /** Principals whose persistent MCP connection explicitly disconnected or grant ended. */
-  disconnectedPrincipals?: ReadonlySet<string>;
   /** Principals whose observed transport is short-lived `rho tool` CLI calls. */
   oneshotPrincipals?: ReadonlySet<string>;
   nowMs?: number;
@@ -353,6 +338,8 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
     if (!resourcesById.has(r.id)) resourcesById.set(r.id, p);
   }
 
+  const participation = latestParticipation(input.compositions ?? []);
+  const assignments = activeAssignments(input.annotations ?? [], input.taskMap, nowMs);
   const out: ExternalSessionSummary[] = [];
   for (const principal of input.principals) {
     if (principal.projectId !== input.projectId) continue;
@@ -364,38 +351,23 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
     if (existingIds.has(id)) continue;
 
     const cells = input.kernelCells.filter(c => c.by === principal.id);
-    const allCalls = input.activityEntries.filter(e => e.principal === principal.id);
-    const workCalls = allCalls.filter(e => !isTechnicalRhoMethod(e.method));
-    const sessionCalls = workCalls.filter(e => isSessionStartingCall(e.method));
+    const sessionCalls = input.activityEntries.filter(e => e.principal === principal.id && isSessionStartingCall(e.method));
     const notes = parseNotesSessionBody(input.notesText, principal.id);
-    const ownedWorkspaces = (input.compositions ?? []).filter(
-      c => c.createdBy === principal.id || c.author === principal.id,
-    );
-    const activeClaim = (input.annotations ?? []).find(t => {
-      if (!t || t.status === 'resolved' || t.claim?.principal !== principal.id) return false;
-      const exp = t.claim.expiresAt ? Date.parse(t.claim.expiresAt) : 0;
-      return Number.isFinite(exp) && exp > nowMs;
-    }) ?? null;
+    const lastParticipation = participation.get(principal.id);
+    const activeClaim = assignments.claims.get(principal.id);
     const agentReplies = (input.annotations ?? []).flatMap(t =>
       (t.messages ?? []).filter(m => m.author === principal.id).map(m => ({ thread: t, message: m })),
     );
-    const activeTask = (input.taskMap?.items ?? []).find(item => {
-      const st = String(item?.state ?? item?.status ?? '');
-      const who = item?.updatedBy ?? item?.author;
-      return who === principal.id && ACTIVE_TASK_STATE_RE.test(st);
-    }) ?? null;
-    const isConnectedLive = Boolean(input.activeConnectionPrincipals?.has(principal.id));
-    const isDisconnected = Boolean(
-      input.disconnectedPrincipals?.has(principal.id)
-      || (principal.expiresAt && Date.parse(principal.expiresAt) <= nowMs),
-    );
+    const activeTask = assignments.declared.get(principal.id);
+    const ended = Boolean(principal.expiresAt && Date.parse(principal.expiresAt) <= nowMs);
+    const isConnectedLive = !ended && Boolean(input.activeConnectionPrincipals?.has(principal.id));
     const isOneshot = Boolean(input.oneshotPrincipals?.has(principal.id));
 
     if (
       cells.length === 0
       && sessionCalls.length === 0
       && !notes
-      && ownedWorkspaces.length === 0
+      && !lastParticipation
       && !activeClaim
       && agentReplies.length === 0
       && !activeTask
@@ -410,52 +382,31 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
         : null;
     const timestamps: string[] = [
       ...cells.map(cellTimestamp),
-      ...allCalls.map(e => e.at),
-      ...ownedWorkspaces.map(w => w.acknowledgedAt ?? ''),
+      ...sessionCalls.map(e => e.at),
+      lastParticipation?.at ?? '',
       ...agentReplies.map(r => r.message.at ?? ''),
       ...(addedAt ? [addedAt] : []),
     ].filter(Boolean).sort();
     const lastAt = timestamps.at(-1) ?? nowIso;
-    const lastCall = allCalls.at(-1);
-    const lastCallMs = lastCall ? Date.parse(lastCall.at) : NaN;
-    const recentCall = lastCall?.outcome !== 'rejected' && Number.isFinite(lastCallMs) && nowMs - lastCallMs < EXTERNAL_AGENT_ACTIVE_MS;
+    // Passive probes must neither reopen a settled turn nor extend its elapsed time.
+    const activeCell = cells.find(c => c.state === 'running') ?? cells.find(c => c.state === 'queued');
+    const finished = Boolean(notes?.keyResults || agentReplies.length || (cells.length && cells.every(c => c.state === 'done')));
+    const state: ExternalSessionSummary['state'] = activeCell || activeClaim || activeTask ? 'running'
+      : cells.at(-1)?.state === 'error' && !finished ? 'failed'
+      : finished ? 'completed' : 'unknown';
 
-    const cellRunning = cells.some(c => c.state === 'queued' || c.state === 'running');
-    const hasCompletedConclusion = Boolean(
-      notes?.keyResults
-      || agentReplies.length > 0
-      || (cells.length > 0 && !cellRunning && cells.every(c => c.state === 'done' || c.state === 'error')),
-    );
-    const activelyWorking = cellRunning || recentCall || Boolean(activeClaim) || Boolean(activeTask);
-
-    let state: ExternalSessionSummary['state'];
-    if (activelyWorking) {
-      state = 'running';
-    } else if (isConnectedLive) {
-      // A live persistent MCP Agent that has produced a recorded conclusion shows as completed
-      // while remaining visibly `open: { where: 'MCP' }`; one with unfinished work stays `unknown`
-      // rather than falsely pulsing `running` when idle or falsely claiming `completed`.
-      state = hasCompletedConclusion ? 'completed' : 'unknown';
-    } else if (hasCompletedConclusion) {
-      state = 'completed';
-    } else if (isOneshot || isDisconnected || workCalls.length > 0) {
-      // Observed work without a recorded conclusion and without an active connection: keep status honestly unknown.
-      state = 'unknown';
-    } else {
-      state = 'unknown';
-    }
-
-    const maxCursor = allCalls.reduce((m, e) => Math.max(m, e.cursor), 0);
-    const primaryWorkspace = ownedWorkspaces.at(-1);
+    const maxCursor = sessionCalls.reduce((m, e) => Math.max(m, e.cursor), 0);
+    const primaryWorkspace = lastParticipation?.workspace;
     const claimTitle = activeClaim
       ? (activeClaim.intent?.trim() || String(activeClaim.messages?.[0]?.draft?.text ?? '').replace(/\s+/g, ' ').trim())
       : '';
-    const firstTouchedPath = workCalls
+    const firstTouchedPath = sessionCalls
       .map(e => resolveEntryPath(e, docsById, resourcesByRef, resourcesById))
       .find((p): p is string => Boolean(p));
-    const fallbackTitle = notes?.title
+    const fallbackTitle = activeCell?.purpose?.trim()
       || (claimTitle ? `Sticky note: ${claimTitle}` : '')
-      || String(activeTask?.title ?? activeTask?.label ?? '').trim()
+      || activeTask
+      || notes?.title
       || primaryWorkspace?.title?.trim()
       || primaryWorkspace?.purpose?.trim()
       || cells.at(-1)?.purpose?.trim()
@@ -518,12 +469,10 @@ export function readMcpAgentSession(
     .filter(c => c.by === principalId)
     .sort((a, b) => cellTimestamp(a).localeCompare(cellTimestamp(b)));
   const workCalls = input.activityEntries
-    .filter(e => e.principal === principalId && !isTechnicalRhoMethod(e.method))
+    .filter(e => e.principal === principalId && isSessionStartingCall(e.method))
     .sort((a, b) => a.at.localeCompare(b.at));
   const notes = parseNotesSessionBody(input.notesText, principalId);
-  const ownedWorkspaces = (input.compositions ?? []).filter(
-    c => c.createdBy === principalId || c.author === principalId,
-  );
+  const primaryWorkspace = latestParticipation(input.compositions ?? []).get(principalId)?.workspace;
   const agentReplies = (input.annotations ?? []).flatMap(t =>
     (t.messages ?? []).filter(m => m.author === principalId).map(m => ({ thread: t, message: m })),
   );
@@ -616,17 +565,21 @@ export function readMcpAgentSession(
     const text = String(latestReply.message.draft?.text ?? '').trim();
     if (text) replyParts.push(text);
   }
-  const wsName = ownedWorkspaces.at(-1)?.title || ownedWorkspaces.at(-1)?.compositionId;
+  const wsName = primaryWorkspace?.title || primaryWorkspace?.compositionId;
   const filesList = [...touchedPaths].slice(0, 4).map(shortFileName).join(', ');
+  const location = wsName ? ` in workspace “${wsName}”` : '';
+  const files = filesList ? ` (${filesList})` : '';
   const fallbackReply = summary.state === 'running'
-    ? `Working${wsName ? ` in workspace “${wsName}”` : ''}${filesList ? ` (${filesList})` : ''}. Native tool steps outside Rho remain unobserved.`
+    ? `Working${location}${files}. Native tool steps outside Rho remain unobserved.`
     : summary.state === 'unknown'
-      ? `Observed external work${wsName ? ` in workspace “${wsName}”` : ''}${filesList ? ` (${filesList})` : ''}; current external Agent status is unknown.`
-      : `Completed observed work${wsName ? ` in workspace “${wsName}”` : ''}${cells.length ? ` (${cells.length} Notebook cell${cells.length === 1 ? '' : 's'})` : ''}${filesList ? ` · ${filesList}` : ''}.`;
+      ? `Observed external work${location}${files}. No task outcome has been recorded.`
+      : summary.state === 'failed'
+        ? `The notebook cell failed${location}${files}. See its recorded output for details.`
+        : `Completed observed work${location}${cells.length ? ` (${cells.length} Notebook cell${cells.length === 1 ? '' : 's'})` : ''}${filesList ? ` · ${filesList}` : ''}.`;
   const reply = cut(replyParts.length ? replyParts.join('\n\n') : fallbackReply, externalSessionLimits.maxTextChars);
   const cleanPrompt = (
     notes?.question
-    || ownedWorkspaces.at(-1)?.purpose
+    || primaryWorkspace?.purpose
     || `External session: ${summary.title}`
   ).replace(/\[([^\]\n]+)\]\((?:[^)\n]+)\)/g, '$1');
   const prompt = cut(cleanPrompt, externalSessionLimits.maxTextChars);

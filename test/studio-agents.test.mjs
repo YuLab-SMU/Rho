@@ -6,6 +6,20 @@ import { buildStudioAgents, resolveWorkspacePresences } from '../dist/studio-age
 const baseNow = Date.UTC(2026, 11, 10, 12, 30, 0);
 const ago = (sec) => new Date(baseNow - sec * 1000).toISOString();
 
+test('refusing a nonexistent compute place never claims a notebook cell ran', () => {
+  const principal = 'agent:codex';
+  const last = { at: ago(1), method: 'kernel.run', outcome: 'rejected' };
+  const connectSummary = buildConnectSummary({ now: baseNow,
+    agents: [{ principal, activeConnections: 1, transport: 'mcp-stdio', currentCell: null, label: 'codex', methods: ['kernel.run'], last }],
+    activity: [{ cursor: 1, principal, ...last, errorKind: 'not_found' }],
+  });
+  const studio = buildStudioAgents({ connectSummary });
+  assert.equal(studio.items[0].action, 'Refused · kernel.run · Notebook');
+  assert.equal(studio.items[0].status, 'rejected');
+  assert.equal(studio.operatingItems.length, 0);
+  assert.equal(connectSummary.operations[0].label, 'kernel.run · Notebook');
+});
+
 test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Agents with resolved file targets', () => {
   const connectSummary = buildConnectSummary({
     now: baseNow,
@@ -17,8 +31,8 @@ test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Age
       { id: 'res-ozone', version: 'v1', path: 'data/ozone.csv' },
     ],
     agents: [
-      { principal: 'agent:claude', label: 'claude-code', profile: 'layered-business', methods: ['document.open', 'graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, last: { at: ago(8), method: 'document.open', outcome: 'returned' } },
-      { principal: 'agent:opencode', label: 'opencode', profile: 'layered-business', methods: ['kernel.run'], expiresAt: null, ended: false, conversationId: null, client: { name: 'opencode', version: '1.0' }, added: null, last: { at: ago(5), method: 'kernel.run', outcome: 'returned' } },
+      { principal: 'agent:claude', activeConnections: 1, label: 'claude-code', profile: 'layered-business', methods: ['document.open', 'graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, last: { at: ago(8), method: 'document.open', outcome: 'returned' } },
+      { principal: 'agent:opencode', currentCell: { cellId: 'active', state: 'running', language: 'r', purpose: 'Count unique samples' }, label: 'opencode', profile: 'layered-business', methods: ['kernel.run'], expiresAt: null, ended: false, conversationId: null, client: { name: 'opencode', version: '1.0' }, added: null, last: { at: ago(5), method: 'kernel.run', outcome: 'returned' } },
       { principal: 'agent:codex', label: 'codex', profile: 'layered-business', methods: ['document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'codex', version: '0.4.0' }, added: null, last: { at: ago(10), method: 'document.edit', outcome: 'rejected' } },
       { principal: 'agent:hermes', label: 'hermes-agent', profile: 'layered-business', methods: ['graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'mcp', version: '1.0' }, added: null, last: null },
     ],
@@ -69,20 +83,20 @@ test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Age
 
   // Waiting-for-input session ranks first, followed by operating Agents, then rejected, then waiting.
   assert.equal(studio.waitingItem?.conversationId, 'conv-local-1');
-  assert.equal(studio.operatingItems.length, 4); // local Claude Code (waiting-input), Antigravity, external Claude Code, OpenCode
+  assert.equal(studio.operatingItems.length, 3); // local choice, native run and actual cell
   assert.deepEqual(
     studio.items.map(i => [i.name, i.status, i.action]),
     [
       ['Claude Code', 'waiting-input', 'Allow writing results/plot.png'],
       ['Antigravity', 'operating', 'Reading analyze.R'],
-      ['OpenCode', 'operating', 'Ran notebook cell'],
-      ['Claude Code', 'operating', 'Opened analyze.R'],
-      ['Codex', 'rejected', 'Refused · Edited project-notes.md'],
+      ['OpenCode', 'operating', 'Count unique samples'],
+      ['Codex', 'rejected', 'Refused · document.edit · project-notes.md'],
+      ['Claude Code', 'idle', 'Opened analyze.R'],
       ['Hermes Agent', 'authorized', 'Authorized · waiting to connect'],
     ],
   );
 
-  // Two distinct Agents (Antigravity + external Claude Code) touching the SAME view both appear in presences!
+  // A completed file open stays in history without a live badge beside the ongoing read.
   const presences = resolveWorkspacePresences({
     agents: studio.items,
     documents: [
@@ -105,7 +119,6 @@ test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Age
     onAnalyze.map(p => [p.agentName, p.verb, p.live]),
     [
       ['Antigravity', 'Reading', true],
-      ['Claude Code', 'Opened', true],
     ],
   );
 
@@ -125,7 +138,7 @@ test('stale external file calls and idle Agents clear out of Studio attention it
     now: baseNow,
     documents: [{ id: 'doc-analyze', path: 'scripts/analyze.R' }],
     agents: [
-      // Opened analyze.R 30 minutes ago, then called graph.read 4s ago -> operating on graph, NOT touching analyze.R anymore.
+      // Opened analyze.R 30 minutes ago, then called graph.read 4s ago -> a recent read, with no execution.
       { principal: 'agent:claude', label: 'claude-code', profile: 'layered-business', methods: ['document.open', 'graph.read'], expiresAt: null, ended: false, conversationId: null, client: { name: 'claude-code', version: '2.1.5' }, added: null, last: { at: ago(4), method: 'graph.read', outcome: 'returned' } },
       // Idle connected Agent from 10 minutes ago.
       { principal: 'agent:codex', label: 'codex', profile: 'layered-business', methods: ['document.edit'], expiresAt: null, ended: false, conversationId: null, client: { name: 'codex', version: '0.4.0' }, added: null, last: { at: ago(600), method: 'document.edit', outcome: 'rejected' } },
@@ -138,8 +151,8 @@ test('stale external file calls and idle Agents clear out of Studio attention it
   });
 
   const studio = buildStudioAgents({ connectSummary, runningSessions: [] });
-  // Only currently active Claude Code stays in attentionItems; 10m-old Codex refusal has decayed cleanly.
-  assert.deepEqual(studio.attentionItems.map(a => [a.name, a.status]), [['Claude Code', 'operating']]);
+  // A graph read without a live transport does not imply ongoing work.
+  assert.deepEqual(studio.attentionItems, []);
 
   // Neither Claude Code (30m-old open) nor Codex (10m-old refusal) sticks a ghost badge onto analyze.R!
   const presences = resolveWorkspacePresences({

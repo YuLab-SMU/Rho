@@ -153,7 +153,7 @@ export function classifyManualWorkspace(
   const activeOperators: WorkspaceCollaborator[] = [];
   if (snapshot && studioAgents.length > 0) {
     const presences = resolveWorkspacePresences({
-      agents: studioAgents,
+      agents: studioAgents.filter(a => !a.activeWorkspaceId || a.activeWorkspaceId === composition.compositionId),
       views: composition.views,
       documents: snapshot.documents,
       resources: snapshot.resources,

@@ -35,7 +35,7 @@ import {
   type FindingVerdict,
 } from '../graph/finding-check.js';
 import { computeClaimId } from '../graph/hash.js';
-import { isSupportedTabularPath } from '../graph/table-profile.js';
+import { isSupportedTabularPath } from '../graph/table-profile-core.js';
 import {
   computeBaselineTableTransition,
   inspectCitedTableFacts,

@@ -62,11 +62,12 @@ async function detectOrigin(root: string): Promise<ServiceOrigin> {
   return 'local-package';
 }
 
-async function readBuildInfo(root: string): Promise<{ gitCommit: string | null; pluginsCommit: string | null; plugins: Record<string, string> }> {
+async function readBuildInfo(root: string): Promise<{ gitCommit: string | null; pluginsCommit: string | null; plugins: Record<string, string>; serviceSha256?: string }> {
   const raw = await fs.readFile(path.join(root, 'dist', 'build-info.json'), 'utf8').catch(() => null);
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as { gitCommit?: unknown; pluginsCommit?: unknown; plugins?: unknown };
+      const parsed = JSON.parse(raw) as { gitCommit?: unknown; pluginsCommit?: unknown; plugins?: unknown; serviceSha256?: unknown };
+      const serviceSha256 = typeof parsed.serviceSha256 === 'string' && /^[a-f0-9]{64}$/.test(parsed.serviceSha256) ? parsed.serviceSha256 : undefined;
       const gitCommit = typeof parsed.gitCommit === 'string' && /^[a-f0-9]{7,40}$/.test(parsed.gitCommit) ? parsed.gitCommit : null;
       const pluginsCommit = typeof parsed.pluginsCommit === 'string' && /^[a-f0-9]{7,40}$/.test(parsed.pluginsCommit) ? parsed.pluginsCommit : null;
       const plugins: Record<string, string> = {};
@@ -75,7 +76,7 @@ async function readBuildInfo(root: string): Promise<{ gitCommit: string | null; 
           if (typeof v === 'string' && v) plugins[k] = v;
         }
       }
-      return { gitCommit, pluginsCommit, plugins };
+      return { gitCommit, pluginsCommit, plugins, serviceSha256 };
     } catch { /* fall through */ }
   }
   const invRaw = await fs.readFile(path.join(root, 'dist', 'plugin-inventory.json'), 'utf8').catch(() => null);
@@ -131,6 +132,7 @@ export async function currentBuildStamp(root = packageRoot()): Promise<BuildStam
     hash.update('\0');
   }
   const [origin, info] = await Promise.all([detectOrigin(resolvedRoot), readBuildInfo(resolvedRoot)]);
+  if (info.serviceSha256) hash.update('service\0' + info.serviceSha256 + '\0');
   return {
     version,
     buildId: hash.digest('hex').slice(0, 16),

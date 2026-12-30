@@ -1,3 +1,4 @@
+import { getLanguage } from './i18n/index.js';
 import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState } from 'react';
 import { shortFileName } from '../src/connection-activity.js';
@@ -96,6 +97,7 @@ export function StudioAgentsBar({
 
   useEffect(() => { setSelectedId(null); setAnchorEl(null); }, [projectId]);
 
+  const { t } = getLanguage();
   const visibleAgents = summary.attentionItems;
   const selected = selectedId ? visibleAgents.find(a => a.id === selectedId) ?? null : null;
 
@@ -172,6 +174,7 @@ export function StudioAgentsBar({
               <AgentStateDot state={glyphOf(agent.status)} size="sm" title={null} />
               <ProviderMark name={agent.markName} size={13} />
               <span className="studio-agent-name">{agent.name}</span>
+              {agent.activeConnections && agent.activeConnections > 1 ? <span className="studio-connection-count">{t.mcpConnections(agent.activeConnections)}</span> : null}
               <span className="studio-agent-act">{agent.action}</span>
             </button>
           );
@@ -193,6 +196,7 @@ export function StudioAgentsBar({
         anchor={anchorEl}
         placement="bottom-start"
         sideOffset={6}
+        maxHeightCap={700}
         className="studio-agent-pop"
         role="dialog"
         label={selected ? uiText("{0} activity in Studio", selected.name) : uiText("Agent activity in Studio")}
@@ -212,7 +216,7 @@ export function StudioAgentsBar({
                 </span>
               </div>
               <small>
-                {selected.conversationTitle ? selected.conversationTitle : sourceLabel(selected)}
+                {selected.live ? selected.action : (selected.conversationTitle || sourceLabel(selected))}
                 {selected.lastAt ? ` · ${relativeTime(selected.lastAt, now)}` : ''}
               </small>
             </div>
@@ -220,6 +224,20 @@ export function StudioAgentsBar({
               <Icon name="close" size={15} />
             </button>
           </div>
+
+          {selected.connections && selected.connections.length > 1 && (
+            <div className="studio-agent-pop-section">
+              <div className="studio-agent-pop-label">{t.mcpConnections(selected.activeConnections ?? selected.connections.length)}</div>
+              <ul className="studio-agent-pop-list studio-connection-list">
+                {selected.connections.map(connection => (
+                  <li key={connection.connectionId}>
+                    <code title={connection.connectionId}>{connection.connectionId}</code>
+                    <span title={connection.lastCallAt ?? connection.connectedAt}>{connection.lastMethod || uiText("Connected")}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {selected.waitingPrompt && (
             <p className="studio-agent-pop-note warn">{selected.waitingPrompt}</p>

@@ -528,6 +528,10 @@ const observationSnapshot = response({
     // Observed transport and live persistent MCP connections for this grant (separate from historical calls).
     transport: { enum: ['mcp-stdio', 'cli-oneshot', 'unknown'] },
     activeConnections: integer,
+    // Local browser only. Null means the existing kernel has no active cell for this grant.
+    currentCell: { anyOf: [{ type: 'null' }, response({
+      cellId: text, language: text, state: { enum: ['queued', 'running'] }, purpose: text,
+    }, ['cellId', 'language', 'state'])] },
     connections: {
       type: 'array',
       maxItems: 16,
@@ -539,6 +543,7 @@ const observationSnapshot = response({
         connectedAt: text,
         lastSeenAt: text,
         lastCallAt: { anyOf: [text, { type: 'null' }] },
+        lastMethod: text,
         disconnectedAt: { anyOf: [text, { type: 'null' }] },
       }, ['connectionId', 'transport', 'status', 'connectedAt', 'lastSeenAt']),
     },
