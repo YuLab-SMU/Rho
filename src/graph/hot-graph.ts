@@ -58,6 +58,7 @@ export class HotWorkGraph {
       get projectName() { return host.projectName; },
       get rawInputDataFiles() { return host.rawInputDataFiles.bind(host); },
       get revision() { return host.revision; },
+      get scratchFiles() { return host.scratchFiles; },
       get scriptAst() { return host.scriptAst; },
       get searchDocs() { return host.searchDocs; },
       get searchIndex() { return host.searchIndex; },
@@ -86,6 +87,7 @@ export class HotWorkGraph {
   readonly impactTriage: ImpactTriageReport;
   readonly filesTruncated: boolean;
   readonly truncatedDirs: ReadonlyArray<string>;
+  readonly scratchFiles: ReadonlyArray<string>;
   lastAccessedAt: number;
 
   constructor(
@@ -108,6 +110,7 @@ export class HotWorkGraph {
     this.diskModifiedMs = extras.diskModifiedMs ?? new Map();
     this.filesTruncated = Boolean(extras.filesTruncated);
     this.truncatedDirs = extras.truncatedDirs ? [...extras.truncatedDirs] : [];
+    this.scratchFiles = extras.scratchFiles ? [...extras.scratchFiles] : [];
     this.lastAccessedAt = Date.now();
     this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
     this.searchIndex = new MiniSearch<SearchDoc>({

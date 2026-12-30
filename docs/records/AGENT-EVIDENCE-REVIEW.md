@@ -1,0 +1,29 @@
+# Checking the answer and reopening the choice
+
+On 2026-12-30, eight disposable projects exercised the local Rho 0.5.52 checkout with the local Documents, Figures and Kernel plugins. Separate fresh projects exercised ten real Claude Code sessions through the research trial harness. The trial inputs used the R airquality observations and two versions of a sample map. These are engineering observations from a developer using Chrome on macOS. They do not measure how easily other people understand the interface.
+
+## What the work revealed
+
+A completed reply got the two May counts right. Its linked table put seven days in the difference between sets of 26 and 24. Five of those days lacked ozone and were already absent from both sets. Only May 6 and 11 differed. A second Agent later reported five errors in a weather column. Its calculation required wind and temperature, while the requested model also required ozone. A new session received the earlier criticism, the unmodified table and the explicit definition. It recovered from a missing dependency, checked all 93 flags across the 31 dates and recorded zero differences under the three-variable rule. The two-variable rule changes five rows.
+
+The same source supported four counts. The separate reference calculation found 26 ozone observations, 24 complete records, 26 records with ozone and both weather fields and 31 with weather alone. The original table and criticism remained available. The corrected note exposed the alternative definition. Its numerical prose remained visibly unchecked even though the notebook assertions passed.
+
+## How the trials were judged
+
+1. **Tool choice.** Count an actual Rho MCP invocation in the native transcript. Merely running inside Rho, seeing the initial digest or mentioning a tool earns no credit. Count rejected requests separately from returned results. Keep sessions with a specified tool separate.
+2. **Evidence.** Compare the artifact with the input by unique key. Check the scope, missing records, differences and totals independently. A contradictory row fails this check even when the final number agrees.
+3. **What a person can inspect.** Reopen the project. Check whether the overview distinguishes a stopped run, an unchecked statement and a conflict. Follow a result to its rows or the original cell and inspect the output and any prior error. A visible model label or progress indicator alone is insufficient.
+4. **Changing a choice.** Keep the earlier work. A new session must be able to change one assumption, recalculate, identify affected rows and leave the condition for switching back. Verify that the answer text and graph interpretation can be hidden without losing access to the evidence.
+5. **Continuity.** Reconnect without replay. Compare the project and cell identities, file hashes and modification times. Leave an unanswered permission request, a timeout or partial output visible.
+
+One initial unguided run stopped at a permission request without invoking Rho. Of four subsequent runs with no tool named, two invoked Rho and one completed. Two further requests asked for a shared workspace handoff without naming a tool. Both invoked Rho, one completed. Of three runs explicitly directed to use Rho, all invoked it and one completed. The two timed-out runs left tables. Both matched all 93 May values, but one included four other months. Across the ten sessions, five stopped at permission requests, two timed out and three completed. The harness stopped on pending permissions. No permission was widened. The different prompts, budgets and models preclude a causal claim about adoption. Only the final directed correction demonstrated the full handoff.
+
+## Changes and checks
+
+- The first session received a digest in all 14 before and after registration checks across seven populated projects. The default digest retained both all-zero columns and both exploratory controls. Only exact full-column profiles qualify for the zero or missing signal.
+- Overview surfaces unchecked findings, conflicts, changed sources, scratch files and current choices before the answer. Value checks have limited scope. The answer text can be hidden, and new automatic graph synthesis requires opt-in. Hiding notes also removes generated replay stops.
+- The synthesis driver used one byte limit for streamed ACP traffic and the response. The same isolated setup failed at 96 KiB and completed both projects with a separate 2 MiB transport limit. The text limit stayed at 96 KiB. Timeout, incomplete completion or malformed output cannot replace the previous notes. The two saved webs survived restart. Their linked files existed. Generated interpretations still need review.
+- A paired table retained its monthly layer after tear-off, month changes, reverse selection, docking and reload. The June and May member values were 17,096 and 18,527. The 390 and 768 pixel graph views fit the observed nodes without zoom controls covering the legend. Reading small labels still needs zoom. The shared editor redid a Chinese insertion after undo. A two-panel R plot yielded 64 bound marks.
+- In eight projects, all 139 working files, ten cells and four controlled conversation turns kept their identities or recorded attributes across restart. Reading the projects left zero kernel processes. Seven stop cases separated default retention from explicit cleanup. The source check covered 107 original files.
+
+The first combined check exposed an outstanding principal write at shutdown, a digest formatting regression and a one-byte instruction overrun. A new test also caught an input script with no static file access. The subsequent application run passed 216 checks. The plugin run passed 53. These results cover a local composition with changes already present in both working directories. No release or installation was tested.

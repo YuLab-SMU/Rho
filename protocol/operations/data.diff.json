@@ -1,0 +1,114 @@
+{
+  "method": "data.diff",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "after": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "before": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "entityKey": {
+        "anyOf": [
+          {
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "type": "array"
+          }
+        ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "before",
+      "after"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "addedColumns": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "after": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "before": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "columnChanges": {
+        "items": {
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "exact": {
+        "type": "boolean"
+      },
+      "path": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "removedColumns": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "rowsNew": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rowsOld": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "status": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "summaryLine": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "before",
+      "after",
+      "path",
+      "status",
+      "exact",
+      "addedColumns",
+      "removedColumns",
+      "columnChanges",
+      "summaryLine"
+    ],
+    "type": "object"
+  },
+  "description": "Pure read-only comparison of two CSV/TSV files in the project (row counts, key retention, zero-collapse, sign flips, and distribution shifts) without writing derived files."
+}

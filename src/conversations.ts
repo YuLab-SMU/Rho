@@ -2,6 +2,7 @@ import { createReadStream, readFileSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { appendCoordinationEvent, readCoordinationEvents, type HandoffReceipt } from './graph/coordination-store.js';
+import { captureProjectTableBaselines } from './graph/table-baselines.js';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
@@ -469,6 +470,7 @@ export class Conversations {
     by: string,
     input: Parameters<typeof start>[2] & { handoffFromId?: string; reroutedFrom?: string },
   ) {
+    await captureProjectTableBaselines(project.root).catch(() => {});
     try {
       const res = await this.startRaw(project, by, input);
       if (!input.continue || input.handoffFromId || input.reroutedFrom) {
@@ -503,6 +505,7 @@ export class Conversations {
   private notHeld = notHeld.bind(this.operations);
   private sendRaw = send.bind(this.operations);
   async send(project: Project, by: string, input: Parameters<typeof send>[2]) {
+    await captureProjectTableBaselines(project.root).catch(() => {});
     try {
       return await this.sendRaw(project, by, input);
     } catch (err: any) {

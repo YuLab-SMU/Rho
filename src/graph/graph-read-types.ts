@@ -248,5 +248,6 @@ export interface HotGraphExtras {
   personPerspective?: PersonPerspectiveInput | null;
   filesTruncated?: boolean;
   truncatedDirs?: ReadonlyArray<string>;
+  scratchFiles?: ReadonlyArray<string>;
   coordination?: GraphCoordinationState;
 }

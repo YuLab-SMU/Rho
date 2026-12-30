@@ -24,7 +24,7 @@ const orientationGuidance =
 const managedOpsGuidance =
   '- Managed ops: use `action.lookup` (`{ operationId }`), `resource.list`/`data.page` (never `.rho/`); keep `execution: "unknown"` honest, never replay.';
 const notebookGuidance =
-  '- Notebook (`rho_kernel_run`): pick one surface per step; prefer `rho_kernel_run({language:"python"|"r",code})` for iterative work, heavy libs, or >=3 `.xlsx`/`.rds`/`.tsv.gz` files (keep scripts on disk).';
+  '- Notebook (`rho_kernel_run`): pick one surface per step; use `rho_kernel_run({language:"python"|"r",code})` for heavy tables/exploration, disk scripts for pipelines (avoid >8 micro-cells).';
 
 // What a session started in Rho is told about the notes, appended to its Agent's own system
 // prompt. Compact by design (<= 2.6 KB across all switch combinations) so Turn-1 prompt tax
@@ -177,9 +177,122 @@ export function renderNotesAddition(title: string, body: string) {
   return '\n### ' + notesHeading(title) + '\n' + body.trim() + '\n';
 }
 
+function formatNormalizedScalar(key: keyof NotesAppendSections, value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value && typeof value === 'object') {
+    if (Array.isArray(value)) {
+      return value.map(v => formatNormalizedScalar(key, v)).filter(Boolean).join('; ');
+    }
+    return Object.entries(value as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${formatNormalizedScalar(key, v)}`)
+      .filter(Boolean)
+      .join('; ');
+  }
+  return '';
+}
+
+function formatNormalizedListLine(key: keyof NotesAppendSections, item: string): string {
+  const clean = item.replace(/\r?\n/g, ' ').trim();
+  if (!clean) return '';
+  if (key === 'todo') {
+    return /^[-*]\s+\[[ xX]\]\s+/.test(clean) ? clean : `- [ ] ${clean.replace(/^[-*]\s+/, '')}`;
+  }
+  if (key === 'files') {
+    const bare = clean.replace(/^[-*]\s+/, '').trim();
+    if (/^\[[^\]]+\]\([^)]+\)/.test(bare) || /\s/.test(bare)) return `- ${bare}`;
+    return `- [${bare}](${bare})`;
+  }
+  return /^[-*]\s+/.test(clean) ? clean : `- ${clean}`;
+}
+
+// Normalize accidental JSON object/array strings (e.g. `{"choice-a":"..."}` from structured tool
+// calls) into valid Markdown bullets so `notesMeaning()` parses choices/files/todos reliably.
+export function normalizeNotesSectionContent(key: keyof NotesAppendSections, raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('```') || trimmed.startsWith('~~~')) return trimmed;
+  const looksJsonObj = trimmed.startsWith('{') && trimmed.endsWith('}');
+  const looksJsonArr = trimmed.startsWith('[') && trimmed.endsWith(']');
+  if (!looksJsonObj && !looksJsonArr) return trimmed;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return trimmed;
+  }
+  if (Array.isArray(parsed)) {
+    const lines = parsed
+      .map(item => formatNormalizedScalar(key, item))
+      .map(item => formatNormalizedListLine(key, item))
+      .filter(Boolean);
+    return lines.length ? lines.join('\n') : trimmed;
+  }
+  if (parsed && typeof parsed === 'object') {
+    const entries = Object.entries(parsed as Record<string, unknown>);
+    const lines = entries
+      .map(([k, v]) => {
+        const val = formatNormalizedScalar(key, v);
+        if (!val) return '';
+        const kClean = k.replace(/\r?\n/g, ' ').trim();
+        if (key === 'todo') return `- [ ] ${kClean}: ${val}`;
+        if (key === 'files') {
+          const looksPath = /[./\\]/.test(kClean) && !/\s/.test(kClean);
+          return looksPath ? `- [${kClean}](${kClean}): ${val}` : `- **${kClean}**: ${val}`;
+        }
+        return `- **${kClean}**: ${val}`;
+      })
+      .filter(Boolean);
+    return lines.length ? lines.join('\n') : trimmed;
+  }
+  return trimmed;
+}
+
+export interface NotesAppendCheckSpec {
+  path: string;
+  rows?: number;
+  rowKey?: Record<string, string | number>;
+  equals?: Record<string, string | number>;
+  label?: string;
+}
+
+export function renderStructuredChecksLines(checks: readonly NotesAppendCheckSpec[] | undefined): string[] {
+  if (!Array.isArray(checks) || !checks.length) return [];
+  const out: string[] = [];
+  for (const item of checks.slice(0, 16)) {
+    const rel = typeof item?.path === 'string' ? item.path.trim() : '';
+    if (!rel) continue;
+    const clauses: string[] = [];
+    if (typeof item.rows === 'number' && Number.isInteger(item.rows) && item.rows >= 0) {
+      clauses.push(`@rows=${item.rows}`);
+    }
+    if (item.rowKey && typeof item.rowKey === 'object') {
+      for (const [k, v] of Object.entries(item.rowKey)) {
+        if (/^[a-zA-Z_]\w{0,63}$/.test(k) && (typeof v === 'string' || typeof v === 'number')) {
+          const val = String(v).trim();
+          if (val && !/[,\[\]\r\n]/.test(val)) clauses.push(`${k}=${val}`);
+        }
+      }
+    }
+    if (item.equals && typeof item.equals === 'object') {
+      for (const [k, v] of Object.entries(item.equals)) {
+        if (/^[a-zA-Z_]\w{0,63}$/.test(k) && (typeof v === 'string' || typeof v === 'number')) {
+          const val = String(v).trim();
+          if (val && !/[,\[\]\r\n]/.test(val)) clauses.push(`${k}=${val}`);
+        }
+      }
+    }
+    if (!clauses.length) continue;
+    const prefix = typeof item.label === 'string' && item.label.trim()
+      ? item.label.replace(/\r?\n/g, ' ').trim()
+      : 'Verified table check';
+    out.push(`- ${prefix} [${rel}](${rel}) [check ${clauses.join(', ')}]`);
+  }
+  return out;
+}
+
 export function renderNotesSection(
   conversationId: string,
-  input: { title: string; sections?: NotesAppendSections; body?: string },
+  input: { title: string; sections?: NotesAppendSections; body?: string; checks?: readonly NotesAppendCheckSpec[] },
 ): string {
   const lines: string[] = [`## ${notesHeading(input.title)}`, sessionMarker(conversationId)];
   const ordered: Array<[keyof NotesAppendSections, string]> = [
@@ -191,11 +304,26 @@ export function renderNotesSection(
     ['todo', 'To do'],
   ];
   const secs = input.sections ?? {};
+  const checkLines = renderStructuredChecksLines(input.checks);
+  let emittedKeyResults = false;
   for (const [key, heading] of ordered) {
     const raw = secs[key];
     if (typeof raw === 'string' && raw.trim()) {
-      lines.push('', `### ${heading}`, raw.trim());
+      const normalized = normalizeNotesSectionContent(key, raw);
+      if (normalized) {
+        lines.push('', `### ${heading}`, normalized);
+        if (key === 'keyResults') {
+          emittedKeyResults = true;
+          if (checkLines.length) lines.push(...checkLines);
+        }
+      }
+    } else if (key === 'keyResults' && checkLines.length) {
+      emittedKeyResults = true;
+      lines.push('', `### ${heading}`, ...checkLines);
     }
+  }
+  if (!emittedKeyResults && checkLines.length) {
+    lines.push('', '### Key results', ...checkLines);
   }
   if (typeof input.body === 'string' && input.body.trim()) {
     lines.push('', input.body.trim());

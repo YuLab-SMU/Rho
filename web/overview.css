@@ -306,3 +306,16 @@
   .overview .overview-head-actions button:not(.primary) { display: none; }
   .project-page.overview { gap: 18px; padding-top: 18px; }
 }
+
+.overview-review {
+  min-width: 0; padding: 10px 14px; border: 1px solid var(--color-divider); border-radius: 10px;
+  font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; color: var(--color-meta);
+}
+.overview-review .review-line { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.overview-review .text-button { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.overview-review strong { color: var(--color-ink); font-weight: 600; }
+.overview-review b { color: var(--color-amber-text); font-weight: 600; }
+.overview-review summary { cursor: pointer; color: var(--color-ink); width: fit-content; }
+.overview-review p, .overview-review ul { margin: 3px 0; }
+.overview-review details, .overview-review .review-line + .review-line { margin-top: 4px; }
+.overview-review .review-entry { border-top: 1px solid var(--color-divider); margin-top: 8px; padding-top: 8px; color: var(--color-ink); }

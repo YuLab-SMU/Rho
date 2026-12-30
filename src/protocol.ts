@@ -152,6 +152,17 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
       todo: { type: 'string', maxLength: 8192 },
     }, []),
     body: { type: 'string', maxLength: 32768 },
+    checks: {
+      type: 'array',
+      maxItems: 16,
+      items: obj({
+        path: { type: 'string', minLength: 1, maxLength: 512 },
+        rows: { type: 'integer', minimum: 0 },
+        rowKey: { type: 'object', maxProperties: 4, additionalProperties: { anyOf: [{ type: 'string', maxLength: 256 }, { type: 'number' }] } },
+        equals: { type: 'object', maxProperties: 8, additionalProperties: { anyOf: [{ type: 'string', maxLength: 256 }, { type: 'number' }] } },
+        label: { type: 'string', maxLength: 200 },
+      }, ['path']),
+    },
     replies: {
       type: 'array',
       maxItems: 16,
@@ -189,6 +200,12 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   }, ['projectId', 'path', 'content', 'expectedDigest']),
   'data.plot': obj({ ...project, resource: ref, x: text, y: text, maxPoints: positive, keyColumn: text }, ['projectId', 'resource', 'x', 'y']),
   'data.compare': obj({ ...project, left: ref, right: ref, options: obj({ leftKey: text, rightKey: text, leftNamespace: text, rightNamespace: text, mapping: { const: 'equal-string' }, leftField: text, rightField: text, join: { enum: ['left', 'inner', 'full'] } }) }),
+  'data.diff': obj({
+    ...project,
+    before: { type: 'string', minLength: 1, maxLength: 1024 },
+    after: { type: 'string', minLength: 1, maxLength: 1024 },
+    entityKey: { anyOf: [text, { type: 'array', minItems: 1, maxItems: 4, items: text }] },
+  }, ['projectId', 'before', 'after']),
   'media.describe': obj({ ...project, resource: ref }),
   // A conversation the person starts in Rho: their words, under a request identity they hold.
   'conversation.start': obj({ ...project, changeId, text: { type: 'string', minLength: 1, maxLength: 16384 }, backend: agentBackend, config: choices, contexts: { ...array(digest), maxItems: 8 }, uiContext: uiLocationSchema,
@@ -712,7 +729,12 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'project.tableSnapshot': resourceSchema,
   'project.graph.read': { anyOf: [
     obj({ revision: text, unchanged: { const: true } }),
-    response({ revision: text, claimsOnly: { const: true }, claims: array(record), observationIssues: array(text), filesTruncated: { type: 'boolean' }, truncatedDirs: array(text) }, ['revision', 'claimsOnly', 'claims']),
+    response({ revision: text, claimsOnly: { const: true }, claims: array(record),
+      review: response({
+        columns: array(response({ path: text, column: { type: 'string' }, rows: integer, kind: { enum: ['zero', 'missing'] } }, ['path', 'column', 'rows', 'kind'])),
+        scratch: array(text),
+      }, ['columns', 'scratch']),
+      observationIssues: array(text), filesTruncated: { type: 'boolean' }, truncatedDirs: array(text) }, ['revision', 'claimsOnly', 'claims']),
     response({
     observationIssues: array(text),
     revision: text,
@@ -769,6 +791,19 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'figure.read': ownerResponses['figure.read']?.properties ? { ...ownerResponses['figure.read'], properties: { ...ownerResponses['figure.read'].properties, openAnnotations: openAnnotationsField } } : ownerResponses['figure.read'],
   'data.plot': { ...ownerResponses['data.plot'], properties: { ...ownerResponses['data.plot'].properties, resource: resourceSchema } },
   'data.compare': resourceSchema,
+  'data.diff': response({
+    before: text,
+    after: text,
+    path: text,
+    status: text,
+    exact: { type: 'boolean' },
+    rowsOld: integer,
+    rowsNew: integer,
+    addedColumns: array(text),
+    removedColumns: array(text),
+    columnChanges: array(record),
+    summaryLine: text,
+  }, ['before', 'after', 'path', 'status', 'exact', 'addedColumns', 'removedColumns', 'columnChanges', 'summaryLine']),
   'selection.set': selection,
   'object.read': response({ resource: resourceSchema, observation: { const: 'exported-snapshot' }, value: {} }),
   // Media metadata is spread from the registration, so pages/width/height are only
@@ -986,6 +1021,7 @@ export const descriptions = {
   'project.openFile': 'Open one text file from the selected project as a document and place it in the person\'s own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.',
   'requirements.check': 'Probe only the explicitly declared R packages with bounded base R; no Core Host or project script starts.',
   'data.compare': 'Join two explicit table versions using declared keys, namespaces, fields and join policy. Scientific comparability remains the project responsibility.',
+  'data.diff': 'Pure read-only comparison of two CSV/TSV files in the project (row counts, key retention, zero-collapse, sign flips, and distribution shifts) without writing derived files.',
   'object.read': 'Read a bounded exported JSON object snapshot, not live R memory.',
   'artifact.check': 'Verify the selected completion inventory and file bytes only; domain check reports remain project resources.',
   'action.export': 'Write one run as ordinary files in a new project folder (default exports/<operationId>): the script that ran, from the run\'s own record; each declared output as the run left it; and provenance.json with PROVENANCE.md, saying where each file came from and what was checked. A declared file that was not written, or no longer matches the inventory the run wrote, is named and left out. When the script has unsaved changes, unsaved must be "include" or "leave". Runs nothing and never writes into an existing folder.',

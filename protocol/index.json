@@ -441,6 +441,12 @@
       "bytes": 3105,
       "sha256": "98605991739ebf1428f6c12fee3845e99380319bdd1f1bd5d94476280347c8d0"
     },
+    "data.diff": {
+      "summary": "Pure read-only comparison of two CSV/TSV files in the project (row counts, key retention, zero-collapse, sign flips, and distribution shifts) without writing derived files.",
+      "path": "operations/data.diff.json",
+      "bytes": 2334,
+      "sha256": "ccca2b4e94d0bf3b2d73968bc3efefc7ddd57f8daa4e6766449f3ef2e24a618b"
+    },
     "data.page": {
       "summary": "data.page",
       "path": "operations/data.page.json",
@@ -768,8 +774,8 @@
     "notes.append": {
       "summary": "Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode=\"extend\" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported.",
       "path": "operations/notes.append.json",
-      "bytes": 5170,
-      "sha256": "029962ec16cca7df5784174e4815d14299dd49665ce0988242e0ecade0f63b1d"
+      "bytes": 6563,
+      "sha256": "83c39ac3b5fcdf64844a65dd57cf928b5e14cd1468dc03370b62abc6ea6ade57"
     },
     "notes.branches": {
       "summary": "Read pending Project notes branches, conflicts and past decisions. Use the preview digest for notes.merge. A blocked review can be dismissed with a reason.",
@@ -828,8 +834,8 @@
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 5343,
-      "sha256": "73d1464fd1356f2aaa452d7ef49340199276a0352757a1dff3b650c2fcb20af2"
+      "bytes": 6725,
+      "sha256": "ca024f22d9ba68c65d065e982612ecb260a3d97c287ed4f058d55a5b0caaccaf"
     },
     "project.graph.synthesize": {
       "summary": "Person at this machine or operator only: check statusOnly or schedule an asynchronous background sub-agent to distill completed project work into the causal Inquiry Web and branch notes in graph-notes.json without creating a foreground chat workspace or touching raw records.",
@@ -996,8 +1002,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5478,
-      "sha256": "e2034576624c83b13c210b9a771f0ecc98dbe8f05fb4ca1f72a31e515d870458"
+      "bytes": 5503,
+      "sha256": "3d1dcfc4aa76295c1b8f8d5e79e139cefc9f06905881fc8f20331985deae7589"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

@@ -1,6 +1,6 @@
 import type { HotWorkGraphPorts } from './hot-graph.js';
 import { clipText } from './graph-format.js';
-import { type WorkLayers, type WorkNode, lineFiles, talksOf, flows } from '../work-layers.js';
+import { type WorkLayers, type WorkNode, lineExploration, lineFiles, talksOf, flows } from '../work-layers.js';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 import { formatCompactPathsLine } from '../project-paths.js';
 import { formatPerspectiveDigestLines } from '../perspective.js';
@@ -171,7 +171,7 @@ export function formatOverviewCoordinationLines(coord: GraphOverviewCoordination
 export function readOverview(this: Pick<HotWorkGraphPorts,
     'claimSummary' | 'compactPaths' | 'decodeCursor' | 'encodeCursor' | 'filesTruncated'
     | 'layers' | 'notesTotalLines' | 'openNotes' | 'pendingOperations' | 'perspective'
-    | 'projectName' | 'revision' | 'summarizeWorkbookManifest' | 'truncatedDirs'>, limit: number, cursor: string | undefined, cutoff: number, explicitLimit = false): Record<string, unknown> {
+    | 'projectName' | 'revision' | 'scratchFiles' | 'summarizeWorkbookManifest' | 'truncatedDirs'>, limit: number, cursor: string | undefined, cutoff: number, explicitLimit = false): Record<string, unknown> {
   const OVERVIEW_MAX_BYTES = 4096;
   const root = this.layers.nodes.get(this.layers.root)!;
   const allLines = root.children
@@ -217,6 +217,7 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       ? [l.section.line + 1, (l.section.endLine ?? l.section.line) + 1] as const
       : null;
     const subagentTalks = l.children.filter(cid => this.layers.nodes.get(cid)?.subagent).length;
+    const explore = lineExploration(this.layers, l.id);
     return {
       id: l.id,
       title: clipText(l.title, 72),
@@ -231,6 +232,7 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       usedCount: lf.used.length,
       madeCount: lf.made.length,
       ...(recentMade.length ? { madeFiles: recentMade } : {}),
+      ...(explore.scratchPaths.length ? { scratchCount: explore.scratchPaths.length } : {}),
       claimCount: lClaims.length,
       staleClaimCount: lClaims.filter(c => c.stale).length,
       ...(notesLines ? { notesLines } : {}),
@@ -383,6 +385,11 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     const wbManifest = this.summarizeWorkbookManifest(6);
     if (wbManifest) {
       topoLines.push(`  📚 ${clipText(wbManifest.sampleLine, 180)}`);
+    }
+    if (this.scratchFiles.length > 0 && includeMadeInTopo) {
+      const sample = this.scratchFiles.slice(0, 3).join(', ');
+      const more = this.scratchFiles.length > 3 ? ` (+${this.scratchFiles.length - 3})` : '';
+      topoLines.push(`Scratch: ${this.scratchFiles.length} unarchived file(s) (${sample}${more})`);
     }
     const nextCursor = this.encodeCursor(offset + linesSlice.length, orderedLines.length, 'overview');
     const hasPerspectiveAlert = this.perspective.person.connected

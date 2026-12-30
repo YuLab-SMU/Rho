@@ -48,7 +48,7 @@ function projectView(projection: ProjectGraphProjection, b: any) {
   if (!b) return projection;
   const { revision, claims, observationIssues, filesTruncated, truncatedDirs } = projection;
   if (b.knownRevision === revision) return { revision, unchanged: true };
-  if (b.claimsOnly) return { revision, claimsOnly: true, claims, observationIssues, filesTruncated, truncatedDirs };
+  if (b.claimsOnly) return { revision, claimsOnly: true, claims, review: projection.review, observationIssues, filesTruncated, truncatedDirs };
   if (!b.knownTurns) return projection;
   const known = new Set(b.knownTurns);
   const turnOrder = projection.turns.map(turn => digest(JSON.stringify(turn)));

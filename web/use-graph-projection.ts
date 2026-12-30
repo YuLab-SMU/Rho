@@ -23,6 +23,8 @@ export interface ServerClaimSummary {
   substantiveAt: string | null;
   stale: boolean;
   consistency?: import('../src/work-layers.js').Claim['consistency'];
+  choiceStatus?: import('../src/work-layers.js').Claim['choiceStatus'];
+  alternatives?: import('../src/work-layers.js').Claim['alternatives'];
   fileVersions?: import('../src/notes-meaning.js').ClaimFileVersion[];
   staleFiles: Array<{
     path: string;

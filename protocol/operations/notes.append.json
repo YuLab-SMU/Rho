@@ -11,6 +11,62 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "checks": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "equals": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "maxLength": 256,
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "maxProperties": 8,
+              "type": "object"
+            },
+            "label": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "path": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rowKey": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "maxLength": 256,
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "maxProperties": 4,
+              "type": "object"
+            },
+            "rows": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        },
+        "maxItems": 16,
+        "type": "array"
+      },
       "mode": {
         "enum": [
           "replace",

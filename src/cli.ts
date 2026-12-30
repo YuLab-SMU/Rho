@@ -124,7 +124,7 @@ async function harnessAcp() {
   return undefined;
 }
 const options = { example: { type: 'string' }, profile: { type: 'string' }, 'verify-evidence': { type: 'string' }, acp: { type: 'string' }, 'acp-agent': { type: 'string' }, root: { type: 'string' }, 'state-dir': { type: 'string' }, core: { type: 'string' }, rscript: { type: 'string' }, python: { type: 'string' }, 'terminal-shell': { type: 'string' }, ssh: { type: 'string' }, hoploom: { type: 'string' }, serverctl: { type: 'string' }, claude: { type: 'string' }, codex: { type: 'string' }, 'agent-backend': { type: 'string' }, 'acp-command': { type: 'string' }, port: { type: 'string' }, limits: { type: 'string' }, plugins: { type: 'string' }, pair: { type: 'string' }, open: { type: 'boolean' }, background: { type: 'boolean' }, status: { type: 'boolean' }, 'install-skill': { type: 'string' }, version: { type: 'boolean' },
-  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, 'no-keep-sessions': { type: 'boolean' }, full: { type: 'boolean' }, stub: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
+  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, 'stop-sessions-on-exit': { type: 'boolean' }, 'no-keep-sessions': { type: 'boolean' }, full: { type: 'boolean' }, stub: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
 async function configuredState(values: { ['state-dir']?: string; profile?: string }) {
   if (values['state-dir']) return path.resolve(values['state-dir']);
   if (values.profile) {
@@ -482,7 +482,13 @@ if (values.acp) {
   };
   // Windows has no SIGTERM another process can send, and a console may pass on Ctrl+C turned off;
   // there Ctrl+Break on Rho's console (SIGBREAK) stops it in order too.
-  for (const signal of ['SIGTERM', 'SIGINT', ...(process.platform === 'win32' ? ['SIGBREAK'] as const : [])] as const) process.on(signal, () => stop(signal));
+  const stopSessionsEnv = (process.env.RHO_STOP_SESSIONS_ON_EXIT ?? '').trim().toLowerCase();
+  const stopSessionsOnExit = !keepSessions
+    || Boolean(values['stop-sessions-on-exit'])
+    || ['1', 'true', 'on', 'yes'].includes(stopSessionsEnv);
+  for (const signal of ['SIGTERM', 'SIGINT', ...(process.platform === 'win32' ? ['SIGBREAK'] as const : [])] as const) {
+    process.on(signal, () => stop(signal, stopSessionsOnExit));
+  }
   // A program with no console to share, such as an Agent that started Rho in the background on
   // Windows, asks with rho --stop. Removing the request is what takes it.
   asked = setInterval(() => {
@@ -490,7 +496,7 @@ if (values.acp) {
     fs.readFile(file, 'utf8').then(async text => {
       await fs.rm(file, { force: true });
       const clean = text.trim() || 'rho --stop';
-      void stop(clean, clean.includes('uninstall') || clean.includes('stop-sessions'));
+      void stop(clean, stopSessionsOnExit || clean.includes('uninstall') || clean.includes('stop-sessions'));
     }, () => {});
   }, 500);
   asked.unref();

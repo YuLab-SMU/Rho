@@ -30,6 +30,7 @@ import {
   type WriteReceipt,
 } from './coordination-store.js';
 import { detectScriptLanguage, parseScriptAstLineage } from './ast-lineage.js';
+import { detectSessionTableCollapses } from './table-baselines.js';
 import { findingChecks, findingLimits, type FindingCheck } from './finding-check.js';
 import { computeClaimId } from './hash.js';
 import { foundationPaths } from '../foundation.js';
@@ -190,6 +191,7 @@ interface StopConversationRecord {
   nativeSessionId?: string;
   principal?: string;
   running: boolean;
+  turnStartMs?: number;
 }
 
 interface SessionFindingConflict {
@@ -216,12 +218,17 @@ async function loadStopConversations(projectRoot: string, layout?: RecordLayout)
       : await fs.readFile(path.join(convDir, name), 'utf8').then(t => JSON.parse(t)).catch(() => null);
     if (!conv || conv.trashedAt || !Array.isArray(conv.turns) || typeof conv.id !== 'string' || !conv.id.trim()) continue;
     const lastTurn = conv.turns.at(-1);
+    const turnStartRaw = typeof lastTurn?.startedAt === 'string' && lastTurn.startedAt
+      ? lastTurn.startedAt
+      : (typeof lastTurn?.sentAt === 'string' ? lastTurn.sentAt : '');
+    const turnStartMs = turnStartRaw ? Date.parse(turnStartRaw) : NaN;
     out.push({
       id: conv.id.trim(),
       ...(typeof conv.acpSessionId === 'string' && conv.acpSessionId.trim() ? { acpSessionId: conv.acpSessionId.trim() } : {}),
       ...(typeof conv.nativeSessionId === 'string' && conv.nativeSessionId.trim() ? { nativeSessionId: conv.nativeSessionId.trim() } : {}),
       ...(typeof conv.principal === 'string' && conv.principal.trim() ? { principal: conv.principal.trim() } : {}),
       running: lastTurn?.state === 'running',
+      ...(Number.isFinite(turnStartMs) ? { turnStartMs } : {}),
     });
   }
   return out;
@@ -425,6 +432,35 @@ async function detectSessionFindingConflicts(
     .map(c => ({ line: c.statement.line + 1, check: c.consistency! }));
 }
 
+const STOP_SCAN_IGNORED_DIRS = new Set(['.rho', '.git', 'node_modules', '.venv', 'venv', '__pycache__', '.ipynb_checkpoints', '.cache']);
+
+async function findSessionModifiedFiles(projectRoot: string, sinceMs: number, maxFound = 6): Promise<string[]> {
+  const touched: string[] = [];
+  let visited = 0;
+  const maxEntries = 500;
+  const threshold = sinceMs - 500;
+  const walk = async (dir: string, relPrefix: string, depth: number): Promise<void> => {
+    if (depth > 4 || visited >= maxEntries || touched.length >= maxFound) return;
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (visited >= maxEntries || touched.length >= maxFound) return;
+      visited++;
+      if (STOP_SCAN_IGNORED_DIRS.has(entry.name)) continue;
+      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (rel === projectNotesPath) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full, rel, depth + 1);
+      } else if (entry.isFile()) {
+        const st = await fs.stat(full).catch(() => null);
+        if (st && st.mtimeMs >= threshold) touched.push(rel);
+      }
+    }
+  };
+  await walk(projectRoot, '', 0);
+  return touched;
+}
+
 export async function evaluateStopCheck(
   projectRoot: string,
   payload: Record<string, unknown> = {},
@@ -500,7 +536,35 @@ export async function evaluateStopCheck(
     options?.sources,
   ).catch(() => []);
 
-  if (!pendingHandoff.length && !sessionConflicts.length) {
+  // 3. If THIS session produced/modified project files during its turn yet wrote ZERO notes section,
+  // fire a single gentle nudge (guarded by the same one-shot `.done` marker) so deferred MCP clients
+  // still capture key results, choices and verification receipts without nagging read-only Q&A turns.
+  const missingSubstantiveNotesFiles = (
+    !ownSections.length
+    && !pendingHandoff.length
+    && Boolean(runningConv?.running)
+    && typeof runningConv?.turnStartMs === 'number'
+  )
+    ? await findSessionModifiedFiles(projectRoot, runningConv.turnStartMs).catch(() => [])
+    : [];
+
+  // 4. If THIS session overwrote a baseline output table causing a complete numeric collapse to 0
+  // (`allNonZeroCollapsedToZero`), fire a single factual verification check before finalizing
+  // unless the session notes already document an explicit sensitivity/unadjusted comparison.
+  const ownCitedTables = ownSections.flatMap(sec =>
+    sec.statements.flatMap(stmt => [...(stmt.citedPaths ?? stmt.links)]),
+  );
+  const ownNotesText = ownSections.map(sec => sec.statements.map(s => s.source).join('\n')).join('\n');
+  const alreadyComparedVariant = /(?:sensitivity|without\s+adjust|unadjusted|filter[- ]only|data\.diff|对照|敏感性|不回归)/i.test(ownNotesText);
+  const tableCollapses = (
+    ownSections.length > 0
+    && !alreadyComparedVariant
+    && Boolean(runningConv?.running)
+  )
+    ? await detectSessionTableCollapses(projectRoot, ownCitedTables).catch(() => [])
+    : [];
+
+  if (!pendingHandoff.length && !sessionConflicts.length && !missingSubstantiveNotesFiles.length && !tableCollapses.length) {
     return {};
   }
 
@@ -508,6 +572,20 @@ export async function evaluateStopCheck(
   await fs.writeFile(markerFile, new Date().toISOString() + '\n', { mode: 0o600 }).catch(() => {});
 
   const actions: string[] = [];
+  if (tableCollapses.length) {
+    const first = tableCollapses[0]!;
+    const extra = tableCollapses.length > 1 ? ` (+${tableCollapses.length - 1} more table)` : '';
+    actions.push(
+      `Data-fact check before finishing: ${first.path} underwent a complete numeric zero-collapse since baseline (${first.summary})${extra}. Verify with a concrete comparison (e.g. compare without the transformation or call rho_call({ operation: "data.diff", ... })) whether this collapse reflects data or preprocessing, and record the evidence in ${projectNotesPath} via notes.append`,
+    );
+  }
+  if (missingSubstantiveNotesFiles.length) {
+    const sample = missingSubstantiveNotesFiles.slice(0, 4).join(', ');
+    const more = missingSubstantiveNotesFiles.length > 4 ? ` (+${missingSubstantiveNotesFiles.length - 4} more)` : '';
+    actions.push(
+      `This session created or modified project files (${sample}${more}) without updating ${projectNotesPath}. Record a concise summary (<=30 lines) in ONE zero-read call via rho_call({ operation: "notes.append", input: { changeId: "notes-${runningConvId}", title: "<short title>", sections: { question: "...", dataAndMethod: "...", keyResults: "...", choices: "...", files: "..." } } })`,
+    );
+  }
   if (sessionConflicts.length) {
     const first = sessionConflicts[0]!;
     const badFields = [

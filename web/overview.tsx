@@ -115,6 +115,60 @@ interface Props {
   onFileHistory?: (path: string) => void;
   notesTitles?: ReadonlyMap<string, string>;
 }
+type Review = Extract<RhoOutput<'project.graph.read'>, { claimsOnly: true }>['review'];
+
+function EvidenceReview({ claims, review, onPath, onOpenNotes, onCompareStaleClaim, snapshot }: {
+  claims: ServerClaimSummary[]; review?: Review;
+} & Pick<Props, 'snapshot' | 'onPath' | 'onOpenNotes' | 'onCompareStaleClaim'>) {
+  const choices = claims.filter(c => c.kind === 'choice' && c.choiceStatus !== 'superseded');
+  const findings = claims.filter(c => c.kind === 'finding' && c.choiceStatus !== 'choice-superseded');
+  const conflicts = findings.filter(c => c.consistency?.status === 'conflict');
+  const unchecked = findings.filter(c => c.consistency?.status !== 'conflict' && c.consistency?.verdict !== 'checked-scoped');
+  const stale = claims.filter(c => c.stale);
+  const columns = review?.columns ?? [], scratch = review?.scratch ?? [];
+  const entries = [...new Set([...conflicts, ...stale, ...choices, ...unchecked])];
+  if (!columns.length && !scratch.length && !entries.length) return null;
+  const file = (path: string) => onPath
+    ? <button key={path} type="button" className="text-button" onClick={() => onPath(path)}>{path}</button>
+    : <code key={path}>{path}</code>;
+  const warning = (c: NonNullable<Review>['columns'][number]) => <div className="review-line" key={JSON.stringify([c.path, c.column])}>
+    <b>{c.column} · {c.kind === 'zero' ? uiText("All {0} values are zero", c.rows) : uiText("All {0} values are missing", c.rows)}</b>
+    {file(c.path)}
+  </div>;
+  return <section className="overview-review" aria-label={uiText("Review evidence")}>
+    <div className="review-line">
+      <strong>{uiText("Review evidence")}</strong>
+      {!!conflicts.length && <b>{uiText("Conflicting values · {0}", conflicts.length)}</b>}
+      {!!stale.length && <b>{uiText("Earlier evidence · {0}", stale.length)}</b>}
+      {!!unchecked.length && <span>{uiText("Not fully checked · {0}", unchecked.length)}</span>}
+      {!!choices.length && <span>{uiText("Choices to revisit · {0}", choices.length)}</span>}
+      {!!scratch.length && <span>{uiText("Scratch files · {0}", scratch.length)}</span>}
+      {onOpenNotes && <button className="text-button" type="button" onClick={onOpenNotes}>{getLanguage().t.openNotes}</button>}
+    </div>
+    {columns.slice(0, 2).map(warning)}
+    {(entries.length > 0 || scratch.length > 0 || columns.length > 2) && <details>
+      <summary>{uiText("Inspect sources and alternatives")}</summary>
+      <p>{uiText("Value checks cover cited data only. Check the assumptions and what would change the choice.")}</p>
+      {columns.slice(2).map(warning)}
+      {scratch.map(path => <div key={path}><code>{path}</code></div>)}
+      {entries.map(c => {
+        const table = c.stale && staleTable(c, snapshot);
+        return <div className="review-entry" key={c.id}>
+          <strong>{c.kind === 'choice' ? (c.choiceStatus === 'deferred' ? uiText("Deferred choice") : uiText("Choice"))
+            : conflicts.includes(c) ? uiText("Conflicting values") : unchecked.includes(c) ? uiText("Not fully checked") : uiText("Finding")}</strong>
+          {c.stale && <b> · {uiText("Earlier evidence")}</b>}
+          <p>{c.text}</p>
+          {!!c.alternatives?.length && <ul>{c.alternatives.map((a, i) => <li key={i}>{a.text} {a.citedPaths.map(file)}</li>)}</ul>}
+          <div className="review-line">
+            {c.paths.map(file)}
+            {table && !table.problem && onCompareStaleClaim && <button type="button" className="text-button" onClick={() => onCompareStaleClaim(c)}>{uiText("Compare changes")}</button>}
+          </div>
+        </div>;
+      })}
+    </details>}
+  </section>;
+}
+
 function OverviewHistoryMenu({ claims, snapshot, onCompare, onFileHistory, onOpenNotes }: {
   claims: readonly ServerClaimSummary[];
   snapshot: WorkspaceSnapshot;
@@ -226,25 +280,25 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const notebook = useNotebookWork(client, project.id, refreshKey(snapshot, 'kernel.changed'), section === 'overview' && readsKernel);
   const graphRevision = useRef<{ id: string; revision: string } | null>(null);
   const graphSupported = snapshot.catalog.operations.some(o => o.method === 'project.graph.read' && o.state === 'available' && o.authorized);
-  const [staleClaims, setStaleClaims] = useState<ServerClaimSummary[]>([]);
+  const [evidence, setEvidence] = useState<{ id: string; claims: ServerClaimSummary[]; review?: Review } | null>(null);
+  const current = evidence?.id === snapshot.project.id ? evidence : null;
+  const staleClaims = current?.claims.filter(c => c.stale) ?? [];
   const [graphIssues, setGraphIssues] = useState<string[]>([]);
   const issues = [...new Set([...(snapshot.observationIssues ?? []), ...graphIssues])];
   const [graphTruncatedDirs, setGraphTruncatedDirs] = useState<string[] | null>(null);
   useEffect(() => {
-    if (section !== 'overview' || !graphSupported) { graphRevision.current = null; setGraphIssues([]); setStaleClaims([]); setGraphTruncatedDirs(null); return; }
+    if (section !== 'overview' || !graphSupported) { graphRevision.current = null; setGraphIssues([]); setEvidence(null); setGraphTruncatedDirs(null); return; }
     let live = true;
     client.call('project.graph.read', { projectId: snapshot.project.id, claimsOnly: true,
       knownRevision: graphRevision.current?.id === snapshot.project.id ? graphRevision.current.revision : undefined }).then(
       res => {
         if (!live || 'unchanged' in res) return;
         graphRevision.current = { id: snapshot.project.id, revision: res.revision };
-        const proj = res as unknown as { claims?: ServerClaimSummary[]; filesTruncated?: boolean; truncatedDirs?: string[] };
-        const list = Array.isArray(proj?.claims) ? proj.claims.filter(c => c.stale) : [];
         setGraphIssues(res.observationIssues ?? []);
-        setStaleClaims(list);
-        setGraphTruncatedDirs(proj?.filesTruncated ? (Array.isArray(proj.truncatedDirs) ? proj.truncatedDirs : []) : null);
+        setEvidence('claimsOnly' in res ? { id: snapshot.project.id, claims: res.claims as unknown as ServerClaimSummary[], review: res.review } : null);
+        setGraphTruncatedDirs(res.filesTruncated ? res.truncatedDirs ?? [] : null);
       },
-      () => { if (live) { graphRevision.current = null; setGraphIssues([uiText("Work graph unavailable.")]); setStaleClaims([]); setGraphTruncatedDirs(null); } },
+      () => { if (live) { graphRevision.current = null; setGraphIssues([uiText("Work graph unavailable.")]); setEvidence(null); setGraphTruncatedDirs(null); } },
     );
     return () => { live = false; };
   }, [client, project.id, refreshKey(snapshot, ...graphEvents), notesText, section, graphSupported]);
@@ -387,6 +441,8 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       {issues.length > 1 && <details><summary>{uiText("Other observation limits")}</summary>
         {issues.slice(1).map(issue => <p key={issue}>{issue}</p>)}</details>}
     </div>}
+    {section === 'overview' && current && <EvidenceReview key={current.id} snapshot={snapshot} claims={current.claims} review={current.review}
+      onPath={onPath} onOpenNotes={onOpenNotes} onCompareStaleClaim={onCompareStaleClaim} />}
     {section === 'overview' && workAllowed && <WorkSessions state={work} boarded={boarded} openConversation={onAgent} openActivity={() => onSection('agent')} />}
     {section === 'overview' && (files?.truncated || graphTruncatedDirs !== null) && (
       <div className="overview-truncated-note" role="status">

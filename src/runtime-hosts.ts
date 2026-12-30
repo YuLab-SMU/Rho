@@ -262,7 +262,7 @@ export class RuntimeHosts {
       }
     }
     for (const host of this.kernels.values()) {
-      await cleanup.attempt(() => host.close({ detach: !stopSessions, save: stopSessions && !!this.config.keepSessions }));
+      await cleanup.attempt(() => host.close({ detach: !stopSessions && !!this.config.keepSessions, save: stopSessions && !!this.config.keepSessions }));
     }
     for (const host of this.skillHosts.values()) await cleanup.attempt(() => host.close());
     cleanup.check();

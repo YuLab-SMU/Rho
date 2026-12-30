@@ -36,6 +36,12 @@ import {
 } from '../graph/finding-check.js';
 import { computeClaimId } from '../graph/hash.js';
 import { isSupportedTabularPath } from '../graph/table-profile.js';
+import {
+  computeBaselineTableTransition,
+  inspectCitedTableFacts,
+  listScratchAnalysisFiles,
+  type CitedTableFact,
+} from '../graph/table-baselines.js';
 import type { WorkLayersService } from '../graph/service.js';
 
 export type NotesCheckSource = 'disk' | 'buffer';
@@ -498,8 +504,10 @@ async function computeAffectedDownstreamInMemory(
     }
   }
 
-  // Fallback: detect historical table transitions from retained `.rho/plugins/resources.json` snapshots
+  // Fallback 1: detect historical table transitions from retained `.rho/plugins/resources.json` snapshots
   // even before any `claims-ledger.json` row exists for the table.
+  // Fallback 2: detect pre-overwrite transitions from `.rho/cache/table-baselines/` captured at turn start
+  // when external scripts (Bash/Python/R) overwrite disk CSV/TSV outputs directly without `resource.register`.
   const ownTabularPaths = [...ownCitedPaths].filter(isSupportedTabularPath);
   const unledgeredTables = ownTabularPaths.filter(tp => !ledgerCoveredTables.has(tp));
   if (unledgeredTables.length > 0) {
@@ -513,22 +521,42 @@ async function computeAffectedDownstreamInMemory(
           return rp === tp && typeof row.version === 'string' && HEX_SHA256_RE.test(row.version) && row.version !== curSha;
         })
         .sort((a, b) => String(b.registeredAt ?? '').localeCompare(String(a.registeredAt ?? '')))[0];
-      if (!prior?.version) continue;
-      const ownTargets = allClaims
-        .filter(c => c.line === ownLineId && c.paths.includes(tp))
-        .flatMap(c => c.checkedTargets ?? []);
-      transitionInputs.push({
-        id: 'section-table:' + tp,
-        citedPaths: [tp],
-        ...(ownTargets.length ? { checkedTargets: ownTargets } : {}),
-        boundResources: {
-          [tp]: {
-            resource: { id: prior.id ?? null, version: prior.version },
-            sha256: prior.version,
-            storage: prior.storage ?? null,
+      if (prior?.version) {
+        const ownTargets = allClaims
+          .filter(c => c.line === ownLineId && c.paths.includes(tp))
+          .flatMap(c => c.checkedTargets ?? []);
+        transitionInputs.push({
+          id: 'section-table:' + tp,
+          citedPaths: [tp],
+          ...(ownTargets.length ? { checkedTargets: ownTargets } : {}),
+          boundResources: {
+            [tp]: {
+              resource: { id: prior.id ?? null, version: prior.version },
+              sha256: prior.version,
+              storage: prior.storage ?? null,
+            },
           },
-        },
-      });
+        });
+        continue;
+      }
+      const resolved = await projectPaths.resolve(tp, true).catch(() => null);
+      if (!resolved || resolved.relative !== tp) continue;
+      const baseTr = await computeBaselineTableTransition(project.root, tp, resolved.file, curSha).catch(() => null);
+      if (baseTr && baseTr.status === 'computed') {
+        const summaryText = allowTableLiterals
+          ? baseTr.summaryLine
+          : (baseTr.rowsOld !== undefined && baseTr.rowsNew !== undefined
+              ? `${baseTr.rowsOld} -> ${baseTr.rowsNew} rows (column details redacted for caller grant).`
+              : 'Table changed since turn-start baseline (details redacted for caller grant).');
+        const ownStmt = ownSection.statements.find(s => (s.citedPaths ?? s.links).includes(tp));
+        pushItem({
+          kind: 'table-transition',
+          path: tp,
+          ...(ownStmt ? { line: ownStmt.line + 1, quote: ownStmt.quote?.exact ?? ownStmt.source } : {}),
+          summary: summaryText,
+          source: checkSource,
+        });
+      }
     }
   }
 
@@ -660,7 +688,7 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     'Only your own notes section can be updated. Omit sessionId to use the connected session.');
   const extend = b.mode === 'extend';
   requireThat(!extend || (b.body?.trim() && !b.sections), 'invalid', 'To extend your notes, send a new title and body without sections.');
-  const rendered = renderNotesSection(sessionId, { title: b.title, sections: b.sections, body: b.body });
+  const rendered = renderNotesSection(sessionId, { title: b.title, sections: b.sections, body: b.body, checks: b.checks });
   requireThat(singleSessionSection(rendered, sessionId), 'invalid',
     'Keep the update within a single notes section. Use level-three headings and close any code fences.');
   const opened = await docs.open(projectNotesPath, principal.id);
@@ -765,7 +793,21 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
   const meanings = normalizedContent ? notesMeaning(normalizedContent, { projectId: p.id }) : [];
   const ownSection = meanings.find(s => s.conversationId === sessionId) ?? null;
   const draftChecked = extend ? renderNotesAddition(b.title, b.body) : rendered;
-  const [openNotes, pendingOps, warnings, sectionChecks, affectedDownstream] = await Promise.all([
+  const isOperator = principal.id === 'operator' || principal.methods.includes('*');
+  const allowTableLiterals = isOperator
+    || principal.methods.includes('data.page')
+    || principal.methods.includes('resource.read');
+  const citedTabularPaths = [...new Set(
+    [
+      ...linksOf(draftChecked),
+      ...(ownSection ? ownSection.statements.flatMap(s => [...(s.citedPaths ?? s.links)]) : []),
+    ].filter(rel => rel !== projectNotesPath && isSupportedTabularPath(rel)),
+  )];
+  const notesProjectPaths = new ProjectPaths(
+    p.root,
+    (p.sources ?? []).map(s => ({ id: s.id, root: s.root, name: s.name ?? s.id })),
+  );
+  const [openNotes, pendingOps, baseWarnings, sectionChecks, affectedDownstream, citedTableFacts, scratchFiles] = await Promise.all([
     readOpenAnnotationSummaries(p.root, metadata(p, 'annotations')).catch(() => []),
     readColdManagedOperations(p.root, undefined, metadata(p)).catch(() => []),
     inspectNotesDraft(p, draftChecked).catch(() => []),
@@ -775,7 +817,34 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     ownSection
       ? computeAffectedDownstreamInMemory(p, principal, meanings, ownSection, sessionId, draftChecked, checkSource, repeated).catch(() => [])
       : Promise.resolve<NotesAppendAffectedDownstream[]>([]),
+    citedTabularPaths.length
+      ? inspectCitedTableFacts(notesProjectPaths, citedTabularPaths, draftChecked, allowTableLiterals).catch(() => [])
+      : Promise.resolve<CitedTableFact[]>([]),
+    listScratchAnalysisFiles(p.root, 8).catch(() => []),
   ]);
+  const warnings = [...baseWarnings];
+  for (const tf of citedTableFacts) {
+    if (tf.anomalies.length > 0) {
+      warnings.push(
+        `Table fact (${tf.path}, ${tf.rows}x${tf.cols}): ${tf.anomalies.slice(0, 3).join('; ')} — verify whether this reflects biology or preprocessing before finalizing conclusions.`,
+      );
+    }
+  }
+  for (const item of affectedDownstream) {
+    if (item.kind === 'table-transition' && /collapsed to 0|non-zero -> 0|sign flip/i.test(item.summary)) {
+      warnings.push(
+        `Table transition (${item.path ?? 'table'}): ${item.summary} — inspect prior vs updated outputs before finalizing conclusions.`,
+      );
+    }
+  }
+  const scratchTablesOrScripts = scratchFiles.filter(f => /\.(?:csv|tsv|tab|py|r)$/i.test(f));
+  if (scratchTablesOrScripts.length > 0 && !/(?:scratch|sensitivit|alternative|counterexample|对照|敏感性)/i.test(draftChecked)) {
+    const sample = scratchTablesOrScripts.slice(0, 3).join(', ');
+    const more = scratchTablesOrScripts.length > 3 ? ` (+${scratchTablesOrScripts.length - 3} more)` : '';
+    warnings.push(
+      `Unarchived .rho/scratch/ files detected (${sample}${more}): if these hold sensitivity runs or alternative analyses, record their outcome in ### Choices or save key comparison tables under outputs/.`,
+    );
+  }
   const lines = normalizedContent ? normalizedContent.split('\n').length : 0;
   return {
     path: projectNotesPath,
@@ -789,6 +858,7 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     checkSource,
     sectionChecks,
     affectedDownstream,
+    ...(citedTableFacts.length ? { citedTableFacts } : {}),
     ...(replyResults.length ? { replies: replyResults } : {}),
     ...(warnings.length ? { warnings } : {}),
     continuity: {

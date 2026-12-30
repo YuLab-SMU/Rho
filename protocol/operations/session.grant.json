@@ -55,6 +55,7 @@
             "context.create",
             "context.read",
             "data.compare",
+            "data.diff",
             "data.page",
             "data.plot",
             "document.abandonSave",

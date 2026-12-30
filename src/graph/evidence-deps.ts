@@ -722,6 +722,7 @@ export function clipProjectionForPolicy<T extends {
     };
   };
   agentDigest?: string;
+  review?: { columns: { path: string }[]; scratch: string[] };
 }>(
   projection: T, layers: WorkLayers,
   depsByClaimId: ReadonlyMap<string, ClaimEvidenceDependencyResult>,
@@ -730,7 +731,7 @@ export function clipProjectionForPolicy<T extends {
   if (!policy) return projection;
   const pathAllowed = (p: string) => checkPathAccess(policy, p) === 'allow';
   const allProjectPaths = projection.files.map(f => f.path);
-  const deniedPaths = allProjectPaths.filter(p => !pathAllowed(p));
+  const deniedPaths = [...allProjectPaths, ...(projection.review?.scratch ?? [])].filter(p => !pathAllowed(p));
   const clippedNotes = filterNotesTextForPolicy(projection.notesText, layers.claims, depsByClaimId, policy, allProjectPaths);
   const clipCtx = { deniedPaths, safeNotesText: clippedNotes };
   const clippedClaims = projection.claims.map(c => clipClaimSummaryForPolicy(c, depsByClaimId.get(c.id), policy, clipCtx)).filter((c): c is ServerClaimLike => c !== null);
@@ -778,7 +779,7 @@ export function clipProjectionForPolicy<T extends {
         : {}),
     },
   } : undefined;
-  const anyClipped = clippedClaims.length < projection.claims.length || clippedFiles.length < projection.files.length
+  const anyClipped = deniedPaths.length > 0 || clippedClaims.length < projection.claims.length || clippedFiles.length < projection.files.length
     || clippedNotes !== projection.notesText || Object.keys(clippedScriptAst).length < Object.keys(projection.scriptAst).length;
   const clippedDigest = projection.agentDigest && anyClipped
     ? projection.agentDigest.split('\n').filter(l => !lineMentionsDeniedPath(l, deniedPaths) && !lineMentionsDeniedClaim(l, deniedClaims)).join('\n')
@@ -789,6 +790,10 @@ export function clipProjectionForPolicy<T extends {
     cells: clippedCells, scriptAst: clippedScriptAst, notesText: clippedNotes, claims: clippedClaims,
     ...(clippedSigs ? { claimDependencySigs: clippedSigs } : {}),
     ...(clippedPerspective ? { perspective: clippedPerspective } : {}),
+    ...(projection.review ? { review: {
+      columns: policy.allowTableLiterals === false ? [] : projection.review.columns.filter(c => pathAllowed(c.path)),
+      scratch: projection.review.scratch.filter(pathAllowed),
+    } } : {}),
     ...(clippedDigest !== undefined ? { agentDigest: clippedDigest } : {}),
   };
 }
@@ -882,9 +887,10 @@ export function clipDigestTextForPolicy(
   digestText: string, layers: WorkLayers,
   depsByClaimId: ReadonlyMap<string, ClaimEvidenceDependencyResult>,
   policy: CallerPermissionPolicy | null | undefined,
+  scratch: readonly string[] = [],
 ): string {
   if (!policy) return digestText;
-  const deniedPaths = [...layers.artifacts.keys()].filter(p => checkPathAccess(policy, p) !== 'allow');
+  const deniedPaths = [...layers.artifacts.keys(), ...scratch].filter(p => checkPathAccess(policy, p) !== 'allow');
   const deniedClaims = layers.claims.filter(c => {
     const dep = depsByClaimId.get(c.id);
     return !evaluateCommonPermission(policy, { textSource: NOTES_PATH, dependencies: dep?.dependencyPaths ?? c.citedPaths ?? c.paths, targets: c.paths, hasUnknownDependencies: dep?.hasUnknownDependencies }).allowed;
