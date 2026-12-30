@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 376187,
-    "sha256": "a5174d69510c984b685ba99b1ba5844e160aa4a8fbf65baebd5d168fc28de090"
+    "bytes": 376446,
+    "sha256": "435b36b6c2cce5cbc514f34e9bc6466e4be48833d80c5735233a05c7550b0b67"
   },
   "operations": {
     "action.cancel": {
@@ -103,13 +103,13 @@
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
       "bytes": 1666,
-      "sha256": "215e12533a0281878864424a0edc548d1d888bd9f12d9dcb9a2f797609b23d25"
+      "sha256": "37360fb0624984aa873ceb5b75f3fee8b3bf468cf9a37fe83aa0b53a1512ac4d"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
       "bytes": 1412,
-      "sha256": "15b04f031968e0ea13f89cbcbec95ef8c0ab3405a5eeca1945da768b19180aca"
+      "sha256": "dd2a82b4ffa3d0daeda1d958ca41c9041c123c90d0fd14fa0e87a5cae1e48ea1"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
@@ -121,25 +121,25 @@
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
       "bytes": 269,
-      "sha256": "db39c44f78f4ce2b7c10877a4babcba796d7208989d316108312f764f1e8ac35"
+      "sha256": "f588379feddcf4672e5cfaf9f7df7837daca5857d7f3bc41f274b29154f12dc2"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
       "bytes": 225,
-      "sha256": "28c3be53a7f436ac3df9c52cd7cb6283ae8adb666a3e3d0d4bb7e3beb3d51439"
+      "sha256": "b98932620a6efbeee0c15af9f2f78dcadabd6bb91cf1b2220785f4b5106494aa"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
       "bytes": 1707,
-      "sha256": "ff338312eeb2b0591e533cd42e585aa8a00ca5871bc1491bade55ff8304e4aec"
+      "sha256": "052519a959c841a17e6a4240fdf665cffc41cec0e76e6a89d818edd3078b74f1"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
       "bytes": 3890,
-      "sha256": "0954880133fd62fe6ad39e3534a0556c3a1a285314ba7b56e6aea199a95751b6"
+      "sha256": "4e440cbe75c2ddc0e299f4902c9d86d5be90adbf8d0779604e845eac3f70b10b"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
@@ -186,8 +186,8 @@
     "capability.index": {
       "summary": "Read a small role-narrowed index of currently authorized, enabled operations and immutable Skill/contract references.",
       "path": "operations/capability.index.json",
-      "bytes": 9843,
-      "sha256": "119b2424e3a9eee5ebbf91269612dda880184b185c3aba35c2fe61332e8c6c4e"
+      "bytes": 10983,
+      "sha256": "22303b2cc6f8175b776fcadb80428144efba5c4a22095b58e165941db0d3fbf9"
     },
     "capability.list": {
       "summary": "Read registered actions and components. Does not start R or a Core Host.",
@@ -612,8 +612,8 @@
     "graph.digest": {
       "summary": "Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.",
       "path": "operations/graph.digest.json",
-      "bytes": 1516,
-      "sha256": "39ed99440fc43e98b8d0187ae44c345159bdee75c40cd72dbc933da9fcb75d40"
+      "bytes": 1579,
+      "sha256": "0fbbb91df959d07ece145bc8ad28fdfb25a6322b64e1a0942e57c1e0fdc42f52"
     },
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
@@ -834,8 +834,8 @@
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 6725,
-      "sha256": "ca024f22d9ba68c65d065e982612ecb260a3d97c287ed4f058d55a5b0caaccaf"
+      "bytes": 9306,
+      "sha256": "1ad9814a7482e95f71985d30a28527eaddd3820b1f253380c2cf7b7fffea69e5"
     },
     "project.graph.synthesize": {
       "summary": "Person at this machine or operator only: check statusOnly or schedule an asynchronous background sub-agent to distill completed project work into the causal Inquiry Web and branch notes in graph-notes.json without creating a foreground chat workspace or touching raw records.",

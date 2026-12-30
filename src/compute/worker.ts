@@ -103,7 +103,7 @@ async function compute(job: any, layout?: RecordLayout) {
   };
   if (job.op === 'read') return graph.read(project, input, ports);
   if (job.op === 'projection') return projectView(await graph.projection(project, ports), input);
-  if (job.op === 'digest') return graph.digest(project, input.maxTokens, ports, input.refs);
+  if (job.op === 'digest') return graph.digest(project, input.maxTokens, ports, input.refs, input.options);
   const { hot } = await graph.syncProject(project, ports);
   return { hot: { perspective: hot.perspective } };
 }

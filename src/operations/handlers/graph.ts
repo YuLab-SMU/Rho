@@ -25,5 +25,7 @@ export async function graphRead(this: ServicePorts, { principal, b, p }: Project
 }
 
 export async function graphDigest(this: ServicePorts, { principal, b, p }: ProjectCall) {
-  return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p, principal));
+  return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p, principal), undefined, {
+    ...(typeof b.includeToolHints === 'boolean' ? { includeToolHints: b.includeToolHints } : {}),
+  });
 }

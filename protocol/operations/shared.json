@@ -3863,7 +3863,7 @@
       ],
       "type": "object"
     },
-    "createOutput_72d5e3c2": {
+    "createOutput_4dc05685": {
       "additionalProperties": false,
       "properties": {
         "anchor": {
@@ -4140,6 +4140,9 @@
           "minItems": 1,
           "type": "array"
         },
+        "resolutionDeferredToReviewer": {
+          "type": "boolean"
+        },
         "retainedFromVersion": {
           "minimum": 1,
           "type": "integer"
@@ -4340,6 +4343,14 @@
         "version": {
           "minimum": 1,
           "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
         }
       },
       "required": [

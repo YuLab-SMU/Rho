@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { ownerMetadata } from '../storage/metadata.js';
 import type { RecordLayout } from '../storage/layout.js';
 import { readAnnotationThreadCold, readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
@@ -12,6 +13,7 @@ import type { Conversations } from '../conversations.js';
 import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
 import { listMcpAgentSessions, readMcpAgentSession } from '../mcp-agent-sessions.js';
+import { readGrantBaselineDiffs } from '../grant-baselines.js';
 import type { Plugins } from '../plugins.js';
 import { projectNotesPath } from '../project-notes.js';
 import type { RuntimeHosts } from '../runtime-hosts.js';
@@ -141,6 +143,21 @@ export function createProjectGraphPorts(
         const granted = new Set(principals.filter(x => x.projectId === project.id && x.kind !== 'browser').map(x => x.id));
         const rec = plugins ? plugins.recordsFor(project.id) : layout;
         const activityEntries = rec ? rec.activity.read().entries.filter(e => granted.has(e.principal)) : [];
+        const owners = plugins ? plugins.project(project.root, project.id) : null;
+        const [coldAnnotations, resources, documents, baselineDiffs] = await Promise.all([
+          owners
+            ? owners.retainedAnnotations().catch(() => [])
+            : annotations.readJson<any[]>(path.join(project.root, '.rho', 'plugins', 'annotations', 'state.json'), []).catch(() => []),
+          owners
+            ? owners.retainedResources().then(rs => rs.map(r => ({
+                id: r.id,
+                version: r.version,
+                path: (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path ?? null,
+              }))).catch(() => [])
+            : Promise.resolve([]),
+          owners ? owners.documentSummaries().catch(() => []) : Promise.resolve([]),
+          readGrantBaselineDiffs(project.root).catch(() => ({ existingFiles: new Set<string>(), changedByPrincipal: new Map<string, string[]>() })),
+        ]);
         const ctx = {
           projectId: project.id,
           principals,
@@ -149,6 +166,11 @@ export function createProjectGraphPorts(
           notesText,
           existingSessions,
           ownedConversationPrincipals,
+          annotations: coldAnnotations,
+          resources,
+          documents,
+          existingProjectFiles: baselineDiffs.existingFiles,
+          grantChangedFiles: baselineDiffs.changedByPrincipal,
         };
         const summaries = listMcpAgentSessions(ctx);
         const turns = [];

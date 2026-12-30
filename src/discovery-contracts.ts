@@ -444,4 +444,18 @@ Object.assign(discoverySchemas.IndexOutput.properties.scopeHint.properties, {
       required: ['id', 'alias', 'name', 'root'],
     },
   },
+  openAnnotations: {
+    type: 'array', maxItems: 8,
+    items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        annotationId: { type: 'string', minLength: 1, maxLength: 128 },
+        expectedVersion: { type: 'integer', minimum: 1 },
+        anchorSummary: { type: 'string', minLength: 1, maxLength: 160 },
+        path: { type: 'string', minLength: 1, maxLength: 512 },
+        preview: { type: 'string', maxLength: 240 },
+      },
+      required: ['annotationId', 'expectedVersion', 'anchorSummary', 'preview'],
+    },
+  },
 });

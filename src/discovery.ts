@@ -1,6 +1,8 @@
 import { operationRule } from './operations/definitions.js';
 import path from 'node:path';
 import { atomicJson, canonical, digest, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import { ownerMetadata } from './storage/metadata.js';
 import { Capabilities, rhoSkillsForOperation, rhoWorkspaceSkill } from './capabilities.js';
 import { externalProjectSources, projectKindOf } from './project-paths.js';
 import { currentBuildStamp, processBuildStamp } from './build-stamp.js';
@@ -62,6 +64,13 @@ const rhoSummary = 'The project in Rho: its folder\'s entries, managed runs, the
 const metadata = new Set(['capability.index', 'capability.resolve', 'binding.activity.append', 'task.routing.put', 'feedback.submit', 'view.observe', 'view.observations.read']);
 const OWNER_ALIASES: Record<string, string> = {
   annotation: 'annotations',
+  comment: 'annotations',
+  comments: 'annotations',
+  review: 'annotations',
+  reviews: 'annotations',
+  note: 'annotations',
+  notes: 'annotations',
+  feedback: 'annotations',
   document: 'documents',
   figure: 'figures',
   table: 'tables',
@@ -70,6 +79,8 @@ const OWNER_ALIASES: Record<string, string> = {
   chart: 'charts',
   requirement: 'requirements',
 };
+
+const ANNOTATION_SEARCH_SYNONYMS = /(?:^|[\s,./:_-])(?:annotations?|comments?|reviews?|feedback|sticky|notes?)(?:$|[\s,./:_-])|批注|评论|审阅|便签/i;
 
 const METHOD_PREFIX_ALIASES: Record<string, string> = {
   annotations: 'annotation',
@@ -176,7 +187,9 @@ export class Discovery {
       ? (await this.liveContext.listWorkspaces().catch(() => [])).slice(0, 16)
       : [];
     const activeWorkspaceId = this.liveContext?.activeWorkspaceId?.() ?? null;
-    const scopeHint = {
+    const annMeta = ownerMetadata(this.project.root, this.plugins.records.get(this.project.id), 'annotations');
+    const rawOpenAnnotations = await readOpenAnnotationSummaries(this.project.root, annMeta).catch(() => []);
+    const scopeHint: Record<string, any> = {
       ...stableScope,
       callerPrincipal: this.principal.id,
       ...(this.principal.label ? { callerLabel: this.principal.label } : {}),
@@ -257,18 +270,71 @@ export class Discovery {
       const contractRef = make('contract', content);
       entries.push({ id: operation.method, owner, summary: Array.from(rawCondition).slice(0, 240).join(''), contractRef, skillRefs });
     }
+    const canReadAnnotations = entries.some(e => e.id === 'annotation.read' || e.id === 'annotation.list');
+    const readableOpenAnnotations = canReadAnnotations
+      ? rawOpenAnnotations.slice(0, 128).map(n => ({
+          annotationId: n.annotationId,
+          expectedVersion: typeof n.version === 'number' && n.version >= 1 ? n.version : 1,
+          anchorSummary: String(n.anchorSummary ?? '').slice(0, 120) || 'project',
+          ...(n.path ? { path: String(n.path).slice(0, 256) } : {}),
+          preview: String(n.preview ?? '').slice(0, 200),
+        }))
+      : [];
+    if (readableOpenAnnotations.length > 0) {
+      scopeHint.openAnnotations = readableOpenAnnotations.slice(0, 8);
+    }
     const catalogRef = digest(canonical({ authorizationRef, scopeHint: stableScope, entries }));
-    return { catalogRef, authorizationRef, scopeHint, entries, objects };
+    return { catalogRef, authorizationRef, scopeHint, entries, objects, readableOpenAnnotations };
   }
   async index(input: any) {
     requireThat(input.role === this.role(), 'scope', 'Requested role cannot expand the authenticated role.');
     const catalog = await this.snapshot(), q = input.query;
+    const openNotes = catalog.readableOpenAnnotations;
+    const matchesOpenNoteIdExact = (needle: string) => {
+      const low = needle.trim().toLowerCase();
+      return Boolean(low && openNotes.some(n => n.annotationId.toLowerCase() === low));
+    };
+    const matchesOpenNoteSearch = (needle: string) => {
+      const low = needle.trim().toLowerCase();
+      if (!low) return false;
+      return openNotes.some(n =>
+        n.annotationId.toLowerCase().includes(low)
+        || low.includes(n.annotationId.toLowerCase())
+        || (n.path && (n.path.toLowerCase().includes(low) || low.includes(n.path.toLowerCase()))),
+      );
+    };
+    const fitScopeHintForBudget = (baseWithoutEntries: Record<string, any>, minReserveBytes: number): Record<string, any> => {
+      if (!Array.isArray(catalog.scopeHint.openAnnotations) || !catalog.scopeHint.openAnnotations.length) {
+        return catalog.scopeHint;
+      }
+      if (size({ ...baseWithoutEntries, scopeHint: catalog.scopeHint }) + minReserveBytes <= q.maxBytes) {
+        return catalog.scopeHint;
+      }
+      for (let count = Math.min(4, catalog.scopeHint.openAnnotations.length - 1); count >= 1; count--) {
+        const trimmed = { ...catalog.scopeHint, openAnnotations: catalog.scopeHint.openAnnotations.slice(0, count) };
+        if (size({ ...baseWithoutEntries, scopeHint: trimmed }) + minReserveBytes <= q.maxBytes) return trimmed;
+      }
+      const { openAnnotations: _omitted, ...withoutNotes } = catalog.scopeHint;
+      return withoutNotes;
+    };
     const rawOwner = typeof q.owner === 'string' ? q.owner.trim() : '';
     const knownOwners = new Set(catalog.entries.map(e => e.owner));
     const effectiveOwner = rawOwner
-      ? (knownOwners.has(rawOwner) ? rawOwner : (OWNER_ALIASES[rawOwner.toLowerCase()] ?? rawOwner))
+      ? (knownOwners.has(rawOwner)
+          ? rawOwner
+          : (OWNER_ALIASES[rawOwner.toLowerCase()] ?? (matchesOpenNoteIdExact(rawOwner) && knownOwners.has('annotations') ? 'annotations' : rawOwner)))
       : '';
-    const entries = catalog.entries.filter(e => (!effectiveOwner || e.owner === effectiveOwner) && (!q.search || (e.id + ' ' + e.summary).toLowerCase().includes(q.search.toLowerCase())));
+    const rawSearch: string = typeof q.search === 'string' ? q.search.trim() : '';
+    const searchWantsAnnotations = Boolean(rawSearch && (ANNOTATION_SEARCH_SYNONYMS.test(rawSearch) || matchesOpenNoteSearch(rawSearch)));
+    const searchTokens: string[] = rawSearch ? rawSearch.toLowerCase().split(/[\s,;/|]+/).filter(Boolean) : [];
+    const entries = catalog.entries.filter(e => {
+      if (effectiveOwner && e.owner !== effectiveOwner) return false;
+      if (!rawSearch) return true;
+      const hay = `${e.id} ${e.owner} ${e.summary}`.toLowerCase();
+      if (hay.includes(rawSearch.toLowerCase())) return true;
+      if (searchWantsAnnotations && (e.owner === 'annotations' || e.id === 'graph.read' || e.id === 'notes.append')) return true;
+      return searchTokens.length > 1 && searchTokens.every((tok: string) => hay.includes(tok) || (ANNOTATION_SEARCH_SYNONYMS.test(tok) && e.owner === 'annotations'));
+    });
     if (!q.owner && !q.search) {
       // Each owner says in a line what it is, so an Agent can choose one without listing them all.
       const about = (owner: string) => {
@@ -279,7 +345,8 @@ export class Discovery {
         return { name: String(presentation.displayName ?? owner).slice(0, 64), summary: Array.from(first).slice(0, 240).join('') };
       };
       const groups = [...new Set<string>(entries.map(e => e.owner))].sort().map(owner => ({ owner, operations: entries.filter(e => e.owner === owner).length, ...about(owner) }));
-      const result = { catalogRef: catalog.catalogRef, authorizationRef: catalog.authorizationRef, scopeHint: catalog.scopeHint, groups, entries: [], next: null, complete: true };
+      const base = { catalogRef: catalog.catalogRef, authorizationRef: catalog.authorizationRef, groups, entries: [], next: null, complete: true };
+      const result = { ...base, scopeHint: fitScopeHintForBudget(base, 0) };
       requireThat(!q.cursor && q.after === 0, 'invalid', 'Owner discovery has no continuation. Select an owner.');
       requireThat(size(result) <= q.maxBytes, 'limit', 'Owner index exceeds this page budget.', { requiredBytes: size(result) });
       return result;
@@ -288,7 +355,9 @@ export class Discovery {
     let offset = q.after;
     if (q.cursor) { const [position, identity] = q.cursor.split(':'); requireThat(identity === pin, 'stale', 'Catalog, authorization, scope or query changed.'); offset = Number(position); }
     requireThat(Number.isSafeInteger(offset) && offset >= q.after && offset <= entries.length, 'invalid', 'Catalog page position is invalid.');
-    const result: any = { catalogRef: catalog.catalogRef, authorizationRef: catalog.authorizationRef, scopeHint: catalog.scopeHint, entries: [], next: null, complete: true };
+    const firstEntryReserve = entries[offset] ? size(entries[offset]) + 96 : 0;
+    const basePage = { catalogRef: catalog.catalogRef, authorizationRef: catalog.authorizationRef, entries: [], next: null, complete: true };
+    const result: any = { ...basePage, scopeHint: fitScopeHintForBudget(basePage, firstEntryReserve) };
     for (const entry of entries.slice(offset)) {
       const trial = { ...result, entries: [...result.entries, entry], next: (offset + result.entries.length + 1) + ':' + pin, complete: false };
       if (result.entries.length >= q.limit || size(trial) > q.maxBytes) break;

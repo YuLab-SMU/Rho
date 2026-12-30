@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../../browser-access.js';
 import { appendCoordinationEvent, type HandoffReceipt, type HandoffStatus } from '../../graph/coordination-store.js';
+import { collectWorkspaceReplyWarnings, syncWorkspaceReviewIndex } from '../../review-index.js';
 import type { Principal } from '../../state.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
@@ -336,6 +337,40 @@ export async function annotations(this: ServicePorts, { method, principal, b, p,
     const receipt = buildAnnotationHandoffReceipt({ method, b, before: beforeThread, result, principal });
     if (receipt) await appendCoordinationEvent(p.root, receipt).catch(() => {});
   }
+  if (method === 'annotation.create' || method === 'annotation.update' || method === 'annotation.reply' || method === 'annotation.delete') {
+    const hasExternalParticipant = Array.isArray(this.state?.principals) && this.state.principals.some((pr: any) =>
+      pr.projectId === p.id
+      && pr.kind !== 'browser'
+      && pr.id !== 'operator'
+      && !pr.conversationId
+      && (!Array.isArray(pr.methods) || pr.methods.includes('annotation.read') || pr.methods.includes('graph.read')),
+    );
+    const [threads, resources, documents] = await Promise.all([
+      a.state().catch(() => []),
+      typeof owners.retainedResources === 'function'
+        ? owners.retainedResources().then(rs => rs.map(r => ({
+          id: r.id,
+          version: r.version,
+          path: (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path ?? null,
+        }))).catch(() => [])
+        : Promise.resolve([]),
+      typeof owners.documentSummaries === 'function'
+        ? owners.documentSummaries().catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    await syncWorkspaceReviewIndex({
+      projectRoot: p.root,
+      isManagedWorkspace: Boolean(p.workspace),
+      hasExternalParticipant,
+      threads,
+      resources,
+      documents,
+    }).catch(() => {});
+  }
   await this.emit(p, 'annotation.changed', b.annotationId);
+  if (method === 'annotation.reply' && principal.id.startsWith('agent:') && result && typeof result === 'object') {
+    const warnings = await collectWorkspaceReplyWarnings(p.root, typeof b.text === 'string' ? b.text : undefined).catch(() => []);
+    if (warnings.length > 0) return { ...result, warnings };
+  }
   return result;
 }

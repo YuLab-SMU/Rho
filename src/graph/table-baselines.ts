@@ -198,6 +198,10 @@ function extractNotedNValues(sectionText: string, relPath: string, totalCitedTab
 
 function inspectProfileAnomalies(profile: TableProfile, notedNs: readonly number[]): string[] {
   const anomalies: string[] = [];
+  if ((profile.irregularRowCount ?? 0) > 0) {
+    const sample = (profile.irregularRows ?? []).slice(0, 4).map(r => `row ${r.row} (${r.fields} fields)`).join(', ');
+    anomalies.push(`column count mismatch: ${profile.irregularRowCount} row(s) differ from ${profile.colCount} header columns${sample ? ` [${sample}]` : ''}`);
+  }
   if (profile.exact && notedNs.length > 0 && !notedNs.includes(profile.rowCount)) {
     anomalies.push(`rowCount=${profile.rowCount} differs from noted [N=${notedNs[0]}]`);
   }

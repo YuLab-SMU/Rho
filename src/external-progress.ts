@@ -4,8 +4,12 @@ export interface AssignmentNote {
   annotationId?: string;
   status?: string;
   intent?: string;
+  anchor?: { kind?: string; path?: string; documentId?: string; resource?: { id?: string; version?: string } };
+  source?: { path?: string; resource?: { id?: string; version?: string }; metadata?: { path?: string } };
+  reads?: ReadonlyArray<{ principal?: string; at?: string; versionRead?: number }>;
+  receipts?: ReadonlyArray<{ author?: string; at?: string; version?: number }>;
   claim?: { principal?: string; expiresAt?: string; workspaceId?: string; claimedAt?: string; label?: string } | null;
-  messages?: ReadonlyArray<{ author?: string; at?: string; draft?: { text?: string } }>;
+  messages?: ReadonlyArray<{ id?: string; author?: string; at?: string; draft?: { text?: string } }>;
 }
 
 export interface AssignmentMap {

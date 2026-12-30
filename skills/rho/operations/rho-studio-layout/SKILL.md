@@ -85,7 +85,7 @@ loses your Agent creator attribution and collaborator record.
 ## Native-first & focus-safe curation
 
 - **Prefer `project-notes.md` over manual tree rewrites**: Leading `keyResults` in
-  `notes.append` with the primary deliverable `[path](path)` automatically sets the
+  `notes.append` with the primary deliverable `[path](<path>)` automatically sets the
   lead artifact in both Overview and Conversation Studio without replacing the
   person's saved split tree. Reserve `composition.apply` for cases where the person
   explicitly asks to arrange or compare specific panes.

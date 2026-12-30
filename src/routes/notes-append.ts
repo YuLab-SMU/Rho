@@ -42,6 +42,7 @@ import {
   listScratchAnalysisFiles,
   type CitedTableFact,
 } from '../graph/table-baselines.js';
+import { collectWorkspaceReplyWarnings, syncWorkspaceReviewIndex } from '../review-index.js';
 import type { WorkLayersService } from '../graph/service.js';
 
 export type NotesCheckSource = 'disk' | 'buffer';
@@ -768,6 +769,19 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     await emit(p, 'document.changed', finalDoc.id);
   }
   const replyResults: Array<{ annotationId: string; version: number; messageId?: string }> = [];
+  const syncReviewIndex = async () => {
+    if (replyResults.length === 0 || !annotations) return;
+    const [threads, resources, documents] = await Promise.all([
+      annotations.state().catch(() => []),
+      owners.retainedResources().then(rs => rs.map(r => ({
+        id: r.id,
+        version: r.version,
+        path: (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path ?? null,
+      }))).catch(() => []),
+      owners.documentSummaries().catch(() => []),
+    ]);
+    await syncWorkspaceReviewIndex({ projectRoot: p.root, isManagedWorkspace: Boolean(p.workspace), threads, resources, documents }).catch(() => {});
+  };
   for (const item of replies) {
     try {
       const replied = await annotations!.reply(item, principal.id);
@@ -776,6 +790,7 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
       replyResults.push({ annotationId: item.annotationId, version: receipt.version, messageId });
       await emit(p, 'annotation.changed', item.annotationId);
     } catch (error) {
+      await syncReviewIndex();
       workGraph.invalidate(p.id);
       // A concurrent edit or I/O error can occur after successful preflight.
       // Report durable receipts rather than implying the body was rolled back.
@@ -786,6 +801,7 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
       });
     }
   }
+  await syncReviewIndex();
   workGraph.invalidate(p.id);
   const bufferDirty = Boolean(finalDoc.dirty);
   const checkSource: NotesCheckSource = bufferDirty || !savedToDisk ? 'buffer' : 'disk';
@@ -844,6 +860,10 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
     warnings.push(
       `Unarchived .rho/scratch/ files detected (${sample}${more}): if these hold sensitivity runs or alternative analyses, record their outcome in ### Choices or save key comparison tables under outputs/.`,
     );
+  }
+  const replyMechanicalWarnings = await collectWorkspaceReplyWarnings(p.root, draftChecked).catch(() => []);
+  for (const mw of replyMechanicalWarnings) {
+    if (!warnings.includes(mw)) warnings.push(mw);
   }
   const lines = normalizedContent ? normalizedContent.split('\n').length : 0;
   return {

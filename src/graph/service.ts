@@ -12,6 +12,7 @@ import { peekDocument } from '@rho-workspace/plugin-documents';
 
 import { commandHistory } from './command-history.js';
 import { reviewSignals } from './graph-digest.js';
+import { attachNarrativeConflicts, checkWorkspaceNarrativeConflicts, getIrregularTables, getNarrativeConflicts } from './narrative-check.js';
 import { listScratchAnalysisFiles } from './table-baselines.js';
 import { confined, Fault } from '@rho-workspace/plugin-contracts';
 import { findFiguresByEntityCold, readFigureIndexCold, type FigureAssetIndex } from '@rho-workspace/plugin-figures';
@@ -422,6 +423,10 @@ export class WorkLayersService {
     const notesModifiedAt = notes?.modifiedAt ?? null;
 
     const references = new Set([...linksOf(notesText), ...entry.upstreamInputs]);
+    if (entry.hot) {
+      for (const it of getIrregularTables(entry.hot.layers)) references.add(it.path);
+      for (const nc of getNarrativeConflicts(entry.hot.layers)) references.add(nc.path);
+    }
     for (const row of ledger.rows) {
       for (const ref of Object.keys(JSON.parse(row.boundResourcesJson))) references.add(ref);
     }
@@ -829,6 +834,18 @@ export class WorkLayersService {
     const sceneSignals = deriveSceneSignals(ctx.finalLayers, ctx.coordination.events, ctx.contentHashMap);
     const coordinationState = { events: ctx.coordination.events, truncated: ctx.coordination.truncated, signals: sceneSignals };
     attachOverviewCoordination(ctx.finalLayers, coordinationState);
+    const narrativeConflicts = await checkWorkspaceNarrativeConflicts(ctx.project.root, ctx.walkedFiles).catch(() => []);
+    const irregularTables = [...ctx.tableProfiles.entries()]
+      .filter(([, tp]) => (tp.irregularRowCount ?? 0) > 0)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, 8)
+      .map(([p, tp]) => ({
+        path: p,
+        expectedColumns: tp.colCount,
+        irregularRowCount: tp.irregularRowCount!,
+        sampleRows: (tp.irregularRows ?? []).slice(0, 6),
+      }));
+    attachNarrativeConflicts(ctx.finalLayers, narrativeConflicts, irregularTables);
     const { scratchFiles } = ctx;
     const hot = new HotWorkGraph(
       ctx.project.id, ctx.project.name ?? path.basename(ctx.project.root), ctx.finalLayers,
@@ -949,6 +966,7 @@ export class WorkLayersService {
     maxTokens = DEFAULT_DIGEST_TOKENS,
     ports: LiveProjectPorts = {},
     preseededRefs?: Readonly<Record<string, string>>,
+    options?: { includeToolHints?: boolean },
   ): Promise<{
     digest: string;
     revision: string;
@@ -980,7 +998,7 @@ export class WorkLayersService {
       // single table, one standalone script, or an otherwise unrecorded control.
       || hot.tableProfiles.size > 0 || hot.scriptAst.size > 0 || hot.scratchFiles.length > 0,
     );
-    const rawText = hot.formatDigest(maxTokens, openNotes, preseededRefs, projection.observationIssues);
+    const rawText = hot.formatDigest(maxTokens, openNotes, preseededRefs, projection.observationIssues, options);
     const text = ports.permissionPolicy
       ? clipDigestTextForPolicy(rawText, hot.layers, this.entries.get(project.id)?.depsByClaimId ?? new Map(), ports.permissionPolicy, hot.scratchFiles)
       : rawText;

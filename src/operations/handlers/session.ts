@@ -3,7 +3,34 @@ import path from 'node:path';
 import { confined, digest, requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../../browser-access.js';
 import { addToAgent, connectionInstructions, connectLimits, mcpCommand, mcpName, outsideLabel, type OutsideAgent } from '../../agent-connect.js';
+import { captureGrantBaseline } from '../../grant-baselines.js';
+import { syncWorkspaceReviewIndex } from '../../review-index.js';
 import { type ServicePorts, type ProjectCall, type ServiceCall } from '../context.js';
+
+async function syncReviewIndexForExternalGrant(p: ProjectCall['p'], owners: ProjectCall['owners'], methods?: readonly string[]): Promise<void> {
+  if (Array.isArray(methods) && !methods.includes('annotation.read') && !methods.includes('graph.read')) return;
+  const annOwner = owners?.annotations ?? null;
+  if (!annOwner || typeof annOwner.state !== 'function') return;
+  const [threads, resources, documents] = await Promise.all([
+    annOwner.state().catch(() => []),
+    typeof owners.retainedResources === 'function'
+      ? owners.retainedResources().then(rs => rs.map(r => ({
+        id: r.id,
+        version: r.version,
+        path: (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path ?? null,
+      }))).catch(() => [])
+      : Promise.resolve([]),
+    typeof owners.documentSummaries === 'function' ? owners.documentSummaries().catch(() => []) : Promise.resolve([]),
+  ]);
+  await syncWorkspaceReviewIndex({
+    projectRoot: p.root,
+    isManagedWorkspace: Boolean(p.workspace),
+    hasExternalParticipant: true,
+    threads,
+    resources,
+    documents,
+  }).catch(() => {});
+}
 
 export async function pairBrowser(this: ServicePorts, { method, principal, b }: ServiceCall): Promise<unknown> {
   requireThat(principal.id === 'operator', 'unauthorized', 'Only the local operator may pair or revoke browser sessions.');
@@ -23,9 +50,12 @@ export async function sessionInstructions(this: ServicePorts, { principal, p }: 
   return connectionInstructions(p, this.state.directory);
 }
 
-export async function sessionGrant(this: ServicePorts, { method, principal, b, p }: ProjectCall): Promise<unknown> {
+export async function sessionGrant(this: ServicePorts, { method, principal, b, p, owners }: ProjectCall): Promise<unknown> {
   requireThat(principal.id === 'operator', 'unauthorized', 'Only the local operator may provision a project-scoped session.');
   const file = path.join(this.state.directory, 'agent-' + digest(p.id + ':' + b.externalSessionId) + '.json');
+  const principalId = 'agent:' + digest(p.id + ':' + b.externalSessionId).slice(0, 32);
+  await syncReviewIndexForExternalGrant(p, owners, b.methods);
+  await captureGrantBaseline(p.root, principalId);
   const connection = await this.agentConnection(p.id, b.externalSessionId, file, b.methods, undefined, b.profile);
   await this.emit(p, 'activity.changed', method);
   return {
@@ -38,7 +68,7 @@ export async function sessionGrant(this: ServicePorts, { method, principal, b, p
   };
 }
 
-export async function sessionConnect(this: ServicePorts, { method, principal, b, p }: ProjectCall): Promise<unknown> {
+export async function sessionConnect(this: ServicePorts, { method, principal, b, p, owners }: ProjectCall): Promise<unknown> {
   requireThat(
     principal.id === localBrowserId || principal.id === 'operator',
     'unauthorized',
@@ -48,6 +78,8 @@ export async function sessionConnect(this: ServicePorts, { method, principal, b,
     file = path.join(this.state.directory, 'agent-' + digest(p.id + ':' + agent) + '.json');
   const id = 'agent:' + digest(p.id + ':' + agent).slice(0, 32),
     existing = this.state.principals.find((x) => x.id === id);
+  await syncReviewIndexForExternalGrant(p, owners);
+  if (!existing) await captureGrantBaseline(p.root, id);
   // A grant is kept while its connection still reaches this service with its token; otherwise
   // it is replaced, and a replacement the Agent then refuses is removed again.
   const connection = await fs.readFile(file, 'utf8').then(

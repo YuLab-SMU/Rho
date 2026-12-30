@@ -104,6 +104,85 @@
                 },
                 "type": "array"
               },
+              "irregularTables": {
+                "items": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "expectedColumns": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "irregularRowCount": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "sampleRows": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "fields": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "row": {
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "fields"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "expectedColumns",
+                    "irregularRowCount",
+                    "sampleRows"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "narrativeConflicts": {
+                "items": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "excerpt": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "gap-direction",
+                        "group-inversion"
+                      ]
+                    },
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "kind",
+                    "summary",
+                    "excerpt"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "scratch": {
                 "items": {
                   "minLength": 1,

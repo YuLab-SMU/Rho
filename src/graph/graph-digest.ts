@@ -6,6 +6,7 @@ import { formatCompactPathsLine } from '../project-paths.js';
 import { formatPerspectiveDigestLines } from '../perspective.js';
 import type { DerivedSubsetWarning } from './graph-read-types.js';
 import { type WorkNode, lineExploration, lineFiles, talksOf } from '../work-layers.js';
+import { getNarrativeConflicts, type NarrativeConflictReport } from './narrative-check.js';
 
 const PRIORITY_METADATA_INPUT_RE = /\.(?:xlsx|xls)$|(?:^|[/_-])(?:clinical|metadata|meta|sample|patient|cohort|status|mapping|manifest|design|pheno|covariate)/i;
 const DIGEST_BINARY_FLAG_RE = /(?:^|_)(?:is_|has_|sig|significant|pass|passed|flag|rejected|outlier|filtered|kept|alert|error|warning|dropped)(?:$|_)/i;
@@ -32,16 +33,50 @@ function summarizeDegenerateColumns(tp: Profile): string {
   return flags.length ? `; ${flags.join(', ')}` : '';
 }
 
-export function reviewSignals(graph: Pick<HotWorkGraphPorts, 'layers' | 'tableProfiles' | 'scratchFiles'>) {
+export interface IrregularTableSignal {
+  path: string;
+  expectedColumns: number;
+  irregularRowCount: number;
+  sampleRows: Array<{ row: number; fields: number }>;
+}
+
+export function reviewSignals(graph: Pick<HotWorkGraphPorts, 'layers' | 'tableProfiles' | 'scratchFiles'>): {
+  columns: Array<{ path: string; rows: number; column: string; kind: 'zero' | 'missing' }>;
+  irregularTables: IrregularTableSignal[];
+  narrativeConflicts: NarrativeConflictReport[];
+  scratch: string[];
+} {
   const made = new Set(graph.layers.touches.filter(t => t.makes).sort((a, b) => b.at - a.at).map(t => t.path));
-  const columns = [];
-  for (const path of made) {
+  const candidateDegeneratePaths = [
+    ...made,
+    ...[...graph.tableProfiles.keys()].filter(p => !made.has(p) && /(?:^|\/)(?:result|revised|summary|output|table)/i.test(p)),
+  ];
+  const columns: Array<{ path: string; rows: number; column: string; kind: 'zero' | 'missing' }> = [];
+  for (const path of candidateDegeneratePaths) {
     const profile = graph.tableProfiles.get(path);
     if (!profile) continue;
     for (const flag of degenerateColumns(profile)) columns.push({ path, rows: profile.rowCount, ...flag });
     if (columns.length >= 8) break;
   }
-  return { columns: columns.slice(0, 8), scratch: [...graph.scratchFiles] };
+  const irregularTables: IrregularTableSignal[] = [];
+  for (const [path, profile] of [...graph.tableProfiles.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if ((profile.irregularRowCount ?? 0) > 0) {
+      irregularTables.push({
+        path,
+        expectedColumns: profile.colCount,
+        irregularRowCount: profile.irregularRowCount!,
+        sampleRows: (profile.irregularRows ?? []).slice(0, 6),
+      });
+      if (irregularTables.length >= 8) break;
+    }
+  }
+  const narrativeConflicts = [...getNarrativeConflicts(graph.layers)].slice(0, 8);
+  return {
+    columns: columns.slice(0, 8),
+    irregularTables,
+    narrativeConflicts,
+    scratch: [...graph.scratchFiles],
+  };
 }
 
 export function formatDigest(this: Pick<HotWorkGraphPorts,
@@ -53,29 +88,36 @@ export function formatDigest(this: Pick<HotWorkGraphPorts,
   openNotes: ReadonlyArray<OpenAnnotationSummary> = this.openNotes,
   preseededRefs?: Readonly<Record<string, string>>,
   issues: readonly string[] = [],
+  options: { includeToolHints?: boolean } = {},
 ): string {
   this.lastAccessedAt = Date.now();
+  const includeTools = options.includeToolHints !== false;
   const budget = Math.max(80, Math.min(1200, maxTokens));
   const root = this.layers.nodes.get(this.layers.root)!;
   const allLines = root.children.map(id => this.layers.nodes.get(id)!).filter(Boolean);
   const activeLines = allLines.filter(l => !l.quiet);
   const claimSummaries = this.layers.claims.map(c => this.claimSummary(c));
   const staleClaims = claimSummaries.filter(c => c.stale);
+  const signals = reviewSignals(this);
 
   const paths = this.compactPaths(6);
-  const conflicts = claimSummaries.filter(c => c.consistency?.status === 'conflict').length;
+  const conflicts = claimSummaries.filter(c => c.consistency?.status === 'conflict').length + signals.narrativeConflicts.length;
   const unknown = claimSummaries.filter(c => c.kind === 'finding' &&
     (!c.consistency || c.consistency.status === 'unknown')).length;
-  const checks = conflicts || unknown ? ', ' + conflicts + ' conflicts, ' + unknown + ' unchecked' : '';
+  const tableErrPart = signals.irregularTables.length ? `, ${signals.irregularTables.length} malformed tables` : '';
+  const checks = (conflicts || unknown || tableErrPart) ? `, ${conflicts} conflicts, ${unknown} unchecked${tableErrPart}` : '';
   const rootAttr = paths ? ` root="${redactSecrets(paths.root)}"` : '';
   const kindAttr = paths?.kind === 'managed-workspace' ? ' kind="managed-workspace"' : '';
-  const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}"${rootAttr}${kindAttr} revision="${this.revision}">`;
-  const closeTag = '</rho_work_state_digest>';
-  const pointer = openNotes.length > 0
-    ? 'Tools: `rho_graph_read({ nodeId: "note:<id>" })` for full OPEN NOTES; `rho_call({ operation: "notes.append", ... })` (with `replies`) or `annotation.reply`.'
-    : activeLines.length === 0 && (this.tableProfiles.size || this.scriptAst.size)
-      ? 'Tools: `rho_graph_read` before exploring. For a live, inspectable calculation use `rho_kernel_run` if granted. Compare inputs with `data.diff`. Record the result, alternatives & limits with `rho_call({ operation: "notes.append", ... })`.'
-      : 'Tools: `rho_graph_read` (overview/node/support/search) before rerunning; `rho_call({ operation: "notes.append", ... })` for zero-read notes.';
+  const tagName = includeTools ? 'rho_work_state_digest' : 'project_work_state';
+  const openTag = `<${tagName} project="${redactSecrets(this.projectName)}"${rootAttr}${kindAttr} revision="${this.revision}">`;
+  const closeTag = `</${tagName}>`;
+  const pointer = !includeTools
+    ? ''
+    : openNotes.length > 0
+      ? 'Tools: `rho_graph_read({ nodeId: "note:<id>" })` for full OPEN NOTES; `rho_call({ operation: "notes.append", ... })` (with `replies`) or `annotation.reply`.'
+      : activeLines.length === 0 && (this.tableProfiles.size || this.scriptAst.size)
+        ? 'Tools: `rho_graph_read` before exploring. For a live, inspectable calculation use `rho_kernel_run` if granted. Compare inputs with `data.diff`. Record the result, alternatives & limits with `rho_call({ operation: "notes.append", ... })`.'
+        : 'Tools: `rho_graph_read` (overview/node/support/search) before rerunning; `rho_call({ operation: "notes.append", ... })` for zero-read notes.';
   const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
   const opsPart = this.pendingOperations.length > 0 ? `, ${this.pendingOperations.length} pending ops` : '';
   const warnings = [...new Set(issues)];
@@ -86,7 +128,7 @@ export function formatDigest(this: Pick<HotWorkGraphPorts,
 
   const selectedLines: string[] = [openTag, summaryHeader];
   const tryAppend = (line: string): boolean => {
-    const candidate = [...selectedLines, line, pointer, closeTag].join('\n');
+    const candidate = pointer ? [...selectedLines, line, pointer, closeTag].join('\n') : [...selectedLines, line, closeTag].join('\n');
     if (estimateTokens(candidate) <= budget) {
       selectedLines.push(line);
       return true;
@@ -98,8 +140,12 @@ export function formatDigest(this: Pick<HotWorkGraphPorts,
   // without waking any Host so Agents observe the original identity and never replay or override `unknown`.
   for (const op of this.pendingOperations.slice(0, 2)) {
     const stateTag = op.execution === 'unknown' ? 'status=unknown' : 'outcome=unconfirmed';
-    const fullLine = `EXECUTION ${op.operationId} [${stateTag}, ${op.action}]: Call rho_call("action.lookup") & "resource.list" with { operationId: "${op.operationId}" }; report returned status (e.g. "unknown", never guess "active"/"failed") & NEVER replay.`;
-    const compactLine = `EXECUTION ${op.operationId} [${stateTag}]: Call action.lookup & resource.list ({ operationId }); report returned status & NEVER replay.`;
+    const fullLine = includeTools
+      ? `EXECUTION ${op.operationId} [${stateTag}, ${op.action}]: Call rho_call("action.lookup") & "resource.list" with { operationId: "${op.operationId}" }; report returned status (e.g. "unknown", never guess "active"/"failed") & NEVER replay.`
+      : `EXECUTION ${op.operationId} [${stateTag}, ${op.action}]: outcome unconfirmed; do not replay under a new identity.`;
+    const compactLine = includeTools
+      ? `EXECUTION ${op.operationId} [${stateTag}]: Call action.lookup & resource.list ({ operationId }); report returned status & NEVER replay.`
+      : `EXECUTION ${op.operationId} [${stateTag}]: outcome unconfirmed; never replay.`;
     if (!tryAppend(fullLine)) tryAppend(compactLine);
   }
 
@@ -159,11 +205,22 @@ export function formatDigest(this: Pick<HotWorkGraphPorts,
     }
   }
 
+  // Priority 0b2: Structural CSV column-shift & narrative direction conflict alerts across all workspace files.
+  for (const it of signals.irregularTables.slice(0, 2)) {
+    const rowsSample = it.sampleRows.slice(0, 3).map(r => `row ${r.row}=${r.fields} cols`).join(', ');
+    tryAppend(`TABLE_ERROR ${it.path}: ${it.irregularRowCount} row(s) do not match ${it.expectedColumns} header columns (${rowsSample}).`);
+  }
+  for (const nc of signals.narrativeConflicts.slice(0, 2)) {
+    tryAppend(`NARRATIVE_CONFLICT ${nc.path}: ${clipText(nc.summary, 180)}`);
+  }
+
   // Priority 0c: Zero-read atomic notes handoff pointer whenever project-notes.md exists,
   // eliminating O(K^2) full-file re-reads after digest injection.
   if (this.notesTotalLines > 0) {
     const sectionCount = allLines.filter(l => l.section).length;
-    tryAppend(`Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}) — append via \`notes.append\`.`);
+    tryAppend(includeTools
+      ? `Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}) — append via \`notes.append\`.`
+      : `Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}).`);
   }
 
   // Priority 1: Top 3 most recent active work lines with compact CSV/TSV table dimensions.
@@ -308,11 +365,12 @@ export function formatDigest(this: Pick<HotWorkGraphPorts,
     }
   }
 
-  selectedLines.push(pointer, closeTag);
+  if (pointer) selectedLines.push(pointer);
+  selectedLines.push(closeTag);
   let out = selectedLines.join('\n');
   // Hard safety cap if header alone approached tiny custom budget
   if (estimateTokens(out) > budget) {
-    out = [openTag, summaryHeader, pointer, closeTag].join('\n');
+    out = pointer ? [openTag, summaryHeader, pointer, closeTag].join('\n') : [openTag, summaryHeader, closeTag].join('\n');
     if (partial && estimateTokens(out) > budget) {
       const first = warnings[0]!.slice(0, 96);
       out = [openTag, 'Incomplete observation. ' + first + ' Verify before rerunning.', closeTag].join('\n');

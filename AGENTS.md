@@ -139,3 +139,22 @@ selected signed-release milestone. Build/test jobs have no signing/publication
 credentials. Promotion verifies the accepted candidate without rebuilding and
 records unsigned/signed identities. Scientific actions do not acquire release
 approval requirements.
+
+## Devflow routing & Rule-to-Enforcement Table
+
+Before editing, check [LESSONS.md](LESSONS.md) for recent regressions and
+[product decisions](docs/reports/product-decisions.md) for human-locked UX and
+architectural invariants. For multi-step runs, log key inflection points to
+`.devflow/decisions.tsv` and verify every fix with a behavioral Red/Break check
+plus an explicit `Not run` section.
+
+| Rule | Enforced by |
+| --- | --- |
+| Public contracts, generated types, and Agent-surface parity stay in sync | `npm run check:contracts && npm run test:contracts` |
+| Documentation site assembly, anchors, and relative Markdown links resolve | `npm run docs:build && npm run docs:check` and `devflow check .` |
+| Package tarballs, component pins, and bundle budgets pass preflight | `npm run check:pack` |
+| Ragged/shifted CSV columns and narrative-vs-table direction conflicts surface across native and MCP writes | `node --test test/field-handoff-regressions.test.mjs` |
+| External MCP sessions preserve the human review question, anchor inputs, and verified deliverables when collapsed | `node --test test/mcp-agent-sessions.test.mjs test/field-handoff-regressions.test.mjs` |
+| Workspace review handoff indexes project one-way from `.rho` annotation state without split-brain staleness | `node --test test/field-handoff-regressions.test.mjs` |
+| `LESSONS.md` stays `<= 250` lines with `Seen >= 3` promotion and 90-day archival | `devflow check .` |
+| Human product/UX decisions are never silently reversed | Review gate ([docs/reports/product-decisions.md](docs/reports/product-decisions.md)) |

@@ -24,7 +24,7 @@ Before changing a single word, lock every factual and epistemic boundary:
   p-value, confidence interval, effect size, FDR threshold, and derived cohort
   tag (`[N=..., filter=...]`). Never round away significance or silently drop
   sample sizes.
-- **Paths, identifiers & quotes**: Keep project file links (`[path](path)`),
+- **Paths, identifiers & quotes**: Keep project file links (`[path](<path>)`),
   code/function/column names, citations, and direct human quotes verbatim.
 - **Verifiable findings & honest conflicts**: When writing verifiable `Finding`
   entries in `project-notes.md`, cite exact project-relative paths and concrete
@@ -101,7 +101,7 @@ Apply edits only when multiple weak signals stack or obvious machine residue is
 present:
 
 1. **Lead with the conclusion**: Put the qualified finding, key metric,
-   decisive limit, and primary deliverable `[path](path)` in sentence 1. Cut
+   decisive limit, and primary deliverable `[path](<path>)` in sentence 1. Cut
    chatbot greetings (`Sure!`, `Great question!`, `好的，我来帮你…`), staging
    throat-clearing (`Let's dive in`), heading-repeating opening lines, and
    inflated `-ing` sign-offs (`underscoring the importance of…`, `paving the

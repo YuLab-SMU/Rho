@@ -16,7 +16,7 @@ without it.
 2. **Write the notes section first.** If Rho started you, its instructions give the section's
    exact shape. Otherwise, add a level-2 section to `project-notes.md` that names the task, with
    level-3 subsections in this order: Question, Data & method, Key results, Choices, Files,
-   To do. Link every file by its path from the project root (`[de.csv](results/de.csv)`).
+   To do. Link every file by its path from the project root (`[de.csv](<results/de.csv>)`).
    This section is what the person reads while you work.
 3. **Check packages once, in one cell.** For example,
    `setdiff(c("DESeq2","clusterProfiler"), rownames(installed.packages()))`. Name what is

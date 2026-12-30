@@ -45,7 +45,7 @@ test('the setup page installs the Skill from the package, which ships the refere
   assert.ok(JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).files.includes('skills/rho'), 'the package ships skills/rho');
   await fs.access(path.join(root, 'skills', 'rho', 'references', 'screen-check.md'));
   const skill = await fs.readFile(path.join(root, 'skills', 'rho', 'SKILL.md'), 'utf8');
-  assert.match(skill, /\[references\/screen-check\.md\]\(references\/screen-check\.md\)/);
+  assert.match(skill, /\[[^\]]+\]\(references\/screen-check\.md\)/);
 });
 
 test('the service lists the Skill with the same text, digest and verify command as the module', async () => {

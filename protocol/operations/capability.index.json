@@ -224,6 +224,45 @@
               }
             ]
           },
+          "openAnnotations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "anchorSummary": {
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "annotationId": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "expectedVersion": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "path": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "preview": {
+                  "maxLength": 240,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "annotationId",
+                "expectedVersion",
+                "anchorSummary",
+                "preview"
+              ],
+              "type": "object"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
           "pluginsCommit": {
             "anyOf": [
               {

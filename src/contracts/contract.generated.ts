@@ -1845,6 +1845,21 @@ export type ProjectGraphReadOutput =
           path: string;
           rows: number;
         }[];
+        irregularTables?: {
+          expectedColumns: number;
+          irregularRowCount: number;
+          path: string;
+          sampleRows: {
+            fields: number;
+            row: number;
+          }[];
+        }[];
+        narrativeConflicts?: {
+          excerpt: string;
+          kind: 'gap-direction' | 'group-inversion';
+          path: string;
+          summary: string;
+        }[];
         scratch: string[];
       };
       revision: string;
@@ -2464,6 +2479,7 @@ export interface RhoSharedCreateOutput {
    * @maxItems 256
    */
   receipts: RhoSharedReceipt[];
+  resolutionDeferredToReviewer?: boolean;
   retainedFromVersion: number;
   source:
     | {
@@ -2511,6 +2527,10 @@ export interface RhoSharedCreateOutput {
   stance?: 'revise' | 'audit' | 'protect' | 'compare';
   status?: 'open' | 'resolved';
   version: number;
+  /**
+   * @maxItems 16
+   */
+  warnings?: string[];
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -5053,6 +5073,16 @@ export interface CapabilityIndexOutput {
     callerLabel?: string | null;
     callerPrincipal?: string;
     compositionId: string | null;
+    /**
+     * @maxItems 8
+     */
+    openAnnotations?: {
+      anchorSummary: string;
+      annotationId: string;
+      expectedVersion: number;
+      path?: string;
+      preview: string;
+    }[];
     pluginsCommit?: string | null;
     projectId: string;
     projectKind?: 'folder' | 'managed-workspace';
@@ -6484,6 +6514,7 @@ export interface FigureSelectOutput {
  * via the `definition` "GraphDigestInput".
  */
 export interface GraphDigestInput {
+  includeToolHints?: boolean;
   maxTokens?: number;
   projectId: string;
 }

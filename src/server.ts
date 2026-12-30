@@ -63,6 +63,7 @@ import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { externalSessionId, type ExternalSessionSummary } from '@rho-workspace/plugin-agent/external-session';
 import { listMcpAgentSessions, MCP_SESSION_WHERE, readMcpAgentSession } from './mcp-agent-sessions.js';
+import { freezeGrantBaseline, readGrantBaselineDiffs, unfreezeGrantBaseline } from './grant-baselines.js';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
@@ -1001,9 +1002,18 @@ export class RhoService {
         if (named) void this.state.markClient(principal.id, named).catch(() => {});
         const pid = typeof body.pid === 'number' && Number.isInteger(body.pid) && body.pid > 0 ? body.pid : null;
         const transitioned = this.observeAgentTransport(principal, connectionId, transport, named, { presenceState: state, pid });
-        if (transitioned) {
-          const project = this.state.projects.find(p => p.id === principal.projectId);
-          if (project) void this.emit(project, 'activity.changed', 'agent.presence').catch(() => {});
+        const project = this.state.projects.find(p => p.id === principal.projectId);
+        if (project && state === 'disconnected') {
+          const nowMs = Date.now();
+          const stillConnected = [...this.liveConnections.values()].some(
+            c => c.projectId === project.id && c.principal === principal.id && connectionStatusOf(c, nowMs) === 'connected',
+          );
+          if (!stillConnected) await freezeGrantBaseline(project.root, principal.id);
+        } else if (project && state === 'connected') {
+          await unfreezeGrantBaseline(project.root, principal.id);
+        }
+        if (transitioned && project) {
+          void this.emit(project, 'activity.changed', 'agent.presence').catch(() => {});
         }
         this.json(res, 200, { apiVersion: '2.0', ok: true, value: { acknowledged: true, state, connectionId } });
         return;
@@ -1210,7 +1220,7 @@ export class RhoService {
       else if (list.every(c => c.transport === 'cli-oneshot')) oneshotPrincipals.add(pid);
     }
     const owners = this.plugins.project(p.root, p.id);
-    const [documents, resources, compositions, annotations, taskMap] = await Promise.all([
+    const [documents, resources, compositions, annotations, taskMap, baselineDiffs] = await Promise.all([
       owners.documentSummaries().catch(() => []),
       owners.retainedResources().then(rs => rs.map(r => ({
         id: r.id,
@@ -1220,6 +1230,7 @@ export class RhoService {
       this.runtimes.get(p).base.workspace.compositions().catch(() => []),
       owners.retainedAnnotations().catch(() => []),
       this.runtimes.get(p).taskMap.read().catch(() => null),
+      readGrantBaselineDiffs(p.root).catch(() => ({ existingFiles: new Set<string>(), changedByPrincipal: new Map<string, string[]>() })),
     ]);
     return {
       projectId: p.id,
@@ -1236,6 +1247,8 @@ export class RhoService {
       taskMap,
       activeConnectionPrincipals,
       oneshotPrincipals,
+      existingProjectFiles: baselineDiffs.existingFiles,
+      grantChangedFiles: baselineDiffs.changedByPrincipal,
       nowMs,
     };
   }

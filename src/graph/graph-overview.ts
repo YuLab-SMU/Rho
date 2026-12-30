@@ -6,6 +6,7 @@ import { formatCompactPathsLine } from '../project-paths.js';
 import { formatPerspectiveDigestLines } from '../perspective.js';
 import { buildImpactTriage, compactImpactTriage, type CompactTriageOptions, type ImpactTriageReport } from './triage.js';
 import { computeSceneSignals, type CoordinationEvent, type HandoffReceipt, type SceneSignals, type WriteReceipt } from './coordination-store.js';
+import { getIrregularTables, getNarrativeConflicts } from './narrative-check.js';
 import type {
   GraphCoordinationState,
   GraphOverviewCoordination,
@@ -379,6 +380,15 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
     for (const c of [...conflicts, ...unknown].slice(0, 2)) {
       topoLines.push('Finding ' + c.consistency!.status + ' · ' + clipText(c.id, 100));
     }
+    const irregularOverviewTables = getIrregularTables(this.layers).slice(0, 4);
+    for (const it of irregularOverviewTables.slice(0, 2)) {
+      const sample = it.sampleRows.slice(0, 4).map(r => `row ${r.row}=${r.fields}`).join(', ');
+      topoLines.push(`⚠ TABLE_ERROR ${it.path}: ${it.irregularRowCount} row(s) != ${it.expectedColumns} header cols (${sample})`);
+    }
+    const narrativeConflicts = getNarrativeConflicts(this.layers).slice(0, 4);
+    for (const nc of narrativeConflicts.slice(0, 2)) {
+      topoLines.push(`⚠ NARRATIVE_CONFLICT ${nc.path}: ${clipText(nc.summary, 140)}`);
+    }
     for (const sc of staleItems.slice(0, maxStale)) {
       topoLines.push(`⚠ ${sc.id}: "${clipText(sc.preview, 64)}" <= ${sc.stalePaths.join(', ')}`);
     }
@@ -419,6 +429,8 @@ export function readOverview(this: Pick<HotWorkGraphPorts,
       ...(compactCoordination ? { coordination: compactCoordination } : {}),
       ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.slice(0, 4) } : {}),
       ...(compactNotes.length ? { openNotes: compactNotes } : {}),
+      ...(irregularOverviewTables.length ? { irregularTables: irregularOverviewTables } : {}),
+      ...(narrativeConflicts.length ? { narrativeConflicts } : {}),
       ...(compactPerspective ? { perspective: compactPerspective } : {}),
       ...(wbManifest ? { workbookManifest: wbManifest } : {}),
       lines: linesSlice,

@@ -11,13 +11,17 @@ particular operation, use the [documentation guide](README.md).
 **Can the next participant find a review request and check the revision?**
 In the [editor comment comparison](records/AGENT-EVIDENCE-REVIEW.md#finding-an-editors-comment),
 six of six sessions with a file listing the pending comment retrieved it through
-MCP. None of six matched sessions without the file found it. Both revisions
-marked resolved still contained errors. One described a widening gap as smaller.
-Overview also missed files written outside Rho.
+MCP, while none of six matched sessions without the file found it, and two
+resolved revisions still contained a column shift or an inverted gap description.
 
-The index was an experimental condition. These trials leave discovery in
-ordinary projects and independent human review open. The [roadmap](ROADMAP.md)
-follows the question from the original data to the next handoff.
+Granting or handing off a project with an open person-authored review note now
+projects a tool-free workspace review index automatically, keeps human review
+threads open (`resolutionDeferredToReviewer`) until a person verifies the
+revision, retains read-only external MCP sessions that modified files since
+grant, and surfaces ragged CSV rows and prose-vs-table direction or ranking
+contradictions in [Overview](../web/overview.tsx), `project.graph.read` and
+`annotation.reply` warnings. Controlled multi-model and independent researcher
+sessions remain open on the [roadmap](ROADMAP.md).
 
 ## Capability matrix
 

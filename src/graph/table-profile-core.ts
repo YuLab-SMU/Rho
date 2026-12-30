@@ -53,6 +53,11 @@ export const TABLE_PROFILE_LIMITS = {
   maxSheetHeadBytes: 32 * 1024,
 } as const;
 
+export interface IrregularCsvRowSample {
+  row: number;
+  fields: number;
+}
+
 export interface TableProfile {
   path: string;
   kind: 'csv' | 'tsv';
@@ -66,6 +71,8 @@ export interface TableProfile {
   distinctKeys?: number;
   candidateKeys?: string[];
   columnStats?: Record<string, ColumnDistributionSummary>;
+  irregularRowCount?: number;
+  irregularRows?: IrregularCsvRowSample[];
 }
 
 // Only full, already-budgeted reads can identify an exact on-disk copy.
@@ -141,6 +148,94 @@ function markColumnStatsInexact(
   return out;
 }
 
+function sniffFirstRecordDelimiter(data: Buffer, kind: 'csv' | 'tsv'): ',' | '\t' | ';' {
+  if (kind === 'tsv') return '\t';
+  const sample = data.subarray(0, Math.min(data.length, 65536)).toString('utf8').replace(/^\uFEFF/, '');
+  let inQuotes = false;
+  let commas = 0, tabs = 0, semis = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const ch = sample[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (sample[i + 1] === '"') i++;
+        else inQuotes = false;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === '\n' || ch === '\r') {
+      break;
+    } else if (ch === ',') {
+      commas++;
+    } else if (ch === '\t') {
+      tabs++;
+    } else if (ch === ';') {
+      semis++;
+    }
+  }
+  if (commas === 0 && tabs > 0) return '\t';
+  if (commas === 0 && semis > 0) return ';';
+  return ',';
+}
+
+function scanLenientDelimitedRecords(
+  data: Buffer,
+  delim: string,
+): Array<{ fields: string[]; startLine: number }> {
+  const text = data.toString('utf8').replace(/^\uFEFF/, '');
+  const records: Array<{ fields: string[]; startLine: number }> = [];
+  let fields: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  let physLine = 1;
+  let recordStartLine = 1;
+  let startedRecord = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = false;
+      } else {
+        if (ch === '\r') {
+          if (text[i + 1] === '\n') i++;
+          physLine++;
+          cur += '\n';
+        } else {
+          if (ch === '\n') physLine++;
+          cur += ch;
+        }
+      }
+    } else if (ch === '"') {
+      if (!startedRecord) { recordStartLine = physLine; startedRecord = true; }
+      inQuotes = true;
+    } else if (ch === delim) {
+      if (!startedRecord) { recordStartLine = physLine; startedRecord = true; }
+      fields.push(cur);
+      cur = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      fields.push(cur);
+      cur = '';
+      if (!(fields.length === 1 && fields[0] === '')) {
+        records.push({ fields, startLine: startedRecord ? recordStartLine : physLine });
+      }
+      fields = [];
+      startedRecord = false;
+      physLine++;
+    } else {
+      if (!startedRecord) { recordStartLine = physLine; startedRecord = true; }
+      cur += ch;
+    }
+  }
+  if (cur.length > 0 || fields.length > 0) {
+    fields.push(cur);
+    if (!(fields.length === 1 && fields[0] === '')) {
+      records.push({ fields, startLine: startedRecord ? recordStartLine : physLine });
+    }
+  }
+  return records;
+}
+
 export async function profileTabularFile(absPath: string, relPath: string): Promise<TableProfile | null> {
   const lower = relPath.toLowerCase();
   const kind: 'csv' | 'tsv' | null = lower.endsWith('.csv') ? 'csv' : (lower.endsWith('.tsv') || lower.endsWith('.tab')) ? 'tsv' : null;
@@ -168,27 +263,63 @@ export async function profileTabularFile(absPath: string, relPath: string): Prom
       if (lastBreak < 0) return null;
       data = data.subarray(0, lastBreak + 1);
     }
-    const headerLine = data.subarray(0, Math.max(0, data.indexOf(10))).toString('utf8');
-    let delim: ',' | '\t' | ';' = kind === 'tsv' ? '\t' : ',';
-    if (kind === 'csv' && !headerLine.includes(',') && headerLine.includes('\t')) delim = '\t';
-    else if (kind === 'csv' && !headerLine.includes(',') && headerLine.includes(';')) delim = ';';
+    const delim = sniffFirstRecordDelimiter(data, kind);
 
     const { csvColumnNames, visitDelimitedRecords } = await loadTablesPlugin();
-    let headers: string[] = [], keyIdx = -1, rowCount = 0, keysCapped = false;
+    let headers: string[] = [], rawHeaderCount = 0, keyIdx = -1, rowCount = 0, keysCapped = false;
+    let irregularRowCount = 0;
+    const irregularRows: IrregularCsvRowSample[] = [];
     const keys = new Set<string>();
-    visitDelimitedRecords(data, delim, fields => {
+    const onFields = (fields: string[], lineNum?: number) => {
       if (!headers.length) {
+        rawHeaderCount = fields.length;
         headers = csvColumnNames(fields);
         keyIdx = chooseKeyColumnIndex(headers);
         return;
       }
+      if (fields.length === 1 && fields[0] === '' && rawHeaderCount > 1) return;
       rowCount++;
+      if (fields.length !== rawHeaderCount) {
+        irregularRowCount++;
+        if (irregularRows.length < 8) {
+          irregularRows.push({ row: lineNum ?? (rowCount + 1), fields: fields.length });
+        }
+      }
       const val = fields[keyIdx];
       if (val && !keysCapped && !['NA', 'NaN', 'null', 'NULL'].includes(val)) {
         keys.add(val);
         if (keys.size > TABLE_PROFILE_LIMITS.maxDistinctKeys) keysCapped = true;
       }
-    });
+    };
+    try {
+      visitDelimitedRecords(data, delim, (fields: string[]) => onFields(fields));
+    } catch (err: any) {
+      if (err?.details?.code === 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH') {
+        headers = [];
+        rawHeaderCount = 0;
+        keyIdx = -1;
+        rowCount = 0;
+        keysCapped = false;
+        irregularRowCount = 0;
+        irregularRows.length = 0;
+        keys.clear();
+        const records = scanLenientDelimitedRecords(data, delim);
+        if (records.length > 0) {
+          const firstFields = records[0]!.fields;
+          const dataRecs = records.slice(1).filter(r => !(r.fields.length === 1 && r.fields[0] === '' && firstFields.length > 1));
+          const eqHeaderCount = dataRecs.filter(r => r.fields.length === firstFields.length).length;
+          const plusOneCount = dataRecs.filter(r => r.fields.length === firstFields.length + 1).length;
+          const isRRowNames = firstFields.length >= 1 && firstFields[0] !== '' && plusOneCount >= 2 && plusOneCount > eqHeaderCount;
+          const effectiveHeader = isRRowNames ? ['', ...firstFields] : firstFields;
+          onFields(effectiveHeader, records[0]!.startLine);
+          for (const rec of dataRecs) {
+            onFields(rec.fields, rec.startLine);
+          }
+        }
+      } else {
+        throw err;
+      }
+    }
     // A truncated quoted record, malformed row or invalid delimiter cannot
     // support an exact count. Parse errors follow the null-profile path below.
     if (!headers.length) return null;
@@ -235,15 +366,16 @@ export async function profileTabularFile(absPath: string, relPath: string): Prom
       rowCount: estimatedRows,
       colCount,
       columns: headers.slice(0, TABLE_PROFILE_LIMITS.maxColumns).map(h => h.slice(0, 48)),
-      exact,
+      exact: irregularRowCount > 0 ? false : exact,
       ...(truncatedReason ? { truncatedReason } : {}),
-      ...(keyIdx >= 0 && keys.size > 0 && fileExact && !keysCapped
+      ...(keyIdx >= 0 && keys.size > 0 && fileExact && !keysCapped && irregularRowCount === 0
         ? { keyColumn: headers[keyIdx]!.slice(0, 48), distinctKeys: keys.size }
         : {}),
-      candidateKeys,
-      ...(columnStats ? { columnStats } : {}),
+      candidateKeys: irregularRowCount > 0 ? [] : candidateKeys,
+      ...(columnStats && irregularRowCount === 0 ? { columnStats } : {}),
+      ...(irregularRowCount > 0 ? { irregularRowCount, irregularRows } : {}),
     };
-    if (fileExact) completeHashes.set(profile, createHash('sha256').update(data).digest('hex'));
+    if (fileExact && irregularRowCount === 0) completeHashes.set(profile, createHash('sha256').update(data).digest('hex'));
     if (profile.keyColumn && headers[keyIdx] === profile.keyColumn && keys.size === rowCount &&
         headers.filter(h => h === profile.keyColumn).length === 1) completeKeys.set(profile, keys);
     return profile;

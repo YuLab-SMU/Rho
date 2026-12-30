@@ -70,8 +70,8 @@ export class ComputeService {
   read(project: GraphProjectRef, input: GraphReadInput = {}, ports: LiveProjectPorts = {}) {
     return this.graph<Result<WorkLayersService['read']>>('read', project, ports, input);
   }
-  digest(project: GraphProjectRef, maxTokens?: number, ports: LiveProjectPorts = {}, refs?: Readonly<Record<string, string>>) {
-    return this.graph<Result<WorkLayersService['digest']>>('digest', project, ports, { maxTokens, refs });
+  digest(project: GraphProjectRef, maxTokens?: number, ports: LiveProjectPorts = {}, refs?: Readonly<Record<string, string>>, options?: { includeToolHints?: boolean }) {
+    return this.graph<Result<WorkLayersService['digest']>>('digest', project, ports, { maxTokens, refs, options });
   }
   projection(project: GraphProjectRef, ports: LiveProjectPorts = {}, input?: unknown) {
     return this.graph<unknown>('projection', project, ports, input);

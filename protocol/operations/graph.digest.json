@@ -3,6 +3,9 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "includeToolHints": {
+        "type": "boolean"
+      },
       "maxTokens": {
         "maximum": 1200,
         "minimum": 80,

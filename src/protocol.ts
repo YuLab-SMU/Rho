@@ -122,6 +122,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   'graph.digest': obj({
     ...project,
     maxTokens: { type: 'integer', minimum: 80, maximum: 1200 },
+    includeToolHints: { type: 'boolean' },
   }, ['projectId']),
   'notes.propose': obj({
     ...project, changeId, expectedVersion: positive, expectedRevision: integer, baseDigest: digest,
@@ -737,6 +738,18 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     response({ revision: text, claimsOnly: { const: true }, claims: array(record),
       review: response({
         columns: array(response({ path: text, column: { type: 'string' }, rows: integer, kind: { enum: ['zero', 'missing'] } }, ['path', 'column', 'rows', 'kind'])),
+        irregularTables: array(response({
+          path: text,
+          expectedColumns: positive,
+          irregularRowCount: positive,
+          sampleRows: array(response({ row: positive, fields: positive }, ['row', 'fields'])),
+        }, ['path', 'expectedColumns', 'irregularRowCount', 'sampleRows'])),
+        narrativeConflicts: array(response({
+          path: text,
+          kind: { enum: ['gap-direction', 'group-inversion'] },
+          summary: { type: 'string' },
+          excerpt: { type: 'string' },
+        }, ['path', 'kind', 'summary', 'excerpt'])),
         scratch: array(text),
       }, ['columns', 'scratch']),
       observationIssues: array(text), filesTruncated: { type: 'boolean' }, truncatedDirs: array(text) }, ['revision', 'claimsOnly', 'claims']),

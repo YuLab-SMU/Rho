@@ -1,6 +1,6 @@
 # Rho architecture line drawings
 
-These diagrams use black lines, white space and gray fills to show Rho's architecture from broad to detailed views. They are generated from [scripts/site/generate-architecture-diagrams.mjs](../../scripts/site/generate-architecture-diagrams.mjs), so labels and geometry stay editable as SVG.
+These diagrams use black lines, white space and gray fills to show Rho's architecture from broad to detailed views. They were generated from `scripts/site/generate-architecture-diagrams.mjs`, so labels and geometry stay editable as SVG.
 
 ## Reading order
 
