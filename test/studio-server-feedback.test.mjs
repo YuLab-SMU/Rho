@@ -51,6 +51,21 @@ async function studio(t, prepare, view = 'Variables') {
   return { call, agent, connection, projectId, page, open, button, capture, errors };
 }
 
+async function connectMcp(t, connection, name) {
+  const require = createRequire(import.meta.resolve('@rho-workspace/plugin-agent'));
+  const { Client } = await import(pathToFileURL(require.resolve('@modelcontextprotocol/sdk/client/index.js')));
+  const { StdioClientTransport } = await import(pathToFileURL(require.resolve('@modelcontextprotocol/sdk/client/stdio.js')));
+  const mcp = new Client({ name, version: '1.0' });
+  const transport = new StdioClientTransport({
+    command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))],
+    env: { PATH: process.env.PATH, RHO_AGENT_CONNECTION: connection }, stderr: 'pipe',
+  });
+  transport.stderr.resume();
+  await mcp.connect(transport);
+  t.after(() => mcp.close());
+  return mcp;
+}
+
 test('Windows Studio keeps a missing local R selection explicit and the cell unrun', {
   skip: process.platform !== 'win32' || process.arch !== 'x64',
 }, async t => {
@@ -93,17 +108,7 @@ esac
   });
   const place = { placeId: 'lab', label: 'Research', destination: 'Lab', folder };
   const { places } = await call('kernel.place.set', { place });
-  const require = createRequire(import.meta.resolve('@rho-workspace/plugin-agent'));
-  const { Client } = await import(pathToFileURL(require.resolve('@modelcontextprotocol/sdk/client/index.js')));
-  const { StdioClientTransport } = await import(pathToFileURL(require.resolve('@modelcontextprotocol/sdk/client/stdio.js')));
-  const mcp = new Client({ name: 'server-notebook', version: '1.0' });
-  const transport = new StdioClientTransport({
-    command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))],
-    env: { PATH: process.env.PATH, RHO_AGENT_CONNECTION: connection }, stderr: 'pipe',
-  });
-  transport.stderr.resume();
-  await mcp.connect(transport);
-  t.after(() => mcp.close());
+  const mcp = await connectMcp(t, connection, 'server-notebook');
   await open();
   const code = page.locator('[aria-controls="nav-files-code"]');
   if (await code.getAttribute('aria-expanded') === 'false') await code.click();
@@ -180,7 +185,7 @@ esac
 });
 
 test('Malformed Word files and image notes distinguish clipboard delivery from a sent message', async t => {
-  const { agent, projectId, page, open, button, capture, errors } = await studio(t, async (_, local) => {
+  const { agent, connection, projectId, page, open, button, capture, errors } = await studio(t, async (_, local) => {
     await fs.writeFile(path.join(local, 'report.DOCX'), Buffer.from([0x50, 0x4b, 3, 4, 0xff]));
     await fs.copyFile('assets/example/bike-share-demand/results/summary.png', path.join(local, 'plot.png'));
   });
@@ -237,7 +242,7 @@ test('Malformed Word files and image notes distinguish clipboard delivery from a
   await button('Double size').click();
   const image = page.locator('figure[data-fit=double] img');
   assert.equal((await image.boundingBox()).width, actual.width * 2);
-  // An unrelated active external Agent is not proof that it read the note.
+  // A completed read alone must leave the manual clipboard action available.
   await agent.call('kernel.read', { projectId });
   await button('Stick note').click();
   const { x, y } = await page.locator('figure[data-fit=double]').boundingBox();
@@ -247,6 +252,14 @@ test('Malformed Word files and image notes distinguish clipboard delivery from a
   await page.mouse.up();
   const composer = page.locator('.rho-postit.composer');
   await composer.locator('textarea').fill('Explain the labels');
+  await composer.getByRole('button', { name: 'Stick & copy', exact: true }).waitFor();
+  assert.equal(await button('Copy for Codex').count(), 0);
+  await capture('offline-copy');
+  // Establish live presence while the note is still a draft. Copying to the
+  // clipboard still requires the person to paste and send it.
+  await connectMcp(t, connection, 'codex-mcp-client');
+  await composer.getByRole('button', { name: 'Copy for Codex', exact: true }).waitFor();
+  assert.equal(await composer.locator('textarea').inputValue(), 'Explain the labels');
   await composer.getByRole('button', { name: 'Copy for Codex', exact: true }).click();
   const status = page.locator('.rho-postit-status');
   await status.filter({ hasText: 'Copied. Paste into Codex and send.' }).waitFor();

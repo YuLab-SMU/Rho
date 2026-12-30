@@ -32,3 +32,9 @@ This exercise covered a local source build and observed MCP operations. Work per
 ## Startup and upgrade checks
 
 The [previous CI run](https://github.com/YuLab-SMU/Rho/actions/runs/52820099013) failed the startup check on three platforms and a grant upgrade check on Linux. We reproduced both failures locally. Computing a table difference now loads the CSV parser on demand. The upgrade fixture again uses the historical 111-method set, excluding the later `data.diff` operation. The production checks for complete legacy defaults and custom grants are unchanged.
+
+## Handoff during editing
+
+On [2212bb48](https://github.com/YuLab-SMU/Rho/actions/runs/52827314864), Windows and the documentation site passed. After a dependency download retry, Linux exposed a test that expected a named clipboard target after a single notebook read. We reproduced the timeout in Chrome. The composer correctly offered **Stick & copy** with no connected client. The updated test opens a real MCP connection while the draft remains on screen. **Copy for Codex** then appears with the original text intact. We checked the paste reminder, denied clipboard access and verified that neither action sent a message.
+
+In a separate Chinese browser run, the external Codex CLI reported the same build ID as the source service. It observed three installed views and returned to the same finished cell and one reply. Restarting the isolated service also preserved the original English run's workspace, two participants, finished cell and reply.
