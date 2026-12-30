@@ -677,7 +677,7 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     const activeTask = activeTaskByPrincipal.get(grant.principal) ?? null;
     const hasKernelWork = Boolean(options.activeKernelPrincipals?.has(grant.principal));
     const linkedMcpSession = mcpSessionByPrincipal.get(grant.principal) ?? null;
-    const sessionRunning = linkedMcpSession?.state === 'running';
+    const sessionRunning = !recentRejected && linkedMcpSession?.state === 'running';
     const hasExplicitDisconnect = connections.length > 0
       && activeConnections === 0
       && connections.every(c => c.status === 'disconnected');
@@ -711,10 +711,12 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
         }
       : null;
 
-    const taskSummary = activeClaim?.summary
-      ?? activeTask
-      ?? (linkedMcpSession?.title && !linkedMcpSession.title.endsWith('workspace session') ? linkedMcpSession.title : null)
-      ?? null;
+    const taskSummary = recentError
+      ? null
+      : (activeClaim?.summary
+        ?? activeTask
+        ?? (linkedMcpSession?.title && !linkedMcpSession.title.endsWith('workspace session') ? linkedMcpSession.title : null)
+        ?? null);
 
     let detail = '';
     if (taskSummary) {

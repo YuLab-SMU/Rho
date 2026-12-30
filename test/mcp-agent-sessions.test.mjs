@@ -131,4 +131,32 @@ test('listMcpAgentSessions & readMcpAgentSession surface connected external Agen
     existingSessions: [{ id: 'x-' + 'a'.repeat(64), producer: 'antigravity', sessionId: 'native-ag-1' }],
   });
   assert.equal(alongside.length, 1, 'same-brand native session must not suppress a separate MCP principal');
+
+  // Passive read-only buffer polling (e.g. repeated document.read) must not spawn an empty
+  // conversation card, and a rejected latest call must not falsely mark a session `running`.
+  const passiveOnly = listMcpAgentSessions({
+    projectId: 'proj-1',
+    principals: [{ id: 'agent:reader', kind: 'agent', label: 'reader', projectId: 'proj-1', methods: ['document.read'] }],
+    activityEntries: [
+      { cursor: 1, principal: 'agent:reader', method: 'document.read', at: '2026-12-26T20:40:00Z', outcome: 'returned', documentId: 'doc-1' },
+    ],
+    kernelCells: [],
+    existingSessions: [],
+  });
+  assert.equal(passiveOnly.length, 0, 'passive document.read probe does not project an empty session');
+
+  const nowMs = Date.parse('2026-12-26T20:40:05Z');
+  const afterRefusal = listMcpAgentSessions({
+    projectId: 'proj-1',
+    principals: [{ id: 'agent:editor', kind: 'agent', label: 'editor', projectId: 'proj-1', methods: ['document.open', 'document.read'] }],
+    activityEntries: [
+      { cursor: 1, principal: 'agent:editor', method: 'document.open', at: '2026-12-26T20:40:00Z', outcome: 'returned', documentId: 'doc-1' },
+      { cursor: 2, principal: 'agent:editor', method: 'document.read', at: '2026-12-26T20:40:04Z', outcome: 'rejected', errorKind: 'invalid' },
+    ],
+    kernelCells: [],
+    existingSessions: [],
+    nowMs,
+  });
+  assert.equal(afterRefusal.length, 1);
+  assert.notEqual(afterRefusal[0].state, 'running', 'a refused latest call must not keep session state running');
 });

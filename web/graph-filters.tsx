@@ -34,9 +34,12 @@ export function Choice({ waiting, client, projectId }: { waiting: NonNullable<Gr
 // The Overview's glance at the same record: the timeline without its controls, and the way to
 // the Graph. It reads the conversations as the Graph does, and shows nothing until they are read.
 export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: { initialResource?: {id:string;version:string}|null; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; onOpen: () => void; onConversations: () => void }) {
-  const serverProj = useGraphProjection(client, snapshot, false);
+  const serverProj = useGraphProjection(client, snapshot, false, false);
   const useFallback = !serverProj.supported;
-  const fallbackSnapshot = useMemo(() => (useFallback ? snapshot : { ...snapshot, conversations: [] }), [useFallback, snapshot]);
+  const fallbackSnapshot = useMemo(
+    () => (useFallback ? snapshot : { ...snapshot, conversations: [], catalog: { ...snapshot.catalog, operations: [] } }),
+    [useFallback, snapshot],
+  );
   const { turns: messages, loading: fallbackLoading } = useTurns(client, fallbackSnapshot);
   const terminalTurns = useTerminalTurns(client, fallbackSnapshot, messages);
   const notebook = useNotebookTurns(client, fallbackSnapshot, terminalTurns);

@@ -51,6 +51,35 @@ const cut = (text: string, max: number) =>
 
 const GENERIC_CLIENTS = new Set(['rho-tool', 'rho tool', 'rho-mcp', 'mcp', 'cli', 'agent', 'rho']);
 const ACTIVE_TASK_STATE_RE = /^(?:in[-_\s]?progress|running|active|working|doing|current)$/i;
+const PASSIVE_READ_PROBES = new Set([
+  'document.read',
+  'document.history',
+  'resource.read',
+  'resource.list',
+  'project.entries',
+  'project.paths',
+  'project.runs',
+  'kernel.read',
+  'composition.read',
+  'annotation.list',
+  'task.map.read',
+  'skill.list',
+  'skill.read',
+  'skills.list',
+  'skills.read',
+  'console.list',
+  'console.output',
+  'console.terminal.read',
+  'console.terminal.screen',
+  'console.terminal.commands',
+  'context.read',
+  'action.observe',
+  'action.output',
+  'interaction.selection.read',
+  'workspace.observe',
+]);
+const isSessionStartingCall = (method: string) =>
+  !isTechnicalRhoMethod(method) && !PASSIVE_READ_PROBES.has(method);
 
 export function normalizeMcpProducer(principal: Pick<Principal, 'label' | 'client'>): string {
   const clientName = typeof principal.client === 'string'
@@ -337,6 +366,7 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
     const cells = input.kernelCells.filter(c => c.by === principal.id);
     const allCalls = input.activityEntries.filter(e => e.principal === principal.id);
     const workCalls = allCalls.filter(e => !isTechnicalRhoMethod(e.method));
+    const sessionCalls = workCalls.filter(e => isSessionStartingCall(e.method));
     const notes = parseNotesSessionBody(input.notesText, principal.id);
     const ownedWorkspaces = (input.compositions ?? []).filter(
       c => c.createdBy === principal.id || c.author === principal.id,
@@ -363,11 +393,12 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
 
     if (
       cells.length === 0
-      && workCalls.length === 0
+      && sessionCalls.length === 0
       && !notes
       && ownedWorkspaces.length === 0
       && !activeClaim
       && agentReplies.length === 0
+      && !activeTask
     ) {
       continue;
     }
@@ -385,8 +416,9 @@ export function listMcpAgentSessions(input: McpSessionProjectionInput): External
       ...(addedAt ? [addedAt] : []),
     ].filter(Boolean).sort();
     const lastAt = timestamps.at(-1) ?? nowIso;
-    const lastCallMs = allCalls.length ? Date.parse(allCalls.at(-1)!.at) : NaN;
-    const recentCall = Number.isFinite(lastCallMs) && nowMs - lastCallMs < EXTERNAL_AGENT_ACTIVE_MS;
+    const lastCall = allCalls.at(-1);
+    const lastCallMs = lastCall ? Date.parse(lastCall.at) : NaN;
+    const recentCall = lastCall?.outcome !== 'rejected' && Number.isFinite(lastCallMs) && nowMs - lastCallMs < EXTERNAL_AGENT_ACTIVE_MS;
 
     const cellRunning = cells.some(c => c.state === 'queued' || c.state === 'running');
     const hasCompletedConclusion = Boolean(

@@ -97,6 +97,7 @@ export function useGraphProjection(
   client: BrowserClient,
   snapshot: WorkspaceSnapshot,
   agentRunning: boolean,
+  poll = true,
 ): BrowserGraphProjectionState {
   const cursor = refreshKey(snapshot, ...graphEvents);
   const supported = snapshot.catalog.operations.some(
@@ -202,13 +203,13 @@ export function useGraphProjection(
   // while idle so external CLI `rho file write` conflicts and handoff receipts surface live
   // via cheap `knownRevision` -> `{ unchanged: true }` checks without reloading.
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !poll) return;
     const intervalMs = agentRunning ? 1200 : 4000;
     const timer = setInterval(() => {
       if (!document.hidden) requestRefreshRef.current?.();
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [supported, agentRunning]);
+  }, [supported, agentRunning, poll]);
 
   const current = data?.projectId === snapshot.project.id ? data.value : null;
 

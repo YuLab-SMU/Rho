@@ -144,6 +144,7 @@ test('a refusal with no target cannot borrow an older successful read of the sam
   ];
   const summary = buildConnectSummary({ now: baseNow, documents: [{ id: 'doc-1', path: 'README.md' }], activity,
     agents: [{ principal, methods: [method], label: 'reader', transport: 'mcp-stdio', activeConnections: 1, last: { method, at, outcome: 'rejected' } }],
+    externalSessions: [{ id: 'x-reader', producer: 'reader', sessionId: principal, title: 'reader · README.md', lastAt: at, observedAt: at, state: 'running', turns: 1, sourceCursor: 2, omittedTurns: 0, open: { where: 'MCP' } }],
   });
   const reader = summary.badgeAgents[0];
   assert.equal(reader.state, 'idle');
@@ -151,6 +152,7 @@ test('a refusal with no target cannot borrow an older successful read of the sam
   assert.equal(reader.recentError?.method, method);
   assert.equal(reader.recentError?.errorKind, 'invalid');
   assert.equal(reader.lastTarget, null);
+  assert.equal(reader.taskSummary, null);
   assert.equal(reader.detail, 'Refused · Read document');
   assert.deepEqual(reader.recentFiles.map(f => f.path), ['README.md']);
 });

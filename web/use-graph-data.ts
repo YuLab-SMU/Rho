@@ -26,7 +26,10 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
   const shell = useContext(ShellContext);
   const serverProj = useGraphProjection(client, snapshot, !!agentNow?.running);
   const useFallback = !serverProj.supported;
-  const fallbackSnapshot = useMemo(() => (useFallback ? snapshot : { ...snapshot, conversations: [] }), [useFallback, snapshot]);
+  const fallbackSnapshot = useMemo(
+    () => (useFallback ? snapshot : { ...snapshot, conversations: [], catalog: { ...snapshot.catalog, operations: [] } }),
+    [useFallback, snapshot],
+  );
   const { turns: messages, sessions, read, problem, loading: fallbackLoading, omitted } = useTurns(client, fallbackSnapshot, undefined, useFallback);
   // With what was typed in the project's terminals (fallback path for narrowed paired links without project.graph.read).
   const terminalTurns = useTerminalTurns(client, fallbackSnapshot, messages);
