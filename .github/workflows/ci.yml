@@ -7,7 +7,7 @@
 # components.json or this workflow changes. Full runs (automatic on version bumps or release pipeline changes on main,
 # workflow_dispatch with full=true, or workflow_call from release.yml) always pack one candidate
 # for all four platforms, require Test darwin-arm64 + a fresh registry Core install on its single
-# macos-15 VM (avoiding multi-VM macOS runner queue starvation), and skip redundant figure
+# macos-26 VM (avoiding multi-VM macOS runner queue starvation), and skip redundant figure
 # describers when the pinned immutable Rho-plugins commit already passed all 3 OS describers on
 # main (override with force_describers=true). A v* tag publishes that candidate without building
 # it again (release.yml).
@@ -206,7 +206,7 @@ jobs:
             fi
           fi
 
-          # Determine whether Test darwin-arm64 (macos-15) needs to run:
+          # Determine whether Test darwin-arm64 (macos-26) needs to run:
           # - Always required on release / full / pack runs (including package.json version bumps)
           # - Always runs when force_darwin=true, or fail-safes to true if push/PR file diff is unavailable
           # - On routine pushes/PRs, runs when any macOS/platform/lifecycle/pin/packaging file changed
@@ -434,12 +434,12 @@ jobs:
   # Single-VM macOS job: runs platform tests, Plugins terminal/Agent checks, foundation episode
   # (launchctl), and—when pack=true—reuses the already-installed R runtime to run the
   # candidate installation check in /tmp with an isolated empty npm cache. This cuts
-  # macos-15 VM demand from 3 -> 1 on routine Rho releases and avoids 15-minute runner queue timeouts.
+  # macos-26 VM demand from 3 -> 1 on routine Rho releases and avoids 15-minute runner queue timeouts.
   test-darwin:
     name: Test darwin-arm64
     needs: [scope, pack]
     if: ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.darwin == 'true' && (needs.pack.result == 'success' || needs.pack.result == 'skipped') }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - run: git config --global core.autocrlf false
