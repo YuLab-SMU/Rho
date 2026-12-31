@@ -656,7 +656,9 @@ export function buildWorkLayers(input: LayersInput, coordinationEvents?: readonl
     if (!Number.isFinite(node.start)) { const at = claims.filter(c => c.line === node.id).map(c => c.trace?.written?.at ?? 0).filter(Boolean); node.start = at.length ? Math.min(...at) : 0; node.end = at.length ? Math.max(...at) : 0; }
   }
   if (!Number.isFinite(root.start)) root.start = 0;
-  return { root: root.id, nodes, touches, artifacts, claims, changes, coordinationEvents: [...resolvedCoordination] };
+  const layers: WorkLayers = { root: root.id, nodes, touches, artifacts, claims, changes, coordinationEvents: [...resolvedCoordination] };
+  projectScopeByLayers.set(layers, project);
+  return layers;
 }
 
 // A node and everything above it, nearest first.
@@ -1041,7 +1043,54 @@ export function lineCoordination(layers: WorkLayers, lineId: string): LineCoordi
   return buildLineCoordIndex(layers).statsByLine.get(lineId) ?? emptyCoordStats();
 }
 
+const projectScopeByLayers = new WeakMap<WorkLayers, PathScope>();
 const SCRATCH_PATH_RE = /(?:^|\/)(?:\.rho\/scratch|scratch|tmp)\//i;
+const DETAIL_PATH_TOKEN_RE = /(?:^|[\s"'=(<>|;&])((?:[A-Za-z]:[\\/]|\/|\.\.?[\\/]|[A-Za-z0-9._-]+[\\/])[A-Za-z0-9._\\/-]+)/g;
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:\//;
+
+function projectRootAliases(root: string): string[] {
+  const norm = root.replace(/\\/g, '/').replace(/\/+$/, '');
+  const out = [norm + '/'];
+  if (norm.startsWith('/private/tmp/') || norm === '/private/tmp') out.push(norm.slice('/private'.length) + '/');
+  else if (norm.startsWith('/tmp/') || norm === '/tmp') out.push('/private' + norm + '/');
+  else if (norm.startsWith('/private/var/') || norm === '/private/var') out.push(norm.slice('/private'.length) + '/');
+  else if (norm.startsWith('/var/') || norm === '/var') out.push('/private' + norm + '/');
+  return out;
+}
+
+function relativizeScratchToken(rawPath: string, project?: PathScope): string | null {
+  const value = rawPath.trim().replace(/\\/g, '/');
+  if (!value || value.includes('://')) return null;
+  const isAbs = value.startsWith('/') || WINDOWS_DRIVE_RE.test(value);
+  let rel: string | null = null;
+  if (!isAbs) {
+    rel = value.replace(/^(?:\.\/)+/, '');
+  } else if (project?.root) {
+    for (const base of projectRootAliases(project.root)) {
+      if (!WINDOWS_DRIVE_RE.test(base)) {
+        if (value.startsWith(base)) { rel = value.slice(base.length); break; }
+      } else {
+        const win = /^\/[A-Za-z]\//.test(value) ? value[1] + ':' + value.slice(2) : value;
+        if (win.toLowerCase().startsWith(base.toLowerCase())) { rel = win.slice(base.length); break; }
+      }
+    }
+  }
+  if (!rel || rel.endsWith('/')) return null;
+  const parts = rel.split('/');
+  if (parts.some(part => part === '..' || part === '' || part === '.git')) return null;
+  return rel;
+}
+
+function extractScratchPaths(detail: string, project?: PathScope): string[] {
+  const found: string[] = [];
+  for (const match of detail.matchAll(DETAIL_PATH_TOKEN_RE)) {
+    const raw = (match[1] ?? '').replace(/[,;)'"`]+$/, '');
+    if (!raw) continue;
+    const rel = relativizeScratchToken(raw, project);
+    if (rel && SCRATCH_PATH_RE.test(rel)) found.push(rel);
+  }
+  return found;
+}
 
 export function lineExploration(layers: WorkLayers, lineId: string): LineExplorationStats {
   let cache = explorationCache.get(layers);
@@ -1049,6 +1098,7 @@ export function lineExploration(layers: WorkLayers, lineId: string): LineExplora
   const hit = cache.get(lineId);
   if (hit) return hit;
 
+  const project = projectScopeByLayers.get(layers);
   const steps = trajectory(layers, lineId);
   let readSteps = 0, editSteps = 0, runSteps = 0, failedSteps = 0, unretainedRuns = 0;
   const scratchSet = new Set<string>();
@@ -1065,8 +1115,7 @@ export function lineExploration(layers: WorkLayers, lineId: string): LineExplora
     }
     const detail = s.record?.detail ?? s.run?.command ?? '';
     if (detail) {
-      const m = detail.match(/(?:\.rho\/scratch|scratch|tmp)\/[A-Za-z0-9._/-]+/g);
-      if (m) for (const p of m) scratchSet.add(p.replace(/[,;)'"`]+$/, ''));
+      for (const p of extractScratchPaths(detail, project)) scratchSet.add(p);
     }
   }
   for (const t of layers.touches) {

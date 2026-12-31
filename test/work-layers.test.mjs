@@ -222,3 +222,47 @@ test('coordination receipts synthesize inter-line conflict/takeover flows and ex
   const cardC = scene.items.find(i => i.id === lineC.id);
   assert.ok(cardA.x < cardB.x && cardB.x < cardC.x, 'DAG ranks flow left-to-right along conflict -> takeover chain');
 });
+
+test('lineExploration relativizes absolute paths under /tmp or /scratch project roots and excludes out-of-project /tmp files', () => {
+  // 1. HPC container workspace rooted under /tmp (e.g. /dev/shm bound to /tmp)
+  const tmpRoot = '/tmp/codar-trial/workspace';
+  const turnsTmp = of('cTmp', [turn('t1', 'Analyze T18', 1, 10, [
+    tool('s1', 'Read', 2, '/tmp/codar-trial/workspace/submission/figures/B1.png'),
+    tool('s2', 'Bash', 3, 'python3 /tmp/codar-trial/workspace/.rho/scratch/sens.py --out=/tmp/codar-trial/workspace/submission/answer.json --cfg=/tmp/gateway-settings.json'),
+    tool('s3', 'Bash', 4, 'python3 /tmp/codar-trial/workspace/tmp/debug.py'),
+    tool('s4', 'Bash', 5, 'cat /tmp/outside-harness.log'),
+  ])], 'HPC tmp root');
+  const filesTmp = [
+    { path: 'submission/figures/B1.png', bytes: 1024, modifiedAt: at(2), category: 'figures' },
+    { path: 'submission/answer.json', bytes: 512, modifiedAt: at(3), category: 'results' },
+  ];
+  const gTmp = foldVersions(buildWorkGraph({ turns: turnsTmp, files: filesTmp, project: { root: tmpRoot }, kindOf, now: Date.parse(at(12)) }));
+  const lTmp = buildWorkLayers({ turns: turnsTmp, graph: gTmp, project: { root: tmpRoot }, now: Date.parse(at(12)) });
+  const lineTmp = lTmp.nodes.get(lTmp.root).children.map(id => lTmp.nodes.get(id))[0];
+  const expTmp = lineExploration(lTmp, lineTmp.id);
+  assert.deepEqual(expTmp.scratchPaths, ['.rho/scratch/sens.py', 'tmp/debug.py']);
+  assert.ok(!expTmp.scratchPaths.some(p => p.includes('B1.png') || p.includes('answer.json') || p.includes('gateway-settings') || p.includes('outside-harness')));
+
+  // 2. HPC Lustre workspace rooted under /scratch
+  const scratchRoot = '/scratch/lab/study';
+  const turnsScratch = of('cScr', [turn('t1', 'Analyze Omics', 1, 10, [
+    tool('s1', 'Write', 2, '/scratch/lab/study/answers/lineage_regulators.json'),
+    tool('s2', 'Bash', 3, 'python3 scratch/de.py'),
+  ])], 'HPC scratch root');
+  const filesScratch = [{ path: 'answers/lineage_regulators.json', bytes: 256, modifiedAt: at(2), category: 'results' }];
+  const gScr = foldVersions(buildWorkGraph({ turns: turnsScratch, files: filesScratch, project: { root: scratchRoot }, kindOf, now: Date.parse(at(12)) }));
+  const lScr = buildWorkLayers({ turns: turnsScratch, graph: gScr, project: { root: scratchRoot }, now: Date.parse(at(12)) });
+  const lineScr = lScr.nodes.get(lScr.root).children.map(id => lScr.nodes.get(id))[0];
+  assert.deepEqual(lineExploration(lScr, lineScr.id).scratchPaths, ['scratch/de.py']);
+
+  // 3. macOS /private/tmp <-> /tmp root alias
+  const macRoot = '/private/tmp/rho-mac-study';
+  const turnsMac = of('cMac', [turn('t1', 'Check mac alias', 1, 10, [
+    tool('s1', 'Read', 2, '/tmp/rho-mac-study/submission/report.md'),
+    tool('s2', 'Bash', 3, 'Rscript /tmp/rho-mac-study/.rho/scratch/alt.R'),
+  ])], 'macOS tmp alias');
+  const gMac = foldVersions(buildWorkGraph({ turns: turnsMac, files: [], project: { root: macRoot }, kindOf, now: Date.parse(at(12)) }));
+  const lMac = buildWorkLayers({ turns: turnsMac, graph: gMac, project: { root: macRoot }, now: Date.parse(at(12)) });
+  const lineMac = lMac.nodes.get(lMac.root).children.map(id => lMac.nodes.get(id))[0];
+  assert.deepEqual(lineExploration(lMac, lineMac.id).scratchPaths, ['.rho/scratch/alt.R']);
+});

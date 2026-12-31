@@ -129,6 +129,12 @@ const KEY_COL_EXACT_RE = /^(?:usubjid|subjid|subject_?id|patient_?id|sample_?id|
 const KEY_COL_SUFFIX_RE = /(?:_id|id)$/i;
 const TABULAR_EXT_RE = /\.(?:csv|tsv|tab)$/i;
 
+/**
+ * Boolean flags and zero-defect QA/audit counters where an all-zero numeric column indicates
+ * clean data rather than collapsed preprocessing (e.g. `is_sig`, `n_missing_cells`, `n_zero_denominator`).
+ */
+export const ZERO_EXPECTED_COLUMN_RE = /(?:^|_)(?:is|has|sig|significant|pass|passed|flag|flags|rejected|outlier|outliers|filtered|kept|alert|alerts|error|errors|warning|warnings|dropped|fail|failed|failure|failures|missing|zero|invalid|duplicate|duplicates|excluded|omitted|skipped|conflict|conflicts|mismatch|mismatches|malformed|null|na)(?:$|_)/i;
+
 export function isSupportedTabularPath(relPath: string): boolean {
   return TABULAR_EXT_RE.test(relPath);
 }

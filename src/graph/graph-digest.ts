@@ -7,9 +7,9 @@ import { formatPerspectiveDigestLines } from '../perspective.js';
 import type { DerivedSubsetWarning } from './graph-read-types.js';
 import { type WorkNode, lineExploration, lineFiles, talksOf } from '../work-layers.js';
 import { getNarrativeConflicts, type NarrativeConflictReport } from './narrative-check.js';
+import { ZERO_EXPECTED_COLUMN_RE } from './table-profile-core.js';
 
 const PRIORITY_METADATA_INPUT_RE = /\.(?:xlsx|xls)$|(?:^|[/_-])(?:clinical|metadata|meta|sample|patient|cohort|status|mapping|manifest|design|pheno|covariate)/i;
-const DIGEST_BINARY_FLAG_RE = /(?:^|_)(?:is_|has_|sig|significant|pass|passed|flag|rejected|outlier|filtered|kept|alert|error|warning|dropped)(?:$|_)/i;
 
 type Profile = import('./table-profile-core.js').TableProfile;
 
@@ -21,7 +21,7 @@ function degenerateColumns(tp: Profile) {
     if (flags.length >= 2) break;
     if (!st.exact || st.validCount + st.missingCount + st.nonFiniteCount !== tp.rowCount) continue;
     if (st.missingCount === tp.rowCount) flags.push({ column, kind: 'missing' });
-    else if (st.numericCount === tp.rowCount && st.zeroCount === tp.rowCount && !DIGEST_BINARY_FLAG_RE.test(column)) {
+    else if (st.numericCount === tp.rowCount && st.zeroCount === tp.rowCount && !ZERO_EXPECTED_COLUMN_RE.test(column)) {
       flags.push({ column, kind: 'zero' });
     }
   }

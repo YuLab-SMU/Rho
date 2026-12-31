@@ -48,6 +48,15 @@ under `work/verification/<commit>/`, with skipped and failed checks separate.
 - In the [restart exercise](records/AGENT-EVIDENCE-REVIEW.md#finding-an-editors-comment),
   all 130 final files across 24 project copies kept their hashes and modification
   times. No computation was running during those restarts.
+- On the YuLab Slurm cluster (`0.5.52` candidate inside Apptainer), a blinded
+  external Claude Code handoff completed 8/8 MCP calls with zero injected tool
+  hints while keeping the human review note open; deterministic OmicsBench DAG
+  trials scored 1.0000 on `bovine` (continuous and fresh-session-per-node) and
+  `melanoma` (2.5× faster and 60% fewer weighted tokens than native). Two
+  cluster-exposed graph defects—absolute paths under `/tmp` or `/scratch` roots
+  being sliced into `EXPLORATION` scratch alerts, and zero-defect QA counters
+  (`n_zero_*`, `n_missing_*`) triggering `all-0` preprocessing warnings—were
+  fixed and regression-tested before the 0.5.52 release.
 - The [source CI run for c95ee4ca](https://github.com/YuLab-SMU/Rho/actions/runs/52831499679)
   passed the documentation and Linux jobs. The [Windows job](https://github.com/YuLab-SMU/Rho/actions/runs/52831499679/job/163542191669)
   failed the effort setting test after a simulated HTTP 400 response.

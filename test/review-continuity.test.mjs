@@ -50,9 +50,19 @@ test('new and removed scratch controls invalidate a warm revision without admitt
   assert.deepEqual((await svc.projection(project)).review.scratch, []);
 });
 
-test('review flags distinguish exact columns, binary flags, partial scans and untouched inputs', () => {
+test('review flags distinguish exact columns, binary flags, zero-defect QA counters, partial scans and untouched inputs', () => {
   const zero = { exact: true, validCount: 2, missingCount: 0, nonFiniteCount: 0, numericCount: 2, zeroCount: 2 };
-  const stats = { score: zero, is_significant: zero, partial: { ...zero, exact: false }, sparse: { ...zero, validCount: 0, missingCount: 2, numericCount: 0, zeroCount: 0 } };
+  const stats = {
+    score: zero,
+    is_significant: zero,
+    n_zero_denominator_donor_conditions: zero,
+    n_missing_donor_cells_batch2: zero,
+    n_zero_difference: zero,
+    n_failed_donors: zero,
+    duplicate_count: zero,
+    partial: { ...zero, exact: false },
+    sparse: { ...zero, validCount: 0, missingCount: 2, numericCount: 0, zeroCount: 0 },
+  };
   const tableProfiles = new Map(['in', 'out', 'cut'].map(k => [k, { exact: k !== 'cut', rowCount: 2, columnStats: stats }]));
   const touches = [...tableProfiles.keys()].map(path => ({ path, makes: path !== 'in', at: 10 }));
   assert.deepEqual(reviewSignals({ layers: { touches }, tableProfiles, scratchFiles: [] }).columns, [

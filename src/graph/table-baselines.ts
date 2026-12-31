@@ -5,6 +5,7 @@ import type { ProjectPaths } from '@rho-workspace/plugin-files';
 import {
   isSupportedTabularPath,
   profileTabularFile,
+  ZERO_EXPECTED_COLUMN_RE,
   type TableProfile,
   type TableTransitionSummary,
 } from './table-profile-core.js';
@@ -42,7 +43,6 @@ export interface CitedTableFact {
 }
 
 const GROUP_LIKE_COL_RE = /(?:^|_)(?:group|subtype|cluster|class|arm|condition|treatment|status|category|label|stratum|cell_?type|annotation|stage|response)(?:$|_)/i;
-const BINARY_FLAG_COL_RE = /(?:^|_)(?:is_|has_|sig|significant|pass|passed|flag|rejected|outlier|filtered|kept|alert|error|warning|dropped)(?:$|_)/i;
 
 function normalizeRel(rel: string): string {
   return rel.replace(/\\/g, '/').replace(/^\.\//, '');
@@ -225,7 +225,7 @@ function inspectProfileAnomalies(profile: TableProfile, notedNs: readonly number
     if (st.nonFiniteCount > 0) {
       anomalies.push(`column "${col}": ${st.nonFiniteCount}/${total} non-finite values`);
     }
-    if (st.numericCount === total && st.zeroCount === total && !BINARY_FLAG_COL_RE.test(col)) {
+    if (st.numericCount === total && st.zeroCount === total && !ZERO_EXPECTED_COLUMN_RE.test(col)) {
       anomalies.push(`column "${col}": all ${total}/${total} numeric values are 0 (zero variance)`);
       continue;
     }
