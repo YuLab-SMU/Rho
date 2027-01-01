@@ -249,6 +249,14 @@ separately with the temporary Python environment. The browser and Kernel
 checks used separate disposable projects. A recorded outcome confirms
 only the operation measured.
 
+The [fourth source CI run](https://github.com/YuLab-SMU/Rho/actions/runs/53135020158)
+passed at `7adce2130c34996534a7f8d2943350c125e81b7e`. Linux, Windows
+and macOS passed their application and figure checks. Linux measured
+45 and 70 browser requests and a 14.9% increase in WAL bytes. A second
+local stress run with the final plugin selection drained 18 GiB across
+four connections. The six post-collection heap readings were between
+10.38 and 10.50 MiB. No outstanding request, write or timer remained.
+
 ### Not run in the fourth batch
 
 No production-provider job, live multi-hour Magpie router workflow, user

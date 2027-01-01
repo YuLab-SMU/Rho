@@ -57,6 +57,11 @@ Use the [check guide](DEVELOPMENT.md#checks) to select a check. The
 [verification runner](../scripts/ci/verification.mjs) writes per-commit results
 under `work/verification/<commit>/`, with skipped and failed checks separate.
 
+- The [0.5.53 candidate](records/LONG-TURNS.md#fourth-batch) includes the
+  long-turn and Notebook output changes. The [source CI run](https://github.com/YuLab-SMU/Rho/actions/runs/53135020158)
+  passed the three platform suites before the version bump. On Linux, the
+  short and long histories used 45 and 70 browser requests. SQLite wrote
+  423,424 and 486,304 WAL bytes. Package acceptance is tracked separately.
 - In the [restart exercise](records/AGENT-EVIDENCE-REVIEW.md#finding-an-editors-comment),
   all 130 final files across 24 project copies kept their hashes and modification
   times. No computation was running during those restarts.
