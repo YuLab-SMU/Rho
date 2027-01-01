@@ -33,6 +33,7 @@ export function useConversationDelivery(composer: ConversationDraft, {
 }: Delivery) {
   const { scope, draft, edit, queue, setQueue, restoreQueued, waiting, remember, refs, setRefs,
     replyQuote, setReplyQuote, setComposerExpanded, historyIdxRef } = composer;
+  const [keepAnswer, keepNext] = useState(false);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const active = useRef(scope);
@@ -46,9 +47,10 @@ export function useConversationDelivery(composer: ConversationDraft, {
     inFlight.current = true;
     setBusy(true);
     setProblem('');
+    keepNext(false);
     remember(next);
     try {
-      const request = { projectId, changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}) };
+      const request = { projectId, ...(next.keepAnswer ? { keepAnswer: true } : {}), changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}) };
       const reply = next.kind === 'start'
         ? await client.call('conversation.start', { ...request, ...(next.backend ? { backend: next.backend } : {}),
             ...(next.continue ? { continue: next.continue } : {}) })
@@ -81,7 +83,7 @@ export function useConversationDelivery(composer: ConversationDraft, {
     setComposerExpanded(false);
     historyIdxRef.current = null;
     onSent();
-    const message = { changeId: 'm-' + crypto.randomUUID(), text, uiContext: location };
+    const message = { keepAnswer, changeId: 'm-' + crypto.randomUUID(), text, uiContext: location };
     void deliver(openId && !sessionOpen
       ? { ...message, kind: 'send', conversationId: openId, queued }
       : { ...message, kind: 'start', ...session });
@@ -118,6 +120,7 @@ export function useConversationDelivery(composer: ConversationDraft, {
   const prevAnswering = useRef(false);
   useLayoutEffect(() => {
     active.current = scope;
+    keepNext(false);
     prevAnswering.current = false;
     setConfirmed(null);
   }, [scope]);
@@ -157,13 +160,13 @@ export function useConversationDelivery(composer: ConversationDraft, {
   function continueWork(turn: Turn) {
     if (!openId || busy || waiting || answering || !agentTurnLimit(turn)) return;
     onSent();
-    void deliver({ kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), continuationOf: turn.id, uiContext,
+    void deliver({ keepAnswer, kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), continuationOf: turn.id, uiContext,
       text: 'Continue the unfinished work from the original task. First inspect the retained results and the state of any work that may still be running. Do not repeat completed actions merely to recover context. Finish what remains and report any uncertainty.' });
   }
 
   const canSend = !busy && !waiting && !blocked && Boolean(draft.trim() || refs.length);
   const canQueue = Boolean(answering && openId && !sessionOpen && canSend);
-  return { busy, send, stop, sendNextQueued, canSend, canQueue, answering, continueWork,
+  return { keepAnswer, keepNext, busy, send, stop, sendNextQueued, canSend, canQueue, answering, continueWork,
     retry: () => { if (waiting) void deliver(waiting); } };
 }
 

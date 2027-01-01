@@ -37,7 +37,7 @@ export function describe(this: Pick<ConversationsPorts, 'describeFile' | 'descri
 }
 export async function describeFile(this: Pick<ConversationsPorts,
     'describing' | 'limits' | 'madeContext' | 'ports' | 'schedule' | 'serial'
-    | 'writing'>, live: Live, change: FileChange, final: boolean, policy: DescribePolicy) {
+    | 'writing' | 'load' | 'write'>, live: Live, change: FileChange, final: boolean, policy: DescribePolicy) {
   const { project, conversation: c, turn } = live, file = change.path, limits = this.describing;
   if (!describable(file) || file === projectNotesPath || file.startsWith('@') || privateEvidencePath(file)) return;
   if (!final && Date.now() - Date.parse(change.modifiedAt!) < limits.settleMs) return;
@@ -127,7 +127,26 @@ export async function describeFile(this: Pick<ConversationsPorts,
       described.state = 'failed'; described.reason = error instanceof Error ? error.message : 'The description could not be written.';
       turn.descriptionSpend = addSpend(turn.descriptionSpend, null);
     })
-    .finally(() => { this.writing.delete(key); this.schedule(project, c); });
+    .finally(async () => {
+      try {
+        if (turn.state === 'running') { this.schedule(project, c); return; }
+        // A delayed answer can outlive the driver and its mutable window.
+        // Patch the original observation only. Never overwrite later decisions.
+        await this.serial(project.id, async () => {
+          let current = await this.load(project, c.id, true);
+          if (!current.turns.some(t => t.id === turn.id)) current = await this.load(project, c.id);
+          const index = current.turns.findIndex(t => t.id === turn.id && t.requestDigest === turn.requestDigest);
+          const target = current.turns[index];
+          const match = target?.descriptions?.find(d => d.path === file && d.version === described.version);
+          if (!target || !match || (match !== described && match.state !== 'describing')) return;
+          if (match !== described) {
+            Object.assign(match, described);
+            target.descriptionSpend = turn.descriptionSpend;
+          }
+          await this.write(project, current, index);
+        });
+      } finally { this.writing.delete(key); }
+    }).catch(() => { /* Missing or unconfirmed descriptions remain unknown. */ });
 }
 // What made a figure, from this message's steps and the scripts its command ran.
 export function madeContext(live: Live, change: FileChange) {

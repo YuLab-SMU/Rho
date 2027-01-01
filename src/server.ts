@@ -52,6 +52,7 @@ import { presentationSchemas } from './presentation-contracts.js';
 import { isNativeTime } from './native-time.js';
 import { readOperation, type OperationRequest } from './operation-request.js';
 import { isRhoMethod } from './contract-runtime.js';
+import { legacyConversationOutput } from './conversation/wire.js';
 import { seedExampleProject, type ExampleSeed } from './example-project.js';
 import type { nativeActivityLimits, agentDeliveryLimits } from '@rho-workspace/plugin-agent';
 import { ownerContracts } from './contracts/owners.generated.js';
@@ -1137,6 +1138,10 @@ export class RhoService {
         } else value = await this.dispatch(request, principal, contractRef);
       } finally {
         if (isRestore) this.barrier.endRestore(projectId);
+      }
+      if (method.startsWith('conversation.') && req.headers['x-rho-turn-version'] !== '2' &&
+          body.fullAnswer === undefined && body.keepAnswer === undefined) {
+        value = legacyConversationOutput(method, value);
       }
       this.json(res, 200, { apiVersion, ok: true, value });
     } catch (e: any) {

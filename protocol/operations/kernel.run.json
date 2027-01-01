@@ -22,6 +22,9 @@
         "minLength": 1,
         "type": "string"
       },
+      "keepOutput": {
+        "type": "boolean"
+      },
       "language": {
         "enum": [
           "r",
@@ -69,7 +72,7 @@
     "additionalProperties": false,
     "properties": {
       "cell": {
-        "$ref": "shared.json#/definitions/cell_82260dbc"
+        "$ref": "shared.json#/definitions/cell_e81ea509"
       },
       "session": {
         "$ref": "shared.json#/definitions/sessionItem_93d8cad5"

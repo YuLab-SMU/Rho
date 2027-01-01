@@ -55,7 +55,8 @@ function recordedUse(mark: EventMark, cell: Cell | undefined, at: number | null)
   // A saved cell contains its final output. Do not reveal any of it while
   // the playhead is between the recorded start and finish.
   if (ended && cell.endedAt) {
-    use.output = [...cell.outputs.map(o => o.kind === 'plot' ? 'Plot ' + o.plot : o.text),
+    use.output = [...cell.outputs.map(o => o.kind === 'plot' ? 'Plot ' + o.plot :
+      (o.offset !== undefined && o.offset === cell.outputRange?.tailStart ? '[… omitted …]\n' : '') + (o.text ?? '')),
       ...(cell.problem ? [cell.problem] : [])].join('\n');
     use.cut = cell.cut;
   }

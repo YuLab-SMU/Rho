@@ -15,6 +15,9 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "fullAnswer": {
+        "type": "boolean"
+      },
       "limit": {
         "maximum": 200,
         "minimum": 1,
@@ -38,6 +41,9 @@
   "outputSchema": {
     "additionalProperties": true,
     "properties": {
+      "archivedAnswer": {
+        "type": "string"
+      },
       "config": {
         "$ref": "shared.json#/definitions/choicesEntry_5b52447b"
       },
@@ -53,7 +59,7 @@
       },
       "turns": {
         "items": {
-          "$ref": "shared.json#/definitions/turn_49399f77"
+          "$ref": "shared.json#/definitions/turn_9b33289a"
         },
         "type": "array"
       }
@@ -65,5 +71,5 @@
     ],
     "type": "object"
   },
-  "description": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing."
+  "description": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. With turnId and fullAnswer, read the verified separate copy requested with keepAnswer when a message exceeded its preview. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing."
 }

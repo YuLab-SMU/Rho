@@ -341,12 +341,53 @@ copy Claude credentials to Codex. The Westlake acceptance harness supplies an
 isolated native configuration with `tools.update_plan.enabled=true` and
 `features.apply_patch_freeform=true`. This enables real tools, not synthetic plans.
 Rho sets no step cap (`maxAgentTurns`, Claude's `maxTurns`) and no message wall time
-(`turnWallMs`) by default; a `--limits` file can set either under `conversations`. Output,
-line and record limits still apply, and the person can stop a message at any time. A new
+(`turnWallMs`) by default. A `--limits` file can set either under `conversations`.
+The person can stop a message at any time. A new
 Claude Code session opens in Auto unless the person chose a mode in Rho or their Claude
 settings name one; a model without Auto runs in Accept edits with the adapter's warning.
 Codex's adapter already opens in its own auto-review mode. ACP cancellation confirms the
 turn, not every native job.
+
+#### Long messages and stored replies
+
+For a persistent conversation, the service counts traffic separately during
+connection, history replay and the current prompt. To give one prompt an
+explicit ceiling, set `conversations.maxOutputBytes` to a positive byte count
+in `--limits`. Omission or `null` turns this ceiling off. It applies to
+stdout after the prompt begins. Stderr keeps a diagnostic tail of 4 KiB
+(`maxStderrBytes`). Short calls can supply their own limits.
+
+| Protected resource | Default under `conversations` | When exhausted |
+| --- | --- | --- |
+| One ACP record | `maxLineBytes` 4 MiB, `maxProjectionLineBytes` 64 MiB, `maxDrainBytes` 128 MiB | Project selected fields, then scan for the envelope only. A missing answer is marked. An unidentifiable response or unbounded record ends the connection. |
+| Unfinished record | `partialFrameIdleMs` 60 seconds | Close a stalled partial frame. A silent process between records can wait. |
+| In-flight requests and writes | `maxPendingRequests` 32, `maxPendingBytes` 8 MiB, `maxWriteMessages` 128, `maxWriteBytes` 8 MiB | Refuse additional work. Control messages have reserved room. |
+| Shared payloads and reply reservations | `maxTransportBytes` 96 MiB | Decline excess work or end a transport that cannot respond. This counts retained wire data. |
+| Saved steps and choices | `maxTurnBytes` 352 KiB split into activity 192 KiB, answer 128 KiB and permissions 32 KiB | Fold older activity. Mark missing text. Decline excess choices explicitly. |
+| Other observations | `maxObservationBytes` 512 KiB and `maxMetadataBytes` 384 KiB for turn metadata | Omit excess display fields, file changes or descriptions with partial status. |
+| Message admission | `maxTurns` 200 and `maxRecordBytes` 8 MiB | Resolve retries by identity first. Refuse new delivery if the message and its reservations cannot fit. Existing records remain readable. |
+
+The browser and Node clients send `X-Rho-Turn-Version: 2` for the extended
+turn shape. Raw HTTP clients can use the same header. Using `keepAnswer`
+or `fullAnswer` also requests the extended shape. Older clients keep the
+previous fields, including `cut` and `omitted`, and full refreshes. SSE
+clients independently opt into `conversationDelta=2`.
+
+Choose **Save the next long reply** before sending, or set `keepAnswer` to
+`true` on `conversation.start` or `conversation.send`. If a complete reply
+outgrows the preview, the service can save the original text in the same
+project transaction. `maxArchivedAnswerBytes` allows 2 MiB of encoded text.
+`maxProjectAnswerBytes` allows 16 MiB of records and `maxArchivedAnswers`
+allows 128 per project. A transport gap or a failed save leaves the marked
+preview. The message is never resent to recover missing text.
+
+When `answerArchive.state` is `saved`, the original browser scope can use
+`conversation.read` with the conversation ID, `turnId` and `fullAnswer` set
+to `true`. The service verifies the stored text before returning
+`archivedAnswer`. Moving a conversation to the trash preserves its replies.
+Deleting it releases the space. See [Long Agent turns](records/LONG-TURNS.md).
+
+#### Other ACP Agents
 
 Any other Agent that speaks ACP v1 runs through the generic driver, with no adapter of its
 own. `conversation.agents.add` adds one for new conversations in every project, given its
@@ -933,7 +974,8 @@ behind results in project scripts.
 | Processes | One session per language and notebook, `maxSessions` 8 per project | A cell joins its matching session. A new session above the limit is refused. |
 | Waiting cells | `maxQueued` 16 per session | Refuse the cell (`limit`, named). |
 | Code | `maxCodeBytes` 64 KiB | Refuse the cell (`invalid`). |
-| Kept output | `maxOutputBytes` 256 KiB per cell | Keep the first bytes, count the rest, mark the cell `cut`. |
+| Kept output | `maxOutputBytes` 256 KiB and `maxOutputSegments` 2,048 per cell | Keep the beginning and end. `cut` and `outputRange` mark missing bytes. |
+| Extended output | `kernel.run` with `keepOutput` set to `true`, `maxSavedOutputBytes` 1 MiB per cell, `maxProjectSavedOutputBytes` 8 MiB total | Reserve before running. If full, `outputRetention` is `capacity` and the ordinary window applies. A larger result can still be cut. |
 | Plots | `maxPlots` 8 per cell, `maxPlotBytes` 4 MiB each | Keep the first plots; a larger file is dropped with a note in the cell. |
 | Cell records | `maxCells` 500 | The oldest ended cell and its plots make room. |
 | Variables listed | `maxVariables` 200 | List the first, count the rest (`variablesOmitted`). |

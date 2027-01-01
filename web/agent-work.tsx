@@ -76,6 +76,7 @@ function FileChip({ path, note, onPath }: { path: string; note?: string; onPath:
 }
 export function Answer({ text, streaming, skipOpener = false, partial }: { text: string; streaming: boolean; skipOpener?: boolean; partial?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (partial && text.startsWith('[Partial reply]')) text = '[' + uiText('Partial reply') + ']' + text.slice(15);
   const long = text.length > 420 || text.split('\n').length > 6;
   const lead = !open && !streaming && !partial && skipOpener ? leadAnswerExcerpt(text) : { excerpt: text, skippedLead: false };
   const skippedSubstantialLead = lead.skippedLead && (text.trim().length - lead.excerpt.trim().length >= 20);

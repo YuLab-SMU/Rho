@@ -8,7 +8,7 @@ import { peekDocument } from '@rho-workspace/plugin-documents';
 import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
 import { start, owns, notHeld, send } from './conversation/send.js';
 import { configure, choices, offers, readSettings, recordEffortConstraint, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation/settings.js';
-import { resolveConversationLimits, structural } from './conversation/retention.js';
+import { jsonBytes, resolveConversationLimits, structural } from './conversation/retention.js';
 import { launch, changedElsewhere, driver, capture, observe, run } from './conversation/driver.js';
 import { describe, describeFile, madeContext } from './conversation/describe.js';
 import { generateCode } from './conversation/code.js';
@@ -628,8 +628,21 @@ export class Conversations {
         results,
         ...(preDecisionDrift.length ? { preDecisionDrift } : {}),
       };
-      turn.decisions = [...turn.decisions ?? [], entry];
-      await this.write(project, c, c.turns.indexOf(turn));
+      const prior = turn.decisions;
+      // A decision on an older answer cannot consume the reservation for
+      // another message which is still running.
+      const active = c.turns.at(-1)?.state === 'running';
+      const required = jsonBytes(c) + jsonBytes(entry) + 32 +
+        (active ? this.limits.maxObservationBytes + this.limits.maxTurnBytes + this.limits.maxMetadataBytes : 0);
+      requireThat(required <= this.limits.maxRecordBytes, 'limit', 'This conversation has no space left for another decision.',
+        { limit: 'maxRecordBytes', maximum: this.limits.maxRecordBytes, required });
+      turn.decisions = [...prior ?? [], entry];
+      try { await this.write(project, c, c.turns.indexOf(turn)); }
+      catch (error) {
+        if (prior) turn.decisions = prior;
+        else delete turn.decisions;
+        throw error;
+      }
       return this.reply(project, c, turn);
     });
     const [enriched] = await this.enrichTurnsDrift(project, [reply.turn], documents);

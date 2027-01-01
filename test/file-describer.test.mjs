@@ -248,3 +248,30 @@ test('Phase 0 gateway-aware preferred Claude mode and headless describe policy',
     await fs.rm(tmp, { recursive: true, force: true });
   }
 });
+
+test('a description returned after the next message updates only the original file and turn', async t => {
+  const root = await fs.mkdtemp(path.join(shortTemp, 'rho-description-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const data = png(3, 2);
+  await fs.writeFile(path.join(root, 'plot.png'),data);
+  const change = { path: 'plot.png', bytes: data.length, modifiedAt: new Date().toISOString() };
+  const turn = { id: 't1', text: 'Plot', model: 'seeing-model', requestDigest: 'same' };
+  const c = { id:'c', turns:[turn] }, live={project:{root,id:'p'},conversation:c,turn};
+  let finish, saved, current;
+  const pending = new Promise(resolve=>{finish=resolve;});
+  const ports = {
+    describing:describeLimits,writing:new Set(),schedule(){},serial:(_,action)=>action(),
+    load:async()=>current,write:async(_,c,i)=>{saved={index:i,turn:c.turns[i]};},
+    ports:{modelFacts:async()=>({images:true}),describe:()=>pending},
+  };
+  await describeFile.call(ports,live,change,true,'live');
+  current=structuredClone(c);
+  current.turns[0].decisions=[{changeId:'later'}];
+  current.turns.push({id:'t2',text:'keep'});
+  finish({text:'A figure.',cost:null});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(saved?.index,0);
+  assert.equal(saved.turn.descriptions[0].sentence.text,'A figure.');
+  assert.equal(saved.turn.decisions[0].changeId,'later');
+  assert.deepEqual(current.turns[1],{id:'t2',text:'keep'});
+});

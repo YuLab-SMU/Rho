@@ -26,6 +26,8 @@ export const conversationLimits = {
   maxMessageBytes: 16384,
   // One conversation record on disk; past it, new messages are refused.
   maxRecordBytes: 8388608,
+  // Original final text is stored separately only on request, never raw Agent frames.
+  maxArchivedAnswerBytes: 2 * 1024 * 1024, maxProjectAnswerBytes: 16 * 1024 * 1024, maxArchivedAnswers: 128,
   // Oversized projections omit display fields. Activity, the latest answer
   // and permissions reserve disjoint JSON budgets, including separators.
   maxObservationBytes: 524288,
@@ -79,6 +81,8 @@ export interface Turn {
   stop: { requestedAt: string; by: string; reason: StopReason } | null; exit: { code: number | null; signal: string | null } | null;
   saveFailed?: boolean; structureRevision?: number; nextStepSeq?: number;
   answerSeq?: number; answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate' | 'absent' | 'empty';
+  keepAnswer?: boolean;
+  answerArchive?: { state: 'saved' | 'capacity' | 'unavailable' | 'incomplete'; bytes?: number; sha256?: string };
   answerRange?: { headBytes: number; tailBytes: number; originalBytes?: number; reason: 'transport' | 'capacity' | 'both' };
   folded?: { first: number; last: number; count: number };
   activityFiles?: { path: string; seq: number }[];

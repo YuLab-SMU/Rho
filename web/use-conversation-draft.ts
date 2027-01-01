@@ -5,7 +5,7 @@ import type { Backend } from './agent-settings.js';
 import { loadStash, saveStash, type ContextRefItem, type ReplyQuote, type StashEntry } from './composer-refs.js';
 import type { QueuedMessage } from './conversation-tools.js';
 
-export type Pending = { kind: 'start' | 'send'; changeId: string; text: string; queued?: Omit<QueuedMessage, 'text'>; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
+export type Pending = { keepAnswer?: boolean; kind: 'start' | 'send'; changeId: string; text: string; queued?: Omit<QueuedMessage, 'text'>; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
 export const stored = (key: string) => { try { return sessionStorage.getItem(key); } catch { return null; } };
 export const store = (key: string, value: string | null) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); return true; } catch { return false; } };
 const loadQueue = (key: string): QueuedMessage[] => {

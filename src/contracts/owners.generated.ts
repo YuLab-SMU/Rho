@@ -1838,108 +1838,6 @@ const _s_81618e4814: unknown = {
   ],
   "type": "object"
 };
-const _s_c2fd44b777: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "bound": { "minimum": 0, "type": "integer" },
-    "describer": { "minLength": 1, "type": "string" },
-    "geoms": { "items": { "type": "string" }, "type": "array" },
-    "kind": { "type": "string" },
-    "layers": { "minimum": 0, "type": "integer" },
-    "marks": { "minimum": 0, "type": "integer" },
-    "title": { "type": "string" }
-  },
-  "required": ["describer", "layers", "marks", "bound", "geoms"],
-  "type": "object"
-};
-const _s_82260dbc55: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "by": { "minLength": 1, "type": "string" },
-    "bytes": { "minimum": 0, "type": "integer" },
-    "cellId": { "pattern": "^k-[a-f0-9]{16}$", "type": "string" },
-    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "code": { "type": "string" },
-    "cut": { "type": "boolean" },
-    "defined": { "items": { "minLength": 1, "type": "string" }, "type": "array" },
-    "endedAt": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
-    "files": _s_52021ffc36,
-    "interrupt": _s_713a3b93af,
-    "kept": { "minimum": 0, "type": "integer" },
-    "language": { "enum": ["r", "python"] },
-    "notebook": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$", "type": "string" },
-    "number": { "minimum": 1, "type": "integer" },
-    "observedFiles": _s_52021ffc36,
-    "outputs": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "figure": _s_c2fd44b777,
-          "figureProblem": { "type": "string" },
-          "height": { "type": "integer" },
-          "kind": { "enum": ["stdout", "stderr", "warning", "error", "plot"] },
-          "plot": { "minimum": 1, "type": "integer" },
-          "text": { "type": "string" },
-          "width": { "type": "integer" }
-        },
-        "required": ["kind"],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "placeId": { "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$", "type": "string" },
-    "problem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-    "program": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-    "purpose": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-    "queuedAt": { "minLength": 1, "type": "string" },
-    "removed": { "items": { "minLength": 1, "type": "string" }, "type": "array" },
-    "replaces": { "pattern": "^k-[a-f0-9]{16}$", "type": "string" },
-    "saved": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": { "minimum": 0, "type": "integer" },
-          "figure": _s_c2fd44b777,
-          "figureProblem": { "type": "string" },
-          "number": { "minimum": 1, "type": "integer" },
-          "page": { "minimum": 1, "type": "integer" },
-          "pages": { "minimum": 1, "type": "integer" },
-          "path": { "minLength": 1, "type": "string" },
-          "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
-        },
-        "required": ["number", "path", "bytes", "sha256"],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "sessionId": { "pattern": "^s-[a-f0-9]{16}$", "type": "string" },
-    "startedAt": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
-    "state": { "enum": ["queued", "running", "done", "error", "interrupted", "not-run", "unknown"] },
-    "used": { "items": { "minLength": 1, "type": "string" }, "type": "array" },
-    "version": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
-  },
-  "required": [
-    "cellId",
-    "changeId",
-    "by",
-    "sessionId",
-    "language",
-    "code",
-    "purpose",
-    "queuedAt",
-    "startedAt",
-    "endedAt",
-    "state",
-    "number",
-    "outputs",
-    "bytes",
-    "kept",
-    "cut",
-    "interrupt",
-    "problem"
-  ],
-  "type": "object"
-};
 const _s_82c3e96b38: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -2177,6 +2075,20 @@ const _s_c24cddfb2c: unknown = {
   "required": ["id", "projectId", "principal", "externalSessionId", "adapter", "status", "at"],
   "type": "object"
 };
+const _s_c2fd44b777: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "bound": { "minimum": 0, "type": "integer" },
+    "describer": { "minLength": 1, "type": "string" },
+    "geoms": { "items": { "type": "string" }, "type": "array" },
+    "kind": { "type": "string" },
+    "layers": { "minimum": 0, "type": "integer" },
+    "marks": { "minimum": 0, "type": "integer" },
+    "title": { "type": "string" }
+  },
+  "required": ["describer", "layers", "marks", "bound", "geoms"],
+  "type": "object"
+};
 const _s_d3e1a15b47: unknown = [
   "operationId",
   "principal",
@@ -2325,6 +2237,106 @@ const _s_e584b1ea36: unknown = {
     "relatedDocumentId": { "anyOf": [{ "pattern": "^[a-f0-9]{64}$", "type": "string" }, { "type": "null" }] }
   },
   "required": ["fetchReceipt", "contextVersion", "feedback", "relatedDocumentId", "next", "complete"],
+  "type": "object"
+};
+const _s_e81ea5091d: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "by": { "minLength": 1, "type": "string" },
+    "bytes": { "minimum": 0, "type": "integer" },
+    "cellId": { "pattern": "^k-[a-f0-9]{16}$", "type": "string" },
+    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "code": { "type": "string" },
+    "cut": { "type": "boolean" },
+    "defined": { "items": { "minLength": 1, "type": "string" }, "type": "array" },
+    "endedAt": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
+    "files": _s_52021ffc36,
+    "interrupt": _s_713a3b93af,
+    "kept": { "minimum": 0, "type": "integer" },
+    "language": { "enum": ["r", "python"] },
+    "notebook": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$", "type": "string" },
+    "number": { "minimum": 1, "type": "integer" },
+    "observedFiles": _s_52021ffc36,
+    "outputRange": {
+      "additionalProperties": false,
+      "properties": {
+        "headBytes": { "minimum": 0, "type": "integer" },
+        "tailBytes": { "minimum": 0, "type": "integer" },
+        "tailStart": { "minimum": 0, "type": "integer" }
+      },
+      "required": ["headBytes", "tailStart", "tailBytes"],
+      "type": "object"
+    },
+    "outputRetention": { "enum": ["extended", "capacity"] },
+    "outputs": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "figure": _s_c2fd44b777,
+          "figureProblem": { "type": "string" },
+          "height": { "type": "integer" },
+          "kind": { "enum": ["stdout", "stderr", "warning", "error", "plot"] },
+          "offset": { "minimum": 0, "type": "integer" },
+          "plot": { "minimum": 1, "type": "integer" },
+          "text": { "type": "string" },
+          "width": { "type": "integer" }
+        },
+        "required": ["kind"],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "placeId": { "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$", "type": "string" },
+    "problem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "program": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "purpose": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+    "queuedAt": { "minLength": 1, "type": "string" },
+    "removed": { "items": { "minLength": 1, "type": "string" }, "type": "array" },
+    "replaces": { "pattern": "^k-[a-f0-9]{16}$", "type": "string" },
+    "saved": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": { "minimum": 0, "type": "integer" },
+          "figure": _s_c2fd44b777,
+          "figureProblem": { "type": "string" },
+          "number": { "minimum": 1, "type": "integer" },
+          "page": { "minimum": 1, "type": "integer" },
+          "pages": { "minimum": 1, "type": "integer" },
+          "path": { "minLength": 1, "type": "string" },
+          "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
+        },
+        "required": ["number", "path", "bytes", "sha256"],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "sessionId": { "pattern": "^s-[a-f0-9]{16}$", "type": "string" },
+    "startedAt": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
+    "state": { "enum": ["queued", "running", "done", "error", "interrupted", "not-run", "unknown"] },
+    "used": { "items": { "minLength": 1, "type": "string" }, "type": "array" },
+    "version": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+  },
+  "required": [
+    "cellId",
+    "changeId",
+    "by",
+    "sessionId",
+    "language",
+    "code",
+    "purpose",
+    "queuedAt",
+    "startedAt",
+    "endedAt",
+    "state",
+    "number",
+    "outputs",
+    "bytes",
+    "kept",
+    "cut",
+    "interrupt",
+    "problem"
+  ],
   "type": "object"
 };
 const _s_f3b4692a5c: unknown = {
@@ -4712,7 +4724,7 @@ export const ownerContracts: OwnerContractSnapshot = {
           },
           "outputSchema": {
             "additionalProperties": false,
-            "properties": { "cell": _s_82260dbc55 },
+            "properties": { "cell": _s_e81ea5091d },
             "required": ["cell"],
             "type": "object"
           },
@@ -4890,7 +4902,7 @@ export const ownerContracts: OwnerContractSnapshot = {
           "outputSchema": {
             "additionalProperties": false,
             "properties": {
-              "cells": { "items": _s_82260dbc55, "type": "array" },
+              "cells": { "items": _s_e81ea5091d, "type": "array" },
               "checkpoints": { "items": _s_68c937f347, "type": "array" },
               "omitted": { "minimum": 0, "type": "integer" },
               "sessions": { "items": _s_93d8cad51d, "type": "array" }
@@ -4909,6 +4921,7 @@ export const ownerContracts: OwnerContractSnapshot = {
               "code": { "maxLength": 65536, "minLength": 1, "type": "string" },
               "expectedPlaceAt": { "maxLength": 64, "minLength": 1, "type": "string" },
               "interpreter": { "maxLength": 1024, "minLength": 1, "type": "string" },
+              "keepOutput": { "type": "boolean" },
               "language": { "enum": ["r", "python"] },
               "notebook": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$", "type": "string" },
               "place": { "pattern": "^[a-z][a-z0-9-]{0,31}$", "type": "string" },
@@ -4922,7 +4935,7 @@ export const ownerContracts: OwnerContractSnapshot = {
           },
           "outputSchema": {
             "additionalProperties": false,
-            "properties": { "cell": _s_82260dbc55, "session": _s_93d8cad51d },
+            "properties": { "cell": _s_e81ea5091d, "session": _s_93d8cad51d },
             "required": ["cell", "session"],
             "type": "object"
           },
@@ -5508,9 +5521,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.34",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
-      "entrySha256": "1183f8aa234d6a5059288aa16e520f04d4190fe072a069dcb8dc571268314045",
+      "entrySha256": "eb9631351cc5c77497e31d5bdca5e2b7fd6fb7119cebeef21fe9007d8acca8e9",
       "exports": {
-        "operationContracts": "54ac4c2ecb15c5175e9602a353be239c03989378914b852fa39080f0e5eb0ab2"
+        "operationContracts": "d29729bad6dd5ffcba36c9052956803699621f2672ce01af0d46d8fda1a329b4"
       }
     },
     "figures": {

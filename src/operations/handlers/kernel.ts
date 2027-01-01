@@ -131,6 +131,7 @@ export async function kernelRun(this: ServicePorts, { method, principal, b, p, c
   return await host.run({
     language: b.language,
     code: b.code,
+    keepOutput: b.keepOutput,
     purpose: b.purpose,
     notebook: b.notebook,
     replaces: b.replaces,

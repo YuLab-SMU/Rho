@@ -1,3 +1,4 @@
+import { printedParts } from '../src/cell-output.js';
 import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -21,7 +22,7 @@ function Excerpt({ text, output = false }: { text: string; output?: boolean }) {
 }
 
 export function CellPreview({ cell }: { cell: StudioCell }) {
-  const text = cell.outputs.filter(o => o.kind === 'stdout').map(o => o.text).join('').trim();
+  const text = printedParts(cell, true).join('\n').trim();
   const error = cell.outputs.find(o => o.kind === 'error')?.text ?? cell.problem;
   return <>
     <span className="flow-material-meta"><strong>{cell.purpose || uiText("Notebook")}</strong><span>{cell.state}</span></span>

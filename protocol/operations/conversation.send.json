@@ -23,6 +23,9 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "keepAnswer": {
+        "type": "boolean"
+      },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -45,7 +48,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/decideOutput_a6497f88"
+    "$ref": "shared.json#/definitions/decideOutput_6f7284b6"
   },
   "description": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message."
 }

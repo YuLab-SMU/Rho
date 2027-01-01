@@ -152,7 +152,7 @@ export class BrowserClient {
     // Native browser fetch must not receive this client as its receiver.
     const fetcher = this.fetcher;
     const response = await fetcher(new URL('/api/v2/' + method, this.connection.url), {
-      method: 'POST', credentials: 'omit', headers: { ...(this.connection.token ? { authorization: 'Bearer ' + this.connection.token } : {}), 'content-type': 'application/json' },
+      method: 'POST', credentials: 'omit', headers: { ...(this.connection.token ? { authorization: 'Bearer ' + this.connection.token } : {}), 'content-type': 'application/json', 'x-rho-turn-version': '2' },
       body: JSON.stringify(input), signal: signal ?? AbortSignal.timeout(30000),
     });
     const result = await response.json();

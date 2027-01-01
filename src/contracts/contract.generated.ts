@@ -3215,6 +3215,11 @@ export interface RhoSharedTurn {
     path: string;
     seq: number;
   }[];
+  answerArchive?: {
+    bytes?: number;
+    sha256?: string;
+    state: 'saved' | 'capacity' | 'unavailable' | 'incomplete';
+  };
   answerRange?: {
     headBytes: number;
     originalBytes?: number;
@@ -3330,6 +3335,7 @@ export interface RhoSharedTurn {
     last: number;
   };
   id: string;
+  keepAnswer?: boolean;
   losses?: {
     answer?: number;
     observation?: number;
@@ -3909,11 +3915,18 @@ export interface RhoSharedCell {
   notebook?: string;
   number: number;
   observedFiles?: RhoSharedFiles;
+  outputRange?: {
+    headBytes: number;
+    tailBytes: number;
+    tailStart: number;
+  };
+  outputRetention?: 'extended' | 'capacity';
   outputs: {
     figure?: RhoSharedFigure2;
     figureProblem?: string;
     height?: number;
     kind: 'stdout' | 'stderr' | 'warning' | 'error' | 'plot';
+    offset?: number;
     plot?: number;
     text?: string;
     width?: number;
@@ -5801,6 +5814,7 @@ export interface ConversationReadInput {
   afterVersion?: number;
   before?: number;
   conversationId: string;
+  fullAnswer?: boolean;
   limit?: number;
   projectId: string;
   turnId?: string;
@@ -5810,6 +5824,7 @@ export interface ConversationReadInput {
  * via the `definition` "ConversationReadOutput".
  */
 export interface ConversationReadOutput {
+  archivedAnswer?: string;
   config?: RhoSharedChoicesEntry;
   conversation: RhoSharedConversation;
   first: number;
@@ -5828,6 +5843,7 @@ export interface ConversationSendInput {
   contexts?: string[];
   continuationOf?: string;
   conversationId: string;
+  keepAnswer?: boolean;
   projectId: string;
   text: string;
   uiContext?: RhoSharedUiContext;
@@ -5872,6 +5888,7 @@ export interface ConversationStartInput {
     mode?: 'native' | 'context-fork';
     session: string;
   };
+  keepAnswer?: boolean;
   projectId: string;
   text: string;
   uiContext?: RhoSharedUiContext;
@@ -7027,6 +7044,7 @@ export interface KernelRunInput {
   code: string;
   expectedPlaceAt?: string;
   interpreter?: string;
+  keepOutput?: boolean;
   language: 'r' | 'python';
   notebook?: string;
   place?: string;

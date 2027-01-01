@@ -146,3 +146,112 @@ Each probe used a fresh, read-free test prompt with no tools or real keys.
 
 No production provider, live router job, installed application or desktop
 package was tested. The consent and oversized output checks used fixtures.
+
+## Fourth batch
+
+The [second CI run](https://github.com/YuLab-SMU/Rho/actions/runs/53128346880)
+and [third CI run](https://github.com/YuLab-SMU/Rho/actions/runs/53129935509)
+passed on Linux, macOS and Windows. The fourth batch kept the admission
+policy of 200 messages and 8 MiB per conversation.
+
+### Result references and cell output
+
+Five initial component checks failed. A private result store with 64
+references or less than one reservation free now reports its owner's
+releasable references before dispatch. A separate fault after execution
+kept the observed reply without claiming a saved reference. Reading or
+releasing an existing reference consumed no extra slot. Other connections
+could not read it. The tests preserved the original invocation count.
+
+In [Chrome with a local Python cell](../../scripts/ci/long-output.mjs),
+Python 3.14.4 printed 300,012 bytes. The first 131,072 bytes and the last
+131,072 bytes survived. The second range started at byte 168,940. The
+Chinese Notebook showed a 37,868 byte gap and the actual final line
+`DONE!`. With `keepOutput` enabled on a separate request, all 300,012
+bytes survived restart. The quota test covered a full project reserve.
+
+### Earlier requests and saved answers
+
+Before the change, the [cold history check](../../test/acp-conversations.test.mjs)
+read the whole history. The new test selects the second turn directly,
+adds the 200th after restarting and retries the original start and second
+message. No retry or 201st request reached the peer. The older row remained
+unchanged. A stale index rebuilt in memory during a read. A separate test
+filled the record close to 8 MiB. The original identity still resolved
+after refusal of a new message.
+
+An opt-in answer initially failed to survive the preview limit. The saved
+copy now commits with the turn. A full reserve, a write fault and deletion
+each left an accurate retrieval state. After restarting the service, the
+[browser check](../../scripts/ci/long-turn.mjs) observed a failed offline
+read, reopened the saved answer online and compared the clipboard with
+every original character. The preview kept its gap throughout.
+
+### Review and corrections
+
+Two tests needed the selected Core executable. An offline build of Core
+`f80083ab3ca15bab2c0f874f6fe51f49ccecd6f6` had SHA-256
+`8b33cf72c9ca74834a5057302b96bc24c03612879816cedb50fc00f7d1c15b15`.
+The isolated tests used `RHO_CORE_BINARY` and their own project state.
+Two other failures exposed older records with missing per-turn request
+identities and a legacy import with 230 turns. Read and recovery now allow
+a bounded index rebuild up to 4,096 rows. Ambiguous retries cannot start
+new work.
+
+Additional checks covered escaped file metadata, rollback of a rejected
+decision and an asynchronous file description arriving in a later turn.
+A forced checkpoint reproduced a race in a provider error. The first
+terminal read now includes the corrected effort setting and recovery
+message together. No provider request was repeated.
+
+An unversioned HTTP read initially exposed the answer receipt to older
+clients. The full-response compatibility check now compares the original
+cut flag and retained text with the negotiated reply. The current browser
+opts into turn details separately from the incremental stream.
+
+### Selected source and build
+
+The component implementation was `a1458f2c0aea7b6be883d9ba7972ed6ad26a2a56`.
+The first published tree omitted four Chinese labels present in the local
+build. A direct lookup against that tree returned English. A follow-up
+commit added the labels and assertions before the application selection.
+Rho used sibling workspace links at Plugins
+`b6c9206d262a95ea6e421c619edd18e6167df3f3`.
+The final browser asset digest was
+`e48cfc99b63a098e0c2fa0474059ab5058cbdfcff48c0281483da434dec7d2f5`.
+
+On macOS 221 component tests passed, 10 Windows tests were inapplicable
+and two Python tests needed plotting dependencies. Both passed separately
+in a disposable Python 3.13.11 environment after adding pandas to
+Matplotlib and NumPy. Without pandas the first inspection failed. All
+13 focused component checks passed after the label correction.
+
+A concurrent contract compilation briefly rewrote `dist/interactions.js`
+during an application run. Two test files failed to import the module.
+The final run kept compilation and application tests separate. All 19
+contract checks and the package preflight passed. The initial compressed
+browser bundle was 249.1 KiB against 250 KiB.
+
+### Write cost and recovery
+
+The first traffic run measured 43 HTTP requests for each history. SQLite
+wrote 483,160 and 609,968 WAL bytes. The 26.2% increase failed the existing
+25% guard. The original design put every request identity in the changing
+header. The current row now shares the header with a checksum. Earlier
+positions occupy a separate record in the same transaction, updated on
+append, earlier edits or index repair. The 200-turn check verifies that
+streaming leaves this record's version unchanged. The next measurement
+was 433,904 and 486,304 bytes, a 12.1% increase. The two browser request
+counts were 44 and 41 against an unchanged limit of 100 each.
+
+The application suite passed 220 tests. The remaining plot case passed
+separately with the temporary Python environment. The browser and Kernel
+checks used separate disposable projects. A recorded outcome confirms
+only the operation measured.
+
+### Not run in the fourth batch
+
+No production-provider job, live multi-hour Magpie router workflow, user
+Host restart, signed distribution or installed desktop upgrade was run.
+The local pressure measurements use scripted inputs. Automated browser
+checks establish the tested flows without measuring user comprehension.

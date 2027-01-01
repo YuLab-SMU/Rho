@@ -1,3 +1,4 @@
+import { countTurns, firstPosition, prefixOf } from '../storage/conversation-prefix.js';
 import { checkpoint, markCommitted } from './retention.js';
 import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
@@ -18,20 +19,24 @@ function savedRecords(owner: Pick<ConversationsPorts, 'ports'>, project: Project
 export async function index(this: Pick<ConversationsPorts, 'ports'>, project: Project) {
   return savedRecords(this, project).index();
 }
-export async function load(this: Pick<ConversationsPorts, 'drivers' | 'live' | 'ports'>, project: Project, id: string): Promise<Conversation> {
+export async function load(this: Pick<ConversationsPorts, 'drivers' | 'live' | 'ports'>, project: Project, id: string, hot = false): Promise<Conversation> {
   requireThat(identity.test(id), 'not_found', 'No conversation has that identity in this project.');
-  for (const live of this.live.values()) if (live.project.id === project.id && live.conversation.id === id) return live.conversation;
+  const records = savedRecords(this, project);
+  for (const live of this.live.values()) if (live.project.id === project.id && live.conversation.id === id)
+    return hot || !firstPosition(live.conversation) ? live.conversation : records.window(live.conversation, false);
   const retained = this.drivers.get(project.id + '/' + id);
-  if (retained) return retained.conversation;
-  const saved = savedRecords(this, project).load(id);
+  if (retained) return records.window(retained.conversation, hot);
+  const saved = records.load(id, hot);
   requireThat(saved && saved.id === id, 'not_found', 'No conversation has that identity in this project.');
   return saved;
 }
 export function summary(c: Conversation): Summary {
   const last = c.turns.at(-1), usage = c.observation?.usage;
   const costs = c.turns.map(t => t.result?.costUsd).filter((v): v is number => typeof v === 'number');
-  return { conversationId: c.id, changeId: c.changeId, requestDigest: c.requestDigest, title: c.title, client: c.client, principal: c.principal, createdAt: c.createdAt, updatedAt: c.updatedAt, version: c.version, turns: c.turns.length, state: last?.state ?? 'idle', lastAt: last?.endedAt ?? last?.sentAt ?? c.createdAt,
-    listed: 2, turnLimit: !!last && agentTurnLimit(last), waitingPermission: last?.state === 'running' && !!last.permissions?.some(p => p.state === 'pending'), backend: c.backend ?? 'claude-cli', agentTitle: agentTitleOf(c.observation?.info?.title), adapter: c.adapter ?? null, model: [...c.turns].reverse().find(t => t.model)?.model ?? null, config: c.config ?? {},
+  const earlier = prefixOf(c);
+  if (earlier?.costUsd != null) costs.unshift(earlier.costUsd);
+  return { conversationId: c.id, changeId: c.changeId, requestDigest: c.requestDigest, title: c.title, client: c.client, principal: c.principal, createdAt: c.createdAt, updatedAt: c.updatedAt, version: c.version, turns: countTurns(c), state: last?.state ?? 'idle', lastAt: last?.endedAt ?? last?.sentAt ?? c.createdAt,
+    listed: 2, turnLimit: !!last && agentTurnLimit(last), waitingPermission: last?.state === 'running' && !!last.permissions?.some(p => p.state === 'pending'), backend: c.backend ?? 'claude-cli', agentTitle: agentTitleOf(c.observation?.info?.title), adapter: c.adapter ?? null, model: [...c.turns].reverse().find(t => t.model)?.model ?? earlier?.model ?? null, config: c.config ?? {},
     usage: usage ? { used: usage.used, size: usage.size, cost: usage.cost ?? null } : null, costUsd: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
     sessionId: c.acpSessionId ?? c.nativeSessionId ?? null, trashedAt: c.trashedAt ?? null,
     origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}), ...(c.origin.mode === 'context-fork' ? { mode: 'context-fork' as const } : {}) } : null };
@@ -39,7 +44,7 @@ export function summary(c: Conversation): Summary {
 export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' | 'ports' | 'recent' | 'summary' | 'live' | 'unsaved'>, project: Project, c: Conversation, indexChanged = c.turns.length - 1, textOnly = false) {
   this.barrier.assertWritable(project.id);
   const records = savedRecords(this, project);
-  const current = c.turns.at(-1);
+  const current = indexChanged === c.turns.length - 1 ? c.turns.at(-1) : undefined;
   if (current?.state === 'running' && current.nextStepSeq !== undefined) checkpoint(current);
   const revision = current?.structureRevision ?? 0;
   const previous = { version: c.version, updatedAt: c.updatedAt };
@@ -49,12 +54,12 @@ export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' 
   const key = project.id + '/' + c.id;
   const changes = this.recent.get(key) ?? [];
   if (changes.at(-1)?.version !== c.version - 1) changes.length = 0;
-  changes.push({ version: c.version, index: indexChanged });
+  changes.push({ version: c.version, index: firstPosition(c) + indexChanged });
   this.recent.delete(key);
   this.recent.set(key, changes.slice(-128));
   if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
   try {
-    await records.write(c, indexChanged, this.summary(c), textOnly && !this.unsaved.has(key));
+    await records.write(c, indexChanged, this.summary(c), textOnly && !this.unsaved.has(key), true, this.limits);
     if (current) markCommitted(current, revision);
     if (this.unsaved.get(key) === current) this.unsaved.delete(key);
   }
@@ -102,7 +107,7 @@ export async function reconcileAfterProcessLoss(this: Pick<ConversationsPorts, '
       for (const s of idx.conversations) {
         const isLive = [...this.live.values()].some(l => l.project.id === project.id && l.conversation.id === s.conversationId);
         if (isLive) continue;
-        const conv = records.load(s.conversationId);
+        const conv = records.recovery(s.conversationId, s.state === 'running' || !!s.waitingPermission);
         if (!conv || !Array.isArray(conv.turns)) continue;
         let convChanged = false;
         const nextTurns = conv.turns.map(t => {
@@ -145,7 +150,7 @@ export async function livingOrphans(this: Pick<ConversationsPorts, 'answering' |
   for (const s of idx.conversations) {
     if (activeIds.has(s.conversationId)) continue;
     if (s.state !== 'running' && s.state !== 'unknown') continue;
-    const conv = records.load(s.conversationId);
+    const conv = records.load(s.conversationId, true);
     const last = conv?.turns?.at(-1);
     if (last && (last.state === 'running' || last.state === 'unknown') && typeof last.pid === 'number' && isSameProcessAlive(last.pid, last.startedAt)) {
       found.push({ conversationId: s.conversationId, turnId: last.id, pid: last.pid, startedAt: last.startedAt });
@@ -166,8 +171,19 @@ export function view(this: Pick<ConversationsPorts, 'live' | 'writing' | 'unsave
   // Read-only snapshots contain copies. Commands still require the exact
   // driver object through liveTurn before they can affect a running turn.
   const active = this.live.has(project.id + '/' + c.id + '/' + turn.id);
-  if (turn.state !== 'running' || active) return !active && turn.evidence?.records.some(r => r.state === 'pending') ? { ...turn, evidence: { ...turn.evidence, records: turn.evidence.records.map(r => r.state === 'pending' ? { ...r, state: 'interrupted' as const, reason: 'Rho stopped before the capture was confirmed.' } : r) } } : turn;
-  return { ...turn, permissions: turn.permissions?.map(p => p.state === 'pending' ? { ...p, state: 'cancelled' as const } : p), evidence: turn.evidence ? { ...turn.evidence, records: turn.evidence.records.map(r => r.state === 'pending' ? { ...r, state: 'interrupted' as const, reason: 'Rho stopped before this capture was confirmed.' } : r) } : undefined, state: 'unknown' as const, problem: turn.problem ?? 'Rho stopped before this message was answered. Steps after the last one shown are not known, and the message was not sent again.' };
+  if (active) return turn;
+  const interrupted = turn.state === 'running';
+  if (turn.permissions?.some(p => p.state === 'pending' || (interrupted && p.state === 'selected'))) {
+    turn = { ...turn, permissions: turn.permissions.map(p => p.state === 'pending'
+      ? { ...p, state: 'cancelled' as const }
+      : interrupted && p.state === 'selected' ? { ...p, delivery: 'unknown' as const } : p) };
+  }
+  if (turn.evidence?.records.some(r => r.state === 'pending')) {
+    turn = { ...turn, evidence: { ...turn.evidence, records: turn.evidence.records.map(r =>
+      r.state === 'pending' ? { ...r, state: 'interrupted' as const, reason: 'Rho stopped before the capture was confirmed.' } : r) } };
+  }
+  if (!interrupted) return turn;
+  return { ...turn, state: 'unknown' as const, problem: turn.problem ?? 'Rho stopped before this message was answered. Steps after the last one shown are not known, and the message was not sent again.' };
 }
 export function reply(this: Pick<ConversationsPorts, 'listed' | 'summary' | 'view'>, project: Project, c: Conversation, turn: Turn) { return { conversation: this.listed(project, this.summary(c)), turn: this.view(project, c, turn) }; }
 export function listed(this: Pick<ConversationsPorts, 'live'>, project: Project, s: Summary) {
@@ -187,7 +203,7 @@ export async function relist(this: Pick<ConversationsPorts, 'index' | 'load' | '
   const index = await this.index(project);
   if (!index.conversations.some(s => s.listed !== 2)) return index;
   const conversations = await Promise.all(index.conversations.map(async s => s.listed === 2 ? s
-    : await this.load(project, s.conversationId).then(c => this.summary(c), () => ({ ...s, listed: 2 as const }))));
+    : await this.load(project, s.conversationId, true).then(c => this.summary(c), () => ({ ...s, listed: 2 as const }))));
   const next = { ...index, conversations };
   await savedRecords(this, project).replaceIndex(next);
   return next;
@@ -195,7 +211,7 @@ export async function relist(this: Pick<ConversationsPorts, 'index' | 'load' | '
 export async function reviewEvidence(this: Pick<ConversationsPorts, 'list' | 'load' | 'ports' | 'view'>, project: Project, annotationId: string) {
   const list = await this.list(project), turns: any[] = [], selected: any[] = []; let omitted = Math.max(0,list.length - 6);
   for (const summary of list.slice(0,6)) {
-    const c = await this.load(project,summary.conversationId); omitted += Math.max(0,c.turns.length - 8);
+    const c = await this.load(project,summary.conversationId,true); omitted += Math.max(0,countTurns(c) - 8);
     for (const turn of c.turns.slice(-8)) for (const contextId of turn.contexts ?? []) {
       const context = await this.ports.context?.(project,contextId) as any;
       if (context?.annotations?.some((a:any)=>a.annotationId === annotationId)) { turns.push({ conversationId:c.id,turnId:turn.id,contexts:turn.contexts,evidence:this.view(project,c,turn).evidence ?? null }); selected.push({conversationId:c.id,conversationTitle:c.title,agent:c.backend,turn:this.view(project,c,turn)}); break; }
@@ -211,7 +227,7 @@ export async function trash(this: Pick<ConversationsPorts,
     'drivers' | 'index' | 'limits' | 'listed' | 'live'
     | 'load' | 'retire' | 'serial' | 'summary' | 'write'>, project: Project, by: string, input: { conversationId: string }) {
   const result = await this.serial(project.id, async () => {
-    const c = await this.load(project, input.conversationId);
+    const c = await this.load(project, input.conversationId, true);
     if (c.trashedAt) return { conversation: this.listed(project, this.summary(c)) };
     requireThat(![...this.live.values()].some(x => x.project.id === project.id && x.conversation.id === c.id), 'conflict', 'The Agent is answering in this conversation. Stop it before moving the conversation to the trash.');
     const index = await this.index(project);
@@ -228,7 +244,7 @@ export async function restore(this: Pick<ConversationsPorts,
     'index' | 'limits' | 'listed' | 'load' | 'serial'
     | 'summary' | 'write'>, project: Project, input: { conversationId: string }) {
   return this.serial(project.id, async () => {
-    const c = await this.load(project, input.conversationId);
+    const c = await this.load(project, input.conversationId, true);
     if (!c.trashedAt) return { conversation: this.listed(project, this.summary(c)) };
     const index = await this.index(project);
     requireThat(index.conversations.filter(s => !s.trashedAt).length < this.limits.maxConversations, 'limit', `This project keeps at most ${this.limits.maxConversations} conversations started in Rho. Move one to the trash first.`, { limit: 'maxConversations', maximum: this.limits.maxConversations });
@@ -242,7 +258,7 @@ export async function restore(this: Pick<ConversationsPorts,
 // remembered, so repeating it is refused rather than starting the conversation again.
 export async function deleteConversation(this: Pick<ConversationsPorts, 'drivers' | 'limits' | 'load' | 'ports' | 'serial'>, project: Project, by: string, input: { conversationId: string }) {
   return this.serial(project.id, async () => {
-    const c = await this.load(project, input.conversationId);
+    const c = await this.load(project, input.conversationId, true);
     requireThat(c.trashedAt, 'conflict', 'Move the conversation to the trash before deleting it.');
     requireThat(!this.drivers.has(project.id + '/' + c.id), 'conflict', 'Rho is still closing this conversation\'s Agent. Try again in a moment.');
     const records = savedRecords(this, project), index = records.index();
@@ -254,9 +270,10 @@ export async function deleteConversation(this: Pick<ConversationsPorts, 'drivers
 }
 export async function read(this: Pick<ConversationsPorts,
     'listed' | 'ports' | 'recent' | 'sessionObservation' | 'summary'
-    | 'view'>, project: Project, input: { conversationId: string; turnId?: string; afterVersion?: number; before?: number; limit?: number }) {
+    | 'view'>, project: Project, input: { conversationId: string; turnId?: string; fullAnswer?: boolean; afterVersion?: number; before?: number; limit?: number }) {
   const { conversationId: id, turnId, afterVersion: after, before, limit } = input;
   requireThat(identity.test(id), 'not_found', 'No conversation has that identity in this project.');
+  requireThat(!input.fullAnswer || turnId !== undefined, 'invalid', 'Choose one turn to read its saved answer.');
   if (turnId !== undefined) requireThat(before === undefined && after === undefined && limit === undefined, 'invalid', 'Choose one turn or a page.');
   const range = (version: number, count: number): [number, number] => {
     const end = Math.min(before ?? count, count);
@@ -269,14 +286,14 @@ export async function read(this: Pick<ConversationsPorts,
     }
     return [start, end];
   };
-  const { c, start, end, summary } = savedRecords(this, project).page(id, range, turnId);
-  const turns = summary ? c.turns : c.turns.slice(start, end);
+  const { c, start, end, summary, fallback, archivedAnswer } = savedRecords(this, project).page(id, range, turnId, input.fullAnswer);
+  const turns = c.turns;
   const observation = this.sessionObservation(project, c);
   const visible = turns.map(t => this.view(project, c, t));
-  const conversation = this.listed(project, summary ?? this.summary(c));
+  const conversation = this.listed(project, summary ?? this.summary(fallback!));
   const last = visible.at(-1);
   if (last?.saveFailed && end === conversation.turns) conversation.state = last.state;
-  return { conversation, observation,
+  return { conversation, observation, ...(archivedAnswer !== undefined ? { archivedAnswer } : {}),
     config: sanitizeConfigForEffortOptions(c.config, observation?.config?.options), first: start, turns: visible };
 }
 export function sessionObservation(this: Pick<ConversationsPorts, 'config' | 'drivers' | 'effortConstraints'>, project: Project, c: Conversation): SessionObservation | null {
@@ -305,7 +322,7 @@ export function sessionObservation(this: Pick<ConversationsPorts, 'config' | 'dr
 export async function work(this: Pick<ConversationsPorts, 'list' | 'listed' | 'load' | 'sessionObservation' | 'summary'>, project: Project, limit = 8) {
   const list = await this.list(project), sessions = [];
   for (const summary of list.slice(0, limit)) {
-    const c = await this.load(project, summary.conversationId);
+    const c = await this.load(project, summary.conversationId, true);
     sessions.push({ ...this.listed(project, this.summary(c)), backend: c.backend ?? 'claude-cli', sessionId: c.acpSessionId ?? c.nativeSessionId, observation: this.sessionObservation(project, c) });
   }
   return { sessions, omitted: Math.max(0, list.length - sessions.length) };

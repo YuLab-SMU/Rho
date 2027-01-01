@@ -252,8 +252,20 @@ test('Rho steps down disallowed default effort, learns HTTP 400 effort constrain
     //    Turn 2 hits the real WestlakeHPC 400 -> Rho learns it, narrows dropdown to low/medium/high,
     //    and auto-steps the live session + config back down to 'high'.
     await call('conversation.configure', { conversationId: convId, configId: 'effort', value: 'max' });
+    // Force the same checkpoint that can fire while the local policy is
+    // still being saved. The first terminal read must include the recovery.
+    const chat = service.conversations, learn = chat.recordEffortConstraint;
+    let duringLearning;
+    chat.recordEffortConstraint = async (...args) => {
+      const live = [...chat.live.values()].find(l => l.conversation.id === convId);
+      await chat.serial(project.id, () => chat.write(live.project, live.conversation));
+      duringLearning = (await call('conversation.read', { conversationId: convId })).turns.at(-1).state;
+      return learn(...args);
+    };
     await call('conversation.send', { conversationId: convId, changeId: 'eff-t2', text: 'trigger max 400' });
     const turn2 = await until(() => call('conversation.read', { conversationId: convId }), r => r.turns.length >= 2 && r.turns.at(-1).state !== 'running');
+    chat.recordEffortConstraint = learn;
+    assert.equal(duringLearning, 'running');
     assert.equal(turn2.turns[1].state, 'failed');
     assert.match(turn2.turns[1].problem, /^Rho hid unsupported effort values for westlakehpc\/deepseek-v4\.1-flash and switched effort to high\./);
     assert.equal(turn2.config.effort, 'high');

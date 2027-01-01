@@ -26,6 +26,11 @@ createInterface({input:process.stdin}).on('line',line=>{
   }
   if(m.method==='session/prompt'){
     active=m.id;
+    if(m.params.prompt[0].text.startsWith('Archive')){
+      text('SAVED_START\n');
+      for(let i=0;i<4;i++)text('本地保存的段落。'.repeat(200)+'\n');
+      text('SAVED_END'); return answer({stopReason:'end_turn'});
+    }
     text('Checking the project.','progress');
     if(m.params.prompt[0].text.startsWith('Wait'))return;
     for(let i=0;i<130;i++)update({sessionUpdate:'tool_call',toolCallId:'c'+i,title:'Read',kind:'read',status:'completed',rawInput:{file_path:'notes.txt'}});
@@ -38,7 +43,7 @@ const binary=path.join(root,'peer.mjs');
 await fs.writeFile(binary,peer);await fs.mkdir(path.join(root,'project'));await fs.writeFile(path.join(root,'project','notes.txt'),'Check file');
 const config={root,stateDir:path.join(root,'state'),coreBinary:path.join(root,'absent-core'),rscript:'absent',
   claudeAcp:{command:{file:process.execPath,args:[binary]},env:{HOME:root,USERPROFILE:root,RHO_CLAUDE_PREFERRED_MODE:''}},
-  conversations:{stopGraceMs:500,maxLineBytes:10000,maxProjectionLineBytes:12000,maxActivityBytes:4096}};
+  conversations:{stopGraceMs:500,maxLineBytes:10000,maxProjectionLineBytes:12000,maxActivityBytes:4096,maxAnswerBytes:4096}};
 const launch=()=>new RhoService(config).start();
 const {browser}=await launchCaptureBrowser();
 let service=await launch();
@@ -91,15 +96,34 @@ try {
   await page.locator('.composer-send.stop').click();
   await page.waitForFunction(()=>!document.querySelector('.composer-send.stop'));
   assert.equal((await read()).turns.at(-1).state,'stopped');
+  await page.locator('.conv-more-wrap > button').click();
+  await page.getByRole('menuitemcheckbox',{name:'Save the next long reply'}).click();
+  await page.locator('#conversation-input').fill('Archive the result');
+  await page.locator('.composer-send').click();
+  await panel.getByText('Read saved reply',{exact:true}).waitFor();
+  const saved=(await read()).turns.at(-1);
+  assert.equal(saved.answerArchive?.state,'saved');
+  assert.ok(saved.steps.at(-1).text.includes('omitted'));
   await page.close(); await service.close();
   service=await launch();
   const cn=await browser.newPage({locale:'zh-CN',viewport:{width:1180,height:820},reducedMotion:'reduce'});
+  await cn.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.testCopy=text;}}}));
   await open(cn);
   const zh=cn.locator('.conversation');
   await zh.getByText('Stored result · 已核对',{exact:false}).first().waitFor();
   await zh.getByText(/已折叠第/).first().waitFor();
   assert.ok((await zh.innerText()).includes(question));
-  await save(cn,'restart');await cn.close();
+  const toggle=zh.getByText('查看已保存的回答原文',{exact:true});
+  await toggle.scrollIntoViewIfNeeded();await save(cn,'restart');
+  await cn.context().setOffline(true);
+  await toggle.click();
+  await zh.getByText('无法核实已保存的原文，请重新展开以重试。',{exact:false}).last().waitFor();
+  await toggle.click(); await cn.context().setOffline(false);
+  await toggle.click();
+  await zh.getByRole('button',{name:'复制已保存的回答原文',exact:true}).click();
+  const full=await cn.evaluate(()=>window.testCopy);
+  assert.equal(full,'SAVED_START\n'+('本地保存的段落。'.repeat(200)+'\n').repeat(4)+'SAVED_END');
+  await toggle.scrollIntoViewIfNeeded();await save(cn,'archive');await cn.close();
   console.log(JSON.stringify({permissions:finished.permissions.length,folded:finished.folded,answer:finished.answerStatus,stopped:true,reopened:true}));
 } catch(error) {
   for(const context of browser.contexts()) for(const p of context.pages())await save(p,'failure').catch(()=>{});

@@ -1,3 +1,4 @@
+import { printedParts } from './cell-output.js';
 import type { RhoOutput } from './contracts/contract.generated.js';
 import type { ConversationStep, ConversationTurn } from './conversation-presentation.js';
 import { personPrincipal, terminalWorkLimits, type TerminalOwner } from './terminal-work.js';
@@ -35,7 +36,7 @@ const turnState = (cells: readonly Cell[]): ConversationTurn['state'] => {
   return 'completed';
 };
 const outputOf = (cell: Cell) => {
-  const text = [...cell.outputs.flatMap(o => o.text ? [o.text] : []), ...(cell.problem ? [cell.problem] : [])].join('\n');
+  const text = [...printedParts(cell), ...(cell.problem ? [cell.problem] : [])].join('\n');
   if (!text) return undefined;
   return { text, lines: text.split('\n').length, bytes: new TextEncoder().encode(text).byteLength, cut: cell.cut };
 };

@@ -344,7 +344,8 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
         )}
         {openId && items.length > 0 && <button type="button" className={'icon-button' + (findOpen ? ' is-active' : '')} aria-label={uiText("Find in conversation")} aria-pressed={findOpen} title={uiText("Find in conversation ({0})", platform !== 'other' ? '⌘F' : 'Ctrl+F')} onClick={() => setFindOpen(v => !v)}><Icon name="search" size={14} /></button>}
         {openId && <button type="button" className="icon-button" aria-label={uiText("New conversation")} title={uiText("New conversation")} onClick={() => { open(null); setTimeout(() => input.current?.focus()); }}><Icon name="plus" size={15} /></button>}
-        {(openId || onAll) && <ConversationMoreMenu
+        <ConversationMoreMenu
+          keepAnswer={delivery.keepAnswer} toggleKeep={() => delivery.keepNext(!delivery.keepAnswer)}
           openId={openId}
           hasTurns={items.length > 0}
           hasWork={hasAnyWork}
@@ -355,7 +356,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
           onExportMarkdown={exportConversationMd}
           onRename={openId ? () => { setRenameDraft(title); setRenaming(true); } : undefined}
           onAll={onAll}
-        />}
+        />
         {onClose && <button type="button" className="icon-button" aria-label={uiText("Close Agent")} title={uiText("Close")} onClick={onClose}><Icon name="close" size={15} /></button>}
       </span>
     </header>
@@ -376,7 +377,9 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
           const node = other
             ? <OutsideTurn key={'o-' + other.id} turn={other} where={where} isLatest={isLatest} turnIdx={idx} agentName={agentName} foldAll={workFoldAll} {...highlight} projectRoot={snapshot.project.root} onPath={onPath} onReviewPath={onReviewPath} askAgain={askAgain} onQuote={startQuote} />
             : read && turn
-              ? <TurnView key={turn.id} turn={turn} at={replayAt} isLatest={isLatest} turnIdx={idx} agentName={agentName} foldAll={workFoldAll} {...highlight} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} conversationId={openId} resolveConversationTitle={resolveConversationTitle} choosing={choosing} askAgain={askAgain} onQuote={startQuote} onPath={onPath} onReviewPath={onReviewPath} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
+              ? <TurnView key={projectId + '/' + openId + '/' + turn.id} fetchAnswer={() => client.call('conversation.read', {
+                  projectId, conversationId: openId!, turnId: turn.id, fullAnswer: true
+                }).then(page => page.archivedAnswer)} turn={turn} at={replayAt} isLatest={isLatest} turnIdx={idx} agentName={agentName} foldAll={workFoldAll} {...highlight} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} conversationId={openId} resolveConversationTitle={resolveConversationTitle} choosing={choosing} askAgain={askAgain} onQuote={startQuote} onPath={onPath} onReviewPath={onReviewPath} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
                 setChoosing(permissionId); setProblem('');
                 void client.call('conversation.permission', { projectId, conversationId: openId!, turnId, permissionId, optionId }).then(reply => {
                   setRead(current => current ? { ...current, conversation: reply.conversation, turns: current.turns.map(t => t.id === reply.turn.id ? reply.turn : t) } : current);

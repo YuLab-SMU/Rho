@@ -156,3 +156,26 @@ test('compaction never grows a nearly full ledger to mark a tiny field missing',
     }
   }
 });
+
+test('escaped paths cannot crowd out terminal facts or a pending permission at a checkpoint', async () => {
+  const { projectedTurn } = await import('../dist/conversation/retention.js');
+  const config = resolve({ maxMetadataBytes: 16384 }), t = turn();
+  const path = 'a' + '\u0001'.repeat(900);
+  Object.assign(t, { nextStepSeq: 0, text: 'keep the original', steps: [text('answer')],
+    permissions: [{ state: 'pending', id: 'p' }], result: { reason: 'end_turn', message: 'done' },
+    files: { changed: Array.from({length:20},(_,i)=>({path:path+i})), omitted: 3, partial: false },
+    descriptions: [{path, reason: path}], evidence: { records: [
+      { key:'first', path:'a', state:'captured', snapshots:[{resource:{id:'r',version:'1'}}] },
+      { key:path, path, state:'pending', snapshots:[] }
+    ], omitted: 2, bytes: 128, snapshots: 1 } });
+  const original=structuredClone(t);
+  const kept=projectedTurn(t,config);
+  assert.ok(jsonBytes(kept)<=config.maxMetadataBytes);
+  assert.equal(kept.files.changed.length+kept.files.omitted,23);
+  assert.equal(kept.files.partial,true);
+  assert.equal(kept.descriptionsPartial,true);
+  assert.equal(kept.evidence.records[0].key,'first');
+  assert.equal(kept.evidence.records.length+kept.evidence.omitted,4);
+  for (const k of ['text','steps','permissions','result']) assert.deepEqual(kept[k], t[k]);
+  assert.deepEqual(t,original);
+});

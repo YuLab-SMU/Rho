@@ -32,6 +32,7 @@ createInterface({input:process.stdin}).on('line',line=>{
  if(r.method==='session/cancel'){if(active)out({id:active,result:{stopReason:'cancelled'}});active=null;permission=null;return;}
  if(r.method==='session/prompt'){
   active=r.id;const text=p.prompt[0].text.split('\\n\\n<rho_')[0];update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'kept '+text},messageId:'answer'});
+  if(text==='archive')update({sessionUpdate:'agent_message_chunk',messageId:'answer',content:{type:'text',text:'一'.repeat(3000)+'REAL_END'}});
   if(text==='observe'){
     update({sessionUpdate:'tool_call',toolCallId:'notes',title:'Read',status:'completed',locations:[{path:process.cwd()+'/project-notes.md'}]});
     update({sessionUpdate:'plan',entries:[{content:'Initial plan',status:'in_progress',priority:'medium'}]});
@@ -402,4 +403,179 @@ test('a failed terminal write is visible without changing the confirmed result o
     assert.equal((await f.record(id)).turns[0].state,'running');
     assert.equal((await f.calls()).filter(e=>e.kind==='session/prompt').length,1);
   }finally{records.write=original;await f.service.close();await fs.rm(root,{recursive:true,force:true});}
+});
+
+test('a cold window appends at 200, preserves historic IDs and costs, and refuses 201 before delivery',async()=>{
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-rows-')); let f=await setup(root);
+  try {
+    const first={changeId:'oldest',text:'First goal'};
+    const id=(await f.call('conversation.start',first)).conversation.conversationId;
+    await f.wait(id,ended);
+    await f.call('conversation.send',{conversationId:id,changeId:'second',text:'Second'});
+    await f.wait(id,r=>r.turns.length===2&&ended(r));await f.service.close();f=await setup(root);
+    const rec=f.service.plugins.records.get(f.project.id).conversations;
+    const c=rec.load(id),s=rec.index().conversations.find(x=>x.conversationId===id);
+    c.turns[0].result={...c.turns[0].result,costUsd:0.5};c.turns[0].model='initial-model';
+    for(let i=3;i<200;i++)c.turns.push({...c.turns[1],id:'t'+i,changeId:'msg'+i,text:'old text '+i,model:null,result:null});
+    c.version++;await rec.write(c,0,{...s,version:c.version,turns:199,costUsd:0.5});
+    const owner=rec.records,read=owner.read,list=owner.list;
+    const original=read('turn',id+'/1'),readTurns=[];
+    let scans=0;
+    owner.list=(kind,...args)=>{if(kind==='turn')scans++;return list(kind,...args);};
+    owner.read=(kind,k)=>{if(kind==='turn')readTurns.push(k);return read(kind,k);};
+    const at=await f.call('conversation.read',{conversationId:id,turnId:'t2'});
+    assert.equal(at.first,1);assert.equal(at.turns[0].text,'Second');assert.equal(scans,0);
+    assert.ok(readTurns.length<=2);
+    const sent=await f.call('conversation.send',{conversationId:id,changeId:'last',text:'Last'});
+    const priorIndex=read('conversation-directory',id);
+    assert.ok(priorIndex);
+    assert.equal(priorIndex.body.length,199);
+    assert.equal(sent.turn.id,'t200');assert.equal(sent.conversation.costUsd,0.5);
+    assert.equal(sent.conversation.model,'initial-model');
+    assert.equal(scans,0);assert.ok(readTurns.length<24);
+    await f.wait(id,r=>r.conversation.turns===200&&ended(r));
+    const prompts=async()=>(await f.calls()).filter(v=>v.kind==='session/prompt').length;
+    const n=await prompts();
+    assert.equal((await f.call('conversation.start',first)).turn.id,'t1');
+    assert.equal((await f.call('conversation.send',{conversationId:id,changeId:'second',text:'Second'})).turn.id,'t2');
+    await assert.rejects(f.call('conversation.send',{conversationId:id,changeId:'second',text:'wrong'}),e=>e.error.kind==='conflict');
+    await assert.rejects(f.call('conversation.send',{conversationId:id,changeId:'overflow',text:'Never delivered'}),e=>e.error.kind==='limit');
+    assert.equal(await prompts(),n);assert.deepEqual(read('turn',id+'/1'),original);
+    assert.equal(read('turn',id+'/199').body.text,'Last');
+    // Simulate an older on-disk directory. Rebuilding during a read cannot write anything.
+    const head=read('conversation',id),before=head.body.directory;
+    assert.equal(before.last.id,'t200');
+    assert.equal(priorIndex.body[1].changeId,'second');
+    assert.equal(read('conversation-directory',id).version,priorIndex.version);
+    assert.ok(JSON.stringify(before).length<1024, 'stream checkpoints do not rewrite a directory proportional to history');
+    await owner.commit({changes:[{kind:'conversation',id,body:{...head.body,directory:{...before,version:-1}},expected:head.version}]});
+    const stale=read('conversation',id);
+    const old=await f.call('conversation.read',{conversationId:id,turnId:'t2'});
+    assert.equal(old.turns[0].id,'t2');assert.equal(scans,0);
+    assert.equal(read('conversation',id).version,stale.version);
+    // A prefix edited independently of the current header cannot redirect a retry.
+    const damaged=structuredClone(priorIndex.body);
+    damaged[1].changeId='misdirected';
+    await owner.commit({changes:[
+      {kind:'conversation',id,body:head.body,expected:stale.version},
+      {kind:'conversation-directory',id,parent:id,body:damaged,expected:priorIndex.version}
+    ]});
+    assert.equal(rec.lookup(id,'second').id,'t2');
+    assert.equal(rec.lookup(id,'misdirected'),undefined);
+    assert.equal(read('conversation-directory',id).body[1].changeId,'misdirected');
+    const bad={...c,turns:[c.turns.at(-1)],version:head.body.version+1};
+    await assert.rejects(rec.write(bad,0),{kind:'storage'});
+    assert.deepEqual(read('turn',id+'/1'),original);
+  } finally {await f.service.close();await fs.rm(root,{recursive:true,force:true});}
+});
+
+test('keeping a clipped answer is explicit, scoped to its turn, atomic with the receipt and quota bounded',async()=>{
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-archive-'));
+  const budget={maxAnswerBytes:1024,maxArchivedAnswerBytes:12500,maxProjectAnswerBytes:13000};
+  let f=await setup(root,budget);
+  try {
+    const request={text:'archive',changeId:'first',keepAnswer:true};
+    const id=(await f.call('conversation.start',request)).conversation.conversationId;
+    const first=(await f.wait(id,ended)).turns[0];
+    assert.equal(first.answerStatus,'partial');
+    assert.equal(first.answerArchive.state,'saved');
+    assert.ok(first.steps.at(-1).text.endsWith('REAL_END'));
+    const get=()=>f.call('conversation.read',{conversationId:id,turnId:'t1',fullAnswer:true});
+    assert.equal((await get()).archivedAnswer,'kept archive'+'一'.repeat(3000)+'REAL_END');
+    assert.equal((await f.call('conversation.read',{conversationId:id})).archivedAnswer,undefined);
+    const raw = await fetch(new URL('/api/v2/conversation.read', f.service.url), {
+      method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({projectId:f.project.id,conversationId:id,turnId:'t1'}),
+    });
+    const legacy=(await raw.json()).value.turns[0];
+    assert.equal(legacy.answerArchive,undefined);
+    assert.equal(legacy.answerStatus,undefined);
+    assert.equal(legacy.structureRevision,undefined);
+    assert.equal(legacy.steps.at(-1).seq,undefined);
+    assert.equal(legacy.steps.at(-1).cut,true);
+    assert.equal(legacy.steps.at(-1).text,first.steps.at(-1).text);
+    assert.equal((await f.call('conversation.read',{conversationId:id})).turns[0].answerArchive.state,'saved');
+    await f.service.close();f=await setup(root,budget);
+    assert.ok((await get()).archivedAnswer.endsWith('REAL_END'));
+    await f.call('conversation.send',{...request,conversationId:id,changeId:'second'});
+    const second=await f.wait(id,r=>ended(r)&&r.turns.length===2);
+    assert.equal(second.turns.at(-1).answerArchive.state,'capacity');
+    await assert.rejects(f.call('conversation.read',{conversationId:id,turnId:'t2',fullAnswer:true}),e=>e.error.kind==='not_found');
+    await f.call('conversation.send',{conversationId:id,changeId:'third',text:'archive'});
+    const third=await f.wait(id,r=>ended(r)&&r.turns.length===3);assert.equal(third.turns.at(-1).answerArchive,undefined);
+    assert.equal((await f.calls()).filter(v=>v.kind==='session/prompt').length,3);
+    await f.call('conversation.trash',{conversationId:id});
+    assert.ok((await get()).archivedAnswer.endsWith('REAL_END'));
+    await f.call('conversation.delete',{conversationId:id});
+    await assert.rejects(get(),e=>e.error.kind==='not_found');
+    assert.equal(f.service.plugins.records.get(f.project.id).conversations.records.list('conversation-answer',id).length,0);
+    assert.equal(f.service.plugins.records.get(f.project.id).conversations.records.read('conversation-directory',id),null);
+  } finally {await f.service.close();await fs.rm(root,{recursive:true,force:true});}
+});
+
+test('an archival write refusal saves the known preview without redispatch',async()=>{
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-save-')),f=await setup(root,{maxAnswerBytes:1024});
+  const records=f.service.plugins.records.get(f.project.id).conversations.records,commit=records.commit;
+  try {
+    let attempts=0;
+    records.commit=async batch=>{
+      if(batch.changes.some(r=>r.kind==='conversation-answer')){
+        attempts++;throw Object.assign(Error('injected local quota'),{kind:'limit'});
+      }
+      return commit(batch);
+    };
+    const id=(await f.call('conversation.start',{changeId:'known',text:'archive',keepAnswer:true})).conversation.conversationId;
+    const t=(await f.wait(id,ended)).turns[0];
+    assert.equal(t.state,'completed');assert.equal(t.answerArchive.state,'unavailable');
+    assert.equal(attempts,1);assert.ok(t.steps.at(-1).text.endsWith('REAL_END'));
+    assert.equal((await f.calls()).filter(v=>v.kind==='session/prompt').length,1);
+    assert.equal(records.read('conversation-answer-index','all'),null);
+  } finally {records.commit=commit;await f.service.close();await fs.rm(root,{recursive:true,force:true});}
+});
+
+test('capacity before dispatch counts a cold prefix close to 8 MiB and still answers the old identity',async()=>{
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-bytes-'));
+  let f=await setup(root);
+  try {
+    const original={changeId:'original',text:'first'};
+    const id=(await f.call('conversation.start',original)).conversation.conversationId;
+    await f.wait(id,ended);
+    await f.service.close(); f=await setup(root);
+    const rec=f.service.plugins.records.get(f.project.id).conversations;
+    const c=rec.load(id),s=rec.index().conversations[0];
+    for(let i=2;i<=41;i++)c.turns.push({...c.turns[0],id:'t'+i,changeId:'prior-'+i,
+      steps:[{kind:'text',at:'2027',text:'x'.repeat(195000)}]});
+    c.version++; await rec.write(c,0,{...s,turns:41,version:c.version});
+    const head=rec.records.read('conversation',id);
+    await assert.rejects(f.call('conversation.send',{conversationId:id,changeId:'too-big',text:'Never sent'}),
+      e=>e.error?.kind==='limit'&&e.error.details.limit==='maxRecordBytes');
+    assert.equal((await f.call('conversation.start',original)).turn.id,'t1');
+    assert.equal(rec.records.read('conversation',id).version,head.version);
+    assert.equal((await f.calls()).filter(v=>v.kind==='session/prompt').length,1);
+  } finally {await f.service.close();await fs.rm(root,{recursive:true,force:true});}
+});
+
+test('a rejected decision on an older turn can retry without rewriting the latest answer',async()=>{
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-decision-')),f=await setup(root);
+  const rec=f.service.plugins.records.get(f.project.id).conversations,commit=rec.records.commit;
+  try {
+    const id=(await f.call('conversation.start',{changeId:'a',text:'first'})).conversation.conversationId;
+    await f.wait(id,ended);
+    await f.call('conversation.send',{conversationId:id,changeId:'b',text:'second'});
+    await f.wait(id,r=>r.turns.length===2&&ended(r));
+    const req={conversationId:id,turnId:'t1',changeId:'review',decision:'accepted'};
+    const latest=rec.records.read('turn',id+'/1');
+    let failed=false;
+    rec.records.commit=async batch=>{
+      if(!failed&&batch.changes.some(r=>r.kind==='turn'&&r.id===id+'/0')){
+        failed=true;throw Object.assign(Error('injected decision write failure'),{kind:'storage'});
+      }
+      return commit(batch);
+    };
+    await assert.rejects(f.call('conversation.decide',req));assert.ok(failed);
+    assert.equal(rec.load(id).turns[0].decisions,undefined);
+    assert.equal((await f.call('conversation.decide',req)).turn.decisions.length,1);
+    assert.equal(rec.load(id).turns[0].decisions.length,1);
+    assert.deepEqual(rec.records.read('turn',id+'/1'),latest);
+  } finally {rec.records.commit=commit;await f.service.close();await fs.rm(root,{recursive:true,force:true});}
 });

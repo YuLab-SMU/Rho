@@ -1,3 +1,4 @@
+import { countTurns, firstPosition } from '../storage/conversation-prefix.js';
 import { admit } from './retention.js';
 import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
@@ -19,19 +20,22 @@ export async function start(this: Pick<ConversationsPorts,
     'capacity' | 'choices' | 'commandOf' | 'config' | 'index'
     | 'launch' | 'limits' | 'load' | 'message' | 'notHeld'
     | 'ports' | 'readSettings' | 'reply' | 'serial' | 'turn'
-    | 'write'>, project: Project, by: string, input: { changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; backend?: Backend; config?: Choices; continue?: ContinueSession }) {
+    | 'write'>, project: Project, by: string, input: { changeId: string; text: string; keepAnswer?: boolean; contexts?: string[]; uiContext?: UiLocation; backend?: Backend; config?: Choices; continue?: ContinueSession }) {
   requireThat(!input.backend || backendName(input.backend), 'invalid', 'Choose an Agent Rho starts.');
   if (input.config) this.choices(input.config);
   const from = input.continue;
   const isContextFork = from?.mode === 'context-fork';
-  const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.backend ? { backend: input.backend } : {}), ...(input.config ? { config: input.config } : {}),
+  const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.keepAnswer ? { keepAnswer: true } : {}), ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.backend ? { backend: input.backend } : {}), ...(input.config ? { config: input.config } : {}),
     ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(from ? { continue: { producer: from.producer, sessionId: from.sessionId, copy: from.copy, ...(from.mode ? { mode: from.mode } : {}) } } : {}) }));
   return this.serial(project.id, async () => {
     const index = await this.index(project), existing = index.conversations.find(x => x.changeId === input.changeId);
     requireThat(!index.deleted?.some(x => x.changeId === input.changeId), 'conflict', 'That request started a conversation that was later deleted. It is not started again.');
     if (existing) {
       requireThat(existing.requestDigest === requestDigest, 'conflict', 'That request identity already started a different conversation.');
-      const c = await this.load(project, existing.conversationId); return this.reply(project, c, c.turns[0]);
+      const c = await this.load(project, existing.conversationId, true);
+      const first = firstPosition(c) ? this.ports.records(project).lookup(c.id, input.changeId) : c.turns[0];
+      requireThat(first && first.requestDigest === requestDigest, 'storage', 'The original message is unavailable. Nothing was sent.');
+      return this.reply(project, c, first);
     }
     requireThat(index.conversations.filter(x => !x.trashedAt).length < this.limits.maxConversations, 'limit', `This project keeps at most ${this.limits.maxConversations} conversations started in Rho. Move one to the trash to start another.`, { limit: 'maxConversations', maximum: this.limits.maxConversations });
     if (from && !from.copy && !isContextFork) {
@@ -62,6 +66,7 @@ export async function start(this: Pick<ConversationsPorts,
     if (isContextFork && from?.contextSeed) turn.contextSeed = from.contextSeed;
     if (input.contexts?.length) turn.contexts = [...input.contexts];
     if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
+    if (input.keepAnswer) turn.keepAnswer = true;
     admit(c, turn, this.limits);
     c.turns.push(turn);
     // Recorded before the process starts, so a crash in between leaves an unknown message, never a resend.
@@ -109,14 +114,18 @@ export async function notHeld(this: Pick<ConversationsPorts, 'owns' | 'ports'>, 
 export async function send(this: Pick<ConversationsPorts,
     'capacity' | 'launch' | 'limits' | 'liveTurn' | 'load'
     | 'message' | 'notHeld' | 'ports' | 'reply' | 'serial'
-    | 'turn' | 'view' | 'write' | 'unsaved'>, project: Project, by: string, input: { conversationId: string; changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; continuationOf?: string }) {
-  const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(input.continuationOf ? { continuationOf: input.continuationOf } : {}) }));
+    | 'turn' | 'view' | 'write' | 'unsaved'>, project: Project, by: string, input: { conversationId: string; changeId: string; text: string; keepAnswer?: boolean; contexts?: string[]; uiContext?: UiLocation; continuationOf?: string }) {
+  const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.keepAnswer ? { keepAnswer: true } : {}), ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(input.continuationOf ? { continuationOf: input.continuationOf } : {}) }));
   return this.serial(project.id, async () => {
-    const c = await this.load(project, input.conversationId), existing = c.turns.find(t => t.changeId === input.changeId);
+    const c = await this.load(project, input.conversationId, true);
+    const existing = c.turns.find(t => t.changeId === input.changeId) ??
+      (firstPosition(c) ? this.ports.records(project).lookup(c.id, input.changeId) : undefined);
     if (existing) {
       requireThat(existing.requestDigest === requestDigest, 'conflict', 'That request identity already sent a different message.');
       return this.reply(project, c, existing);
     }
+    requireThat(c.turns.every(t => t.changeId !== undefined && t.requestDigest !== undefined), 'storage',
+      'Older messages lack request identities. Check the original conversation before continuing. Nothing was sent.');
     requireThat(!c.trashedAt, 'conflict', 'This conversation is in the trash. Restore it to continue.');
     const last = c.turns.at(-1);
     const failed = this.unsaved.get(project.id + '/' + c.id);
@@ -130,16 +139,17 @@ export async function send(this: Pick<ConversationsPorts,
       const alive = isSameProcessAlive(last.pid, last.startedAt);
       requireThat(!alive, 'conflict', `The Agent from before Rho restarted may still be answering (process ${last.pid}). End that process before sending another message.`, { pid: last.pid, turnId: last.id, reason: 'orphan_agent_alive' });
     }
-    requireThat(c.turns.length < this.limits.maxTurns, 'limit', `A conversation keeps at most ${this.limits.maxTurns} messages. Start a new conversation.`, { limit: 'maxTurns', maximum: this.limits.maxTurns });
+    requireThat(countTurns(c) < this.limits.maxTurns, 'limit', `A conversation keeps at most ${this.limits.maxTurns} messages. Start a new conversation.`, { limit: 'maxTurns', maximum: this.limits.maxTurns });
     // A session continued in a terminal or another app may be open there now.
     if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex')) await this.notHeld(project, c.client, c.acpSessionId, true, c.id);
     this.capacity();
     for (const old of c.turns) if (old.state === 'running') Object.assign(old, this.view(project, c, old));
     for (const id of input.contexts ?? []) await this.ports.context?.(project, id);
-    const turn = this.turn(input.changeId, requestDigest, by, text, c.turns.length + 1);
+    const turn = this.turn(input.changeId, requestDigest, by, text, countTurns(c) + 1);
     if (input.continuationOf) turn.continuationOf = input.continuationOf;
     if (input.contexts?.length) turn.contexts = [...input.contexts];
     if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
+    if (input.keepAnswer) turn.keepAnswer = true;
     admit(c, turn, this.limits);
     c.turns.push(turn);
     try { await this.write(project, c); } catch (error) { c.turns.pop(); throw error; }

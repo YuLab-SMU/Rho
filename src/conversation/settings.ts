@@ -34,7 +34,7 @@ export async function configure(this: Pick<ConversationsPorts,
     | 'sessionObservation' | 'summary' | 'write'>, project: Project, by: string, input: { conversationId: string; configId: string; value: string | boolean }) {
   this.choices({ [input.configId]: input.value });
   return this.serial(project.id, async () => {
-    const c = await this.load(project, input.conversationId), last = c.turns.at(-1);
+    const c = await this.load(project, input.conversationId, true), last = c.turns.at(-1);
     requireThat(c.backend === 'claude-acp' || c.backend === 'codex-acp' || generic(c.backend), 'unavailable', 'This conversation\'s Agent has no settings Rho can change.');
     requireThat(!c.trashedAt, 'conflict', 'This conversation is in the trash. Restore it to change its settings.');
     requireThat(!last || last.state !== 'running' || !this.liveTurn(project, c, last), 'conflict', 'The Agent is answering. Change its settings after this message.');

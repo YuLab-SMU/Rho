@@ -1,5 +1,5 @@
 import { uiLocale, uiText } from './i18n/messages.js';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { SelectedItems } from './studio-panel.js';
 import { answerStep, replyText, agentTurnLimit, activitySummary, conversationBlocks, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
@@ -315,10 +315,10 @@ function ActivityRun({ activities, running, summary }: { activities: Activity[];
   if (activities.length <= 3) return list;
   return <details className="activity-group"><summary>{summary}</summary>{list}</details>;
 }
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block, saved }: { block: Block; saved?: boolean }) {
   if (block.kind === 'text') return <div className="turn-text-block">
     <AgentMarkdown text={block.step.text ?? ''} streaming={block.streaming} />
-    {block.step.cut && <p className="turn-note">{uiText("Some text is missing from this message.")}</p>}
+    {block.step.cut && <p className="turn-note">{saved ? uiText("The preview omits the middle of this reply.") : uiText("Some text is missing from this message.")}</p>}
   </div>;
   if (block.kind === 'error') return <p className="turn-error">{block.step.text}</p>;
   return block.activities.length === 1
@@ -326,7 +326,28 @@ function BlockView({ block }: { block: Block }) {
     : <ActivityRun activities={block.activities} running={block.running} summary={block.summary} />;
 }
 
-export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll, forceWorkOpen, isFindMatch, isFindActive, isJumpHit, observation, projectRoot, conversationId, resolveConversationTitle, choose, choosing, askAgain, onQuote, onPath, onReviewPath, continueWork, at }: {
+function SavedAnswer({ fetchAnswer }: { fetchAnswer: () => Promise<string | undefined> }) {
+  const [reply, setReply] = useState<string>(), [failed, fail] = useState(false);
+  const ref = useRef<HTMLDetailsElement>(null), attempt = useRef(0);
+  useEffect(() => {
+    if (ref.current?.open && (reply || failed)) ref.current.scrollIntoView({ block: 'nearest' });
+  }, [reply, failed]);
+  return <details ref={ref} className="turn-note" onToggle={event => {
+    const id = ++attempt.current;
+    fail(false);
+    if (!event.currentTarget.open) { setReply(undefined); return; }
+    void fetchAnswer().then(value => {
+      if (id === attempt.current) value ? setReply(value) : fail(true);
+    }, () => { if (id === attempt.current) fail(true); });
+  }}>
+    <summary>{uiText("Read saved reply")}</summary>
+    {reply ? <><CopyButton text={reply} label={uiText("Copy saved reply")} /><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'40vh',overflowY:'auto'}}>{reply}</p></>
+      : failed ? uiText("Could not verify the saved reply. Reopen to retry.") : uiText("Loading…")}
+  </details>;
+}
+
+export function TurnView({ fetchAnswer, turn, running, isLatest, turnIdx, agentName, foldAll, forceWorkOpen, isFindMatch, isFindActive, isJumpHit, observation, projectRoot, conversationId, resolveConversationTitle, choose, choosing, askAgain, onQuote, onPath, onReviewPath, continueWork, at }: {
+  fetchAnswer: () => Promise<string | undefined>;
   turn: Turn; running: boolean; isLatest: boolean; turnIdx: number; agentName: string;
   foldAll: { seq: number; open: boolean } | null; forceWorkOpen?: boolean;
   isFindMatch?: boolean; isFindActive?: boolean; isJumpHit?: boolean;
@@ -394,6 +415,9 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
       />
     ))}
     {turn.omitted > (turn.folded?.count ?? 0) && <p className="turn-note">{uiText("Activity records omitted · {0}", turn.omitted - (turn.folded?.count ?? 0))}</p>}
+    {turn.state === 'unknown' && <p className="turn-note">{uiText("Check the original request and any file changes before continuing. Rho did not resend it.")}</p>}
+    {(turn.stop?.reason === 'output-limit' || turn.stop?.reason === 'line-limit') &&
+      <p className="turn-note">{uiText("An output limit was reached. Check the retained steps before continuing with a smaller result.")}</p>}
     {turn.saveFailed && <p className="turn-error">{uiText("The latest updates could not be saved. Reopening may show an earlier state.")}</p>}
     {turn.answerStatus === 'missing' && <p className="turn-note">{uiText("Part of the reply was not received. Earlier progress is shown separately.")}</p>}
     {turn.answerStatus === 'progress' && turn.state === 'completed' && <p className="turn-note">{uiText("Completed without a separate summary.")}</p>}
@@ -426,7 +450,10 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
         </li>)}</ul>}
       </div>
     </details>}
-    {answer.map(block => <BlockView key={block.key} block={block} />)}
+    {answer.map(block => <BlockView key={block.key} block={block} saved={turn.answerArchive?.state === 'saved'} />)}
+    {turn.answerArchive?.state === 'saved' && !turn.saveFailed && <SavedAnswer fetchAnswer={fetchAnswer} />}
+    {turn.answerArchive?.state === 'capacity' && <p className="turn-note">{uiText("The reply exceeded the available storage. Only the preview was saved.")}</p>}
+    {turn.answerArchive?.state === 'unavailable' && <p className="turn-note">{uiText("The full reply could not be saved.")}</p>}
     <TurnResourceCards resources={resources} onPath={onPath} onReviewPath={onReviewPath} />
     {tccBlocked && <div className="turn-tcc-hint" role="note">
       <Icon name="lock" size={14} />

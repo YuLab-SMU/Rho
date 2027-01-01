@@ -1,5 +1,12 @@
 // Exact source labels only. Positional values stay in their original language.
 export const zhCN = {
+  "The preview omits the middle of this reply.": "预览省略了回答的中间部分。",
+  "Save the next long reply": "保存下一条长回答",
+  "Read saved reply": "查看已保存的回答原文",
+  "Copy saved reply": "复制已保存的回答原文",
+  "Could not verify the saved reply. Reopen to retry.": "无法核实已保存的原文，请重新展开以重试。",
+  "The reply exceeded the available storage. Only the preview was saved.": "保存空间不足，只保留了回答预览。",
+  "The full reply could not be saved.": "未能保存回答原文。",
   "Show retained text": "查看已保留的文字",
   "Folded {0} earlier steps between steps {1} and {2}.": "已折叠第 {1} 至第 {2} 步中的 {0} 个早期步骤。",
   "Files mentioned in earlier activity": "之前活动中提到的文件",
@@ -10,6 +17,8 @@ export const zhCN = {
   "Partial reply": "部分回答",
   "Reply missing": "回答缺失",
   "The latest updates could not be saved. Reopening may show an earlier state.": "未能保存最新进展。重新打开时可能只显示先前的记录。",
+  "Check the original request and any file changes before continuing. Rho did not resend it.": "请先核对原请求和文件变动，再决定如何继续。Rho 未重发消息。",
+  "An output limit was reached. Check the retained steps before continuing with a smaller result.": "已达到输出限制。请先核对已保留的步骤，再缩小输出范围继续。",
   "Stopped at the configured output limit.": "已达到配置的输出限制，任务已停止。",
   "Some text is missing from this message.": "这条消息有部分文字缺失。",
   "Activity records omitted · {0}": "已省略的活动记录 · {0}",

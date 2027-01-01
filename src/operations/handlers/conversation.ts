@@ -1,3 +1,4 @@
+import { printedParts } from '../../cell-output.js';
 import { randomUUID } from 'node:crypto';
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../../browser-access.js';
@@ -427,7 +428,7 @@ export async function conversationCode(this: ServicePorts, { principal, b, p }: 
         .map((cell: any) => {
           const outs = Array.isArray(cell.outputs) ? cell.outputs : [];
           const errOut = outs.findLast((o: any) => o.kind === 'error' && o.text)?.text;
-          const stdOut = outs.filter((o: any) => o.kind === 'stdout' && o.text).map((o: any) => o.text).join('').trim();
+          const stdOut = printedParts({ ...cell, outputs: outs }, true).join('\n').trim();
           return {
             number: Number(cell.number ?? 0),
             purpose: typeof cell.purpose === 'string' ? cell.purpose : null,

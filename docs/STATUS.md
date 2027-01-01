@@ -13,6 +13,10 @@ Four concurrent SDK readers drained 18 GiB. The application also preserved
 an escaped permission choice after 1,000 tools and exposed a failed save.
 Completed tools can fold without renumbering later actions. Chrome preserved
 the marked gap in a copied and exported answer across reload and restart.
+New messages use the latest eight turns and an index of earlier identities.
+An optional saved reply survived restart. A Python cell kept a marked gap
+and its actual ending. Full result caches now report which references
+their owner can release.
 
 ## Current focus
 

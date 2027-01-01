@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 380222,
-    "sha256": "1b005a0434adc79885a336d2ed0abbce12939b145fe0c6de2428c619b4231b9a"
+    "bytes": 381672,
+    "sha256": "45addad30e0ff7d3c88c57bb8a8da07dd703ba8455f23eca27c8b551cad108a4"
   },
   "operations": {
     "action.cancel": {
@@ -361,7 +361,7 @@
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
       "bytes": 1681,
-      "sha256": "36c411918a8d18a9df93146efc5037dc688dd344d18834ed82d4edeb8e99b040"
+      "sha256": "8a4c7d0af6b6a3a6debfd7dbdc5450ce341da7f87b3ff7e20a1a1aa5cf1f5709"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
@@ -379,13 +379,13 @@
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
       "bytes": 1084,
-      "sha256": "b985b9c39de59defec70a9cbabebee7469f6f60153172ba6f2d02e7e9ef7caf9"
+      "sha256": "1a574e8524d2a9d950c0890b94c6dcb925e11094494542c58299dd6d48e453f3"
     },
     "conversation.read": {
-      "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.",
+      "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. With turnId and fullAnswer, read the verified separate copy requested with keepAnswer when a message exceeded its preview. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
-      "bytes": 1758,
-      "sha256": "50cfc12c80311395ad0561955c6f91ccb9e9586a7d2193d0a4cdd81e8bb5b6d2"
+      "bytes": 1998,
+      "sha256": "cc857e0b1bcb31464d820cfa264db7e291bca590e87a17306cba270cb54eb46a"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -396,8 +396,8 @@
     "conversation.send": {
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
-      "bytes": 1463,
-      "sha256": "2da02051e5d23003bc55d471b622a887fd6f3a36c5b1f0e9f0590143f5cb1bc1"
+      "bytes": 1520,
+      "sha256": "924b05cb6b158fe1cbc81cfeb4cb167f49cb64d6edae105d220dd049aea90951"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
@@ -420,14 +420,14 @@
     "conversation.start": {
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
-      "bytes": 2297,
-      "sha256": "8d68317a031b9cbc7bce9c637e7608255599e5ebd4b052386d94c1b7c0ea4a5c"
+      "bytes": 2354,
+      "sha256": "bd15a00da247cf1d992415a8799beba24c3424c898321f3d32015513eaed6d50"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
       "bytes": 911,
-      "sha256": "58aec8b33dc8896b76b127e213efd989cc09a2db23f4743fdd3ba6b3f0b41c34"
+      "sha256": "314068831802ff354ed92aae9deb7ddbaabd1be52c29732d145064e1e5f4fb90"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",
@@ -661,7 +661,7 @@
       "summary": "Interrupt one cell: a running cell stops and its session and values stay; a waiting cell is not run. A cell that has ended is returned unchanged.",
       "path": "operations/kernel.interrupt.json",
       "bytes": 787,
-      "sha256": "15cd63be701e7fd17be6b250e1fff3b03487f94eebc151ca39c4b324c7d22819"
+      "sha256": "5748e9c03bf546c9b8c54528c0fde8c7fced9fc1313c999919eba20c491ccab2"
     },
     "kernel.place.check": {
       "summary": "Connect to a place on a server and report its system, machine, the folder after its setup lines, and R and Python there. Runs the place's setup lines; starts no session.",
@@ -709,13 +709,13 @@
       "summary": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session.",
       "path": "operations/kernel.read.json",
       "bytes": 1460,
-      "sha256": "8f331f69256c6caf06428a9e63f7e8ef530b97e6c40ce804a95a176f70aea77b"
+      "sha256": "d94d5e11789f4721825037846cd42e214776499d40c6934104058ba43b08b81f"
     },
     "kernel.run": {
       "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); pass expectedPlaceAt from the selected server entry’s at field in kernel.places to refuse a changed target. To share live variables, check kernel.read and match the existing notebook, language and place. When a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
       "path": "operations/kernel.run.json",
-      "bytes": 3220,
-      "sha256": "a3956de7df920b2769ba2b0feb8b4a7b9b27aa9cb0cdf8d26161c52f4966e019"
+      "bytes": 3277,
+      "sha256": "f72574cd4acccc56568bc230dc8c6dc54441cbea71dd7aa1ace11de58f31c9c8"
     },
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",

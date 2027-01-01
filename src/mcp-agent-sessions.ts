@@ -1,3 +1,4 @@
+import { printedParts } from './cell-output.js';
 import { externalSessionId, externalSessionLimits, type ExternalResult, type ExternalSessionSummary, type ExternalTool, type ExternalTurn } from '@rho-workspace/plugin-agent/external-session';
 import type { RhoOutput } from './contracts/contract.generated.js';
 import { describeRhoOperation, isTechnicalRhoMethod, shortFileName } from './connection-activity.js';
@@ -234,7 +235,7 @@ function cellTimestamp(cell: KernelCell): string {
 
 function cellOutputText(cell: KernelCell): string {
   const parts = [
-    ...cell.outputs.flatMap(o => (o.text ? [o.text] : [])),
+    ...printedParts(cell),
     ...(cell.problem ? [cell.problem] : []),
   ];
   return cut(parts.join('\n').trim(), externalSessionLimits.maxDetailChars);

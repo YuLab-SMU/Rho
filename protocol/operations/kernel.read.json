@@ -27,7 +27,7 @@
     "properties": {
       "cells": {
         "items": {
-          "$ref": "shared.json#/definitions/cell_82260dbc"
+          "$ref": "shared.json#/definitions/cell_e81ea509"
         },
         "type": "array"
       },

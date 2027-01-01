@@ -427,7 +427,7 @@ export function formatConversationMarkdown(title: string, agentName: string, ent
   return lines.join('\n').trim() + '\n';
 }
 
-export function ConversationMoreMenu({ openId, hasTurns, hasWork, allWorkExpanded, onFind, onToggleAllWork, onCopyMarkdown, onExportMarkdown, onRename, onAll }: {
+export function ConversationMoreMenu({ keepAnswer, toggleKeep, openId, hasTurns, hasWork, allWorkExpanded, onFind, onToggleAllWork, onCopyMarkdown, onExportMarkdown, onRename, onAll }: {
   openId: string | null;
   hasTurns: boolean;
   hasWork: boolean;
@@ -436,6 +436,8 @@ export function ConversationMoreMenu({ openId, hasTurns, hasWork, allWorkExpande
   onToggleAllWork: () => void;
   onCopyMarkdown: () => void;
   onExportMarkdown: () => void;
+  keepAnswer: boolean;
+  toggleKeep: () => void;
   onRename?: () => void;
   onAll?: () => void;
 }) {
@@ -475,6 +477,9 @@ export function ConversationMoreMenu({ openId, hasTurns, hasWork, allWorkExpande
       </button>
       {open && (
         <div className="conv-more-pop" role="menu" aria-label={uiText("Conversation actions")}>
+          <button type="button" role="menuitemcheckbox" aria-checked={keepAnswer} className="conv-more-item" onClick={() => { setOpen(false); toggleKeep(); }}>
+            <Icon name={keepAnswer ? "check" : "file"} size={14} /><span>{uiText("Save the next long reply")}</span>
+          </button>
           {openId && hasTurns && (
             <button type="button" role="menuitem" className="conv-more-item" onClick={() => { setOpen(false); onFind(); }}>
               <Icon name="search" size={14} /><span>{uiText("Find in conversation")}</span><kbd>⌘F</kbd>

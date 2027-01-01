@@ -2054,7 +2054,7 @@
       ],
       "type": "object"
     },
-    "cell_82260dbc": {
+    "cell_e81ea509": {
       "additionalProperties": false,
       "properties": {
         "by": {
@@ -2124,6 +2124,35 @@
         "observedFiles": {
           "$ref": "shared.json#/definitions/files_52021ffc"
         },
+        "outputRange": {
+          "additionalProperties": false,
+          "properties": {
+            "headBytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tailBytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tailStart": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "headBytes",
+            "tailStart",
+            "tailBytes"
+          ],
+          "type": "object"
+        },
+        "outputRetention": {
+          "enum": [
+            "extended",
+            "capacity"
+          ]
+        },
         "outputs": {
           "items": {
             "additionalProperties": false,
@@ -2145,6 +2174,10 @@
                   "error",
                   "plot"
                 ]
+              },
+              "offset": {
+                "minimum": 0,
+                "type": "integer"
               },
               "plot": {
                 "minimum": 1,
@@ -4407,14 +4440,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_a6497f88": {
+    "decideOutput_6f7284b6": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_49399f77"
+          "$ref": "shared.json#/definitions/turn_9b33289a"
         }
       },
       "required": [
@@ -13461,7 +13494,7 @@
       ],
       "type": "object"
     },
-    "turn_49399f77": {
+    "turn_9b33289a": {
       "additionalProperties": true,
       "properties": {
         "activityFiles": {
@@ -13484,6 +13517,31 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "answerArchive": {
+          "additionalProperties": true,
+          "properties": {
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sha256": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "saved",
+                "capacity",
+                "unavailable",
+                "incomplete"
+              ]
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
         },
         "answerRange": {
           "additionalProperties": true,
@@ -14091,6 +14149,9 @@
         "id": {
           "minLength": 1,
           "type": "string"
+        },
+        "keepAnswer": {
+          "type": "boolean"
         },
         "losses": {
           "additionalProperties": true,

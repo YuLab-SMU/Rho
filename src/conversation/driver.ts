@@ -1,3 +1,4 @@
+import { prefixOf } from '../storage/conversation-prefix.js';
 import path from 'node:path';
 import * as fs from 'node:fs/promises';
 import type { ConversationsPorts } from '../conversations.js';
@@ -481,7 +482,7 @@ export async function run(this: Pick<ConversationsPorts,
       text: turn.text,
       uiContext: turn.uiContext,
       continuationOf: turn.continuationOf,
-      originalTaskText: c.turns[0]?.text,
+      originalTaskText: prefixOf(c)?.goal ?? c.turns[0]?.text,
       contexts: turn.contexts,
       contextSeed: turn.contextSeed,
       turn1DigestSuffix,
@@ -499,7 +500,9 @@ export async function run(this: Pick<ConversationsPorts,
       c.acpSessionId = undefined; delete c.observation;
       turn.continued = { at: now(), earlier }; turn.problem = null; this.schedule(project, c);
       driver = await this.driver(project, c);
-      return send(earlierQuestions(c.turns.filter(t => t.id !== turn.id), this.limits, this.limits.maxContinuationBytes, { conversationId: c.id }) + '\n\n' + utterance);
+      // Only explicit recovery of a lost session needs the earlier exchanges.
+      const history = prefixOf(c) ? this.ports.records(project).load(c.id)?.turns ?? c.turns : c.turns;
+      return send(earlierQuestions(history.filter(t => t.id !== turn.id), this.limits, this.limits.maxContinuationBytes, { conversationId: c.id }) + '\n\n' + utterance);
     };
     let completion = await send(utterance);
     if (stale(completion)) completion = await again();
@@ -514,8 +517,14 @@ export async function run(this: Pick<ConversationsPorts,
       } else turn.answerStatus ??= 'absent';
     }
     if (completion.state === 'unknown') for (const p of turn.permissions ?? []) if (p.state === 'selected') p.delivery = 'unknown';
-    Object.assign(turn, completion); turn.retry = null; turn.endedAt = now();
-    await learnEffortFailure(this, project, c, turn, driver);
+    // Checkpoints can run during policy learning. Publish the failure,
+    // its explanation and the corrected effort together, before a new
+    // message may be accepted against that session.
+    if (completion.state === 'failed') {
+      const final = { ...turn, ...completion };
+      try { await learnEffortFailure(this, project, c, final, driver); }
+      finally { Object.assign(turn, completion, { problem: final.problem, retry: null, endedAt: now() }); }
+    } else Object.assign(turn, completion, { retry: null, endedAt: now() });
   } finally {
     clearTimeout(wall); clearInterval(ticking);
     // Readers can see the driver's final state while file snapshots are still pending.

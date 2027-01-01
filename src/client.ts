@@ -24,7 +24,7 @@ export class RhoClient {
     const input = (args[0] ?? {}) as Record<string, unknown>;
     const response = await fetch(new URL('/api/v2/' + method, this.connection.url), {
       method: 'POST',
-      headers: { authorization: 'Bearer ' + this.connection.token, 'content-type': 'application/json' },
+      headers: { authorization: 'Bearer ' + this.connection.token, 'content-type': 'application/json', 'x-rho-turn-version': '2' },
       body: JSON.stringify({ ...(this.connection.projectId ? { projectId: this.connection.projectId } : {}), ...input }),
       signal: AbortSignal.timeout(30000)
     });

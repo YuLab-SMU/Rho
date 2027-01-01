@@ -1,3 +1,5 @@
+import { clearCandidate, keepCandidate } from '../storage/answer-archive.js';
+import { prefixOf } from '../storage/conversation-prefix.js';
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { conversationLimits, type Conversation, type Turn, type Step, type Permission } from '../conversation-types.js';
 
@@ -11,13 +13,15 @@ export function resolveConversationLimits(overrides: Partial<Limits>): Limits {
   const valid = (n: number) => Number.isSafeInteger(n) && n > 0;
   for (const key of [...keys, 'maxTurnBytes', 'maxObservationBytes', 'maxLineBytes', 'maxProjectionLineBytes',
     'maxDrainBytes', 'partialFrameIdleMs', 'maxStderrBytes', 'maxMetadataBytes', 'maxPendingBytes', 'maxPendingRequests',
-    'maxWriteBytes', 'maxWriteMessages', 'maxTransportBytes', 'maxRecordBytes', 'maxPermissions', 'maxTextBytes'] as const) {
+    'maxWriteBytes', 'maxWriteMessages', 'maxTransportBytes', 'maxRecordBytes', 'maxTurns', 'maxArchivedAnswerBytes', 'maxProjectAnswerBytes', 'maxArchivedAnswers', 'maxPermissions', 'maxTextBytes'] as const) {
     requireThat(valid(limits[key]), 'invalid', 'Expected a positive safe integer for ' + key + '.', { limit: key });
   }
   requireThat(limits.maxOutputBytes === undefined || valid(limits.maxOutputBytes), 'invalid', 'maxOutputBytes must be a positive safe integer or null.');
   requireThat(limits.maxLineBytes <= 4194304 && limits.maxLineBytes <= limits.maxProjectionLineBytes &&
     limits.maxProjectionLineBytes <= limits.maxDrainBytes && limits.partialFrameIdleMs <= 2147483647,
     'invalid', 'Keep maxLineBytes at or below 4 MiB and maxLineBytes ≤ maxProjectionLineBytes ≤ maxDrainBytes.');
+  requireThat(limits.maxTurns <= 200 && limits.maxArchivedAnswerBytes <= 8 * 1024 * 1024 &&
+    limits.maxArchivedAnswers <= 4096, 'invalid', 'Select at most 200 messages and at most 4096 saved answers of up to 8 MiB each.');
   const unset = keys.filter(k => overrides[k] === undefined);
   if (overrides.maxTurnBytes !== undefined && unset.length) {
     const space = limits.maxTurnBytes - keys.reduce((sum, k) => sum + (overrides[k] ?? 0), 0);
@@ -36,10 +40,39 @@ export function resolveConversationLimits(overrides: Partial<Limits>): Limits {
 // Run after the actual message, seed and UI context have been encoded. The
 // three variable ledgers include their own array/field delimiters.
 export function admit(c: Conversation, turn: Turn, limits: Limits) {
-  const required = jsonBytes({ ...c, observation: undefined }) + jsonBytes(turn) + 32 +
+  const required = (prefixOf(c)?.bytes ?? 0) + jsonBytes({ ...c, observation: undefined }) + jsonBytes(turn) + 32 +
     limits.maxObservationBytes + limits.maxTurnBytes + limits.maxMetadataBytes;
   requireThat(required <= limits.maxRecordBytes, 'limit', 'This conversation has reached the size Rho keeps. Nothing was sent.',
     { limit: 'maxRecordBytes', maximum: limits.maxRecordBytes, required });
+}
+// Reserve space for the final receipt, diagnostic and counters before
+// selecting optional file metadata. Async captures keep their own objects.
+// A subsequent checkpoint always starts from the original observations.
+export function projectedTurn(t: Turn, limits: Limits): Turn {
+  if (t.nextStepSeq === undefined || (!t.evidence && !t.files && !t.descriptions)) return t;
+  let room = limits.maxMetadataBytes - 12 * 1024;
+  const select = <T>(items: T[]) => {
+    const retained: T[] = [];
+    for (const item of items) {
+      const bytes = jsonBytes(item) + 1;
+      if (bytes <= room) { retained.push(item); room -= bytes; }
+    }
+    return retained;
+  };
+  let projected = t;
+  if (t.evidence) {
+    const records = select(t.evidence.records), missing = t.evidence.records.length - records.length;
+    if (missing) projected = { ...projected, evidence: { ...t.evidence, records, omitted: t.evidence.omitted + missing } };
+  }
+  if (t.files) {
+    const changed = select(t.files.changed), missing = t.files.changed.length - changed.length;
+    if (missing) projected = { ...projected, files: { changed, partial: true, omitted: t.files.omitted + missing } };
+  }
+  if (t.descriptions) {
+    const descriptions = select(t.descriptions), missing = t.descriptions.length - descriptions.length;
+    if (missing) projected = { ...projected, descriptions, descriptionsPartial: true, descriptionsOmitted: (t.descriptionsOmitted ?? 0) + missing };
+  }
+  return projected;
 }
 export function permissionBytes(list: Permission[]) {
   let bytes = 18;
@@ -210,6 +243,7 @@ function reduceDetail(t: Turn, next: Step, available: number) {
   return size;
 }
 function demote(t: Turn, limits: Limits, l: Ledger) {
+  clearCandidate(t);
   const old = l.answer;
   delete t.answerSeq; delete t.answerRange; l.answer = undefined; l.answerBytes = 0;
   if (!old) return;
@@ -263,6 +297,8 @@ export function retain(t: Turn, incoming: Step, append: boolean, limits: Limits,
       const prior = t.answerRange;
       const originalBytes = !prior ? Buffer.byteLength(step.text) : prior.originalBytes === undefined ? undefined
         : prior.originalBytes + Buffer.byteLength(delta) - (/^[\uDC00-\uDFFF]/.test(delta) && /[\uD800-\uDBFF]$/.test(prefix) ? 2 : 0);
+      if (originalBytes !== undefined) keepCandidate(t, step.text, delta, appendedBytes(prefix, delta), limits);
+      else clearCandidate(t);
       const w = clipAnswer(step, step.text, delta, space);
       t.answerRange = { headBytes: Buffer.byteLength(w.head), tailBytes: Buffer.byteLength(w.tail),
         ...(originalBytes === undefined ? { reason: 'both' } : { reason: 'capacity', originalBytes }) };
