@@ -51,7 +51,7 @@ try {
   await fs.writeFile(config, '@rho-workspace:registry=https://registry.npmjs.org/\n');
   const source = split ? ['--registry=https://registry.npmjs.org/', '--include=optional'] : ['--offline'];
   run('npm', ['install', '--prefix', install, '--userconfig', config, '--omit=dev', '--ignore-scripts', ...source, '--cache', cache, '--no-audit', '--no-fund', tarball], { cwd: root });
-  check(split ? 'Installed with registry Core and an empty npm cache' : 'Installed offline with an empty npm cache', { ms: Date.now() - started, files: composition.artifact.files });
+  const installed = { ms: Date.now() - started, files: composition.artifact.files };
 
   const pkg = path.join(install, 'node_modules/@rho-workspace/rho');
   const packed = JSON.parse(await fs.readFile(path.join(pkg, 'vendor/composition.json'), 'utf8'));
@@ -66,7 +66,11 @@ try {
     assert.equal(core.package, name);
     assert.equal(core.version, app.version);
     assert.equal(app.optionalDependencies[name], core.version);
-    assert.deepEqual((await fs.readdir(path.dirname(pkg))).sort(), ['core-' + report.platform, 'rho']);
+    // npm can exit successfully while omitting an unavailable optional package.
+    const names = (await fs.readdir(path.dirname(pkg))).sort();
+    assert.ok(names.includes('core-' + report.platform),
+      'npm omitted ' + name + '@' + core.version + '. Check the matching platform publication before retrying the install.');
+    assert.deepEqual(names, ['core-' + report.platform, 'rho']);
     await assert.rejects(fs.stat(path.join(pkg, 'vendor/core')), { code: 'ENOENT' });
     const dir = path.join(install, 'node_modules', name);
     const meta = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
@@ -87,6 +91,7 @@ try {
     coreFile = path.join(pkg, core.path);
   }
   assert.equal(sha(await fs.readFile(coreFile)), core.sha256);
+  check(split ? 'Installed with registry Core and an empty npm cache' : 'Installed offline with an empty npm cache', installed);
   for (const name of ['preview', 'restore', 'rehearsal']) {
     await assert.rejects(fs.stat(path.join(pkg, 'dist/storage', name + '.js')), { code: 'ENOENT' });
   }
