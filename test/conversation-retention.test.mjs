@@ -100,3 +100,18 @@ test('1000 distinct terminal reports and updates still leave space for the final
   assert.ok(jsonBytes(t.steps.slice(0,-1))+12<=limits.maxActivityBytes);
   assert.equal(new Set(t.steps.map(s=>s.seq)).size,t.steps.length);
 });
+
+
+test('adjacent unnamed CLI blocks use the text stream until an activity boundary',async()=>{
+  const {observe}=await import('../dist/conversation/driver.js');
+  const t=turn(), events=[];
+  const owner={limits,ports:{delta(_p,d){events.push(d);return true;}},schedule(){},capture(){}};
+  const live={turn:t,project:{id:'p'},conversation:{id:'c',backend:'claude-cli'}};
+  for(let i=0;i<40;i++)observe.call(owner,live,{type:'step',step:text('Part '+i+' ')});
+  assert.equal(events.length,40);
+  assert.equal(t.steps.length,1);
+  assert.equal(events.at(-1).offset,t.steps[0].text.indexOf('Part 39'));
+  observe.call(owner,live,{type:'step',step:{kind:'tool',id:'read',tool:'Read',at:'x',outcome:'returned'}});
+  observe.call(owner,live,{type:'step',step:text('final')});
+  assert.equal(t.steps.at(-1).text,'final');
+});

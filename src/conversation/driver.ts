@@ -346,7 +346,10 @@ export function observe(this: Pick<ConversationsPorts, 'capture' | 'limits' | 'p
       // A command's files are captured however its row reads (an install names its packages).
       if (action.action === 'execute' && incoming.detail) for (const file of commandFiles(displayCommand(incoming.detail), project)) this.capture(live, file, 'command:' + incoming.id + ':' + incoming.outcome);
     }
-    const delta = retain(turn, incoming, !!event.append, this.limits);
+    // Consecutive CLI blocks can lack message IDs. Tools, gaps and explicit
+    // identities still delimit segments inside retain.
+    const append = event.append ?? (c.backend === 'claude-cli' && incoming.kind === 'text' && !incoming.id);
+    const delta = retain(turn, incoming, append, this.limits);
     if (delta && this.ports.delta?.(project, {
       projectId: project.id, conversationId: c.id, turnId: turn.id, index: turn.steps.length - 1,
       at: delta.step.at, id: delta.step.id, offset: delta.offset, text: delta.text,

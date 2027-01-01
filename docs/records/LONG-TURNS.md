@@ -86,3 +86,17 @@ digest `935c8fc50561c9b635be42db36bc30207bbb52100c6e9b93eedd1db511745326`.
 
 The throughput measurement used in-memory streams. External provider
 latency, desktop rendering and the installed package were outside this run.
+
+
+### First CI follow-up
+
+[The first CI run](https://github.com/YuLab-SMU/Rho/actions/runs/53125987234)
+passed the Windows and macOS jobs. The Linux traffic check counted 271
+requests on a short history and 176 on a long history. Each budget is 100.
+A scripted CLI produced 40 adjacent, unnamed text blocks. Only the first
+used the delta channel. The remaining blocks each forced a refresh.
+The compatibility driver now appends these blocks until a tool or identity
+boundary. A second local run of `npm run check:costs` measured 42 and 85
+requests respectively. All 35 focused checks passed with the same Plugins
+selection. The local browser digest for this correction was
+`7b98ec881cd2df72fc4f1eb28f7dc142868657eb38a5f7a0825c094a2bd891f8`.
