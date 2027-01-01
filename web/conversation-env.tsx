@@ -196,6 +196,7 @@ export function ConversationEnvPicker({
   );
   const activeHealth: EnvHealth = activePlace ? envHealth(activePlace) : 'online';
   const activeLabel = activePlace ? (activePlace.label || activePlace.placeId) : uiText("This machine");
+  const chipLabel = activePlace ? activeLabel : uiText("Local");
   const activeHeartbeat = activePlace ? envHeartbeatAt(activePlace) : null;
   const activeTooltip = activePlace
     ? `${activeLabel} (${activePlace.destination}) · ${activeHealth === 'online' ? uiText("Online") : activeHealth === 'offline' ? uiText("Offline") : uiText("Not checked")}${activeHeartbeat ? ` · ${uiText("Last heartbeat")}: ${new Date(activeHeartbeat).toLocaleString(uiLocale())}` : ''}`
@@ -280,7 +281,7 @@ export function ConversationEnvPicker({
     >
       <span className={'composer-env-dot is-' + activeHealth} aria-hidden="true" />
       <Icon name={activePlace ? 'server' : 'monitor'} size={13} />
-      <span className="composer-env-label">{activeLabel}</span>
+      <span className="composer-env-label">{chipLabel}</span>
       {activeHealth === 'offline' && <span className="composer-env-offline-tag">{uiText("Offline")}</span>}
       <span className="composer-env-chev" aria-hidden="true"><Icon name="chevron" size={10} /></span>
     </button>

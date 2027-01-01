@@ -15,9 +15,10 @@ export function ExploreIn({ languages, busy, title, onExplore }: { languages: La
   }
   return <>
     <button type="button" className="explore-in" aria-haspopup="menu" aria-expanded={!!anchor}
+      aria-label={busy ? uiText("Loading…") : uiText("Load in")}
       title={uiText("Load and preview in the Notebook")} disabled={busy}
       onClick={e => setAnchor(anchor ? null : e.currentTarget)}>
-      <Icon name="code" size={14} />{busy ? uiText("Loading…") : uiText("Load in")}<Icon name="chevron" size={11} />
+      <Icon name="code" size={14} /><span>{busy ? uiText("Loading…") : uiText("Load in")}</span><Icon name="chevron" size={11} />
     </button>
     {anchor && <FloatingMenu at={under(anchor)} anchor={anchor} label={uiText("Load and preview in the Notebook")}
       onClose={focus => { setAnchor(null); if (focus) anchor.focus(); }}>

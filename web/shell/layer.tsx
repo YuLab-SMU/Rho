@@ -90,8 +90,9 @@ export function AgentColumn({ live, agents, contexts = [], prepare, principalId,
   useEffect(() => { if (onClose) column.current?.focus(); }, [!!onClose]);
   const screen = live.screen, state = live.state, name = namer(live);
   const running = Object.values(screen?.objects ?? {}).find(o => o.kind === 'run' && o.state === 'running');
-  const [now, setNow] = useState(Date.now()), [earlier, setEarlier] = useState(false);
+  const [now, setNow] = useState(Date.now()), [earlier, setEarlier] = useState(false), [dockOpen, setDockOpen] = useState(false);
   useEffect(() => { if (!running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [!!running]);
+  useEffect(() => { if (evidence || running) setDockOpen(true); }, [evidence, !!running]);
   if (!screen || !state) return null;
   // Who: the label given to the Agent's session when it was granted, and its last call as the
   // owner recorded it. The most recently active session speaks for the column.
@@ -113,7 +114,11 @@ export function AgentColumn({ live, agents, contexts = [], prepare, principalId,
   // Nothing to report and not asked for: the conversation above stays the whole panel. The
   // recorded calls are in Graph.
   if (!running && !screen.items.length && !outputs?.declared.length && !questions.length && !evidence) return null;
-  return <aside ref={column} className={'agent-column' + (onClose ? ' drawer' : '')} aria-label={who} data-scroll-region="" tabIndex={0} onKeyDown={event => { if (onClose && event.key === 'Escape' && !isImeComposing(event)) { event.stopPropagation(); onClose(); } }}>
+  const dockSummaryParts = [
+    questions.length > 0 ? `${uiText("Your questions")} · ${questions.length}` : '',
+    state.evidence.length > 0 ? `${uiText("Recorded calls")} · ${state.evidence.length}` : '',
+  ].filter(Boolean);
+  const cards = <>
     <section className="agent-card">
       <header className="agent-card-head"><span className={'agent-dot' + (running ? ' running' : '')} aria-hidden="true" /><strong>{who}</strong>
         <span className="agent-card-meta">{running ? uiText("running") + (since ? ' ' + minutes(now - Date.parse(since)) : '') : lastAt ? (uiText("last action") + " ") + when(lastAt) : uiText("no recorded action")}</span>
@@ -168,6 +173,22 @@ export function AgentColumn({ live, agents, contexts = [], prepare, principalId,
       <button className="shell-quiet agent-record-toggle" aria-expanded={evidence} onClick={onEvidence}>{uiText("Recorded calls")}<span className="agent-card-meta">{state.evidence.length}</span></button>
       {evidence && <Evidence live={live} principalId={principalId} notes={false} />}
     </section>
+  </>;
+  if (!onClose) {
+    return <aside ref={column} className="agent-column agent-column-docked" aria-label={who}>
+      <details className="agent-dock" open={dockOpen} onToggle={e => setDockOpen(e.currentTarget.open)}>
+        <summary className="agent-dock-bar">
+          <span className={'agent-dot' + (running ? ' running' : '')} aria-hidden="true" />
+          <strong>{who}</strong>
+          {dockSummaryParts.length > 0 && <span className="agent-dock-meta">{dockSummaryParts.join(' · ')}</span>}
+          <span className="agent-dock-chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
+        </summary>
+        <div className="agent-dock-body">{cards}</div>
+      </details>
+    </aside>;
+  }
+  return <aside ref={column} className="agent-column drawer" aria-label={who} data-scroll-region="" tabIndex={0} onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event)) { event.stopPropagation(); onClose(); } }}>
+    {cards}
   </aside>;
 }
 

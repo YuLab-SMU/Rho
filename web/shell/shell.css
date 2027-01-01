@@ -9,7 +9,7 @@
 .shell-divider { flex: none; position: relative; touch-action: none; background: var(--color-well); }
 .shell-split[data-axis=horizontal] > .shell-divider { width: 8px; cursor: col-resize; }
 .shell-split[data-axis=vertical] > .shell-divider { height: 8px; cursor: row-resize; }
-.shell-divider::after { content: ''; position: absolute; border-radius: 2px; }
+.shell-divider::after { content: ''; position: absolute; border-radius: 2px; transition: background-color var(--dur-fast) var(--ease-out-expo); }
 .shell-split[data-axis=horizontal] > .shell-divider::after { width: 2px; left: 3px; top: 0; bottom: 0; }
 .shell-split[data-axis=vertical] > .shell-divider::after { height: 2px; top: 3px; left: 0; right: 0; }
 .shell-divider:hover::after, .shell-divider:focus-visible::after { background: var(--color-accent); }
@@ -222,6 +222,16 @@ button.shell-run-file-name { justify-content: flex-start; text-align: left; bord
 .shell-action-submit { display: flex; align-items: center; gap: 12px; }
 .shell-action-submit button { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); padding-inline: 24px; }
 .agent-column { display: flex; flex-direction: column; outline: none; }
+.agent-column-docked { border-top: 1px solid var(--color-hairline); background: var(--color-surface-subtle); }
+.agent-dock-bar { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 12px; color: var(--color-muted); font-size: 12px; list-style: none; cursor: pointer; user-select: none; transition: background-color var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo); }
+.agent-dock-bar::-webkit-details-marker { display: none; }
+.agent-dock-bar:hover { background: var(--color-hover); color: var(--color-ink); }
+.agent-dock-bar > strong { flex: none; color: var(--color-ink); font-weight: 560; }
+.agent-dock-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-meta); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.agent-dock-chev { flex: none; display: inline-flex; color: var(--color-meta); transform: rotate(-90deg); transition: transform var(--dur-fast) var(--ease-out-expo); }
+.agent-dock[open] > .agent-dock-bar .agent-dock-chev { transform: rotate(90deg); }
+.agent-dock-body { border-top: 1px solid var(--color-divider); background: var(--color-surface); }
+.agent-dock-body .agent-card { padding: 12px 14px; }
 .agent-card { padding: 20px; border-bottom: 1px solid var(--color-hairline); }
 .agent-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; font-size: 13px; }
 .agent-card-meta, .agent-card-sub { font-size: 11px; color: var(--color-meta); font-weight: 400; }
@@ -412,9 +422,14 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
 .shell-group:not([data-focused]) .shell-tab-indicator { background: var(--color-hairline-strong); }
 .shell-header-slot :is(.rho-table-btn:not(.active,.primary), .rho-view-notes-btn) { background: transparent; border-color: transparent; color: var(--color-muted); box-shadow: none; }
 .shell-header-slot :is(.rho-table-btn:not(.active,.primary), .rho-view-notes-btn):is(:hover,[aria-expanded=true]) { background: var(--color-hover); color: var(--color-ink); }
+.shell-header-slot:has(.rho-table-meta) { gap: 2px 3px; padding: 2px 8px; }
 .shell-header-slot .rho-table-actions { gap: 2px; }
 @container (min-width: 446px) and (max-width: 620px) {
   .shell-header-slot .rho-table-actions .rho-table-density-btn > span { display: none; }
+}
+@container (max-width: 620px) {
+  .shell-header-slot:has(.rho-table-meta) .explore-in:not(.explore-in-one) > span { display: none; }
+  .shell-header-slot:has(.rho-table-meta) .explore-in:not(.explore-in-one) { padding: 2px 5px; gap: 2px; }
 }
 @container (max-width: 580px) {
   .shell-header-slot .rho-table-actions .rho-table-btn > span { display: none; }
@@ -425,4 +440,9 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .shell-header-slot:has(.rho-table-meta) .rho-view-notes-btn { padding: 3px 6px; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .shell-tab-add, .shell-tab-more { min-height: 30px; }
+  .shell-tab-add { width: 30px; height: 30px; }
+  .shell-tab-close { width: 26px; height: 26px; right: 2px; }
 }

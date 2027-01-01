@@ -1086,7 +1086,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
           {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{uiText("Answering “")}{askingNow.title}”</button></>}</p>
       </div>
       <div className="board-actions">
-        <button type="button" className="small-button" onClick={toggleSources} aria-pressed={sourcesFirst}>
+        <button type="button" className="small-button board-sources-toggle" onClick={toggleSources} aria-pressed={sourcesFirst}>
           {sourcesFirst ? uiText("Show answer text") : uiText("Hide answer text")}
         </button>
         {threads.length > 1 && <TurnSwitcher threads={threads} shownId={shown.id} graph={graph} onChoose={id => {

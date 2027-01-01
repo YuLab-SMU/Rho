@@ -640,22 +640,18 @@ dialog.context-sheet {
 
 @keyframes rho-drawer-left {
   from {
-    opacity: 0.4;
-    transform: translateX(-24px);
+    transform: translateX(-20px);
   }
   to {
-    opacity: 1;
     transform: translateX(0);
   }
 }
 
 @keyframes rho-drawer-right {
   from {
-    opacity: 0.4;
-    transform: translateX(24px);
+    transform: translateX(20px);
   }
   to {
-    opacity: 1;
     transform: translateX(0);
   }
 }

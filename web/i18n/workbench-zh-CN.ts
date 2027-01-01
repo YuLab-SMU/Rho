@@ -3718,6 +3718,7 @@ export const zhCN = {
   "Host connection failed: {0}": "宿主机连接失败：{0}",
   "Last heartbeat": "最后心跳",
   "Last online {0}": "最后在线：{0}",
+  "Local": "本机",
   "Local R & Python · Always reachable": "本机 R 与 Python · 始终可用",
   "Manage environments": "管理运行环境",
   "No heartbeat": "暂无心跳",

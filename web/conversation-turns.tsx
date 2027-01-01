@@ -471,7 +471,10 @@ export function TurnView({ fetchAnswer, turn, running, isLatest, turnIdx, agentN
           }
           role={turn.state === 'running' ? 'status' : undefined}
         >
-          {running && <span className="turn-spinner" aria-hidden="true" />}
+          {running && ((work.length > 0 || choices.length > 0) && open
+            ? <span className="turn-live-dot" aria-hidden="true" />
+            : <span className="turn-spinner" aria-hidden="true" />)}
+          {turn.state === 'failed' && <Icon name="info" size={14} />}
           <span>{ending(turn)}</span>
           {running && elapsed !== null && <span className="turn-elapsed" aria-hidden="true">· {liveTime(elapsed)}</span>}
         </p>
@@ -486,8 +489,8 @@ export function TurnView({ fetchAnswer, turn, running, isLatest, turnIdx, agentN
         {completedQuiet && turn.result?.durationMs ? <span title={uiText("Answered in ") + seconds(turn.result.durationMs)}>{compactDur(turn.result.durationMs)}</span> : null}
         <span title={new Date(turn.sentAt).toLocaleString(uiLocale())}>{clock(turn.sentAt)}</span>
       </span>
-      {continueWork && <button className="text-button" onClick={continueWork}>{uiText("Continue unfinished work")}</button>}
-      {turn.state === 'failed' && !running && !agentTurnLimit(turn) && <button className="text-button" onClick={() => askAgain(turn.text)}>{uiText("Ask again")}</button>}
+      {continueWork && <button className="turn-retry-btn" onClick={continueWork}>{uiText("Continue unfinished work")}</button>}
+      {turn.state === 'failed' && !running && !agentTurnLimit(turn) && <button className="turn-retry-btn" onClick={() => askAgain(turn.text)}><Icon name="retry" size={12} /><span>{uiText("Ask again")}</span></button>}
     </div>
   </li>;
 }

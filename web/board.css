@@ -40,6 +40,9 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 .board-conv-btn { min-height: 30px; padding: 4px 10px; border-color: var(--color-hairline); background: var(--color-surface); color: var(--color-ink); gap: 6px; }
 .board-conv-btn > svg { color: var(--color-accent); }
 .board-conv-btn:hover { border-color: var(--color-hairline-strong); background: var(--color-hover); }
+.board-sources-toggle { min-height: 30px; padding: 4px 9px; border-color: transparent; background: transparent; color: var(--color-muted); font-weight: 500; }
+.board-sources-toggle:hover { background: var(--color-hover); color: var(--color-ink); }
+.board-sources-toggle[aria-pressed="true"] { border-color: var(--color-accent-line); background: var(--color-accent-soft); color: var(--color-accent-strong); font-weight: 600; }
 .board-note { color: var(--color-meta); font-size: 12px; }
 .answer-board .work-answer.clamped .turn-text { max-height: 8.25em; }
 .answer-board[data-register="qa"] .work-answer.clamped .turn-text { max-height: 13em; }
