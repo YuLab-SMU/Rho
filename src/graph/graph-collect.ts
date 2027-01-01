@@ -5,9 +5,7 @@ import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 
 export function populate(this: Pick<HotWorkGraphPorts,
     'graph' | 'layers' | 'lineOfNode' | 'openNotes' | 'scriptAst'
-    | 'searchDocs' | 'searchIndex'>): void {
-  const docs: SearchDoc[] = [];
-
+    | 'searchDocs'>): void {
   for (const node of this.layers.nodes.values()) {
     const lineId = this.lineOfNode(node.id);
     this.graph.mergeNode(node.id, { kind: 'work', level: node.level, title: node.title, start: node.start, end: node.end });
@@ -35,7 +33,6 @@ export function populate(this: Pick<HotWorkGraphPorts,
         lineId,
         at: Number.isFinite(node.end) ? node.end : 0,
       };
-      docs.push(doc);
       this.searchDocs.set(doc.id, doc);
     }
   }
@@ -55,7 +52,6 @@ export function populate(this: Pick<HotWorkGraphPorts,
       lineId: null,
       at: latest?.capturedAt ?? latest?.at ?? 0,
     };
-    docs.push(doc);
     this.searchDocs.set('file:' + art.path, doc);
   }
 
@@ -122,7 +118,6 @@ export function populate(this: Pick<HotWorkGraphPorts,
       lineId: c.line,
       at: c.substantiveAt ?? c.trace?.written?.at ?? 0,
     };
-    docs.push(doc);
     this.searchDocs.set(c.id, doc);
   }
 
@@ -139,9 +134,6 @@ export function populate(this: Pick<HotWorkGraphPorts,
       lineId: null,
       at: Date.now(),
     };
-    docs.push(doc);
     this.searchDocs.set(nid, doc);
   }
-
-  this.searchIndex.addAll(docs);
 }

@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
+import MiniSearch from 'minisearch';
+import { tokenizeGraphText } from '../../dist/graph/graph-search.js';
 import { buildWorkGraph, foldVersions } from '../../dist/work-graph.js';
 import { buildWorkLayers, talksOf } from '../../dist/work-layers.js';
 import { resolveQuoteLine } from '../../dist/graph/hash.js';
@@ -12,6 +14,72 @@ import { reconcileNotesLedger } from '../../dist/graph/notes-ledger.js';
 import { WorkLayersService } from '../../dist/graph/service.js';
 import { WorkGraphSqliteStore, workGraphCachePath } from '../../dist/graph/sqlite-store.js';
 import { isoAt } from './fixtures.mjs';
+
+test('native history refreshes inside a running turn and keeps stopped turns at their original ordinal', async t => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-append-')));
+  const root = path.join(dir, 'project'), day = path.join(dir, 'sessions/2026/12/01');
+  const id = '019b0000-0000-7000-8000-000000000001';
+  const file = path.join(day, 'rollout-2026-12-01T10-00-00-' + id + '.jsonl');
+  const project = { id: 'project', root };
+  const svc = new WorkLayersService({ nativeSources: { codexHome: dir, claudeConfigDir: dir, antigravityDir: dir, workbuddyDir: dir, opencodeDataDir: dir } });
+  t.after(async () => {
+    svc.close();
+    await fs.rm(workGraphCachePath(root), { force: true });
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  await fs.mkdir(root);
+  await fs.writeFile(path.join(root, 'sample.csv'), 'x\n1\n');
+  await fs.mkdir(day, { recursive: true });
+  const line = (payload, type = 'event_msg') => JSON.stringify({ timestamp: isoAt(1), type, payload }) + '\n';
+  await fs.writeFile(file, line({ id, cwd: root }, 'session_meta') + line({ type: 'user_message', message: '查找文件' }));
+  const first = await svc.projection(project);
+  assert.equal(first.turns.length, 1);
+  await fs.appendFile(file, line({ type: 'function_call', call_id: 'read', name: 'Bash', arguments: { command: 'cat sample.csv' } }, 'response_item'));
+  const next = await svc.projection(project);
+  assert.notEqual(next.revision, first.revision);
+  assert.equal(next.turns.length, 1);
+  assert.equal(next.turns[0].turn.steps[0].detail, 'cat sample.csv');
+  const refreshed = await svc.syncProject(project);
+  assert.equal(refreshed.l2Hit, true);
+  assert.ok(refreshed.hot.layers.touches.some(t => t.path === 'sample.csv' && !t.makes));
+  await fs.appendFile(file, line({ type: 'turn_aborted' }));
+  assert.equal((await svc.projection(project)).turns[0].turn.state, 'stopped');
+  await fs.appendFile(file, line({ type: 'user_message', message: '继续' }) + line({ type: 'task_complete' }));
+  const last = await svc.projection(project);
+  assert.deepEqual(last.turns.map(t => [t.turn.id, t.turn.text]), [['turn-1', '查找文件'], ['turn-2', '继续']]);
+});
+
+test('a history above the eager budget defers full-text indexing and reuses it within a revision', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-search-')));
+  const project = { id: 'p-index', root };
+  const service = new WorkLayersService({ maxEagerSearchChars: 8,
+    nativeSources: { codexHome: root, claudeConfigDir: root, antigravityDir: root, workbuddyDir: root, opencodeDataDir: root } });
+  t.after(async () => {
+    service.close();
+    await fs.rm(workGraphCachePath(root), { force: true });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const add = t.mock.method(MiniSearch.prototype, 'addAll');
+  const ports = { readConversations: async () => [{ id: 'c', title: '工作记录', agent: 'Codex',
+    turns: [{ id: 't', text: '检查图表 SampleData', state: 'completed', steps: [], sentAt: isoAt(1), endedAt: isoAt(2) }] }] };
+  const projection = await service.projection(project, ports);
+  assert.equal(projection.turns.length, 1);
+  assert.equal(add.mock.callCount(), 0);
+  for (const query of ['图表', 'sampl']) {
+    const result = await service.read(project, { mode: 'search', query }, ports);
+    assert.ok(result.totalHits > 0);
+  }
+  assert.equal(add.mock.callCount(), 1);
+  const { hot } = await service.syncProject(project, ports);
+  // Index routing must preserve the prefix scores of the original tokens.
+  const reference = new MiniSearch({
+    fields: ['title', 'path', 'claim', 'said', 'body'], tokenize: tokenizeGraphText,
+    searchOptions: { prefix: true, boost: { claim: 3, title: 3, path: 2.5, said: 2, body: 1 } },
+  });
+  reference.addAll([...hot.searchDocs.values()]);
+  const ranked = index => index.search('图').map(({ id, score }) => [id, score]);
+  assert.deepEqual(ranked(hot.searchIndex), ranked(reference));
+});
 
 const kindOf = (p) =>
   /\.(?:R|r|py)$/.test(p) ? 'code' : /\.(?:png|svg)$/.test(p) ? 'figures' : /^results\//.test(p) ? 'results' : /\.csv$/.test(p) ? 'data' : /\.md$/.test(p) ? 'notes' : null;

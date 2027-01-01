@@ -132,6 +132,19 @@ test('a turn with many outputs keeps every one of them, and all links reference 
  const ids=new Set(graph.nodes.map(n=>n.id));assert.ok(graph.edges.every(e=>ids.has(e.from)&&ids.has(e.to)));assert.ok(ids.has('q:c1/t'));
 });
 
+test('folding many quiet commands inspects each relation a bounded number of times', () => {
+  const steps = Array.from({ length: 180 }, (_, i) => tool('c' + i, 'Bash', i + 1, 'echo ' + i));
+  steps.push(tool('writes', 'Bash', 182, 'Rscript analysis.R'));
+  const raw = buildWorkGraph(input([turn('t1', 'Check history', 0, 190, steps)], [{ path: 'analysis.R', category: 'code', modifiedAt: at(-1), bytes: 42 }]));
+  let reads = 0;
+  const edges = raw.edges.map(e => ({ ...e, get from() { reads++; return e.from; } }));
+  const graph = foldVersions({ ...raw, edges });
+  assert.equal(graph.nodes.find(n => n.commands)?.commands.length, 180);
+  assert.ok(graph.nodes.some(n => n.command === 'Rscript analysis.R'));
+  assert.equal(graph.events.length, raw.events.length);
+  assert.ok(reads < edges.length * 12, reads + ' inspections of ' + edges.length + ' edges');
+});
+
 test('one message draws one card per file with every captured version, and folds commands that touched no project file', () => {
   const captured = (id, s) => ({ resource: { id, version: id.repeat(64) }, kind: 'file', bytes: 9, observedAt: at(s), source: { kind: 'disk', path: 'analysis.R' } });
   const t = turn('t1', 'Compare the ratios', 0, 60, [

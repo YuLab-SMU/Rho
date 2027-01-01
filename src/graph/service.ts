@@ -232,7 +232,12 @@ export class WorkLayersService {
   private entries = new Map<string, ProjectCacheEntry>();
   private nativeSources: NativeSessionSources;
 
-  constructor(private options: { ledgerLimits?: LedgerLimits; nativeSources?: NativeSessionSources; findingLimits?: Partial<typeof findingLimits> } & GraphWatchOptions = {}) {
+  constructor(private options: {
+    ledgerLimits?: LedgerLimits;
+    nativeSources?: NativeSessionSources;
+    findingLimits?: Partial<typeof findingLimits>;
+    maxEagerSearchChars?: number;
+  } & GraphWatchOptions = {}) {
     this.nativeSources = options.nativeSources ?? {};
   }
 
@@ -374,6 +379,7 @@ export class WorkLayersService {
     }
     const activeSourceKeys = new Set<string>();
     const parentBySource = new Map<string, string>();
+    const nativeTails: string[] = [];
 
     for (const nf of nativeFiles) {
       const sourceKey = nf.summary.id;
@@ -387,11 +393,15 @@ export class WorkLayersService {
       const prevCursor = store.getCursor(sourceKey);
       const prevInode = prevCursor ? Number(prevCursor.inode) : null;
       if (prevCursor && prevInode === nf.inode && prevCursor.byteOffset === nf.size && Math.abs(prevCursor.mtimeMs - nf.mtimeMs) < 1) continue;
-      const prevTurns = prevCursor && prevInode === nf.inode ? store.getTurnsForSource(sourceKey) : [];
-      const completedPrefixCount = prevTurns.length > 0 && prevTurns.at(-1)?.state !== 'completed' ? prevTurns.length - 1 : prevTurns.length;
       const inc = await readNativeSessionIncremental({ file: nf.file, producer: nf.producer, scope: project, inode: prevInode, byteOffset: prevCursor?.byteOffset ?? 0 });
       if (inc.unchanged) continue;
-      const startOrdinal = inc.reset ? 0 : completedPrefixCount;
+      // The safe cursor rewinds to an unfinished prompt. It cannot identify
+      // newly appended tools or a change in the inferred state of that turn.
+      if (inc.safeByteOffset !== inc.eofByteOffset) {
+        nativeTails.push(JSON.stringify([sourceKey, inc.eofByteOffset, nf.mtimeMs, inc.turns.at(-1)?.state]));
+      }
+      const last = inc.reset ? undefined : store.lastTurnForSource(sourceKey);
+      const startOrdinal = last ? last.ordinal + Number(['completed', 'stopped', 'failed'].includes(last.state)) : 0;
       const numberedTurns = inc.turns.map((t, idx) => ({ ...t, id: `turn-${startOrdinal + idx + 1}` }));
       const syntheticRead = {
         session: { ...nf.summary, turns: startOrdinal + numberedTurns.length, omittedTurns: 0, sourceCursor: inc.safeByteOffset, observedAt: new Date(nowMs).toISOString() },
@@ -489,7 +499,8 @@ export class WorkLayersService {
     // Scratch is outside the regular file walk. Adding or removing a control changes
     // what the next person and Agent see even when the main outputs are identical.
     const scratchFiles = await listScratchAnalysisFiles(project.root).catch(() => []);
-    const fingerprint = coordSig || scratchFiles.length ? contentSignature([baseFingerprint, coordSig, scratchFiles]) : baseFingerprint;
+    const fingerprint = coordSig || scratchFiles.length || nativeTails.length
+      ? contentSignature([baseFingerprint, coordSig, scratchFiles, nativeTails.sort()]) : baseFingerprint;
 
     if (!observationIssues.length && entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
@@ -853,7 +864,7 @@ export class WorkLayersService {
       `${ctx.postFingerprint}\0${depSummary.claimsRevisionSig}${depSummary.checkSig}`,
       { root: ctx.project.root, workspace: ctx.project.workspace, sources: ctx.project.sources },
       {
-        openNotes: ctx.openNotes, figureRevisions: ctx.figureIndex.entries,
+        openNotes: ctx.openNotes, figureRevisions: ctx.figureIndex.entries, maxEagerSearchChars: this.options.maxEagerSearchChars,
         notesTotalLines: ctx.notesText ? ctx.notesText.replace(/\r\n/g, '\n').split('\n').length : 0,
         pendingOperations: ctx.pendingOperations, tableProfiles: ctx.tableProfiles, workbookProfiles: ctx.workbookProfiles,
         claimTableTransitions, scriptAst: ctx.scriptAst, diskModifiedMs: ctx.diskModifiedMap,

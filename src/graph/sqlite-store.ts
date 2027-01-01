@@ -398,20 +398,19 @@ export class WorkGraphSqliteStore {
     `).all() as unknown as NormalizedTurnRow[];
   }
 
-  getTurnsForSource(sourceKey: string): NormalizedTurnRow[] {
+  lastTurnForSource(sourceKey: string): Pick<NormalizedTurnRow, 'ordinal' | 'state'> | undefined {
     const db = this.ensureHealthy();
     if (!db) {
-      return [...this.memTurns.values()].filter(t => t.sourceKey === sourceKey).sort((a, b) => a.ordinal - b.ordinal);
+      let last: NormalizedTurnRow | undefined;
+      for (const row of this.memTurns.values()) {
+        if (row.sourceKey === sourceKey && (!last || row.ordinal > last.ordinal)) last = row;
+      }
+      return last;
     }
     return db.prepare(`
-      SELECT turn_pk AS turnPk, source_key AS sourceKey, conversation_id AS conversationId,
-             conversation_title AS conversationTitle, agent, turn_id AS turnId, ordinal,
-             sent_at AS sentAt, ended_at AS endedAt, state, prompt_text AS promptText,
-             reply_text AS replyText, turn_json AS turnJson
-      FROM normalized_turns
-      WHERE source_key = ?
-      ORDER BY ordinal ASC
-    `).all(sourceKey) as unknown as NormalizedTurnRow[];
+      SELECT ordinal, state FROM normalized_turns
+      WHERE source_key = ? ORDER BY ordinal DESC LIMIT 1
+    `).get(sourceKey) as { ordinal: number; state: string } | undefined;
   }
 
   getScriptAst(contentSha256: string): ScriptAstRow | null {

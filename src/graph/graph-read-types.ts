@@ -234,6 +234,7 @@ export interface DerivedSubsetWarning {
 }
 
 export interface HotGraphExtras {
+  maxEagerSearchChars?: number;
   openNotes?: ReadonlyArray<OpenAnnotationSummary>;
   figureRevisions?: ReadonlyArray<FigureIndexEntry>;
   notesTotalLines?: number;

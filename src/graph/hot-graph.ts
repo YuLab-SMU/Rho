@@ -4,7 +4,7 @@ import { populate } from './graph-collect.js';
 import { readOverview } from './graph-overview.js';
 import { readNode } from './graph-node.js';
 import { readSupport } from './graph-support.js';
-import { readSearch, type SearchDoc, tokenizeGraphText } from './graph-search.js';
+import { graphIndexTerm, readSearch, type SearchDoc, tokenizeGraphText } from './graph-search.js';
 import { formatDigest } from './graph-digest.js';
 import type { OpenAnnotationSummary, ColdAnnotationThread } from '@rho-workspace/plugin-annotations';
 import type { FigureIndexEntry } from '@rho-workspace/plugin-figures';
@@ -71,7 +71,7 @@ export class HotWorkGraph {
     };
   }
   readonly graph: any;
-  readonly searchIndex: MiniSearch<SearchDoc>;
+  private index?: MiniSearch<SearchDoc>;
   readonly searchDocs = new Map<string, SearchDoc>();
   readonly revision: string;
   readonly openNotes: ReadonlyArray<OpenAnnotationSummary>;
@@ -113,18 +113,8 @@ export class HotWorkGraph {
     this.scratchFiles = extras.scratchFiles ? [...extras.scratchFiles] : [];
     this.lastAccessedAt = Date.now();
     this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
-    this.searchIndex = new MiniSearch<SearchDoc>({
-      fields: ['title', 'path', 'claim', 'said', 'body'],
-      storeFields: ['id', 'docKind', 'title', 'path', 'lineId', 'at'],
-      tokenize: tokenizeGraphText,
-      searchOptions: {
-        tokenize: tokenizeGraphText,
-        boost: { claim: 3.0, title: 3.0, path: 2.5, said: 2.0, body: 1.0 },
-        prefix: true,
-        combineWith: 'OR',
-      },
-    });
     this.populate();
+    this.warmSearch(extras.maxEagerSearchChars ?? 8 * 1024 * 1024);
     const unconsumed = this.hasExternalPipelineFiles() ? [] : this.unconsumedInputDataFiles();
     this.perspective = buildPerspectiveSummary({
       layers: this.layers,
@@ -139,6 +129,35 @@ export class HotWorkGraph {
       person: extras.personPerspective ?? null,
     });
     this.impactTriage = this.perspective.impactTriage!;
+  }
+
+  // Keep small histories ready for interactive search. Larger ones only pay
+  // the indexing cost on the first search, without dropping any documents.
+  private warmSearch(remaining: number) {
+    for (const d of this.searchDocs.values()) {
+      remaining -= d.title.length + d.path.length + d.claim.length + d.said.length + d.body.length;
+      if (remaining < 0) return;
+    }
+    void this.searchIndex;
+  }
+
+  get searchIndex(): MiniSearch<SearchDoc> {
+    if (this.index) return this.index;
+    const index = new MiniSearch<SearchDoc>({
+      fields: ['title', 'path', 'claim', 'said', 'body'],
+      storeFields: ['id', 'docKind', 'title', 'path', 'lineId', 'at'],
+      tokenize: tokenizeGraphText,
+      processTerm: graphIndexTerm,
+      searchOptions: {
+        tokenize: tokenizeGraphText,
+        boost: { claim: 3.0, title: 3.0, path: 2.5, said: 2.0, body: 1.0 },
+        prefix: true,
+        combineWith: 'OR',
+      },
+    });
+    index.addAll([...this.searchDocs.values()]);
+    this.index = index;
+    return index;
   }
 
   private lineOfNode(id: string): string | null {

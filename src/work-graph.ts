@@ -439,12 +439,23 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
 // so the commands that made the results stand out.
 export const foldLimits = { otherCommands: 3 };
 export function foldVersions(graph: WorkGraph): WorkGraph {
-  // A file only named by a command has no events of its own; its edge says which message it is in.
-  const home = (node: GraphNode) => node.events[0]?.turn ?? graph.edges.find(e => e.from === node.id || e.to === node.id)?.turn ?? '';
+  // A file only named by a command belongs to its first incident edge.
+  // A run can fold only if every incident edge comes from its own question.
+  const firstTurn = new Map<string, string>();
+  const byId = new Map(graph.nodes.map(n => [n.id, n]));
+  const connected = new Set<string>();
+  for (const { from, to, turn } of graph.edges) {
+    if (!firstTurn.has(from)) firstTurn.set(from, turn);
+    if (!firstTurn.has(to)) firstTurn.set(to, turn);
+    connected.add(from);
+    if (from !== 'q:' + byId.get(to)?.turn) connected.add(to);
+  }
   const groups = new Map<string, GraphNode[]>();
   for (const node of graph.nodes) if (node.kind === 'file' && node.path) {
-    const key = node.path + '\n' + home(node);
-    groups.set(key, [...(groups.get(key) ?? []), node]);
+    const key = node.path + '\n' + (node.events[0]?.turn ?? firstTurn.get(node.id) ?? '');
+    const group = groups.get(key);
+    if (group) group.push(node);
+    else groups.set(key, [node]);
   }
   const into = new Map<string, string>(), folded = new Map<string, GraphNode>();
   for (const group of groups.values()) {
@@ -458,7 +469,11 @@ export function foldVersions(graph: WorkGraph): WorkGraph {
   }
   const quiet = new Map<string, GraphNode[]>();
   for (const node of graph.nodes) if (node.kind === 'run' && node.turn && node.outcome !== 'requested' && !node.waiting
-    && graph.edges.every(e => (e.from !== node.id && e.to !== node.id) || (e.to === node.id && e.from === 'q:' + node.turn))) quiet.set(node.turn, [...(quiet.get(node.turn) ?? []), node]);
+    && !connected.has(node.id)) {
+    const runs = quiet.get(node.turn);
+    if (runs) runs.push(node);
+    else quiet.set(node.turn, [node]);
+  }
   for (const [turn, runs] of quiet) {
     if (runs.length < foldLimits.otherCommands) continue;
     const id = 'r:' + turn + ':others', last = runs.at(-1)!;
@@ -468,7 +483,7 @@ export function foldVersions(graph: WorkGraph): WorkGraph {
     for (const n of runs) into.set(n.id, id);
   }
   const to = (id: string) => into.get(id) ?? id;
-  const nodes = [...graph.nodes.filter(n => to(n.id) === n.id).map(n => folded.get(n.id) ?? n), ...[...folded.values()].filter(n => !graph.nodes.some(o => o.id === n.id))].sort((a, b) => a.at - b.at);
+  const nodes = [...graph.nodes.filter(n => to(n.id) === n.id).map(n => folded.get(n.id) ?? n), ...[...folded.values()].filter(n => !byId.has(n.id))].sort((a, b) => a.at - b.at);
   const edges = new Map<string, GraphEdge>();
   for (const e of [...graph.edges].sort((a, b) => a.at - b.at)) {
     const from = to(e.from), target = to(e.to);

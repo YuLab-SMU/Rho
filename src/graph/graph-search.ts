@@ -4,6 +4,19 @@ import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 
 export const CJK_RE = /\p{Script=Han}/u;
 
+// MiniSearch scans sibling radix edges linearly. Group thousands of Han
+// initials by high byte, disjoint from ASCII. Encode every UTF-16 unit in
+// such a token at the same width so prefix length ratios (scores) survive.
+export function graphIndexTerm(term: string): string {
+  if (term.charCodeAt(0) < 128) return term;
+  let key = '';
+  for (let i = 0; i < term.length; i++) {
+    const code = term.charCodeAt(i);
+    key += String.fromCharCode(256 + (code >>> 8), 256 + (code & 255));
+  }
+  return key;
+}
+
 // Custom tokenizer supporting Chinese 1-gram + adjacent 2-gram tokens, camelCase, snake_case,
 // file paths, extensions, and alphanumeric symbols (e.g. "表型", "聚类", "QC", "de_genes.csv").
 export function tokenizeGraphText(text: string): string[] {
