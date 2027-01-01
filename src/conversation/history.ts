@@ -1,3 +1,4 @@
+import { checkpoint } from './retention.js';
 import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
 import { requireThat, now } from '@rho-workspace/plugin-contracts';
@@ -35,9 +36,11 @@ export function summary(c: Conversation): Summary {
     sessionId: c.acpSessionId ?? c.nativeSessionId ?? null, trashedAt: c.trashedAt ?? null,
     origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}), ...(c.origin.mode === 'context-fork' ? { mode: 'context-fork' as const } : {}) } : null };
 }
-export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' | 'ports' | 'recent' | 'summary'>, project: Project, c: Conversation, indexChanged = c.turns.length - 1, textOnly = false) {
+export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' | 'ports' | 'recent' | 'summary' | 'live' | 'unsaved'>, project: Project, c: Conversation, indexChanged = c.turns.length - 1, textOnly = false) {
   this.barrier.assertWritable(project.id);
   const records = savedRecords(this, project);
+  const current = c.turns.at(-1);
+  if (current?.state === 'running' && current.nextStepSeq !== undefined) checkpoint(current);
   const previous = { version: c.version, updatedAt: c.updatedAt };
   c.version++; c.updatedAt = now();
   // Readers of a live turn see its version before the asynchronous write finishes.
@@ -49,8 +52,16 @@ export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' 
   this.recent.delete(key);
   this.recent.set(key, changes.slice(-128));
   if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
-  try { await records.write(c, indexChanged, this.summary(c), textOnly); }
+  try {
+    await records.write(c, indexChanged, this.summary(c), textOnly && !this.unsaved.has(key));
+    if (this.unsaved.get(key) === current) this.unsaved.delete(key);
+  }
   catch (err) {
+    if (current && this.live.has(key + '/' + current.id)) {
+      // Volatile facts only. Bound the number of retained failed checkpoints.
+      this.unsaved.set(key, current);
+      if (this.unsaved.size > this.limits.maxConnections) this.unsaved.delete(this.unsaved.keys().next().value!);
+    }
     // A failed write cannot advance the next expected version. Reset the
     // suffix cache so a reader that saw provisional text resynchronizes.
     this.recent.delete(key);
@@ -64,9 +75,13 @@ export function schedule(this: Pick<ConversationsPorts, 'flushes' | 'serial' | '
   if (this.flushes.has(key)) return;
   if (delta) this.textOnly.add(key);
   const timer = setTimeout(() => {
-    this.flushes.delete(key);
-    const textOnly = this.textOnly.delete(key);
-    void this.serial(project.id, () => this.write(project, c, c.turns.length - 1, textOnly)).catch(() => {});
+    void this.serial(project.id, async () => {
+      if (this.flushes.get(key) !== timer) return;
+      this.flushes.delete(key);
+      const textOnly = this.textOnly.delete(key);
+      try { await this.write(project, c, c.turns.length - 1, textOnly); }
+      catch { /* The next checkpoint retries and read exposes the failure. */ }
+    });
   }, 250);
   timer.unref(); this.flushes.set(key, timer);
 }
@@ -140,7 +155,10 @@ export function liveTurn(this: Pick<ConversationsPorts, 'live'>, project: Projec
 // A message recorded as running that this service is not answering was being answered when
 // Rho last stopped. What Claude Code did after the last kept step is not known, and nothing
 // is sent again on its behalf.
-export function view(this: Pick<ConversationsPorts, 'live' | 'writing'>, project: Project, c: Conversation, turn: Turn) {
+export function view(this: Pick<ConversationsPorts, 'live' | 'writing' | 'unsaved'>, project: Project, c: Conversation, turn: Turn) {
+  const failed = this.unsaved.get(project.id + '/' + c.id);
+  if (failed && failed.id === turn.id && failed.requestDigest === turn.requestDigest)
+    turn = { ...failed, saveFailed: true };
   const lost = turn.descriptions?.some(d => d.state === 'describing' && !this.writing.has(project.id + '/' + c.id + '/' + turn.id + '/' + d.path));
   if (lost) turn = { ...turn, descriptions: turn.descriptions!.map(d => d.state === 'describing' && !this.writing.has(project.id + '/' + c.id + '/' + turn.id + '/' + d.path) ? { ...d, state: 'unknown' as const, reason: 'Rho stopped before the description arrived.' } : d) };
   // Read-only snapshots contain copies. Commands still require the exact
@@ -252,8 +270,12 @@ export async function read(this: Pick<ConversationsPorts,
   const { c, start, end, summary } = savedRecords(this, project).page(id, range, turnId);
   const turns = summary ? c.turns : c.turns.slice(start, end);
   const observation = this.sessionObservation(project, c);
-  return { conversation: this.listed(project, summary ?? this.summary(c)), observation,
-    config: sanitizeConfigForEffortOptions(c.config, observation?.config?.options), first: start, turns: turns.map(t => this.view(project, c, t)) };
+  const visible = turns.map(t => this.view(project, c, t));
+  const conversation = this.listed(project, summary ?? this.summary(c));
+  const last = visible.at(-1);
+  if (last?.saveFailed && end === conversation.turns) conversation.state = last.state;
+  return { conversation, observation,
+    config: sanitizeConfigForEffortOptions(c.config, observation?.config?.options), first: start, turns: visible };
 }
 export function sessionObservation(this: Pick<ConversationsPorts, 'config' | 'drivers' | 'effortConstraints'>, project: Project, c: Conversation): SessionObservation | null {
   if (!c.observation) return null;

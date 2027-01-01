@@ -153,10 +153,9 @@ export function launch(this: Pick<ConversationsPorts,
           };
         }
       }
-      await this.serial(project.id, async () => {
-        await this.write(project, c);
-        this.live.delete(key);
-      }).catch(() => { this.live.delete(key); });
+      try { await this.serial(project.id, () => this.write(project, c)); }
+      catch { /* write exposes the uncommitted turn until a successful checkpoint */ }
+      finally { this.live.delete(key); }
       const settle = Promise.resolve(this.ports.turnSettled?.(project, c.id)).catch(() => {});
       this.settling.add(settle);
       try { await settle; } finally { this.settling.delete(settle); }
@@ -357,7 +356,7 @@ export function observe(this: Pick<ConversationsPorts, 'capture' | 'limits' | 'p
       return;
     }
   }
-  if (event.type === 'omission') omitted(turn, event.kind);
+  if (event.type === 'omission') omitted(turn, event.kind, event.partial);
   this.schedule(project, c);
 }
 async function learnEffortFailure(
@@ -446,7 +445,7 @@ export async function run(this: Pick<ConversationsPorts,
             try { await this.write(project, c); }
             catch (error) { list.splice(list.indexOf(permission), 1); resolve(null); throw error; }
             if (controller.signal.aborted || signal?.aborted || turn.state !== 'running') { cancelled(); return; }
-            this.permissions.set(key, { permission, resolve });
+            this.permissions.set(key, { permission, resolve, signal });
             signal?.addEventListener('abort', cancelled, { once: true });
           });
           return await answer;

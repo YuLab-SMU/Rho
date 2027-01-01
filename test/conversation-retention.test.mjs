@@ -63,3 +63,40 @@ test('first text can be appended but revised or unknown rows must be read',()=>{
   assert.equal(applyDelta(n,{...d,offset:2,structureRevision:1}),null);
   assert.equal(applyDelta(n,{...d,offset:2,seq:1}),null);
 });
+
+test('10,000 text updates never serialize an earlier step or the entire accumulated answer',()=>{
+  const t=turn();
+  const size=JSON.stringify;
+  let work=0;
+  JSON.stringify=function(...args){const encoded=size(...args); work+=encoded?.length??0;return encoded;};
+  try {
+    for(let i=0;i<10000;i++)
+      retain(t,text(['中','"','\ud83d','\ude0a','\n'][i%5]),true,limits);
+  } finally { JSON.stringify=size; }
+  assert.equal(t.steps[0].text,'中"😊\n'.repeat(2000));
+  assert.ok(work<1e6, String(work)+' UTF-16 units serialized');
+});
+test('incremental JSON byte accounting is exact at the first clipped scalar, including split pairs',()=>{
+  const t=turn(), l=resolve({maxAnswerBytes:1000});
+  for(let i=0;i<2000;i++){
+    const value=['x','\ud83d','\ude03','\t','\\','"','\u0004','汉字'][i%8];
+    const s=t.steps.at(-1);
+    const fits=!s||jsonBytes({...s,text:s.text+value})+1<=l.maxAnswerBytes;
+    retain(t,text(value),true,l);
+    if(!s?.cut && fits) assert.equal(t.answerStatus,'candidate');
+    if(!fits) assert.equal(t.answerStatus,'partial');
+    assert.ok(jsonBytes(t.steps.at(-1))+1<=l.maxAnswerBytes);
+  }
+});
+test('1000 distinct terminal reports and updates still leave space for the final answer',()=>{
+  const t=turn();
+  for(let i=0;i<1000;i++){
+    const e={kind:'tool',id:'t'+i,at:'now',tool:'demo',outcome:'requested'};
+    retain(t,e,false,limits);
+    retain(t,{...e,outcome:'returned',detail:'d'.repeat(1800)},false,limits);
+  }
+  retain(t,text('done'),true,limits);
+  assert.equal(t.steps.at(-1).text,'done');
+  assert.ok(jsonBytes(t.steps.slice(0,-1))+12<=limits.maxActivityBytes);
+  assert.equal(new Set(t.steps.map(s=>s.seq)).size,t.steps.length);
+});

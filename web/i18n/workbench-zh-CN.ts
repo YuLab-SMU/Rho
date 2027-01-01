@@ -1,5 +1,6 @@
 // Exact source labels only. Positional values stay in their original language.
 export const zhCN = {
+  "The latest updates could not be saved. Reopening may show an earlier state.": "未能保存最新进展。重新打开时可能只显示先前的记录。",
   "Stopped at the configured output limit.": "已达到配置的输出限制，任务已停止。",
   "Some text is missing from this message.": "这条消息有部分文字缺失。",
   "Activity records omitted · {0}": "已省略的活动记录 · {0}",

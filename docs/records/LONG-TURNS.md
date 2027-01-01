@@ -37,3 +37,52 @@ was `8b8b4ea84f5205f6f047c140ba5856c9fa5fcf5333ef6d3754149bebada4f4b3`.
 The first batch used scripted peers. Concurrent soak, cross-view folding,
 provider interaction, long-term archival, desktop preview and installed
 packages were outside this run.
+
+## Second batch
+
+A short 10,000 chunk test serialized 70,625,000 UTF-16 code units on the
+first implementation. The same [test input](../../test/conversation-retention.test.mjs)
+now serializes 494,015. The ledger measures new JSON values, accounts for
+split surrogate pairs and rebuilds from actual rows at checkpoints. The
+activity index contains only retained tools. A rolling tail limits repeated
+work after clipping. A failed terminal write had hidden a confirmed outcome.
+The live reader now labels the unsaved result until a checkpoint succeeds.
+Restart still uses only committed facts.
+
+Plugins `b0d9ca4a6c6454f1663447ef8c98384068c81212` passed 91 component
+checks. On an Apple M4 Pro with Node 22.22.3 and SDK 2.0.2,
+`node --expose-gc scripts/agent-pressure.mjs` ran four SDK readers with
+256 KiB thought messages fed in 64 KiB pieces. Each row below combines four
+readers. Memory values are MiB after collection except for peak RSS. The
+cancellation column measures local release of a stalled writer. It cannot
+establish that an external job stopped.
+
+| MiB each | Seconds | Peak RSS | Idle RSS | Idle heap | p99 delay (ms) | Cancel (ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 512 | 4.99 | 194.41 | 134.56 | 10.39 | 18.4 | 0.28 |
+| 512 | 5.88 | 184.75 | 125.81 | 10.44 | 30.7 | 0.19 |
+| 512 | 5.10 | 234.97 | 133.78 | 10.46 | 29.5 | 0.88 |
+| 1024 | 10.73 | 186.12 | 119.83 | 10.47 | 26.7 | 0.51 |
+| 1024 | 10.54 | 224.17 | 141.52 | 10.49 | 24.8 | 0.19 |
+| 1024 | 12.34 | 205.50 | 125.36 | 10.51 | 39.3 | 0.20 |
+
+All six runs finished with 2.04 MiB external memory, 0.27 MiB of array
+buffers, no outstanding transport charges, timers or pending requests. The
+first reader published 6 to 14 observation copies per run, measuring 1,245 to
+2,920 serialized code units. A concurrent build overlapped the run. The
+longest event loop delay was 227.5 ms. A further 16 rounds at 128 MiB per
+reader ended with 10.87 to 10.92 MiB on the heap over the last six rounds.
+Separate pressure checks held two permissions, refused 200 excess requests
+by ID and delivered the original response.
+
+All 69 application checks and 19 contract checks passed. The application
+retained a 70,000 character reply after 1,000 tools and
+delivered an option consisting of 256 double quotes. Failure injection
+verified one reply after a failed selection write and concurrent retries.
+The application build used the selected sibling source and emitted browser
+digest `935c8fc50561c9b635be42db36bc30207bbb52100c6e9b93eedd1db511745326`.
+
+### Not run in the second batch
+
+The throughput measurement used in-memory streams. External provider
+latency, desktop rendering and the installed package were outside this run.

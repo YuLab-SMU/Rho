@@ -3354,6 +3354,7 @@ export interface RhoSharedTurn {
     of: number | null;
     status: number | null;
   } | null;
+  saveFailed?: boolean;
   sentAt: string;
   startedAt?: string | null;
   state: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown';

@@ -412,6 +412,7 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
     {turn.continued && <p className="turn-note">{uiText("The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.")}</p>}
     {turn.continuationOf && <p className="turn-note">{uiText("Continues")} {turn.continuationOf} {uiText("after the Agent reached its turn limit.")}</p>}
     {turn.omitted > 0 && <p className="turn-note">{uiText("Activity records omitted · {0}", turn.omitted)}</p>}
+    {turn.saveFailed && <p className="turn-error">{uiText("The latest updates could not be saved. Reopening may show an earlier state.")}</p>}
     {turn.answerStatus === 'missing' && <p className="turn-note">{uiText("Part of the reply was not received. Earlier progress is shown separately.")}</p>}
     {turn.answerStatus === 'progress' && turn.state === 'completed' && <p className="turn-note">{uiText("Completed without a separate summary.")}</p>}
     {!!turn.losses?.permission && <p className="turn-error">{uiText("Permission requests cancelled before a choice could be recorded · {0}", turn.losses.permission)}</p>}

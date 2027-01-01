@@ -51,7 +51,7 @@ export const conversationLimits = {
   // Unframed data past maxDrainBytes or a stalled partial line ends the pipe.
   maxOutputBytes: undefined as number | undefined | null, maxLineBytes: 4194304,
   maxProjectionLineBytes: 64 * 1024 * 1024, maxDrainBytes: 128 * 1024 * 1024, partialFrameIdleMs: 60000,
-  maxPendingRequests: 32, maxPendingBytes: 8388608, maxWriteBytes: 8388608, maxStderrBytes: 4096,
+  maxPendingRequests: 32, maxPendingBytes: 8388608, maxWriteBytes: 8388608, maxWriteMessages: 128, maxTransportBytes: 96 * 1024 * 1024, maxStderrBytes: 4096,
   // Between asking a process to stop and forcing it.
   stopGraceMs: 5000,
   // Settings chosen for one Agent or one conversation, and the length of one chosen value;
@@ -77,7 +77,7 @@ export interface Turn {
   id: string; changeId: string; requestDigest: string; by: string; text: string; sentAt: string;
   state: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown'; startedAt: string | null; endedAt: string | null; pid: number | null; model: string | null;
   stop: { requestedAt: string; by: string; reason: StopReason } | null; exit: { code: number | null; signal: string | null } | null;
-  structureRevision?: number; nextStepSeq?: number;
+  saveFailed?: boolean; structureRevision?: number; nextStepSeq?: number;
   answerSeq?: number; answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate';
   losses?: Partial<Record<'tool' | 'answer' | 'observation' | 'permission' | 'output', number>>;
   descriptionsPartial?: boolean;

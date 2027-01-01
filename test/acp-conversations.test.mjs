@@ -49,14 +49,14 @@ createInterface({input:process.stdin}).on('line',line=>{
   if(text==='gone-prompt'){active=null;return out({id:r.id,error:{code:-32603,message:'session not found'}});}
   if(text==='wait')return;
   if(text==='stress'){
-    for(let i=0;i<42;i++) update({sessionUpdate:'tool_call',toolCallId:'big'+i,kind:'execute',title:'Run',rawInput:{command:'x'.repeat(7800)},status:'completed'});
+    for(let i=0;i<1000;i++) update({sessionUpdate:'tool_call',toolCallId:'big'+i,kind:'execute',title:'Run',rawInput:{command:'x'.repeat(7800)},status:'completed'});
     update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'y'.repeat(70000)},messageId:'final'});
   }
   if(text==='large-config'){
     update({sessionUpdate:'config_option_update',configOptions:Array.from({length:12},(_,i)=>({id:'model'+i,name:'Model',type:'select',currentValue:'0',options:Array.from({length:256},(_,j)=>({name:'Option',value:''+j,description:'a'.repeat(220)}))}))});
     update({sessionUpdate:'plan',entries:[{content:'Recovered',priority:'high',status:'completed'}]});
   }
-  if(text==='stress'||text==='permission'){permission=r.id;out({id:'permission',method:'session/request_permission',params:{sessionId:'kept-session',toolCall:{toolCallId:'write',title:'Write notes',rawInput:{file_path:'notes.txt'}},options:[{optionId:'yes',kind:'allow_once',name:'Allow once'},{optionId:'no',kind:'reject_once',name:'Reject'}]}});return;}
+  if(text==='stress'||text==='permission'){permission=r.id;out({id:'permission',method:'session/request_permission',params:{sessionId:'kept-session',toolCall:{toolCallId:'write',title:'Write notes',rawInput:{file_path:'notes.txt'}},options:[{optionId:text==='stress'?'"'.repeat(256):'yes',kind:'allow_once',name:'Allow once'},{optionId:'no',kind:'reject_once',name:'Reject'}]}});return;}
   active=null;return reply({stopReason:'end_turn'});
  }
 });`;
@@ -348,11 +348,12 @@ test('full activity keeps a 70k answer and an independently selectable permissio
     const id = (await f.call('conversation.start', { changeId: 'stress', text: 'stress' })).conversation.conversationId;
     const t = (await f.wait(id, r => ended(r) || r.conversation.waitingPermission)).turns[0];
     assert.equal(t.permissions?.[0]?.state, 'pending');
-    await f.call('conversation.permission',{conversationId:id,turnId:t.id,permissionId:t.permissions[0].id,optionId:'yes'});
+    await f.call('conversation.permission',{conversationId:id,turnId:t.id,permissionId:t.permissions[0].id,optionId:'"'.repeat(256)});
     const done=(await f.wait(id,ended)).turns[0];
     assert.equal(done.state,'completed');
     assert.equal(done.steps.find(s=>s.id==='final')?.text?.length,70000);
-    assert.equal(done.permissions[0].selected,'yes');
+    assert.equal(done.permissions[0].selected,'"'.repeat(256));
+    assert.equal((await f.calls()).find(x=>x.kind==='choice').value.outcome.optionId,'"'.repeat(256));
   } finally { await f.service.close(); await fs.rm(root,{recursive:true,force:true}); }
 });
 test('observation size degrades locally and the next small update is visible', async () => {
@@ -364,4 +365,41 @@ test('observation size degrades locally and the next small update is visible', a
     assert.equal(page.observation.plan.entries[0].content,'Recovered');
     assert.ok(page.observation.omitted>0);
   } finally { await f.service.close(); await fs.rm(root,{recursive:true,force:true}); }
+});
+
+test('failed choice writes never approve, retries and repeated choices settle only once', async () => {
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-write-')), f=await setup(root);
+  try {
+    const id=(await f.call('conversation.start',{changeId:'pick',text:'permission'})).conversation.conversationId;
+    const [permission]=(await f.wait(id,r=>r.conversation.waitingPermission)).turns[0].permissions;
+    const records=f.service.plugins.records.get(f.project.id).conversations, original=records.write.bind(records);
+    let fail=true;
+    records.write=async(c,...args)=>{
+      if(fail&&c.turns.at(-1)?.permissions?.some(p=>p.state==='selected'))throw Error('injected write failure');
+      return original(c,...args);
+    };
+    const choose=()=>f.call('conversation.permission',{conversationId:id,turnId:'t1',permissionId:permission.id,optionId:'yes'});
+    await assert.rejects(choose());
+    assert.equal((await f.calls()).filter(e=>e.kind==='choice').length,0);
+    assert.equal((await f.record(id)).turns[0].permissions[0].state,'pending');
+    fail=false;
+    await Promise.all([choose(),choose()]);
+    assert.equal((await f.wait(id,ended)).turns[0].state,'completed');
+    assert.equal((await f.calls()).filter(e=>e.kind==='choice').length,1);
+  } finally {await f.service.close();await fs.rm(root,{recursive:true,force:true});}
+});
+test('a failed terminal write is visible without changing the confirmed result or sending again',async()=>{
+  const root=await fs.mkdtemp(path.join(shortTemp,'rho-final-')),f=await setup(root);
+  const records=f.service.plugins.records.get(f.project.id).conversations, original=records.write.bind(records);
+  try{
+    records.write=async(c,...args)=>{
+      if(c.turns.at(-1)?.state==='completed')throw Error('injected terminal failure');
+      return original(c,...args);
+    };
+    const id=(await f.call('conversation.start',{changeId:'one',text:'done'})).conversation.conversationId;
+    const page=await f.wait(id,ended);
+    assert.equal(page.turns[0].state,'completed'); assert.equal(page.turns[0].saveFailed,true);
+    assert.equal((await f.record(id)).turns[0].state,'running');
+    assert.equal((await f.calls()).filter(e=>e.kind==='session/prompt').length,1);
+  }finally{records.write=original;await f.service.close();await fs.rm(root,{recursive:true,force:true});}
 });

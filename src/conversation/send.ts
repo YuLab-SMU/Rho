@@ -109,7 +109,7 @@ export async function notHeld(this: Pick<ConversationsPorts, 'owns' | 'ports'>, 
 export async function send(this: Pick<ConversationsPorts,
     'capacity' | 'launch' | 'limits' | 'liveTurn' | 'load'
     | 'message' | 'notHeld' | 'ports' | 'reply' | 'serial'
-    | 'turn' | 'view' | 'write'>, project: Project, by: string, input: { conversationId: string; changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; continuationOf?: string }) {
+    | 'turn' | 'view' | 'write' | 'unsaved'>, project: Project, by: string, input: { conversationId: string; changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; continuationOf?: string }) {
   const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(input.continuationOf ? { continuationOf: input.continuationOf } : {}) }));
   return this.serial(project.id, async () => {
     const c = await this.load(project, input.conversationId), existing = c.turns.find(t => t.changeId === input.changeId);
@@ -119,6 +119,11 @@ export async function send(this: Pick<ConversationsPorts,
     }
     requireThat(!c.trashedAt, 'conflict', 'This conversation is in the trash. Restore it to continue.');
     const last = c.turns.at(-1);
+    const failed = this.unsaved.get(project.id + '/' + c.id);
+    if (failed) {
+      requireThat(failed === last, 'storage', 'The previous message has unsaved changes. Check its original record before continuing.');
+      await this.write(project, c);
+    }
     if (input.continuationOf) requireThat(last?.id === input.continuationOf && agentTurnLimit(last), 'condition', 'That message is not the latest confirmed Agent turn-limit stop. Nothing was continued.');
     requireThat(!last || last.state !== 'running' || !this.liveTurn(project, c, last), 'conflict', 'The Agent is still answering the previous message. Wait for it, or stop it, before sending another.');
     if ((last?.state === 'running' || last?.state === 'unknown') && last.pid) {
@@ -137,7 +142,7 @@ export async function send(this: Pick<ConversationsPorts,
     if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
     admit(c, turn, this.limits);
     c.turns.push(turn);
-    await this.write(project, c);
+    try { await this.write(project, c); } catch (error) { c.turns.pop(); throw error; }
     this.launch(project, c, turn);
     return this.reply(project, c, turn);
   });

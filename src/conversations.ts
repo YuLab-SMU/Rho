@@ -18,7 +18,7 @@ import { ProjectWriteBarrier } from './project-write-barrier.js';
 import type { AgentConversation } from '@rho-workspace/plugin-agent/conversation';
 import type { Project } from './state.js';
 import { describeLimits } from './file-describer.js';
-import { requireThat, now, digest, canonical } from '@rho-workspace/plugin-contracts';
+import { Fault, requireThat, now, digest, canonical } from '@rho-workspace/plugin-contracts';
 export { isSameProcessAlive, hasNativeSessionChanged } from './conversation-files.js';
 export { resolveClaudePreferred, type DescribePolicy, resolveDescribePolicy } from './agent-preferences.js';
 export { conversationLimits, type ConversationConfig, type DecisionBasis, type Conversation, type Summary, type Index, type ConversationPorts, type ContinueSession, type DescribeRequest } from './conversation-types.js';
@@ -357,6 +357,7 @@ export class Conversations {
       get setEffortConstraints() { return host.setEffortConstraints.bind(host); },
       get settings() { return host.settings.bind(host); },
       get settingsView() { return host.settingsView.bind(host); },
+      get unsaved() { return host.unsaved; },
       get settling() { return host.settling; },
       get summary() { return host.summary.bind(host); },
       get textOnly() { return host.textOnly; },
@@ -374,12 +375,13 @@ export class Conversations {
   // what is retained or which request is considered acknowledged.
   private recent = new Map<string, { version: number; index: number }[]>();
   private textOnly = new Set<string>();
+  private unsaved = new Map<string, Turn>();
   private flushes = new Map<string, ReturnType<typeof setTimeout>>();
   private closing = false;
   private drivers = new Map<string, { driver: AgentConversation; project: Project; conversation: Conversation; timer?: ReturnType<typeof setTimeout> }>();
   // Share only concurrent Windows lookups. A later request could see a reused PID.
   private holderLookups = new Map<number, Promise<number[]>>();
-  private permissions = new Map<string, { permission: Permission; resolve(choice: string | null): void }>();
+  private permissions = new Map<string, { permission: Permission; resolve(choice: string | null): void; signal?: AbortSignal }>();
   private checks = new Map<Backend, Promise<void>>();
   // Agents being added, by command: a second request for the same command waits for the first.
   private adding = new Map<string, Promise<ReturnType<Conversations['settingsView']>>>();
@@ -648,7 +650,16 @@ export class Conversations {
       structural(turn);
       permission.state = 'selected'; permission.selected = input.optionId;
       try { await this.write(project, c); }
-      catch (error) { permission.state = 'pending'; delete permission.selected; throw error; }
+      catch (error) {
+        permission.state = pending.signal?.aborted ? 'cancelled' : 'pending'; delete permission.selected;
+        if (permission.state === 'cancelled') pending.resolve(null);
+        throw error;
+      }
+      if (pending.signal?.aborted) {
+        permission.state = 'cancelled'; delete permission.selected; structural(turn);
+        pending.resolve(null); await this.write(project, c);
+        throw new Fault('unavailable', 'The Agent withdrew this permission request before the choice was delivered.');
+      }
       pending.resolve(input.optionId);
       return this.reply(project, c, turn);
     });

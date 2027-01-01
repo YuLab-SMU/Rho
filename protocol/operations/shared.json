@@ -4407,14 +4407,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_62020d05": {
+    "decideOutput_8d74a63c": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_3141e4dc"
+          "$ref": "shared.json#/definitions/turn_b3a3222c"
         }
       },
       "required": [
@@ -13461,7 +13461,7 @@
       ],
       "type": "object"
     },
-    "turn_3141e4dc": {
+    "turn_b3a3222c": {
       "additionalProperties": true,
       "properties": {
         "answerSeq": {
@@ -14282,6 +14282,9 @@
               "type": "null"
             }
           ]
+        },
+        "saveFailed": {
+          "type": "boolean"
         },
         "sentAt": {
           "minLength": 1,

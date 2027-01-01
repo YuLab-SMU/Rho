@@ -479,7 +479,7 @@ const conversationStep = response({ seq: integer, gap: { type: 'boolean' }, kind
   output: response({ text: { type: 'string' }, lines: integer, bytes: integer, cut: { type: 'boolean' } }, ['text', 'lines', 'bytes', 'cut']) }, ['kind', 'at']);
 const conversationTurn = response({ id: text, by: text, text: { type: 'string' }, sentAt: text, state: { enum: ['running', 'completed', 'failed', 'stopped', 'unknown'] }, startedAt: { anyOf: [text, { type: 'null' }] }, endedAt: { anyOf: [text, { type: 'null' }] }, model: { anyOf: [text, { type: 'null' }] },
   stop: { anyOf: [response({ requestedAt: text, by: text, reason: { enum: ['person', 'closing', 'wall-limit', 'output-limit', 'line-limit', 'identity'] } }), { type: 'null' }] },
-  structureRevision: integer, nextStepSeq: integer, answerSeq: integer,
+  saveFailed: { type: 'boolean' }, structureRevision: integer, nextStepSeq: integer, answerSeq: integer,
   answerStatus: { enum: ['partial', 'missing', 'progress', 'complete', 'candidate'] },
   losses: response({ tool: integer, answer: integer, observation: integer, permission: integer, output: integer }, []),
   descriptionsPartial: { type: 'boolean' },
