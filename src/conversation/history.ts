@@ -1,4 +1,4 @@
-import { checkpoint } from './retention.js';
+import { checkpoint, markCommitted } from './retention.js';
 import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
 import { requireThat, now } from '@rho-workspace/plugin-contracts';
@@ -41,6 +41,7 @@ export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' 
   const records = savedRecords(this, project);
   const current = c.turns.at(-1);
   if (current?.state === 'running' && current.nextStepSeq !== undefined) checkpoint(current);
+  const revision = current?.structureRevision ?? 0;
   const previous = { version: c.version, updatedAt: c.updatedAt };
   c.version++; c.updatedAt = now();
   // Readers of a live turn see its version before the asynchronous write finishes.
@@ -54,6 +55,7 @@ export async function write(this: Pick<ConversationsPorts, 'barrier' | 'limits' 
   if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
   try {
     await records.write(c, indexChanged, this.summary(c), textOnly && !this.unsaved.has(key));
+    if (current) markCommitted(current, revision);
     if (this.unsaved.get(key) === current) this.unsaved.delete(key);
   }
   catch (err) {

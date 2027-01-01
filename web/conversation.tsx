@@ -1,6 +1,6 @@
 import { getLanguage } from './i18n/index.js';
 import { uiText } from './i18n/messages.js';
-import { readWindow } from '../src/conversation-window.js';
+import { readWindow, reconcile } from '../src/conversation-window.js';
 import { useConversationDelta } from './use-conversation-delta.js';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { LiveValues } from '@rho-workspace/plugin-kernel/ui-light';
@@ -210,7 +210,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   useEffect(() => {
     if (!openId || openId.startsWith('x-')) { setRead(null); return; }
     let current = true;
-    readWindow(client, projectId, openId, 50, read).then(value => { if (current) { setRead(value); setProblem(''); } }, error => {
+    readWindow(client, projectId, openId, 50, read).then(value => { if (current) { setRead(previous => reconcile(previous, value)); setProblem(''); } }, error => {
       if (!current) return;
       if (error instanceof BrowserApiError && error.error.kind === 'not_found') { open(null); setProblem(uiText("This conversation is not available in this project. Nothing was started.")); return; }
       setProblem(uiText("Rho couldn't load this conversation — your history is safe on disk; refresh to retry."));

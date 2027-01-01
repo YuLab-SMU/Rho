@@ -1,3 +1,4 @@
+import { replyText } from './conversation-presentation.js';
 import type { Turn } from './conversation-types.js';
 
 export const identity = /^c-[a-f0-9]{16}$/;
@@ -23,7 +24,7 @@ function escapeLeadingSlash(text: string): string {
   return text.replace(/^(\s*)\//gm, '$1/\u2060');
 }
 function formatExchange(turn: Turn, index: number): string {
-  const reply = turn.steps.filter(step => step.kind === 'text' && step.text).map(step => step.text!.trim()).join('\n').trim();
+  const reply = replyText(turn).trim() || (turn.answerStatus === 'missing' ? '[Reply missing]' : '');
   return `[Turn ${index + 1}] The person said: ` + escapeLeadingSlash(turn.text.trim()) + (reply ? '\nYou answered: ' + escapeLeadingSlash(reply) : '');
 }
 function compactChangedFilesBlock(turns: Turn[], maxBytes = 1500): string {

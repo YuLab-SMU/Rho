@@ -1,10 +1,10 @@
 import { uiLocale, uiText } from './i18n/messages.js';
-import { readWindow } from '../src/conversation-window.js';
+import { readWindow, reconcile } from '../src/conversation-window.js';
 import { useConversationDelta } from './use-conversation-delta.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
-import { agentTurnLimit, conversationBlocks, type Activity } from '../src/conversation-presentation.js';
+import { replyText, agentTurnLimit, conversationBlocks, type Activity } from '../src/conversation-presentation.js';
 import { leadAnswerExcerpt } from '../src/answer-board.js';
 import { commandFiles, projectPath } from './agent-now.js';
 import { kindOf } from './sources.js';
@@ -45,6 +45,7 @@ function work(turn: Turn, root: string, project: WorkspaceSnapshot['project'], e
   const files = new Map<string, FileUse>(), commands: Command[] = [];
   let outside = 0;
   for (const block of blocks) if (block.kind === 'activity') for (const activity of block.activities) {
+    if (activity.step.detailCut) continue;
     if (activity.action === 'execute') { commands.push({ key: activity.key, text: activity.step.detail ?? activity.target ?? uiText("a command"), outcome: activity.outcome }); continue; }
     if (activity.action !== 'read' && activity.action !== 'edit' && activity.action !== 'write') continue;
     if (activity.outcome === 'rejected') continue;
@@ -57,11 +58,11 @@ function work(turn: Turn, root: string, project: WorkspaceSnapshot['project'], e
   // A command names the script it ran; that file is part of the work even if no step read it.
   // Only names found in the project folders count: `Solar.R` in an R call is a column, not a file.
   for (const command of commands) for (const path of commandFiles(command.text, project)) if (!files.has(path) && exists(path)) files.set(path, { path, wrote: 0, edited: 0, read: 0 });
-  const answer = [...blocks].reverse().find(block => block.kind === 'text');
+  const answer = replyText(turn, uiText('Partial reply'));
   const all = [...files.values()];
   return {
     changed: all.filter(f => f.wrote || f.edited), looked: all.filter(f => !f.wrote && !f.edited && f.read), named: all.filter(f => !f.wrote && !f.edited && !f.read),
-    commands, outside, answer: answer?.kind === 'text' ? answer.step.text ?? '' : '',
+    commands, outside, answer,
   };
 }
 function changeWords(use: FileUse) {
@@ -73,15 +74,15 @@ function FileChip({ path, note, onPath }: { path: string; note?: string; onPath:
     <Icon name={pathIcon(path)} size={14} stroke={1.7} /><span>{path.split('/').at(-1)}</span>{note && <small>{note}</small>}
   </button>;
 }
-export function Answer({ text, streaming, skipOpener = false }: { text: string; streaming: boolean; skipOpener?: boolean }) {
+export function Answer({ text, streaming, skipOpener = false, partial }: { text: string; streaming: boolean; skipOpener?: boolean; partial?: boolean }) {
   const [open, setOpen] = useState(false);
   const long = text.length > 420 || text.split('\n').length > 6;
-  const lead = !open && !streaming && skipOpener ? leadAnswerExcerpt(text) : { excerpt: text, skippedLead: false };
+  const lead = !open && !streaming && !partial && skipOpener ? leadAnswerExcerpt(text) : { excerpt: text, skippedLead: false };
   const skippedSubstantialLead = lead.skippedLead && (text.trim().length - lead.excerpt.trim().length >= 20);
   const expandable = long || skippedSubstantialLead;
   return <div className={'work-answer' + (long && !open ? ' clamped' : '')}>
     <AgentMarkdown text={open ? text : lead.excerpt} streaming={streaming} />
-    {expandable && <button className="text-button work-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? uiText("Show less") : skippedSubstantialLead && !long ? uiText("Show full reply") : uiText("Show the whole answer")}</button>}
+    {expandable && <button className="text-button work-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? uiText("Show less") : partial ? uiText("Show retained text") : skippedSubstantialLead && !long ? uiText("Show full reply") : uiText("Show the whole answer")}</button>}
   </div>;
 }
 function TurnWork({ turn, snapshot, observation, exists, onPath }: { turn: Turn; snapshot: WorkspaceSnapshot; observation: Read['observation']; exists: (path: string) => boolean; onPath: (path: string) => void }) {
@@ -100,7 +101,7 @@ function TurnWork({ turn, snapshot, observation, exists, onPath }: { turn: Turn;
       {did.outside > 0 && <p className="work-outside">{did.outside} {did.outside === 1 ? uiText("file") : uiText("files")} {uiText("outside this project")}</p>}
     </div>
     {failure ? <p className="work-problem" role="note"><Icon name="info" size={15} />{failure}</p>
-      : did.answer ? <Answer text={did.answer} streaming={turn.state === 'running'} /> : null}
+      : did.answer ? <Answer text={did.answer} partial={turn.answerStatus === 'partial'} streaming={turn.state === 'running'} /> : null}
     <p className="work-ending"><span className={'work-state ' + turn.state}>{agentTurnLimit(turn) ? uiText("Turn limit reached") : ended[turn.state] ?? turn.state}</span>{turn.state !== 'running' && took(turn.startedAt ?? turn.sentAt, turn.endedAt) && <> {uiText("· took")} {took(turn.startedAt ?? turn.sentAt, turn.endedAt)}</>}{turn.model && <span title={turn.model}> · {valueName(modelSetting(observation?.config?.options), turn.model)}</span>}</p>
   </li>;
 }
@@ -113,7 +114,7 @@ export function ConversationTurns({ client, snapshot, summary, exists, onContinu
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => readWindow(client, snapshot.project.id, summary.conversationId, workLimits.turns, read)
-      .then(value => { if (live) { setRead(value); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : uiText("Rho couldn't load this conversation — refresh to retry.")); }),
+      .then(value => { if (live) { setRead(previous => reconcile(previous, value)); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : uiText("Rho couldn't load this conversation — refresh to retry.")); }),
       read && summary.state === 'running' ? 1000 : 0);
     return () => { live = false; clearTimeout(timer); };
   }, [client, snapshot.project.id, summary.conversationId, summary.version]);

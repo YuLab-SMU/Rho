@@ -13,7 +13,7 @@ import { resolveClaudePreferred } from '../agent-preferences.js';
 import { projectPath, commandFiles } from '../work-graph.js';
 import { isIgnoredProjectPath } from '../project-ignore.js';
 import { type TurnEvidence, privateEvidencePath } from '../evidence-capture.js';
-import { retain, omitted, permissionBytes, structural } from './retention.js';
+import { canAppend, retain, omitted, permissionBytes, structural } from './retention.js';
 import { lostSession, earlierQuestions } from '../conversation-context.js';
 import { toolActivity, displayCommand } from '../conversation-presentation.js';
 import { uiContextPrompt } from '../ui-context.js';
@@ -340,20 +340,29 @@ export function observe(this: Pick<ConversationsPorts, 'capture' | 'limits' | 'p
   if (event.type === 'limit') live.stop(event.reason, 'rho');
   if (event.type === 'step') {
     const incoming = event.step;
-    if (incoming.kind === 'tool') {
+    const refs: string[] = [];
+    if (incoming.kind === 'tool' && !incoming.detailCut) {
       const action = toolActivity(incoming as any, null, project.root);
-      if (action.targetKind === 'path' && (action.location || incoming.detail)) this.capture(live, action.location ?? incoming.detail!, 'step:' + incoming.id + ':' + incoming.outcome);
+      if (action.targetKind === 'path' && (action.location || incoming.detail)) {
+        const file = action.location ?? incoming.detail!;
+        const ref = projectPath(file, project);
+        if (ref && !privateEvidencePath(ref) && Buffer.byteLength(ref) <= 1024) refs.push(ref);
+        this.capture(live, file, 'step:' + incoming.id + ':' + incoming.outcome);
+      }
       // A command's files are captured however its row reads (an install names its packages).
-      if (action.action === 'execute' && incoming.detail) for (const file of commandFiles(displayCommand(incoming.detail), project)) this.capture(live, file, 'command:' + incoming.id + ':' + incoming.outcome);
+      if (action.action === 'execute' && incoming.detail) for (const file of commandFiles(displayCommand(incoming.detail), project)) {
+        if (!privateEvidencePath(file) && refs.length < 4 && Buffer.byteLength(file) <= 1024) refs.push(file);
+        this.capture(live, file, 'command:' + incoming.id + ':' + incoming.outcome);
+      }
     }
     // Consecutive CLI blocks can lack message IDs. Tools, gaps and explicit
     // identities still delimit segments inside retain.
     const append = event.append ?? (c.backend === 'claude-cli' && incoming.kind === 'text' && !incoming.id);
-    const delta = retain(turn, incoming, append, this.limits);
-    if (delta && this.ports.delta?.(project, {
+    const delta = retain(turn, incoming, append, this.limits, event.updateOnly, refs);
+    if (delta && canAppend(turn) && this.ports.delta?.(project, {
       projectId: project.id, conversationId: c.id, turnId: turn.id, index: turn.steps.length - 1,
       at: delta.step.at, id: delta.step.id, offset: delta.offset, text: delta.text,
-      structureRevision: turn.structureRevision, seq: delta.step.seq,
+      baseVersion: c.version, structureRevision: turn.structureRevision, seq: delta.step.seq,
     })) {
       this.schedule(project, c, true);
       return;
@@ -498,7 +507,13 @@ export async function run(this: Pick<ConversationsPorts,
       completion = { ...completion, state: 'unknown', problem: 'The Agent reported that its session was unavailable after this message was sent. The outcome is unknown. The message was not sent again.' };
     }
     delete completion.sessionUnavailable;
-    if (turn.answerStatus === 'candidate' && completion.state === 'completed') turn.answerStatus = 'complete';
+    if (completion.state === 'completed') {
+      if (turn.answerStatus === 'candidate') {
+        const answer = turn.steps.find(s => s.seq === turn.answerSeq);
+        turn.answerStatus = answer?.text?.length ? 'complete' : 'empty';
+      } else turn.answerStatus ??= 'absent';
+    }
+    if (completion.state === 'unknown') for (const p of turn.permissions ?? []) if (p.state === 'selected') p.delivery = 'unknown';
     Object.assign(turn, completion); turn.retry = null; turn.endedAt = now();
     await learnEffortFailure(this, project, c, turn, driver);
   } finally {

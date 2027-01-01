@@ -800,7 +800,7 @@ function FollowUp({ id, node, running, at, onOpen }: { id: string; node?: GraphN
       <p>{question}</p>
       <button className="text-button" onClick={onOpen}>{running ? uiText("Answering…") : new Date(at).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} <Icon name="chevron" size={12} /></button>
     </div>
-    {node.answer ? <Answer text={node.answer} streaming={running} /> : running ? <p className="board-note" role="status">{uiText("The Agent is working on this.")}</p> : null}
+    {node.answer ? <Answer text={node.answer} partial={node.gap === 'Partial reply'} streaming={running} /> : running ? <p className="board-note" role="status">{uiText("The Agent is working on this.")}</p> : null}
   </li>;
 }
 
@@ -1123,7 +1123,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
         </p>
       ) : (
         <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
-          <Answer text={answerMarkdown} streaming={!!shown.running} skipOpener />
+          <Answer text={answerMarkdown} partial={question.gap === 'Partial reply'} streaming={!!shown.running} skipOpener />
           {suppressInlineTranscript && (
             <button type="button" className="text-button" onClick={() => setShowFullTranscript(false)}>{uiText("Hide chat reply")}</button>
           )}

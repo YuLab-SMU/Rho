@@ -473,14 +473,18 @@ const agentSettings = response({ version: integer, updatedAt: { anyOf: [text, { 
 // Agent's own few words on what it is for (purpose), when it was
 // first and last reported, and for a command its exit code and the last lines it printed
 // (Agent's commandOutputLimits). Other tool output and reasoning are never part of it.
-const conversationStep = response({ seq: integer, gap: { type: 'boolean' }, kind: { enum: ['text', 'tool', 'error'] }, at: text, startedAt: text, text: { type: 'string' }, cut: { type: 'boolean' }, id: text, tool: text, operation: text,
+const conversationStep = response({ detailCut: { type: 'boolean' }, outputOmitted: { type: 'boolean' }, seq: integer, gap: { type: 'boolean' }, kind: { enum: ['text', 'tool', 'error'] }, at: text, startedAt: text, text: { type: 'string' }, cut: { type: 'boolean' }, id: text, tool: text, operation: text,
   title: text, toolKind: { enum: ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'] }, detail: text, purpose: text,
   outcome: { enum: ['requested', 'returned', 'rejected', 'unknown'] }, exitCode: integer,
   output: response({ text: { type: 'string' }, lines: integer, bytes: integer, cut: { type: 'boolean' } }, ['text', 'lines', 'bytes', 'cut']) }, ['kind', 'at']);
 const conversationTurn = response({ id: text, by: text, text: { type: 'string' }, sentAt: text, state: { enum: ['running', 'completed', 'failed', 'stopped', 'unknown'] }, startedAt: { anyOf: [text, { type: 'null' }] }, endedAt: { anyOf: [text, { type: 'null' }] }, model: { anyOf: [text, { type: 'null' }] },
   stop: { anyOf: [response({ requestedAt: text, by: text, reason: { enum: ['person', 'closing', 'wall-limit', 'output-limit', 'line-limit', 'identity'] } }), { type: 'null' }] },
   saveFailed: { type: 'boolean' }, structureRevision: integer, nextStepSeq: integer, answerSeq: integer,
-  answerStatus: { enum: ['partial', 'missing', 'progress', 'complete', 'candidate'] },
+  answerStatus: { enum: ['partial', 'missing', 'progress', 'complete', 'candidate', 'absent', 'empty'] },
+  answerRange: response({ headBytes: integer, tailBytes: integer, originalBytes: integer,
+    reason: { enum: ['transport', 'capacity', 'both'] } }, ['headBytes', 'tailBytes', 'reason']),
+  folded: response({ first: integer, last: integer, count: integer }),
+  activityFiles: array(response({ path: text, seq: integer })), referencesPartial: { type: 'boolean' },
   losses: response({ tool: integer, answer: integer, observation: integer, permission: integer, output: integer }, []),
   descriptionsPartial: { type: 'boolean' },
   steps: array(conversationStep), omitted: integer, evidence: evidenceSchema, contexts: array(digest), uiContext: uiContextSchema,
@@ -495,7 +499,7 @@ const conversationTurn = response({ id: text, by: text, text: { type: 'string' }
   descriptionsOmitted: integer,
   descriptionSpend: response({ calls: integer, usd: { type: 'number', minimum: 0 }, estimated: integer, unknown: integer }),
   decisions: array(response({ changeId: text, requestDigest: digest, decision: { enum: ['accepted', 'needs-changes'] }, basis: { anyOf: [{ enum: ['verified', 'understood'] }, { type: 'null' }] }, note: { anyOf: [{ type: 'string' }, { type: 'null' }] }, falsifier: { anyOf: [{ type: 'string' }, { type: 'null' }] }, by: text, at: text, supersedes: { anyOf: [text, { type: 'null' }] }, results: array(response({ path: text, resource: response({ id: text, version: text }) })) }, ['changeId', 'requestDigest', 'decision', 'note', 'by', 'at', 'supersedes', 'results'])),
-  permissions: array(response({ id: text, title: { type: 'string' }, toolCallId: text, details: { type: 'string' }, options: array(response({ id: text, name: text, kind: text })), state: { enum: ['pending', 'selected', 'cancelled'] }, selected: text }, ['id', 'title', 'toolCallId', 'options', 'state'])),
+  permissions: array(response({ id: text, title: { type: 'string' }, toolCallId: text, details: { type: 'string' }, options: array(response({ id: text, name: text, kind: text })), state: { enum: ['pending', 'selected', 'cancelled'] }, selected: text, delivery: { const: 'unknown' } }, ['id', 'title', 'toolCallId', 'options', 'state'])),
   retry: { anyOf: [response({ attempt: { anyOf: [integer, { type: 'null' }] }, of: { anyOf: [integer, { type: 'null' }] }, status: { anyOf: [integer, { type: 'null' }] }, at: text }), { type: 'null' }] },
   result: { anyOf: [response({ isError: { type: 'boolean' }, kind: { anyOf: [text, { type: 'null' }] }, reason: { anyOf: [text, { type: 'null' }] }, steps: { anyOf: [integer, { type: 'null' }] }, durationMs: { anyOf: [{ type: 'number' }, { type: 'null' }] }, costUsd: { anyOf: [{ type: 'number' }, { type: 'null' }] }, message: { anyOf: [{ type: 'string' }, { type: 'null' }] } }), { type: 'null' }] },
   problem: { anyOf: [{ type: 'string' }, { type: 'null' }] },
@@ -1066,7 +1070,7 @@ export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
 export const conversationDeltaSchema = obj({
-  type: { const: 'conversation.delta' }, structureRevision: integer, seq: integer, ...project, conversationId: changeId, turnId: changeId, index: integer,
+  type: { const: 'conversation.delta' }, baseVersion: integer, structureRevision: integer, seq: integer, ...project, conversationId: changeId, turnId: changeId, index: integer,
   offset: integer, text: { type: 'string' }, at: text, id: { type: 'string' },
 }, ['type', 'projectId', 'conversationId', 'turnId', 'index', 'offset', 'text', 'at']);
 export const protocol = { ...base, conversationDeltaSchema, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'operation.observed', 'activity.changed', 'resource.changed', 'conversation.changed', 'conversation.delta', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

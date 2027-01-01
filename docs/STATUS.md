@@ -11,6 +11,8 @@ pending choices separately from activity. The first scripted checks cover
 large records, replay, a lost response and recovery after an oversized plan.
 Four concurrent SDK readers drained 18 GiB. The application also preserved
 an escaped permission choice after 1,000 tools and exposed a failed save.
+Completed tools can fold without renumbering later actions. Chrome preserved
+the marked gap in a copied and exported answer across reload and restart.
 
 ## Current focus
 

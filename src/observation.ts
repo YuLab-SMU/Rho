@@ -20,7 +20,7 @@ export const operationEvents = ['operation.accepted', 'operation.delivery', 'ope
 export const graphEvents = [...operationEvents, 'conversation.changed', 'kernel.changed', 'console.changed',
   'document.changed', 'notes.changed', 'resource.changed', 'project.files.changed', 'project.sources.changed', 'annotation.changed', 'external'];
 export interface ConversationDelta {
-  structureRevision?: number; seq?: number;
+  baseVersion?: number; structureRevision?: number; seq?: number;
   projectId: string; conversationId: string; turnId: string; index: number;
   offset: number; text: string; at: string; id?: string;
 }
@@ -127,7 +127,7 @@ export function httpObservation(url: string, token: string | undefined, projectI
       return { ...value, refreshBase: ++generation.value };
     },
     async *events(after, signal) {
-      const response = await fetcher(new URL('/api/v2/events?' + new URLSearchParams({ projectId, after: String(after), ...(delta ? { conversationDelta: '1' } : {}) }), url), { headers, credentials: 'omit', signal });
+      const response = await fetcher(new URL('/api/v2/events?' + new URLSearchParams({ projectId, after: String(after), ...(delta ? { conversationDelta: '2' } : {}) }), url), { headers, credentials: 'omit', signal });
       if (!response.ok || !response.body) {
         const result: any = await response.json();
         throw Object.assign(new Error(result.error?.message ?? 'Observation stream unavailable.'), { kind: result.error?.kind, fatal: ['unauthorized', 'scope', 'origin'].includes(result.error?.kind) });

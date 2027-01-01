@@ -4407,14 +4407,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_8d74a63c": {
+    "decideOutput_a6497f88": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_b3a3222c"
+          "$ref": "shared.json#/definitions/turn_49399f77"
         }
       },
       "required": [
@@ -13461,9 +13461,60 @@
       ],
       "type": "object"
     },
-    "turn_b3a3222c": {
+    "turn_49399f77": {
       "additionalProperties": true,
       "properties": {
+        "activityFiles": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "path": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "seq": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "path",
+              "seq"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "answerRange": {
+          "additionalProperties": true,
+          "properties": {
+            "headBytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "originalBytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "enum": [
+                "transport",
+                "capacity",
+                "both"
+              ]
+            },
+            "tailBytes": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "headBytes",
+            "tailBytes",
+            "reason"
+          ],
+          "type": "object"
+        },
         "answerSeq": {
           "minimum": 0,
           "type": "integer"
@@ -13474,7 +13525,9 @@
             "missing",
             "progress",
             "complete",
-            "candidate"
+            "candidate",
+            "absent",
+            "empty"
           ]
         },
         "by": {
@@ -14012,6 +14065,29 @@
           ],
           "type": "object"
         },
+        "folded": {
+          "additionalProperties": true,
+          "properties": {
+            "count": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "first": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "last": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "first",
+            "last",
+            "count"
+          ],
+          "type": "object"
+        },
         "id": {
           "minLength": 1,
           "type": "string"
@@ -14066,6 +14142,9 @@
           "items": {
             "additionalProperties": true,
             "properties": {
+              "delivery": {
+                "const": "unknown"
+              },
               "details": {
                 "type": "string"
               },
@@ -14138,6 +14217,9 @@
               "type": "null"
             }
           ]
+        },
+        "referencesPartial": {
+          "type": "boolean"
         },
         "result": {
           "anyOf": [
@@ -14325,6 +14407,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "detailCut": {
+                "type": "boolean"
+              },
               "exitCode": {
                 "minimum": 0,
                 "type": "integer"
@@ -14380,6 +14465,9 @@
                   "cut"
                 ],
                 "type": "object"
+              },
+              "outputOmitted": {
+                "type": "boolean"
               },
               "purpose": {
                 "minLength": 1,
@@ -15280,6 +15368,10 @@
     "properties": {
       "type": {
         "const": "conversation.delta"
+      },
+      "baseVersion": {
+        "type": "integer",
+        "minimum": 0
       },
       "structureRevision": {
         "type": "integer",

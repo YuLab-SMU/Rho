@@ -17,6 +17,20 @@ export interface TerminalStep { commandId: string; terminalId: string; cwd: stri
 type ConsoleStep = Pick<RhoOutput<'console.list'>['commands'][number], 'commandId' | 'cwd' | 'by' | 'state' | 'exit' | 'endedAt' | 'stop' | 'problem'>;
 export type ConversationStep = WireTurn['steps'][number] & { failed?: boolean; outcomeAt?: string; terminal?: TerminalStep; console?: ConsoleStep };
 export type ConversationTurn = Omit<WireTurn, 'steps'> & { steps: ConversationStep[] };
+type AnswerTurn = Pick<ConversationTurn, 'steps' | 'answerSeq' | 'answerStatus'>;
+// A missing final message does not promote earlier progress. Old records have
+// no durable sequence and use their last non-empty prose after the last tool.
+export function answerStep(turn: AnswerTurn) {
+  if (turn.answerStatus === 'progress' || turn.answerStatus === 'missing' || turn.answerStatus === 'absent') return;
+  if (turn.answerSeq !== undefined) return turn.steps.find(s => s.seq === turn.answerSeq && s.kind === 'text');
+  const last = turn.steps.findLast(s => s.kind === 'tool' || s.kind === 'text' && !!s.text?.trim());
+  return last?.kind === 'text' ? last : undefined;
+}
+export function replyText(turn: AnswerTurn, label = 'Partial reply') {
+  const step = answerStep(turn);
+  if (!step?.text) return '';
+  return (step.cut || step.gap || turn.answerStatus === 'partial' ? '[' + label + ']\n\n' : '') + step.text;
+}
 export type SessionObservation = NonNullable<ConversationRead['observation']>;
 // A command that ran and exited with a failing code failed; the Agent may report it as refused.
 export type ActivityOutcome = NonNullable<ConversationStep['outcome']> | 'failed';
@@ -268,10 +282,11 @@ export function conversationBlocks(turn: ConversationTurn, observation?: Session
   const blocks: Block[] = [];
   let index = 0;
   for (const step of steps) {
-    const key = step.id ?? step.kind + '-' + index;
+    const position = step.seq ?? index;
+    const key = step.id ?? step.kind + '-' + position;
     const last = blocks.at(-1);
     if (step.kind === 'tool') {
-      const activity = toolActivity(step, step.id ? locations.get(step.id) ?? null : null, root, key + '-' + index);
+      const activity = toolActivity(step, step.id ? locations.get(step.id) ?? null : null, root, key + '-' + position);
       // A finished turn cannot still be performing a tool; the outcome is unknown.
       if (turn.state !== 'running' && activity.outcome === 'requested') activity.outcome = 'unknown';
       if (last?.kind === 'activity') last.activities.push(activity);
@@ -279,8 +294,8 @@ export function conversationBlocks(turn: ConversationTurn, observation?: Session
     } else if (step.kind === 'text') {
       // An ACP message identity may appear before and after a tool call; the block
       // position keeps the React key unique across both text steps.
-      blocks.push({ kind: 'text', key: 't-' + index + '-' + (step.id ?? ''), step, streaming: turn.state === 'running' && index === steps.length - 1 });
-    } else blocks.push({ kind: 'error', key: 'e-' + index, step });
+      blocks.push({ kind: 'text', key: 't-' + position + '-' + (step.id ?? ''), step, streaming: turn.state === 'running' && index === steps.length - 1 });
+    } else blocks.push({ kind: 'error', key: 'e-' + position, step });
     index++;
   }
   const last = blocks.at(-1);

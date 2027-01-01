@@ -1,4 +1,5 @@
-import { uiLocale } from './i18n/messages.js';
+import { answerStep, replyText } from '../src/conversation-presentation.js';
+import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { turnAt } from '../src/replay.js';
@@ -121,11 +122,12 @@ export function useConversationHistory(openId: string | null, read: Read | null,
       };
     }
     const t = entry.rho!;
-    const textSteps = t.steps.filter(s => s.kind === 'text').map(s => s.text ?? '');
-    const answerText = textSteps.at(-1) ?? '';
+    const selected = answerStep(t);
+    const textSteps = t.steps.filter(s => s.kind === 'text' && s !== selected).map(s => s.text ?? '');
+    const answerText = replyText(t, uiText("Partial reply")) || (t.answerStatus === 'missing' ? uiText("Reply missing") : '');
     const toolSteps = t.steps.filter(s => s.kind === 'tool');
     const workHaystack = [
-      ...textSteps.slice(0, -1),
+      ...textSteps,
       ...toolSteps.map(s => [s.tool, s.detail, s.operation, s.output?.text].filter(Boolean).join(' ')),
     ].join('\n');
     return {
@@ -134,7 +136,7 @@ export function useConversationHistory(openId: string | null, read: Read | null,
       prompt: t.text,
       answer: answerText,
       workText: workHaystack,
-      hasWork: toolSteps.length > 0 || textSteps.length > 1 || (t.permissions?.length ?? 0) > 0,
+      hasWork: toolSteps.length > 0 || textSteps.length > 0 || (t.permissions?.length ?? 0) > 0,
       toolCount: toolSteps.length,
       timeLabel: clock(t.sentAt),
       length: t.text.length + answerText.length,

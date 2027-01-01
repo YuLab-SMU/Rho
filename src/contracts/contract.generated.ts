@@ -3211,8 +3211,18 @@ export interface RhoSharedPanelSelection {
  * via the `definition` "RhoSharedTurn".
  */
 export interface RhoSharedTurn {
+  activityFiles?: {
+    path: string;
+    seq: number;
+  }[];
+  answerRange?: {
+    headBytes: number;
+    originalBytes?: number;
+    reason: 'transport' | 'capacity' | 'both';
+    tailBytes: number;
+  };
   answerSeq?: number;
-  answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate';
+  answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate' | 'absent' | 'empty';
   by: string;
   contexts?: string[];
   continuationOf?: string;
@@ -3314,6 +3324,11 @@ export interface RhoSharedTurn {
     omitted: number;
     partial: boolean;
   };
+  folded?: {
+    count: number;
+    first: number;
+    last: number;
+  };
   id: string;
   losses?: {
     answer?: number;
@@ -3326,6 +3341,7 @@ export interface RhoSharedTurn {
   nextStepSeq?: number;
   omitted: number;
   permissions?: {
+    delivery?: 'unknown';
     details?: string;
     id: string;
     options: {
@@ -3339,6 +3355,7 @@ export interface RhoSharedTurn {
     toolCallId: string;
   }[];
   problem: string | null;
+  referencesPartial?: boolean;
   result?: {
     costUsd: number | null;
     durationMs: number | null;
@@ -3362,6 +3379,7 @@ export interface RhoSharedTurn {
     at: string;
     cut?: boolean;
     detail?: string;
+    detailCut?: boolean;
     exitCode?: number;
     gap?: boolean;
     id?: string;
@@ -3374,6 +3392,7 @@ export interface RhoSharedTurn {
       lines: number;
       text: string;
     };
+    outputOmitted?: boolean;
     purpose?: string;
     seq?: number;
     startedAt?: string;

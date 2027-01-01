@@ -1,4 +1,4 @@
-import { toolActivity, type ConversationTurn } from './conversation-presentation.js';
+import { answerStep, replyText, toolActivity, type ConversationTurn } from './conversation-presentation.js';
 import type { PanelSelection } from './ui-context.js';
 import type { GraphTurn } from './work-graph.js';
 
@@ -13,12 +13,11 @@ export function studioMessages(turns: readonly GraphTurn[]): StudioMessage[] {
   for (const { turn, agent, terminal, person, conversationId } of turns) {
     if (terminal || person) continue;
     const key = conversationId + '/' + turn.id;
-    const answer = turn.state === 'completed' ? turn.steps.findLastIndex(step =>
-      step.kind === 'tool' || (step.kind === 'text' && !!step.text?.trim() && !notice(step.text))) : -1;
+    const answer = turn.state === 'completed' ? answerStep(turn) : undefined;
     if (turn.text.trim()) result.push({ key, at: time(turn.sentAt), author: 'You', prompt: true, text: turn.text.trim(), selection: turn.uiContext?.panelSelection });
     turn.steps.forEach((step, index) => {
       if (step.kind !== 'text' || !step.text?.trim() || notice(step.text)) return;
-      result.push({ key: key + '/' + index, turn: key, stepIndex: index, at: time(step.at), author: agent, prompt: false, text: step.text.trim(), ...(index === answer ? { answer: true } : {}) });
+      result.push({ key: key + '/' + (step.seq ?? index), turn: key, stepIndex: step.seq ?? index, at: time(step.at), author: agent, prompt: false, text: step === answer ? replyText(turn).trim() : step.text.trim(), ...(step === answer ? { answer: true } : {}) });
     });
   }
   return result.filter(item => Number.isFinite(item.at)).sort((a, b) => a.at - b.at);
@@ -80,7 +79,7 @@ function part(turn: string, index: number, steps: Step[], said: string | null, e
 
 export function chapters(turn: ConversationTurn, id: string, root?: string | null): Chapter[] {
   const out: Chapter[] = [];
-  const lastTool = turn.steps.reduce((last, s, i) => s.kind === 'tool' ? i : last, -1);
+  const answer = answerStep(turn);
   let open: { said: string | null; at: number; steps: Step[]; notices: number } = { said: null, at: time(turn.startedAt ?? turn.sentAt), steps: [], notices: 0 };
   const close = () => {
     if (!open.steps.length && !open.said) return;
@@ -103,7 +102,7 @@ export function chapters(turn: ConversationTurn, id: string, root?: string | nul
   turn.steps.forEach((step, index) => {
     const at = time(step.at);
     if (step.kind === 'text') {
-      if (index > lastTool && turn.state !== 'running') return;
+      if (step === answer && turn.state !== 'running') return;
       if (notice(step.text ?? '')) { open.notices++; return; }
       close(); open = { said: step.text ?? '', at, steps: [], notices: 0 };
       return;
@@ -116,8 +115,8 @@ export function chapters(turn: ConversationTurn, id: string, root?: string | nul
     open.steps.push({ at: time(step.startedAt ?? step.at), kind, path });
   });
   close();
-  const answer = turn.steps.slice(lastTool + 1).filter(s => s.kind === 'text' && !notice(s.text ?? ''));
-  if (answer.length && turn.state !== 'running') out.push({ ...part(id, out.length, [], null), kind: 'answer', title: 'Answered', start: time(answer[0].at), end: time(answer.at(-1)!.at) });
+  if (answer?.text && !notice(answer.text) && turn.state === 'completed') out.push({ ...part(id, out.length, [], null),
+    kind: 'answer', title: answer.cut ? 'Partial reply' : 'Answered', start: time(answer.at), end: time(answer.at) });
   if (turn.state === 'running' && out.length) out.at(-1)!.running = true;
   return out;
 }

@@ -22,6 +22,8 @@ export function applyDelta(page: ConversationPage, event: ConversationDelta): Co
   if (page.conversation.conversationId !== event.conversationId) return page;
   const turn = page.turns.at(-1);
   if (!turn || turn.id !== event.turnId || turn.state !== 'running') return page;
+  if (event.baseVersion !== undefined && event.baseVersion < page.conversation.version) return page;
+  if (turn.nextStepSeq !== undefined && event.seq === undefined) return null;
   const step = turn.steps[event.index];
   if (event.structureRevision !== turn.structureRevision || step?.cut ||
       (step ? event.seq !== step.seq : event.seq !== undefined && event.seq !== (turn.nextStepSeq ?? turn.steps.length))) return null;
@@ -36,4 +38,24 @@ export function applyDelta(page: ConversationPage, event: ConversationDelta): Co
     }] };
   }
   return { ...page, turns: [...page.turns.slice(0, -1), { ...turn, steps }] };
+}
+
+// A delayed durable read may trail already displayed text. Preserve only a
+// proven contiguous suffix, never a previous row after a structural change.
+export function reconcile(old: ConversationPage | null, fresh: ConversationPage): ConversationPage {
+  if (!old || old.conversation.conversationId !== fresh.conversation.conversationId) return fresh;
+  if (old.conversation.version > fresh.conversation.version) return old;
+  const a = old.turns.at(-1), b = fresh.turns.at(-1);
+  if (!a || !b || a.id !== b.id || b.state !== 'running' || b.saveFailed) return fresh;
+  if (a.state !== 'running' || (a.structureRevision ?? 0) > (b.structureRevision ?? 0)) return old;
+  if (a.structureRevision !== b.structureRevision) return fresh;
+  const x = a.steps.at(-1), y = b.steps.at(-1);
+  if (x?.kind !== 'text' || x.cut || x.seq === undefined || x.seq !== a.answerSeq) return fresh;
+  const same = y?.seq === x.seq && y?.id === x.id && y.kind === 'text' && !y.cut &&
+    x.text?.startsWith(y.text ?? '') && x.text.length > (y.text?.length ?? 0);
+  const newStep = a.steps.length === b.steps.length + 1 && x.seq === b.nextStepSeq;
+  if (!same && !newStep) return fresh;
+  const latest = { ...b, steps: [...b.steps.slice(0, newStep ? b.steps.length : -1), x],
+    answerSeq: a.answerSeq, answerStatus: a.answerStatus, nextStepSeq: a.nextStepSeq };
+  return { ...fresh, turns: [...fresh.turns.slice(0, -1), latest] };
 }

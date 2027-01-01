@@ -47,18 +47,25 @@ export function permissionBytes(list: Permission[]) {
     let n = jsonBytes(p);
     if (p.state === 'pending') {
       n = Math.max(n, jsonBytes({ ...p, state: 'cancelled' }));
-      for (const o of p.options) n = Math.max(n, jsonBytes({ ...p, state: 'selected', selected: o.id }));
+      for (const o of p.options) n = Math.max(n, jsonBytes({ ...p, state: 'selected', selected: o.id, delivery: 'unknown' }));
     }
     bytes += n + 1;
   }
   return bytes;
 }
+const committed = new WeakMap<Turn, number>();
+export function markCommitted(t: Turn, revision: number) { committed.set(t, revision); }
+export function canAppend(t: Turn) { return (t.structureRevision ?? 0) === (committed.get(t) ?? 0); }
 export function structural(t: Turn) { t.structureRevision = (t.structureRevision ?? 0) + 1; }
 type Loss = keyof NonNullable<Turn['losses']>;
 export function omitted(t: Turn, kind: Loss, partial = false) {
   const loss = t.losses ??= {};
   loss[kind] = (loss[kind] ?? 0) + 1;
-  if (kind === 'answer' && !partial) t.answerStatus = 'missing';
+  if (kind === 'answer' && !partial) {
+    t.answerStatus = 'missing';
+    const prior = ledger(t).answer;
+    t.answerRange = { headBytes: prior ? Buffer.byteLength(prior.text ?? '') : 0, tailBytes: 0, reason: 'transport' };
+  }
   structural(t);
 }
 
@@ -116,7 +123,7 @@ const live = new WeakMap<Turn, Ledger>();
 function ledger(t: Turn): Ledger {
   const existing = live.get(t);
   if (existing) return existing;
-  const l: Ledger = { activity: 16, sizes: new Map(), tools: new Map(), answerBytes: 0 };
+  const l: Ledger = { activity: activityOverhead(t), sizes: new Map(), tools: new Map(), answerBytes: 0 };
   for (const [index, s] of t.steps.entries()) {
     const bytes = jsonBytes(s) + 1;
     if (s.seq !== undefined && s.seq === t.answerSeq) { l.answer = s; l.answerBytes = bytes; continue; }
@@ -131,19 +138,80 @@ export function checkpoint(t: Turn) {
   const l = ledger(t);
   return { activity: l.activity, answer: l.answerBytes, permissions: permissionBytes(t.permissions ?? []) };
 }
+const related = new WeakMap<Step, string[]>();
+function activityOverhead(t: Turn) {
+  return 16 + jsonBytes({ folded: t.folded, activityFiles: t.activityFiles, referencesPartial: t.referencesPartial });
+}
+function remember(t: Turn, s: Step, limit: number) {
+  if (s.seq === undefined || s.outcome === 'rejected') return;
+  for (const path of related.get(s) ?? []) {
+    if (t.activityFiles?.some(f => f.path === path)) continue;
+    const candidate = [...(t.activityFiles ?? []), { path, seq: s.seq }];
+    if (candidate.length > 32 || jsonBytes(candidate) > Math.min(8192, limit / 10)) { t.referencesPartial = true; break; }
+    t.activityFiles = candidate;
+  }
+}
+function recordFold(t: Turn, s: Step) {
+  t.omitted++;
+  if (s.seq === undefined) return;
+  const f = t.folded ??= { first: s.seq, last: s.seq, count: 0 };
+  f.first = Math.min(f.first, s.seq); f.last = Math.max(f.last, s.seq); f.count++;
+}
+// Free space in batches. Never reuse a removed seq or move a live permission
+// to another tool. Metadata describing the fold counts against activity.
+function compact(t: Turn, l: Ledger, limit: number, keep: Step | undefined, required: number) {
+  const protectedIds = new Set(t.permissions?.filter(p => p.state === 'pending').map(p => p.toolCallId));
+  const eligible = t.steps.filter(s => s !== l.answer && s !== keep && s.outcome !== 'requested' &&
+    (s.kind !== 'tool' || s.outcome !== undefined && !protectedIds.has(s.id ?? '')));
+  let rows = l.activity - activityOverhead(t);
+  const target = Math.min(Math.max(required, Math.floor(limit / 8)), Math.max(required, limit - 160));
+  const enough = () => limit - rows - activityOverhead(t) >= target;
+  const remove = new Set<Step>();
+  for (const mode of ['output', 'detail', 'row'] as const) {
+    for (const s of eligible) {
+      if (enough()) break;
+      const before = l.sizes.get(s)!;
+      // An omission flag or the first range marker can cost more than
+      // the original value. Check the net cost before mutating a row.
+      if (mode === 'output' && !s.output || mode === 'detail' && !s.detail && !s.purpose ||
+          mode === 'row' && s === t.steps[0]) continue;
+      const trial = { ...t, folded: t.folded && { ...t.folded } };
+      if (mode !== 'output') remember(trial, s, limit);
+      if (mode === 'row') recordFold(trial, s);
+      const after = mode === 'row' ? 0 : 1 + jsonBytes(mode === 'output'
+        ? { ...s, output: undefined, outputOmitted: true }
+        : { ...s, detail: undefined, purpose: undefined, detailCut: true });
+      if (rows - before + after + activityOverhead(trial) > limit) continue;
+      if (mode !== 'row' && after >= before) continue;
+      if (trial.referencesPartial) t.referencesPartial = true;
+      if (trial.activityFiles) t.activityFiles = trial.activityFiles;
+      rows += after - before;
+      if (mode === 'row') {
+        remove.add(s); recordFold(t, s);
+      } else {
+        l.sizes.set(s, after);
+        if (mode === 'output') { delete s.output; s.outputOmitted = true; omitted(t, 'output'); }
+        else { delete s.detail; delete s.purpose; s.detailCut = true; omitted(t, 'tool'); }
+      }
+    }
+    if (enough()) break;
+  }
+  if (remove.size) t.steps = t.steps.filter(s => !remove.has(s));
+  structural(t); live.delete(t); return ledger(t);
+}
 function reduceDetail(t: Turn, next: Step, available: number) {
   let size = jsonBytes(next) + 1;
   if (size > available && next.output) {
-    delete next.output; omitted(t, 'output'); size = jsonBytes(next) + 1;
+    delete next.output; next.outputOmitted = true; omitted(t, 'output'); size = jsonBytes(next) + 1;
   }
   if (size > available && (next.detail || next.purpose)) {
-    delete next.detail; delete next.purpose; omitted(t, 'tool'); size = jsonBytes(next) + 1;
+    delete next.detail; delete next.purpose; next.detailCut = true; omitted(t, 'tool'); size = jsonBytes(next) + 1;
   }
   return size;
 }
 function demote(t: Turn, limits: Limits, l: Ledger) {
   const old = l.answer;
-  delete t.answerSeq; l.answer = undefined; l.answerBytes = 0;
+  delete t.answerSeq; delete t.answerRange; l.answer = undefined; l.answerBytes = 0;
   if (!old) return;
   const available = Math.min(limits.maxTextBytes, limits.maxActivityBytes - l.activity - jsonBytes({ ...old, text: '', cut: true, gap: true }) - 1);
   if (jsonBytes(old.text ?? '') > available) {
@@ -163,7 +231,7 @@ function appendedBytes(prefix: string, delta: string) {
   const pair = /^[\uDC00-\uDFFF]/.test(delta) && /[\uD800-\uDBFF]$/.test(prefix);
   return jsonBytes(delta) - 2 - (pair ? 8 : 0);
 }
-export function retain(t: Turn, incoming: Step, append: boolean, limits: Limits) {
+export function retain(t: Turn, incoming: Step, append: boolean, limits: Limits, updateOnly = false, paths: string[] = []) {
   const last = t.steps.at(-1);
   let l = ledger(t);
   if (incoming.kind === 'text') {
@@ -178,7 +246,12 @@ export function retain(t: Turn, incoming: Step, append: boolean, limits: Limits)
     const ordinary = contiguous && !missing && !incoming.cut;
     let bytes = ordinary ? l.answerBytes + appendedBytes(prefix, delta) + jsonBytes(incoming.at) - jsonBytes(step.at) : 0;
     step.text = prefix + delta; step.at = incoming.at;
-    if (missing || incoming.cut) step.cut = step.gap = true;
+    if (missing || incoming.cut) {
+      step.cut = step.gap = true;
+      const i = step.text.indexOf(gap);
+      t.answerRange = { headBytes: i < 0 ? Buffer.byteLength(step.text) : Buffer.byteLength(step.text.slice(0, i)),
+        tailBytes: i < 0 ? 0 : Buffer.byteLength(step.text.slice(step.text.lastIndexOf(gap) + gap.length)), reason: 'transport' };
+    } else if (t.answerRange?.reason === 'transport') t.answerRange.tailBytes += Buffer.byteLength(delta);
     if (!ordinary) bytes = jsonBytes(step) + 1;
     if (bytes > limits.maxAnswerBytes || windows.has(step)) {
       step.cut = step.gap = true;
@@ -187,7 +260,12 @@ export function retain(t: Turn, incoming: Step, append: boolean, limits: Limits)
         if (contiguous) t.steps.pop();
         delete t.answerSeq; l.answer = undefined; l.answerBytes = 0; omitted(t, 'answer'); return;
       }
+      const prior = t.answerRange;
+      const originalBytes = !prior ? Buffer.byteLength(step.text) : prior.originalBytes === undefined ? undefined
+        : prior.originalBytes + Buffer.byteLength(delta) - (/^[\uDC00-\uDFFF]/.test(delta) && /[\uD800-\uDBFF]$/.test(prefix) ? 2 : 0);
       const w = clipAnswer(step, step.text, delta, space);
+      t.answerRange = { headBytes: Buffer.byteLength(w.head), tailBytes: Buffer.byteLength(w.tail),
+        ...(originalBytes === undefined ? { reason: 'both' } : { reason: 'capacity', originalBytes }) };
       bytes = limits.maxAnswerBytes - space + w.headBytes + w.tailBytes;
     }
     if (!contiguous) t.steps.push(step);
@@ -195,16 +273,29 @@ export function retain(t: Turn, incoming: Step, append: boolean, limits: Limits)
     t.answerSeq = step.seq; t.answerStatus = step.cut ? 'partial' : 'candidate';
     if (pureAppend && !step.cut && incoming.text) return { step, offset, text: incoming.text };
   } else {
-    const index = incoming.kind === 'tool' && incoming.id ? l.tools.get(incoming.id) : undefined;
+    let index = incoming.kind === 'tool' && incoming.id ? l.tools.get(incoming.id) : undefined;
     const old = index === undefined ? undefined : t.steps[index];
+    if (!old && updateOnly && (t.omitted || t.folded)) { omitted(t, 'tool'); return; }
     if (incoming.kind === 'tool' && !old && t.answerStatus !== 'missing') t.answerStatus = 'progress';
     const describing = (incoming.detail !== undefined || incoming.title !== undefined) && !incoming.output && !old?.output &&
       (incoming.outcome ?? 'requested') === 'requested' && (old?.outcome ?? 'requested') === 'requested';
     const startedAt = describing ? incoming.at : old?.startedAt ?? old?.at ?? incoming.at;
     const next: Step = { ...old, ...incoming, seq: old?.seq ?? sequence(t), ...(incoming.kind === 'tool' ? { startedAt } : {}) };
     const previous = old ? l.sizes.get(old)! : 0;
-    const available = limits.maxActivityBytes - l.activity + previous;
+    const refs = [...new Set([...(old ? related.get(old) ?? [] : []), ...paths])].slice(0, 4);
+    if (refs.length) related.set(next, refs);
+    const requested = jsonBytes(next) + 1;
+    if (requested > limits.maxActivityBytes - l.activity + previous && requested <= limits.maxActivityBytes / 2) {
+      l = compact(t, l, limits.maxActivityBytes, old, requested - previous);
+      if (old && old.id) index = l.tools.get(old.id);
+    }
+    let available = limits.maxActivityBytes - l.activity + previous;
     const size = reduceDetail(t, next, available);
+    if (size > available) {
+      l = compact(t, l, limits.maxActivityBytes, old, size - previous);
+      if (old && old.id) index = l.tools.get(old.id);
+      available = limits.maxActivityBytes - l.activity + previous;
+    }
     if (size <= available) {
       const pos = index ?? t.steps.length;
       if (old) l.sizes.delete(old);

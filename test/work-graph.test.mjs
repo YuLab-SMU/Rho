@@ -164,3 +164,27 @@ test('one message draws one card per file with every captured version, and folds
   for (const e of graph.edges.filter(e => e.label === 'captured observation'))
     assert.ok(!graph.edges.some(o => o.label !== 'captured observation' && o.turn === e.turn && (o.from === e.to || o.to === e.to)), 'a capture line repeats ' + e.to);
 });
+
+test('new run keys survive a missing middle and old activity keys remain addressable',()=>{
+  const text={kind:'text',text:'progress',at:at(1)};
+  const cmd=tool('x','Bash',5,'Rscript a.R');
+  const modern={...turn('t2','modern',0,7,[{...text,seq:0},{...cmd,seq:31}]),answerStatus:'missing',nextStepSeq:32};
+  const old=turn('t1','old',0,7,[text,cmd]);
+  const graph=buildWorkGraph(input([old,modern],[]));
+  assert.ok(graph.nodes.find(n=>n.id==='r:c1/t1:0'));
+  assert.ok(graph.nodes.find(n=>n.id==='r:c1/t2:31'));
+  assert.equal(graph.nodes.find(n=>n.id==='q:c1/t2').answer,undefined);
+});
+test('answer selection agrees across graph, continuation and Studio when the final message is lost',async()=>{
+  const {studioMessages,chapters}=await import('../dist/studio-chapters.js');
+  const {earlierQuestions}=await import('../dist/conversation-context.js');
+  const {conversationLimits}=await import('../dist/conversation-types.js');
+  const t={...turn('t3','question',0,7,[{kind:'text',seq:1,at:at(2),text:'old progress'}]),answerSeq:1,answerStatus:'missing',nextStepSeq:2};
+  const group=input([t],[]);
+  assert.equal(studioMessages(group.turns).some(m=>m.answer),false);
+  assert.ok(!chapters(t,t.id).some(c=>c.kind==='answer'));
+  assert.doesNotMatch(earlierQuestions([t],conversationLimits,12000),/old progress/);
+  const partial={...t,answerStatus:'partial',steps:[{...t.steps[0],cut:true,text:'beginning'}]};
+  const graph=buildWorkGraph(input([partial],[]));
+  assert.match(graph.nodes.find(n=>n.id==='q:c1/t3').answer,/partial|excerpt/i);
+});

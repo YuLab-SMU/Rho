@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 378036,
-    "sha256": "6d685e2ce26d8315f7ab7e978c783da1d5f7fb404f98c7058cfe37b3d35d1e53"
+    "bytes": 380222,
+    "sha256": "1b005a0434adc79885a336d2ed0abbce12939b145fe0c6de2428c619b4231b9a"
   },
   "operations": {
     "action.cancel": {
@@ -361,7 +361,7 @@
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
       "bytes": 1681,
-      "sha256": "f326ad2d562585b0f913d71e598cf7ff56e10ab1ab18e9748e4b000b7b3a2858"
+      "sha256": "36c411918a8d18a9df93146efc5037dc688dd344d18834ed82d4edeb8e99b040"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
@@ -379,13 +379,13 @@
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
       "bytes": 1084,
-      "sha256": "e4d1188eac668a184a9bd76293fb3053d108ff944a9012ba4c79b7413ee4c88a"
+      "sha256": "b985b9c39de59defec70a9cbabebee7469f6f60153172ba6f2d02e7e9ef7caf9"
     },
     "conversation.read": {
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
       "bytes": 1758,
-      "sha256": "990e8552e944c1d69ebf82edd6bdcb313b5d5e2cc776422c8ac674e9c5dc5589"
+      "sha256": "50cfc12c80311395ad0561955c6f91ccb9e9586a7d2193d0a4cdd81e8bb5b6d2"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -397,7 +397,7 @@
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
       "bytes": 1463,
-      "sha256": "16e98228258506e190f573ad83ca4ac04d5cd2d1e3671d1c01247b05c94fdfa6"
+      "sha256": "2da02051e5d23003bc55d471b622a887fd6f3a36c5b1f0e9f0590143f5cb1bc1"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
@@ -421,13 +421,13 @@
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
       "bytes": 2297,
-      "sha256": "34bfd2cd6f6aa2022475de0093931b1c547974f7033c600f926f038059f99444"
+      "sha256": "8d68317a031b9cbc7bce9c637e7608255599e5ebd4b052386d94c1b7c0ea4a5c"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
       "bytes": 911,
-      "sha256": "84c1bb358296494fc67d17cd0feaf981a4e68c3b8316f3ef428eff6780809543"
+      "sha256": "58aec8b33dc8896b76b127e213efd989cc09a2db23f4743fdd3ba6b3f0b41c34"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",

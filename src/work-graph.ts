@@ -1,4 +1,4 @@
-import { commandEnd, conversationBlocks, displayCommand, segments, stepDuration, type ActivityOutcome, type ConversationStep, type ConversationTurn, type SessionObservation } from './conversation-presentation.js';
+import { replyText, commandEnd, conversationBlocks, displayCommand, segments, stepDuration, type ActivityOutcome, type ConversationStep, type ConversationTurn, type SessionObservation } from './conversation-presentation.js';
 import { askedAbout, plainAsk } from './asking.js';
 import type { Statement, Trace } from './notes-meaning.js';
 import type { Holds } from './file-describer.js';
@@ -208,10 +208,11 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
       const isLive = running && index === activities.length - 1 && activity.outcome === 'requested';
       if (activity.action === 'execute') {
         // A command is drawn from the start of its window, so what it made follows it in a replay.
-        const command = activity.step.detail || activity.target || 'a command', from = window.from, step = activity.step;
-        const run: GraphNode = { id: 'r:' + turn.id + ':' + index, kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
+        const command = activity.step.detailCut ? 'a command' : activity.step.detail || activity.target || 'a command', from = window.from, step = activity.step;
+        const run: GraphNode = { id: 'r:' + turn.id + ':' + (step.seq ?? index), kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
           end: commandEnd(step), durationMs: stepDuration(step), ...(step.output ? { output: { text: step.output.text, lines: step.output.lines, cut: step.output.cut } } : {}), ...(step.terminal ? { terminal: step.terminal } : {}), events: [] };
-        run.stepIndex = stepIndices.get(step);
+        run.stepIndex = step.seq ?? stepIndices.get(step);
+        if (step.detailCut) { run.gap = 'Command details incomplete'; delete run.ran; delete run.command; }
         if (step.operation) run.operation = step.operation;
         const finish = time(step.outcomeAt) ?? time(step.at);
         if (activity.outcome !== 'requested' && finish != null && finish > from) run.finishedAt = finish;
@@ -344,7 +345,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         }
         return;
       }
-      const path = projectPath(activity.location ?? activity.step.detail ?? '', input.project);
+      const path = projectPath(activity.location ?? (activity.step.detailCut ? '' : activity.step.detail) ?? '', input.project);
       if (!path) return;
       const file = fileNode(path, at);
       if (activity.step.id) byStep.set(activity.step.id, file.id);
@@ -390,9 +391,15 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
       note(node, { key: turn.id + ':capture:' + record.key + ':' + snapshot.resource.id, at: capturedAt, turn: turn.id, action: 'capture', label: snapshot.source.kind === 'buffer' ? 'Captured buffer version ' + snapshot.source.version + (snapshot.source.dirty ? ' (unsaved)' : '') : 'Captured disk bytes' });
       edge(q.id, node.id, 'captured observation', 'observed', capturedAt);
     }
-    const answer = [...blocks].reverse().find(block => block.kind === 'text');
-    if (answer?.kind === 'text' && answer.step.text && turn.answerStatus !== 'progress' && turn.answerStatus !== 'missing')
-      q.answer = answer.step.text;
+    for (const ref of turn.activityFiles ?? []) {
+      const path = projectPath(ref.path, input.project);
+      if (path) edge(q.id, fileNode(path, end).id, 'mentioned in activity', 'named', end);
+    }
+    const answer = replyText(turn);
+    if (answer) q.answer = answer;
+    if (turn.answerStatus === 'missing') q.gap = 'Reply missing';
+    else if (turn.answerStatus === 'partial') q.gap = 'Partial reply';
+    else if (turn.folded || turn.referencesPartial) q.gap = 'Some earlier activity was folded';
     for (const result of reportedResults ?? []) {
       const path = projectPath(result.path, input.project); if (!path) continue;
       const at = time(result.at); if (at === null || at > input.now) continue;
@@ -400,7 +407,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
       note(node, { key: turn.id + ':result:' + path, at, turn: turn.id, action: 'report', label: 'Reported result' });
       edge(q.id, node.id, 'reported result', 'reported', at);
     }
-    if (!running && !terminal && !person && time(turn.endedAt) !== null) note(q, { key: turn.id + ':answer', at: end, turn: turn.id, action: 'answer', label: turn.state === 'completed' ? 'Answered' : turn.state === 'failed' ? 'Failed' : turn.state === 'stopped' ? 'Stopped' : 'Ended' });
+    if (!running && !terminal && !person && time(turn.endedAt) !== null) note(q, { key: turn.id + ':answer', at: end, turn: turn.id, action: 'answer', label: turn.state === 'completed' ? (answer ? 'Answered' : 'Completed') : turn.state === 'failed' ? 'Failed' : turn.state === 'stopped' ? 'Stopped' : 'Ended' });
     if (running && !live) live = { node: q.id, label: 'Working' };
     // A step that waits for the person's choice says so where it is drawn.
     const pending = running ? turn.permissions?.find(p => p.state === 'pending') : undefined;

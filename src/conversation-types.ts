@@ -70,15 +70,19 @@ export const conversationLimits = {
 };
 type StopReason = 'person' | 'closing' | 'wall-limit' | 'output-limit' | 'line-limit' | 'identity';
 // A tool step also keeps when it started (see observe); its `at` is its latest report.
-export type Step = ConversationStep & { startedAt?: string; seq?: number; gap?: boolean };
-export interface Permission extends AgentPermission { state: 'pending' | 'selected' | 'cancelled'; selected?: string }
+export type Step = ConversationStep & { startedAt?: string; seq?: number; gap?: boolean; outputOmitted?: boolean };
+export interface Permission extends AgentPermission { state: 'pending' | 'selected' | 'cancelled'; selected?: string; delivery?: 'unknown' }
 export interface ConversationConfig { settingsFile?: string; backend?: 'claude-acp' | 'codex-acp' | 'claude-cli' | 'acp'; acpCommand?: { file: string; args: string[] }; codex?: string; codexAcp?: Omit<CodexAcpOptions, 'cwd' | 'mcpServers' | 'limits' | 'sessionId' | 'codex' | 'observation' | 'observe'>; claudeAcp?: Omit<ClaudeAcpOptions, 'cwd' | 'mcpServers' | 'limits' | 'sessionId' | 'claude' | 'observation' | 'observe'> }
 export interface Turn {
   id: string; changeId: string; requestDigest: string; by: string; text: string; sentAt: string;
   state: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown'; startedAt: string | null; endedAt: string | null; pid: number | null; model: string | null;
   stop: { requestedAt: string; by: string; reason: StopReason } | null; exit: { code: number | null; signal: string | null } | null;
   saveFailed?: boolean; structureRevision?: number; nextStepSeq?: number;
-  answerSeq?: number; answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate';
+  answerSeq?: number; answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate' | 'absent' | 'empty';
+  answerRange?: { headBytes: number; tailBytes: number; originalBytes?: number; reason: 'transport' | 'capacity' | 'both' };
+  folded?: { first: number; last: number; count: number };
+  activityFiles?: { path: string; seq: number }[];
+  referencesPartial?: boolean;
   losses?: Partial<Record<'tool' | 'answer' | 'observation' | 'permission' | 'output', number>>;
   descriptionsPartial?: boolean;
   steps: Step[]; omitted: number; retry: { attempt: number | null; of: number | null; status: number | null; at: string } | null;

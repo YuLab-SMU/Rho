@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { applyDelta, type ConversationPage } from '../src/conversation-window.js';
+import { applyDelta, reconcile, type ConversationPage } from '../src/conversation-window.js';
 import type { BrowserClient } from '../src/browser.js';
 
 // A single repair may cover several frames. If more arrive during it,
@@ -22,21 +22,35 @@ export function useConversationDelta(client: BrowserClient, projectId: string, c
           if (abort.signal.aborted || !old || old.conversation.conversationId !== id ||
             old.turns.at(-1)?.id !== turnId || old.turns.at(-1)?.state !== 'running' ||
             old.conversation.version > page.conversation.version) return;
-          current.current = { ...old, turns: [...old.turns.slice(0, -1), ...page.turns] };
+          current.current = reconcile(old, { ...page, first: old.first, turns: [...old.turns.slice(0, -1), ...page.turns] });
           setRead(current.current);
         } while (pending);
       } catch { /* The next frame or durable change will reconcile the turn. */ }
       finally { repairing = false; }
     }
+    // Retry after the 250 ms durable checkpoint. A failed final save cannot
+    // publish a journal event, so recheck quiet running turns as well.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastActivity = Date.now();
+    const quiet = setInterval(() => {
+      const t = current.current?.turns.at(-1);
+      if (!repairing && t?.state === 'running' && Date.now() - lastActivity > 4500) {
+        lastActivity = Date.now(); void repair(conversationId!, t.id);
+      }
+    }, 5000);
     const stop = client.onConversationDelta(event => {
       if (event.projectId !== projectId || event.conversationId !== conversationId || !current.current) return;
-      if (repairing) { pending = true; return; }
+      lastActivity = Date.now();
+      if (repairing || timer) { pending = true; return; }
       const next = applyDelta(current.current, event);
-      if (!next) { void repair(conversationId, event.turnId); return; }
+      if (!next) {
+        timer = setTimeout(() => { timer = undefined; void repair(conversationId, event.turnId); }, 300);
+        return;
+      }
       if (next === current.current) return;
       current.current = next;
       setRead(next);
     });
-    return () => { stop(); abort.abort(); };
+    return () => { stop(); abort.abort(); clearTimeout(timer); clearInterval(quiet); };
   }, [client, projectId, conversationId, setRead]);
 }

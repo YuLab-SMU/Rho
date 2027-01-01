@@ -1576,7 +1576,7 @@ export class RhoService {
     response.writeHead(200, { 'content-type': 'text/event-stream', connection: 'keep-alive' });
     for (const e of retained.events.filter((e: any) => e.cursor > after && (!e.principal || e.principal === principal.id))) response.write('id: ' + e.cursor + '\nevent: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n');
     response.write(': observation only\n\n');
-    const delta = url.searchParams.get('conversationDelta') === '1' && principal.id === localBrowserId && principal.methods.includes('conversation.read');
+    const delta = url.searchParams.get('conversationDelta') === '2' && principal.id === localBrowserId && principal.methods.includes('conversation.read');
     const subscription = { delta, projectId: project.id, principal: principal.id, tokenHash: principal.tokenHash, response };
     this.subscribers.add(subscription); response.on('close', () => this.subscribers.delete(subscription));
     const reconcile = setInterval(async () => {

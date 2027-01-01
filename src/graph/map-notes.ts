@@ -1,5 +1,6 @@
 // Interpretations live in their own ordinary project document. Never add these rows to
 // WorkLayers, claim support, the graph digest or the evidence used to check a finding.
+import { answerStep } from '../conversation-presentation.js';
 import type { WorkLayers, WorkNode } from '../work-layers.js';
 import type { GraphTurn } from '../work-graph.js';
 import { sha256Hex, type ClaimSelector } from './hash.js';
@@ -96,9 +97,9 @@ export function noteProposals(turns: GraphTurn[]) {
       p.problem = turn.state === 'running' ? 'The Agent is drafting a note…' : 'No note returned. Check the conversation before trying again.';
       continue;
     }
-    const reply = turn.steps.findLast(s => s.kind === 'text');
+    const reply = answerStep(turn);
     try {
-      if (!reply?.text || reply.cut || reply.text.length > mapNoteLimits.reply) throw new Error();
+      if (!reply?.text || reply.cut || turn.answerStatus === 'partial' || reply.text.length > mapNoteLimits.reply) throw new Error();
       const { title, meaning, open, sources } = parseReply(reply.text);
       const note = { node, version, title, meaning, open, sources, agent, model: turn.model ?? null,
         conversation: conversationId, turn: turn.id, at: turn.endedAt ?? turn.sentAt };

@@ -1,5 +1,14 @@
 // Exact source labels only. Positional values stay in their original language.
 export const zhCN = {
+  "Show retained text": "查看已保留的文字",
+  "Folded {0} earlier steps between steps {1} and {2}.": "已折叠第 {1} 至第 {2} 步中的 {0} 个早期步骤。",
+  "Files mentioned in earlier activity": "之前活动中提到的文件",
+  "Some earlier file references are missing.": "部分早期文件引用缺失。",
+  "Your choice was saved. Delivery to the Agent is unconfirmed.": "已保存你的选择，暂时无法确认 Agent 是否收到。",
+  "Reply completeness was not recorded.": "未记录这条回答的完整性。",
+  "The Agent returned an empty message.": "Agent 返回了一条空消息。",
+  "Partial reply": "部分回答",
+  "Reply missing": "回答缺失",
   "The latest updates could not be saved. Reopening may show an earlier state.": "未能保存最新进展。重新打开时可能只显示先前的记录。",
   "Stopped at the configured output limit.": "已达到配置的输出限制，任务已停止。",
   "Some text is missing from this message.": "这条消息有部分文字缺失。",

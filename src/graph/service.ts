@@ -1,3 +1,4 @@
+import { replyText } from '../conversation-presentation.js';
 import { fileMetadata, type MetadataFiles } from '@rho-workspace/plugin-contracts';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -401,7 +402,7 @@ export class WorkLayersService {
         conversationTitle: gt.conversationTitle, agent: gt.agent, turnId: gt.turn.id, ordinal: startOrdinal + idx,
         sentAt: Date.parse(gt.turn.sentAt) || nowMs, endedAt: gt.turn.endedAt ? Date.parse(gt.turn.endedAt) || null : null,
         state: gt.turn.state, promptText: redactSecrets(gt.turn.text),
-        replyText: redactSecrets(gt.turn.steps.filter(s => s.kind === 'text' && s.text).map(s => s.text!).join('\n')),
+        replyText: redactSecrets(replyText(gt.turn)),
         turnJson: JSON.stringify(gt),
       }));
       store.upsertSessionIncremental(

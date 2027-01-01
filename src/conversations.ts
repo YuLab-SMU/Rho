@@ -436,7 +436,7 @@ export class Conversations {
     requireThat(this.live.size < this.limits.maxRunning, 'limit', `Agents are already answering ${this.live.size} messages here. Wait for one to finish.`, { limit: 'maxRunning', maximum: this.limits.maxRunning });
   }
   private turn(changeId: string, requestDigest: string, by: string, text: string, index: number): Turn {
-    return { id: 't' + index, changeId, requestDigest, by, text, sentAt: now(), state: 'running', startedAt: null, endedAt: null, pid: null, model: null, stop: null, exit: null, steps: [], omitted: 0, retry: null, result: null, problem: null };
+    return { id: 't' + index, changeId, requestDigest, by, text, sentAt: now(), state: 'running', startedAt: null, endedAt: null, pid: null, model: null, stop: null, exit: null, structureRevision: 0, nextStepSeq: 0, steps: [], omitted: 0, retry: null, result: null, problem: null };
   }
   list = list.bind(this.operations);
   private relist = relist.bind(this.operations);
@@ -656,7 +656,7 @@ export class Conversations {
         throw error;
       }
       if (pending.signal?.aborted) {
-        permission.state = 'cancelled'; delete permission.selected; structural(turn);
+        permission.delivery = 'unknown'; structural(turn);
         pending.resolve(null); await this.write(project, c);
         throw new Fault('unavailable', 'The Agent withdrew this permission request before the choice was delivered.');
       }

@@ -100,3 +100,49 @@ boundary. A second local run of `npm run check:costs` measured 42 and 85
 requests respectively. All 35 focused checks passed with the same Plugins
 selection. The local browser digest for this correction was
 `7b98ec881cd2df72fc4f1eb28f7dc142868657eb38a5f7a0825c094a2bd891f8`.
+
+## Third batch
+
+Four regressions failed on the previous application. Folding lost action
+identity, an out-of-order read rewound a replacement, an older graph key
+lost its target and an earlier progress message became the final answer.
+[Stable sequence tests](../../test/work-graph.test.mjs) now distinguish
+legacy activity positions from new sequences. A late tool result cannot
+create another action. A separate 128 byte activity test found that marking
+a missing field could cost more than retaining it. The writer checks the
+net cost including the fold marker before removal.
+
+The [browser episode](../../scripts/ci/long-turn.mjs) uses a disposable
+project and a scripted ACP peer. Of 130 tool calls, 110 folded. A person
+could see the choice without scrolling after the activity list closed.
+The script reloaded before selecting it, copied the partial reply, checked
+the downloaded Markdown, went offline and back online, then stopped the next
+message. After a service restart, the Chinese panel showed the original
+question, the omission and the retained ending. The first inspection found
+an offscreen choice and a misleading label offering the whole reply.
+The second showed the button in view and an offer to show the retained text.
+
+The adjacent Plugins source was `36a9d3a35c8a1c455dcd2167532346921973d9b8`.
+The browser digest was
+`5e7ca2dab7d5d2f70909798061ef4551f1a19338f56c836574b8f708546a9c0f`.
+The 91 component checks and 19 contract checks passed. The request check
+measured 42 and 44 for short and long histories. During concurrent local
+inference three application requests timed out after 144 to 160 seconds.
+The isolated repeat passed all 129 application checks on the final code.
+The browser script separately passed after the small-budget correction.
+
+### Local adapter check
+
+In a disposable project, Claude Code 2.1.346 through Claude Agent ACP
+0.97.0 sent a text request and the client received the required phrase
+and `end_turn`. An isolated Ollama instance used local deepseek-r1:8b
+(model digest prefix `6995872bfe4c`). A loopback relay forwarded user text
+without tool definitions or system reminders. This was a real model call.
+Earlier probes hit a Qwen template failure, a cancellation without a
+confirmed outcome, a relay selecting a reminder and a provider token limit.
+Each probe used a fresh, read-free test prompt with no tools or real keys.
+
+### Not run in the third batch
+
+No production provider, live router job, installed application or desktop
+package was tested. The consent and oversized output checks used fixtures.

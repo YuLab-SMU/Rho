@@ -14,7 +14,7 @@ export function rejectedMoments(turns: readonly GraphTurn[]) {
     const activity = toolActivity(step, null);
     if (!Number.isFinite(at) || activity.outcome !== 'rejected') return [];
     const file = activity.targetKind === 'path' ? activity.target?.split(/[\\/]/).at(-1) : undefined;
-    return [{ key: 'rejected:' + JSON.stringify([conversationId, turn.id, index]), at, file }];
+    return [{ key: 'rejected:' + JSON.stringify([conversationId, turn.id, step.seq ?? index]), at, file }];
   }));
 }
 

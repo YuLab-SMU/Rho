@@ -101,6 +101,36 @@ test('1000 distinct terminal reports and updates still leave space for the final
   assert.equal(new Set(t.steps.map(s=>s.seq)).size,t.steps.length);
 });
 
+test('folding protects the anchor, a waiting tool, the latest command and original sequence numbers',()=>{
+  const t=turn(),l=resolve({maxActivityBytes:1800});
+  const tool=(id,outcome='returned')=>({kind:'tool',id,at:'t',tool:'Bash',detail:'run '+id,outcome,output:{text:'z'.repeat(300),bytes:300,lines:1,cut:false}});
+  retain(t,tool('anchor'),false,l);
+  retain(t,tool('pending','requested'),false,l);
+  for(let i=2;i<140;i++)retain(t,tool(String(i)),false,l,false,['code.R']);
+  const ids=t.steps.map(s=>s.id);
+  assert.deepEqual(ids.slice(0,2),['anchor','pending']); assert.equal(ids.at(-1),'139');
+  assert.equal(t.steps.at(-1).seq,139);assert.ok(t.folded.count>80);
+  assert.ok(t.activityFiles.some(f=>f.path==='code.R'));
+  retain(t,tool('2'),false,l,true);
+  assert.deepEqual(t.steps.map(s=>s.id),ids);
+  retain(t,{id:'pending',kind:'tool',at:'y',outcome:'returned'},false,l,true);
+  assert.equal(t.steps.find(s=>s.id==='pending').outcome,'returned');
+  assert.ok(jsonBytes(t.steps)+jsonBytes(t.folded)+jsonBytes(t.activityFiles)<l.maxActivityBytes);
+});
+test('same-length replacement and a missed frame force repair, late reads cannot rewind an accepted prefix',async()=>{
+  const {reconcile}=await import('../dist/conversation-window.js');
+  const row={...turn(),steps:[{...text('123','a'),seq:4}],structureRevision:8,answerSeq:4,nextStepSeq:5};
+  const p={first:1,conversation:{conversationId:'c',version:11},turns:[row]};
+  const delta={index:0,conversationId:'c',turnId:'t1',offset:3,id:'a',text:'4',structureRevision:8,seq:4};
+  const newer=applyDelta(p,delta);
+  assert.equal(reconcile(newer,p).turns[0].steps[0].text,'1234');
+  assert.equal(applyDelta(newer,{...delta,offset:5}),null);
+  const revised={...p,conversation:{...p.conversation,version:12},turns:[{...row,structureRevision:9,steps:[{...row.steps[0],text:'abc'}]}]};
+  assert.equal(reconcile(newer,revised).turns[0].steps[0].text,'abc');
+  assert.equal(reconcile(revised,newer).turns[0].steps[0].text,'abc');
+  assert.equal(applyDelta(revised,delta),null);
+});
+
 
 test('adjacent unnamed CLI blocks use the text stream until an activity boundary',async()=>{
   const {observe}=await import('../dist/conversation/driver.js');
@@ -114,4 +144,15 @@ test('adjacent unnamed CLI blocks use the text stream until an activity boundary
   observe.call(owner,live,{type:'step',step:{kind:'tool',id:'read',tool:'Read',at:'x',outcome:'returned'}});
   observe.call(owner,live,{type:'step',step:text('final')});
   assert.equal(t.steps.at(-1).text,'final');
+});
+
+test('compaction never grows a nearly full ledger to mark a tiny field missing',async()=>{
+  const {checkpoint}=await import('../dist/conversation/retention.js');
+  for(const budget of [128,133,158,216,280,360,768]){
+    const t=turn(),l=resolve({maxActivityBytes:budget});
+    for(let i=0;i<40;i++){
+      retain(t,{kind:'tool',id:String(i),at:'t',tool:'Bash',detail:'x',outcome:'returned'},false,l,false,['a.R']);
+      assert.ok(checkpoint(t).activity<=budget, String(budget));
+    }
+  }
 });

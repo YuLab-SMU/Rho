@@ -2,7 +2,7 @@ import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { SelectedItems } from './studio-panel.js';
-import { agentTurnLimit, activitySummary, conversationBlocks, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
+import { answerStep, replyText, agentTurnLimit, activitySummary, conversationBlocks, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
 import { AgentMarkdown, CopyButton } from './markdown.js';
 import { modelSetting, split, valueName } from './agent-settings.js';
 import { Icon, type IconName } from './icons.js';
@@ -341,18 +341,17 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
   // The Agent's last words stay in the open. What it did before them, with the words it said
   // along the way and the choices made for it, folds into one line once the message ends;
   // while it works, that part stays open so the person can follow it.
-  let cut = blocks.length;
-  if (turn.answerStatus !== 'progress' && turn.answerStatus !== 'missing')
-    while (cut > 0 && blocks[cut - 1].kind === 'text') cut--;
-  const work = blocks.slice(0, cut), answer = blocks.slice(cut);
+  const selected = answerStep(turn);
+  const answer = blocks.filter(b => b.kind === 'text' && b.step === selected);
+  const work = blocks.filter(b => b.kind !== 'text' || b.step !== selected);
   const choices = turn.permissions?.filter(p => p.state !== 'pending') ?? [];
   const activities = work.flatMap(block => block.kind === 'activity' ? block.activities : []);
   const errors = work.filter(block => block.kind === 'error').length;
   const [shown, setShown] = useState<boolean | null>(null);
   useEffect(() => { if (foldAll) setShown(foldAll.open); }, [foldAll?.seq]);
-  const open = forceWorkOpen ? true : (shown ?? running);
+  const open = forceWorkOpen ? true : (shown ?? (running && !turn.permissions?.some(p => p.state === 'pending')));
   const said = [activitySummary(activities), choices.length ? choices.length + (choices.length === 1 ? ' choice' : ' choices') : '', errors ? errors + (errors === 1 ? ' error' : ' errors') : ''].filter(Boolean).join(' · ');
-  const answerText = answer.map(block => block.kind === 'text' ? block.step.text ?? '' : '').join('\n\n').trim();
+  const answerText = replyText(turn, uiText("Partial reply")).trim();
   const resources = !running ? extractTurnResources(activities) : [];
   const model = turn.model ? valueName(modelSetting(observation?.config?.options), turn.model) : '';
   const placeLabel = turn.uiContext?.workspace ? studioPlaceLabel(turn.uiContext.workspace, conversationId, resolveConversationTitle) : null;
@@ -385,6 +384,30 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
       {figureNote(turn.uiContext?.figureSelection)}
       {turn.uiContext?.panelSelection && <SelectedItems selection={turn.uiContext.panelSelection} />}
     </div>
+    {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => (
+      <PermissionCard
+        key={permission.id}
+        permission={permission}
+        projectRoot={projectRoot}
+        disabled={choosing === permission.id}
+        onChoose={optionId => choose(turn.id, permission.id, optionId)}
+      />
+    ))}
+    {turn.omitted > (turn.folded?.count ?? 0) && <p className="turn-note">{uiText("Activity records omitted · {0}", turn.omitted - (turn.folded?.count ?? 0))}</p>}
+    {turn.saveFailed && <p className="turn-error">{uiText("The latest updates could not be saved. Reopening may show an earlier state.")}</p>}
+    {turn.answerStatus === 'missing' && <p className="turn-note">{uiText("Part of the reply was not received. Earlier progress is shown separately.")}</p>}
+    {turn.answerStatus === 'progress' && turn.state === 'completed' && <p className="turn-note">{uiText("Completed without a separate summary.")}</p>}
+    {!!turn.losses?.permission && <p className="turn-error">{uiText("Permission requests cancelled before a choice could be recorded · {0}", turn.losses.permission)}</p>}
+    {!!(turn.losses?.tool || turn.losses?.output || turn.losses?.observation) && <p className="turn-note">{uiText("Some tool details or session updates were omitted.")}</p>}
+
+    {turn.folded && <p className="turn-note">{uiText("Folded {0} earlier steps between steps {1} and {2}.", turn.folded.count, turn.folded.first + 1, turn.folded.last + 1)}</p>}
+    {turn.activityFiles?.length && onPath ? <details className="turn-note"><summary>{uiText("Files mentioned in earlier activity")}</summary>
+      {turn.activityFiles.map(f => <button type="button" key={f.path} onClick={() => onPath(f.path)}>{f.path}</button>)}</details> : null}
+    {turn.referencesPartial && <p className="turn-note">{uiText("Some earlier file references are missing.")}</p>}
+    {turn.permissions?.some(p => p.delivery === 'unknown') && <p className="turn-note">{uiText("Your choice was saved. Delivery to the Agent is unconfirmed.")}</p>}
+    {turn.answerStatus === 'absent' && <p className="turn-note">{uiText("Completed without a separate summary.")}</p>}
+    {turn.answerStatus === 'empty' && <p className="turn-note">{uiText("The Agent returned an empty message.")}</p>}
+    {turn.answerStatus === undefined && turn.state === 'completed' && selected && <p className="turn-note">{uiText("Reply completeness was not recorded.")}</p>}
     {(work.length > 0 || choices.length > 0) && <details className="turn-work" open={open} onToggle={event => { const next = event.currentTarget.open; if (next !== open) setShown(next); }}>
       <summary>
         <span className={'turn-work-icon' + (running ? ' running' : '')} aria-hidden="true">
@@ -411,21 +434,6 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
     </div>}
     {turn.continued && <p className="turn-note">{uiText("The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.")}</p>}
     {turn.continuationOf && <p className="turn-note">{uiText("Continues")} {turn.continuationOf} {uiText("after the Agent reached its turn limit.")}</p>}
-    {turn.omitted > 0 && <p className="turn-note">{uiText("Activity records omitted · {0}", turn.omitted)}</p>}
-    {turn.saveFailed && <p className="turn-error">{uiText("The latest updates could not be saved. Reopening may show an earlier state.")}</p>}
-    {turn.answerStatus === 'missing' && <p className="turn-note">{uiText("Part of the reply was not received. Earlier progress is shown separately.")}</p>}
-    {turn.answerStatus === 'progress' && turn.state === 'completed' && <p className="turn-note">{uiText("Completed without a separate summary.")}</p>}
-    {!!turn.losses?.permission && <p className="turn-error">{uiText("Permission requests cancelled before a choice could be recorded · {0}", turn.losses.permission)}</p>}
-    {!!(turn.losses?.tool || turn.losses?.output || turn.losses?.observation) && <p className="turn-note">{uiText("Some tool details or session updates were omitted.")}</p>}
-    {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => (
-      <PermissionCard
-        key={permission.id}
-        permission={permission}
-        projectRoot={projectRoot}
-        disabled={choosing === permission.id}
-        onChoose={optionId => choose(turn.id, permission.id, optionId)}
-      />
-    ))}
     <div className={'turn-foot' + (completedQuiet ? (isLatest ? ' is-latest-done' : ' is-quiet') : '')}>
       {!completedQuiet && (
         <p
