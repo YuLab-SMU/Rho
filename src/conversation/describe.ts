@@ -36,7 +36,7 @@ export function describe(this: Pick<ConversationsPorts, 'describeFile' | 'descri
   return live.describing;
 }
 export async function describeFile(this: Pick<ConversationsPorts,
-    'describing' | 'madeContext' | 'ports' | 'schedule' | 'serial'
+    'describing' | 'limits' | 'madeContext' | 'ports' | 'schedule' | 'serial'
     | 'writing'>, live: Live, change: FileChange, final: boolean, policy: DescribePolicy) {
   const { project, conversation: c, turn } = live, file = change.path, limits = this.describing;
   if (!describable(file) || file === projectNotesPath || file.startsWith('@') || privateEvidencePath(file)) return;
@@ -44,7 +44,12 @@ export async function describeFile(this: Pick<ConversationsPorts,
   const records = turn.descriptions ??= [], key = project.id + '/' + c.id + '/' + turn.id + '/' + file;
   let record = records.find(d => d.path === file);
   if (!record && records.length >= limits.maxPerMessage) {
-    if (!(live.uncounted ??= new Set()).has(file)) { live.uncounted.add(file); turn.descriptionsOmitted = (turn.descriptionsOmitted ?? 0) + 1; this.schedule(project, c); }
+    if (!(live.uncounted ??= new Set()).has(file)) {
+      if (live.uncounted.size >= this.limits.maxChangedFiles) {
+        if (!turn.descriptionsPartial) { turn.descriptionsPartial = true; this.schedule(project, c); }
+        return;
+      }
+      live.uncounted.add(file); turn.descriptionsOmitted = (turn.descriptionsOmitted ?? 0) + 1; this.schedule(project, c); }
     return;
   }
   const shown = (live.shown ??= new Map());

@@ -1,5 +1,12 @@
 // Exact source labels only. Positional values stay in their original language.
 export const zhCN = {
+  "Stopped at the configured output limit.": "已达到配置的输出限制，任务已停止。",
+  "Some text is missing from this message.": "这条消息有部分文字缺失。",
+  "Activity records omitted · {0}": "已省略的活动记录 · {0}",
+  "Part of the reply was not received. Earlier progress is shown separately.": "未能收到完整回答，之前的进度单独显示。",
+  "Completed without a separate summary.": "任务已完成，未收到单独的总结。",
+  "Permission requests cancelled before a choice could be recorded · {0}": "未能记录选择而取消的权限请求 · {0}",
+  "Some tool details or session updates were omitted.": "已省略部分工具详情或会话更新。",
   "Question and sources": "问题与依据",
   "Show answer text": "显示回答正文",
   "Hide answer text": "隐藏回答正文",

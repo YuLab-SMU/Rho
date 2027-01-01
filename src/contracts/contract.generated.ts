@@ -3211,6 +3211,8 @@ export interface RhoSharedPanelSelection {
  * via the `definition` "RhoSharedTurn".
  */
 export interface RhoSharedTurn {
+  answerSeq?: number;
+  answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate';
   by: string;
   contexts?: string[];
   continuationOf?: string;
@@ -3269,6 +3271,7 @@ export interface RhoSharedTurn {
     version: string;
   }[];
   descriptionsOmitted?: number;
+  descriptionsPartial?: boolean;
   endedAt?: string | null;
   evidence?: {
     bytes: number;
@@ -3312,7 +3315,15 @@ export interface RhoSharedTurn {
     partial: boolean;
   };
   id: string;
+  losses?: {
+    answer?: number;
+    observation?: number;
+    output?: number;
+    permission?: number;
+    tool?: number;
+  };
   model?: string | null;
+  nextStepSeq?: number;
   omitted: number;
   permissions?: {
     details?: string;
@@ -3351,6 +3362,7 @@ export interface RhoSharedTurn {
     cut?: boolean;
     detail?: string;
     exitCode?: number;
+    gap?: boolean;
     id?: string;
     kind: 'text' | 'tool' | 'error';
     operation?: string;
@@ -3362,6 +3374,7 @@ export interface RhoSharedTurn {
       text: string;
     };
     purpose?: string;
+    seq?: number;
     startedAt?: string;
     text?: string;
     title?: string;
@@ -3373,6 +3386,7 @@ export interface RhoSharedTurn {
     reason: 'person' | 'closing' | 'wall-limit' | 'output-limit' | 'line-limit' | 'identity';
     requestedAt: string;
   } | null;
+  structureRevision?: number;
   text: string;
   uiContext?: {
     capturedAt: string;

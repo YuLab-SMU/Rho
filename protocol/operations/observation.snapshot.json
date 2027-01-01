@@ -118,7 +118,7 @@
             "$ref": "shared.json#/definitions/interactions_70479a06"
           },
           "limits": {
-            "$ref": "shared.json#/definitions/limits_97313c4a"
+            "$ref": "shared.json#/definitions/limits_5b009dcc"
           },
           "observationIssues": {
             "items": {
@@ -231,7 +231,7 @@
             "$ref": "shared.json#/definitions/interactions_70479a06"
           },
           "limits": {
-            "$ref": "shared.json#/definitions/limits_97313c4a"
+            "$ref": "shared.json#/definitions/limits_5b009dcc"
           },
           "observationIssues": {
             "items": {
@@ -391,7 +391,7 @@
             "$ref": "shared.json#/definitions/interactions_70479a06"
           },
           "limits": {
-            "$ref": "shared.json#/definitions/limits_97313c4a"
+            "$ref": "shared.json#/definitions/limits_5b009dcc"
           },
           "observationIssues": {
             "items": {

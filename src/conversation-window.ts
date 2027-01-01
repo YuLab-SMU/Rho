@@ -23,9 +23,17 @@ export function applyDelta(page: ConversationPage, event: ConversationDelta): Co
   const turn = page.turns.at(-1);
   if (!turn || turn.id !== event.turnId || turn.state !== 'running') return page;
   const step = turn.steps[event.index];
+  if (event.structureRevision !== turn.structureRevision || step?.cut ||
+      (step ? event.seq !== step.seq : event.seq !== undefined && event.seq !== (turn.nextStepSeq ?? turn.steps.length))) return null;
   if (event.index !== (step ? turn.steps.length - 1 : turn.steps.length)
       || (step && (step.kind !== 'text' || step.id !== event.id)) || (step?.text?.length ?? 0) !== event.offset) return null;
   const steps = turn.steps.slice();
   steps[event.index] = { ...step, id: event.id, kind: 'text', at: event.at, text: (step?.text ?? '') + event.text };
+  if (event.seq !== undefined) {
+    steps[event.index]!.seq = event.seq;
+    return { ...page, turns: [...page.turns.slice(0, -1), {
+      ...turn, steps, nextStepSeq: event.seq + 1, answerSeq: event.seq, answerStatus: 'candidate'
+    }] };
+  }
   return { ...page, turns: [...page.turns.slice(0, -1), { ...turn, steps }] };
 }

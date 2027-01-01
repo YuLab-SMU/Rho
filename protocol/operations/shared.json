@@ -4407,14 +4407,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_0ed0fa6d": {
+    "decideOutput_62020d05": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_f9a54192"
+          "$ref": "shared.json#/definitions/turn_3141e4dc"
         }
       },
       "required": [
@@ -6842,7 +6842,7 @@
       ],
       "type": "object"
     },
-    "limits_97313c4a": {
+    "limits_5b009dcc": {
       "additionalProperties": {
         "anyOf": [
           {
@@ -6852,7 +6852,7 @@
             "additionalProperties": {
               "type": "number"
             },
-            "maxProperties": 32,
+            "maxProperties": 64,
             "type": "object"
           }
         ]
@@ -13461,9 +13461,22 @@
       ],
       "type": "object"
     },
-    "turn_f9a54192": {
+    "turn_3141e4dc": {
       "additionalProperties": true,
       "properties": {
+        "answerSeq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "answerStatus": {
+          "enum": [
+            "partial",
+            "missing",
+            "progress",
+            "complete",
+            "candidate"
+          ]
+        },
         "by": {
           "minLength": 1,
           "type": "string"
@@ -13806,6 +13819,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "descriptionsPartial": {
+          "type": "boolean"
+        },
         "endedAt": {
           "anyOf": [
             {
@@ -14000,6 +14016,33 @@
           "minLength": 1,
           "type": "string"
         },
+        "losses": {
+          "additionalProperties": true,
+          "properties": {
+            "answer": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "observation": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "output": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "permission": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tool": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
         "model": {
           "anyOf": [
             {
@@ -14010,6 +14053,10 @@
               "type": "null"
             }
           ]
+        },
+        "nextStepSeq": {
+          "minimum": 0,
+          "type": "integer"
         },
         "omitted": {
           "minimum": 0,
@@ -14279,6 +14326,9 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "gap": {
+                "type": "boolean"
+              },
               "id": {
                 "minLength": 1,
                 "type": "string"
@@ -14331,6 +14381,10 @@
               "purpose": {
                 "minLength": 1,
                 "type": "string"
+              },
+              "seq": {
+                "minimum": 0,
+                "type": "integer"
               },
               "startedAt": {
                 "minLength": 1,
@@ -14405,6 +14459,10 @@
               "type": "null"
             }
           ]
+        },
+        "structureRevision": {
+          "minimum": 0,
+          "type": "integer"
         },
         "text": {
           "type": "string"
@@ -15219,6 +15277,14 @@
     "properties": {
       "type": {
         "const": "conversation.delta"
+      },
+      "structureRevision": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "seq": {
+        "type": "integer",
+        "minimum": 0
       },
       "projectId": {
         "type": "string",

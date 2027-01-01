@@ -391,7 +391,8 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
       edge(q.id, node.id, 'captured observation', 'observed', capturedAt);
     }
     const answer = [...blocks].reverse().find(block => block.kind === 'text');
-    if (answer?.kind === 'text' && answer.step.text) q.answer = answer.step.text;
+    if (answer?.kind === 'text' && answer.step.text && turn.answerStatus !== 'progress' && turn.answerStatus !== 'missing')
+      q.answer = answer.step.text;
     for (const result of reportedResults ?? []) {
       const path = projectPath(result.path, input.project); if (!path) continue;
       const at = time(result.at); if (at === null || at > input.now) continue;

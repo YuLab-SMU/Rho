@@ -26,13 +26,11 @@ export const conversationLimits = {
   maxMessageBytes: 16384,
   // One conversation record on disk; past it, new messages are refused.
   maxRecordBytes: 8388608,
-  // One session projection, independent of turn retention; an oversized update
-  // closes observation and preserves the last retained projection.
+  // Oversized projections omit display fields. Activity, the latest answer
+  // and permissions reserve disjoint JSON budgets, including separators.
   maxObservationBytes: 524288,
-  // Text and tool steps kept for one message; later ones are counted, not kept.
-  maxTurnBytes: 262144,
-  // One kept text block; a longer one keeps its start and says it was cut.
-  maxTextBytes: 65536,
+  maxTurnBytes: 352 * 1024, maxActivityBytes: 192 * 1024, maxAnswerBytes: 128 * 1024, maxPermissionBytes: 32 * 1024,
+  maxMetadataBytes: 384 * 1024, maxTextBytes: 65536,
   // Protected resource: first-turn continuation prompt when a lost native session restarts.
   // Exceeding this budget keeps P0 (original goal + latest exchange) and P1 (compact changed files),
   // drops oldest middle exchanges, and appends a `rho_graph_read` drill-down pointer.
@@ -49,8 +47,11 @@ export const conversationLimits = {
   // One message's wall time; past it cancellation is requested, then confirmed or unknown. None
   // unless configured, for the same reason.
   turnWallMs: undefined as number | undefined,
-  // What Claude Code may write for one message, and in one record; past either it is stopped.
-  maxOutputBytes: 33554432, maxLineBytes: 4194304,
+  // Optional prompt stdout quota. A large record is projected or drained.
+  // Unframed data past maxDrainBytes or a stalled partial line ends the pipe.
+  maxOutputBytes: undefined as number | undefined | null, maxLineBytes: 4194304,
+  maxProjectionLineBytes: 64 * 1024 * 1024, maxDrainBytes: 128 * 1024 * 1024, partialFrameIdleMs: 60000,
+  maxPendingRequests: 32, maxPendingBytes: 8388608, maxWriteBytes: 8388608, maxStderrBytes: 4096,
   // Between asking a process to stop and forcing it.
   stopGraceMs: 5000,
   // Settings chosen for one Agent or one conversation, and the length of one chosen value;
@@ -69,13 +70,17 @@ export const conversationLimits = {
 };
 type StopReason = 'person' | 'closing' | 'wall-limit' | 'output-limit' | 'line-limit' | 'identity';
 // A tool step also keeps when it started (see observe); its `at` is its latest report.
-export type Step = ConversationStep & { startedAt?: string };
+export type Step = ConversationStep & { startedAt?: string; seq?: number; gap?: boolean };
 export interface Permission extends AgentPermission { state: 'pending' | 'selected' | 'cancelled'; selected?: string }
 export interface ConversationConfig { settingsFile?: string; backend?: 'claude-acp' | 'codex-acp' | 'claude-cli' | 'acp'; acpCommand?: { file: string; args: string[] }; codex?: string; codexAcp?: Omit<CodexAcpOptions, 'cwd' | 'mcpServers' | 'limits' | 'sessionId' | 'codex' | 'observation' | 'observe'>; claudeAcp?: Omit<ClaudeAcpOptions, 'cwd' | 'mcpServers' | 'limits' | 'sessionId' | 'claude' | 'observation' | 'observe'> }
 export interface Turn {
   id: string; changeId: string; requestDigest: string; by: string; text: string; sentAt: string;
   state: 'running' | 'completed' | 'failed' | 'stopped' | 'unknown'; startedAt: string | null; endedAt: string | null; pid: number | null; model: string | null;
   stop: { requestedAt: string; by: string; reason: StopReason } | null; exit: { code: number | null; signal: string | null } | null;
+  structureRevision?: number; nextStepSeq?: number;
+  answerSeq?: number; answerStatus?: 'partial' | 'missing' | 'progress' | 'complete' | 'candidate';
+  losses?: Partial<Record<'tool' | 'answer' | 'observation' | 'permission' | 'output', number>>;
+  descriptionsPartial?: boolean;
   steps: Step[]; omitted: number; retry: { attempt: number | null; of: number | null; status: number | null; at: string } | null;
   result: { isError: boolean; kind: string | null; reason: string | null; steps: number | null; durationMs: number | null; costUsd: number | null; message: string | null } | null;
   problem: string | null; permissions?: Permission[];

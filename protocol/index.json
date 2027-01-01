@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 376446,
-    "sha256": "435b36b6c2cce5cbc514f34e9bc6466e4be48833d80c5735233a05c7550b0b67"
+    "bytes": 377973,
+    "sha256": "9393831175af29e9ebf685d7d87e275553700135ad8fd1ac99f3c274886d9408"
   },
   "operations": {
     "action.cancel": {
@@ -361,7 +361,7 @@
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
       "bytes": 1681,
-      "sha256": "156cc04fe6bcb82ff0f34debf2f4bd76128584805dd98765db91961379975487"
+      "sha256": "532b63cd6cd727accedb62e90add10bb1bda9091bf7e980972b93e07100f0230"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
@@ -379,13 +379,13 @@
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
       "bytes": 1084,
-      "sha256": "fb361c1d4aba3a71fb859efc9c51e051783ad3c924c5ea81589f1d060c842272"
+      "sha256": "7d8b38eff2a7c3cc578e542e877969667fc17eee3a2613dc6e93d0a5a161d786"
     },
     "conversation.read": {
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
       "bytes": 1758,
-      "sha256": "98da11e142044241b473e9199135433ffa83c3ca506f0d53eac17a62f23da344"
+      "sha256": "60d665475a9111d752cefa00b6683593362985afdde05d20f888e4a29ca97faf"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -397,7 +397,7 @@
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
       "bytes": 1463,
-      "sha256": "3d207347d05e2c89145a168ab932b77077ed8947584e3ae4578ca13dcb9832b9"
+      "sha256": "430c700a20817f70bee22c4f1fb2c6db87a241096adf9d26cc5af49332c928cd"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
@@ -421,13 +421,13 @@
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
       "bytes": 2297,
-      "sha256": "cb3cb333f26ed227bae1779641273843b275e5ca4e4a2c8935decb197772ceae"
+      "sha256": "00b203e2c3fa816121216459208f6aa31089cc085c54b0225b2da799ce070669"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
       "bytes": 911,
-      "sha256": "808fa02cc0b41f5af7f167b997d545e9909924c7384b1c4ec5ad050b30c988a2"
+      "sha256": "c5ba0451667cd24e0035ac497ee5ea80ee923c7acaf660de9396fe2791997657"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",
@@ -805,7 +805,7 @@
       "summary": "Read the full project by default. Select parts or use after with a knownCatalogDigest to cover all visible changes since a cursor. A gap requires the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.",
       "path": "operations/observation.snapshot.json",
       "bytes": 12443,
-      "sha256": "83a9c1d7af50f2535278598aeae19bcee9b68d09b652f26db91c9f3428cc5bfe"
+      "sha256": "9a4a962601dbc3f6825486df53079dbd7a2496ec221e56cd33f44ca751cd7f76"
     },
     "project.create": {
       "summary": "project.create",

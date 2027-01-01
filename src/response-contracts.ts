@@ -379,7 +379,7 @@ export const bindingSchema = { ...obj({ id: digest, projectId: identity, princip
 // A limit report names the protected resource, its configured value and grouped
 // owner limits. Values are numbers; a group (documents, resources, r) is a nested
 // map of the same kind.
-export const limitReportSchema = { type: 'object', maxProperties: 64, additionalProperties: { anyOf: [{ type: 'number' }, { type: 'object', maxProperties: 32, additionalProperties: { type: 'number' } }] } };
+export const limitReportSchema = { type: 'object', maxProperties: 64, additionalProperties: { anyOf: [{ type: 'number' }, { type: 'object', maxProperties: 64, additionalProperties: { type: 'number' } }] } };
 
 // Outcomes are owner vocabulary; they are open by key and bounded by size. This is
 // the one place a task-map receipt carries a shape this application does not fix.

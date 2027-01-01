@@ -8,6 +8,7 @@ import { peekDocument } from '@rho-workspace/plugin-documents';
 import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation/history.js';
 import { start, owns, notHeld, send } from './conversation/send.js';
 import { configure, choices, offers, readSettings, recordEffortConstraint, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation/settings.js';
+import { resolveConversationLimits, structural } from './conversation/retention.js';
 import { launch, changedElsewhere, driver, capture, observe, run } from './conversation/driver.js';
 import { describe, describeFile, madeContext } from './conversation/describe.js';
 import { generateCode } from './conversation/code.js';
@@ -388,7 +389,7 @@ export class Conversations {
   private effortConstraintsCache: Record<string, LearnedEffortConstraint> | null = null;
   describing = { ...describeLimits };
   constructor(private ports: ConversationPorts, public binary = 'claude', limits: Partial<typeof conversationLimits> = {}, private config: ConversationConfig = {}) {
-    this.limits = { ...conversationLimits, ...limits };
+    this.limits = resolveConversationLimits(limits);
     this.barrier = ports.barrier ?? new ProjectWriteBarrier();
     for (const key of ['maxCaptureFiles','maxCaptureBytes','maxSnapshotBytes','maxCaptureConcurrent'] as const) requireThat(Number.isSafeInteger(this.limits[key]) && this.limits[key]>0 && this.limits[key]<=conversationLimits[key], 'invalid', 'Capture budgets must be positive integers no greater than the supported defaults.', {limit:key,maximum:conversationLimits[key]});
     requireThat(!config.backend || ['claude-acp', 'codex-acp', 'claude-cli', 'acp'].includes(config.backend), 'invalid', 'Choose claude-acp, codex-acp, claude-cli or acp.');
@@ -644,6 +645,7 @@ export class Conversations {
       const pending = this.permissions.get(project.id + '/' + c.id + '/' + permission.id);
       requireThat(permission.state === 'pending' && pending && this.liveTurn(project, c, turn), 'unavailable', 'This Agent request is no longer waiting for a choice.');
       requireThat(permission.options.some(x => x.id === input.optionId), 'invalid', 'Choose an option offered by this Agent request.');
+      structural(turn);
       permission.state = 'selected'; permission.selected = input.optionId;
       try { await this.write(project, c); }
       catch (error) { permission.state = 'pending'; delete permission.selected; throw error; }

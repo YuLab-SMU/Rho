@@ -245,7 +245,7 @@ function ending(turn: Turn) {
     const reason = turn.stop?.reason;
     return reason === 'person' ? uiText("Stopped. Steps already taken stay done.") : reason === 'closing' ? uiText("Stopped when Rho closed. Steps already taken stay done.")
       : reason === 'wall-limit' ? uiText("Stopped: this message ran longer than Rho allows for one message.") : reason === 'identity' ? turn.problem ?? uiText("Stopped.")
-      : reason === 'output-limit' || reason === 'line-limit' ? uiText("Stopped: the Agent wrote more than Rho keeps for one message.") : uiText("Turn cancelled. Steps already taken stay done; unfinished tools may still be running.");
+      : reason === 'output-limit' || reason === 'line-limit' ? turn.problem ?? uiText("Stopped at the configured output limit.") : uiText("Turn cancelled. Steps already taken stay done; unfinished tools may still be running.");
   }
   if (turn.state === 'failed') {
     if (agentTurnLimit(turn)) return uiText("The Agent reached its turn limit. The analysis may be unfinished.");
@@ -318,7 +318,7 @@ function ActivityRun({ activities, running, summary }: { activities: Activity[];
 function BlockView({ block }: { block: Block }) {
   if (block.kind === 'text') return <div className="turn-text-block">
     <AgentMarkdown text={block.step.text ?? ''} streaming={block.streaming} />
-    {block.step.cut && <p className="turn-note">{uiText("… Rho truncated the rest of this message.")}</p>}
+    {block.step.cut && <p className="turn-note">{uiText("Some text is missing from this message.")}</p>}
   </div>;
   if (block.kind === 'error') return <p className="turn-error">{block.step.text}</p>;
   return block.activities.length === 1
@@ -342,7 +342,8 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
   // along the way and the choices made for it, folds into one line once the message ends;
   // while it works, that part stays open so the person can follow it.
   let cut = blocks.length;
-  while (cut > 0 && blocks[cut - 1].kind === 'text') cut--;
+  if (turn.answerStatus !== 'progress' && turn.answerStatus !== 'missing')
+    while (cut > 0 && blocks[cut - 1].kind === 'text') cut--;
   const work = blocks.slice(0, cut), answer = blocks.slice(cut);
   const choices = turn.permissions?.filter(p => p.state !== 'pending') ?? [];
   const activities = work.flatMap(block => block.kind === 'activity' ? block.activities : []);
@@ -410,7 +411,11 @@ export function TurnView({ turn, running, isLatest, turnIdx, agentName, foldAll,
     </div>}
     {turn.continued && <p className="turn-note">{uiText("The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.")}</p>}
     {turn.continuationOf && <p className="turn-note">{uiText("Continues")} {turn.continuationOf} {uiText("after the Agent reached its turn limit.")}</p>}
-    {turn.omitted > 0 && <p className="turn-note">{turn.omitted} {uiText("later")} {turn.omitted === 1 ? uiText("step was") : uiText("steps were")} {uiText("not kept.")}</p>}
+    {turn.omitted > 0 && <p className="turn-note">{uiText("Activity records omitted · {0}", turn.omitted)}</p>}
+    {turn.answerStatus === 'missing' && <p className="turn-note">{uiText("Part of the reply was not received. Earlier progress is shown separately.")}</p>}
+    {turn.answerStatus === 'progress' && turn.state === 'completed' && <p className="turn-note">{uiText("Completed without a separate summary.")}</p>}
+    {!!turn.losses?.permission && <p className="turn-error">{uiText("Permission requests cancelled before a choice could be recorded · {0}", turn.losses.permission)}</p>}
+    {!!(turn.losses?.tool || turn.losses?.output || turn.losses?.observation) && <p className="turn-note">{uiText("Some tool details or session updates were omitted.")}</p>}
     {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => (
       <PermissionCard
         key={permission.id}

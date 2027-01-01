@@ -233,7 +233,7 @@ export async function runZeroToolOneShot(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
     const chunks: string[] = [];
-    let bytes = 0;
+    let bytes = 0, incomplete = false;
     try {
       const completion = await driver.run({
         text: opts.user,
@@ -242,6 +242,7 @@ export async function runZeroToolOneShot(
           if (identity.model) reportedModel = identity.model;
         },
         event: ev => {
+          if (ev.type === 'limit' || ev.type === 'omission' && ev.kind === 'answer') incomplete = true;
           if (ev.type === 'model' && ev.model) reportedModel = ev.model;
           if (ev.type === 'step' && ev.step.kind === 'text' && ev.step.text) {
             bytes += Buffer.byteLength(ev.step.text, 'utf8');
@@ -251,6 +252,7 @@ export async function runZeroToolOneShot(
         },
         permission: async () => null,
       });
+      if (incomplete || bytes > opts.maxOutputBytes) throw new Fault('limit', opts.outputLimitError);
       rawText = chunks.join('');
       if (!rawText.trim()) {
         if (controller.signal.aborted) throw new Fault('unavailable', opts.timeoutError);

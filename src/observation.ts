@@ -20,6 +20,7 @@ export const operationEvents = ['operation.accepted', 'operation.delivery', 'ope
 export const graphEvents = [...operationEvents, 'conversation.changed', 'kernel.changed', 'console.changed',
   'document.changed', 'notes.changed', 'resource.changed', 'project.files.changed', 'project.sources.changed', 'annotation.changed', 'external'];
 export interface ConversationDelta {
+  structureRevision?: number; seq?: number;
   projectId: string; conversationId: string; turnId: string; index: number;
   offset: number; text: string; at: string; id?: string;
 }

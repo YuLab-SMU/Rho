@@ -1,10 +1,14 @@
 # Rho status
 
-Updated 2026-12-30.
+Updated 2027-01-01.
 
 People and Agents can resume work in the same project, inspect the evidence
 behind a result and leave a question on a specific version. For setup or a
 particular operation, use the [documentation guide](README.md).
+
+[Long Agent turns](records/LONG-TURNS.md) now keep the latest answer and
+pending choices separately from activity. The first scripted checks cover
+large records, replay, a lost response and recovery after an oversized plan.
 
 ## Current focus
 

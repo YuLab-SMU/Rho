@@ -48,7 +48,15 @@ createInterface({input:process.stdin}).on('line',line=>{
   if(text==='limit'){active=null;return out({id:r.id,error:{code:-32603,message:'Reached maximum number of turns (64)'}});}
   if(text==='gone-prompt'){active=null;return out({id:r.id,error:{code:-32603,message:'session not found'}});}
   if(text==='wait')return;
-  if(text==='permission'){permission=r.id;out({id:'permission',method:'session/request_permission',params:{sessionId:'kept-session',toolCall:{toolCallId:'write',title:'Write notes',rawInput:{file_path:'notes.txt'}},options:[{optionId:'yes',kind:'allow_once',name:'Allow once'},{optionId:'no',kind:'reject_once',name:'Reject'}]}});return;}
+  if(text==='stress'){
+    for(let i=0;i<42;i++) update({sessionUpdate:'tool_call',toolCallId:'big'+i,kind:'execute',title:'Run',rawInput:{command:'x'.repeat(7800)},status:'completed'});
+    update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'y'.repeat(70000)},messageId:'final'});
+  }
+  if(text==='large-config'){
+    update({sessionUpdate:'config_option_update',configOptions:Array.from({length:12},(_,i)=>({id:'model'+i,name:'Model',type:'select',currentValue:'0',options:Array.from({length:256},(_,j)=>({name:'Option',value:''+j,description:'a'.repeat(220)}))}))});
+    update({sessionUpdate:'plan',entries:[{content:'Recovered',priority:'high',status:'completed'}]});
+  }
+  if(text==='stress'||text==='permission'){permission=r.id;out({id:'permission',method:'session/request_permission',params:{sessionId:'kept-session',toolCall:{toolCallId:'write',title:'Write notes',rawInput:{file_path:'notes.txt'}},options:[{optionId:'yes',kind:'allow_once',name:'Allow once'},{optionId:'no',kind:'reject_once',name:'Reject'}]}});return;}
   active=null;return reply({stopReason:'end_turn'});
  }
 });`;
@@ -332,4 +340,28 @@ test('external ACP joins the project read without acquiring input or runtime own
     await f.service.close(); assert.equal(readExternalAcp(f.project.root).sessions[0].connected, true);
     f = await setup(root); assert.equal((await f.call('project.work.read', {})).sessions[0].id, entry.id); assert.equal((await f.calls()).length, 0);
   } finally { external?.close(); await f.service.close(); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('full activity keeps a 70k answer and an independently selectable permission', async () => {
+  const root = await fs.mkdtemp(path.join(shortTemp, 'rho-long-')), f = await setup(root);
+  try {
+    const id = (await f.call('conversation.start', { changeId: 'stress', text: 'stress' })).conversation.conversationId;
+    const t = (await f.wait(id, r => ended(r) || r.conversation.waitingPermission)).turns[0];
+    assert.equal(t.permissions?.[0]?.state, 'pending');
+    await f.call('conversation.permission',{conversationId:id,turnId:t.id,permissionId:t.permissions[0].id,optionId:'yes'});
+    const done=(await f.wait(id,ended)).turns[0];
+    assert.equal(done.state,'completed');
+    assert.equal(done.steps.find(s=>s.id==='final')?.text?.length,70000);
+    assert.equal(done.permissions[0].selected,'yes');
+  } finally { await f.service.close(); await fs.rm(root,{recursive:true,force:true}); }
+});
+test('observation size degrades locally and the next small update is visible', async () => {
+  const root = await fs.mkdtemp(path.join(shortTemp, 'rho-config-')), f = await setup(root);
+  try {
+    const id = (await f.call('conversation.start', { changeId: 'config', text: 'large-config' })).conversation.conversationId;
+    const page=await f.wait(id,ended);
+    assert.equal(page.turns[0].state,'completed');
+    assert.equal(page.observation.plan.entries[0].content,'Recovered');
+    assert.ok(page.observation.omitted>0);
+  } finally { await f.service.close(); await fs.rm(root,{recursive:true,force:true}); }
 });

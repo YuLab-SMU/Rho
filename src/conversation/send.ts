@@ -1,3 +1,4 @@
+import { admit } from './retention.js';
 import type { ConversationsPorts } from '../conversations.js';
 import type { Project } from '../state.js';
 import type { UiLocation } from '../ui-context.js';
@@ -61,6 +62,7 @@ export async function start(this: Pick<ConversationsPorts,
     if (isContextFork && from?.contextSeed) turn.contextSeed = from.contextSeed;
     if (input.contexts?.length) turn.contexts = [...input.contexts];
     if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
+    admit(c, turn, this.limits);
     c.turns.push(turn);
     // Recorded before the process starts, so a crash in between leaves an unknown message, never a resend.
     await this.write(project, c);
@@ -126,7 +128,6 @@ export async function send(this: Pick<ConversationsPorts,
     requireThat(c.turns.length < this.limits.maxTurns, 'limit', `A conversation keeps at most ${this.limits.maxTurns} messages. Start a new conversation.`, { limit: 'maxTurns', maximum: this.limits.maxTurns });
     // A session continued in a terminal or another app may be open there now.
     if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex')) await this.notHeld(project, c.client, c.acpSessionId, true, c.id);
-    requireThat(Buffer.byteLength(JSON.stringify({ ...c, observation: undefined })) + this.limits.maxObservationBytes + this.limits.maxTurnBytes + this.limits.maxMessageBytes <= this.limits.maxRecordBytes, 'limit', 'This conversation has reached the size Rho keeps. Start a new conversation.', { limit: 'maxRecordBytes', maximum: this.limits.maxRecordBytes });
     this.capacity();
     for (const old of c.turns) if (old.state === 'running') Object.assign(old, this.view(project, c, old));
     for (const id of input.contexts ?? []) await this.ports.context?.(project, id);
@@ -134,6 +135,7 @@ export async function send(this: Pick<ConversationsPorts,
     if (input.continuationOf) turn.continuationOf = input.continuationOf;
     if (input.contexts?.length) turn.contexts = [...input.contexts];
     if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
+    admit(c, turn, this.limits);
     c.turns.push(turn);
     await this.write(project, c);
     this.launch(project, c, turn);
