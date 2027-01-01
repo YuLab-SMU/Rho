@@ -263,3 +263,32 @@ No production-provider job, live multi-hour Magpie router workflow, user
 Host restart, signed distribution or installed desktop upgrade was run.
 The local pressure measurements use scripted inputs. Automated browser
 checks establish the tested flows without measuring user comprehension.
+
+## Published npm archive
+
+The [first candidate for Rho 0.5.53](https://github.com/YuLab-SMU/Rho/actions/runs/53137130821)
+failed installation because the matching Core packages were missing. After
+[publishing those four packages](https://github.com/YuLab-SMU/Rho/actions/runs/53137970959),
+the [replacement](https://github.com/YuLab-SMU/Rho/actions/runs/53137961971)
+passed six installations across four platforms. Linux measured 45 and 72
+browser requests for the two histories and a 12.1% increase in WAL bytes.
+
+The [release](https://github.com/YuLab-SMU/Rho/actions/runs/53140120836)
+promoted the archive from `1449b977b6791a06680ce4b26fdb033eb93bf76f`.
+The npm download matched all 17,240,147 bytes. Its SHA-256 was
+`a2ed4572156d142d02e076825e4116a9cb0c3f49bb9554cdc79dd2b9a4991803`.
+The whole-tree signature audit queried an unpublished bundled plugin.
+The npm verifier checked the signatures and provenance of the application
+and four public Core packages individually.
+
+An empty-cache Mac installation passed 15 checks. In one scripted turn,
+33 MiB of thought updates, 33 MiB of diagnostics, a 5 MiB tool result
+and 1,000 tool calls left the choice selectable and the 70,000-character
+answer intact. Another run replayed 33 MiB of history before completing
+a prompt with a 1 KiB allowance. The browser and Python cell checks passed
+against the installed package.
+
+Desktop 0.5.55 pins this archive in the [lockfile](../../desktop/package-lock.json).
+The [desktop checks](MAC-DESKTOP.md#connecting-across-versions) distinguish
+the bundled service from an older service that is still running. Quitting
+the desktop shell leaves that service in place.
