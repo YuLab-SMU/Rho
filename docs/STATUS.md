@@ -42,7 +42,7 @@ sessions remain open on the [roadmap](ROADMAP.md).
 | Studio | People and Agents arrange workspaces, edit shared documents and inspect tables and figures. [Companion windows](records/COMPANION-FILES.md) shared edits and undo in sequence. Simultaneous typing was outside that replay. |
 | Agent sessions | An [external Codex](records/EXTERNAL-CODEX-RECONNECT.md) resumed the same R cell and note reply. A connection, work in progress and a delivered message are separate observations. [Copying a prompt](records/EXTERNAL-CODEX-RECONNECT.md#handoff-during-editing) still requires a paste. |
 | Notes and review | A [changed ozone count](records/OZONE-REVIEW.md) can be followed to rows, a figure region and an earlier note. [Numbers that agree](records/RUN-EVIDENCE.md) can come from different calculations. |
-| Work Graph | [Graph](FRONTEND.md#work-graph) connects sessions, files, claims and choices. [Desktop file history](records/GRAPH-HISTORY.md#desktop-rendering) now indexes file touches once per snapshot. A replay preserved file attribution across 1,721 paths. Larger histories build their full-text index on first search. [A shared path](records/GRAPH-PARALLEL.md) alone cannot identify the writer. |
+| Work Graph | [Graph](FRONTEND.md#work-graph) connects sessions, files, claims and choices. [Desktop file history](records/GRAPH-HISTORY.md#desktop-rendering) indexes touches once per snapshot. [Active refreshes](records/GRAPH-HISTORY.md#refreshing-an-active-history) reuse unchanged turns and keep the live clock separate. In a 442-turn replay, appending a turn took 809–886 ms in the service. Larger histories build their full-text index on first search. [A shared path](records/GRAPH-PARALLEL.md) alone cannot identify the writer. |
 | Notebook and servers | R and Python support [checkpoints, forks and plot selections](records/ANALYSIS-EXTENSIONS.md). The [server exercise](records/SERVER-FEEDBACK.md) used a local transport substitute. Plain images carry no row identity. |
 | Files and recovery | [Conditional writes](HEADLESS.md#conditional-file-writes) check an expected digest. A lost reply requires checking the original request. [Interrupted runs](records/REQUEST-RECOVERY.md) can have unknown outcomes. |
 | Managed execution | Agents normally use native tools. The optional [Core bridge](EXECUTION.md) retains managed request identities. [Observed activity](AGENT-ACTIVITY.md) does not imply managed execution. |
@@ -78,7 +78,7 @@ under `work/verification/<commit>/`, with skipped and failed checks separate.
   being sliced into `EXPLORATION` scratch alerts, and zero-defect QA counters
   (`n_zero_*`, `n_missing_*`) triggering `all-0` preprocessing warnings—were
   fixed and regression-tested before the 0.5.52 release.
-- [Source CI for 17104488](https://github.com/YuLab-SMU/Rho/actions/runs/53173119473)
+- [Source CI for 4671e1c4](https://github.com/YuLab-SMU/Rho/actions/runs/53288945745)
   passed. An [earlier Windows job](https://github.com/YuLab-SMU/Rho/actions/runs/52831499679/job/163542191669)
   failed the effort setting test after a simulated HTTP 400 response.
 
