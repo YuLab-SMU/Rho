@@ -42,14 +42,13 @@ export function contentSignature(items: readonly unknown[]) {
 
 export function graphFingerprint(
   { ownedConvs, parentBySource, harnessTurns, mcpTurns, rawCells, nbNames, history }: TurnInputs,
-  { project, notes, walk, agentLabels, openNotes, figureIndex, personPerspective, pendingOperations, cursors, ledgerToken }: {
+  { project, notes, walk, agentLabels, openNotes, figureIndex, pendingOperations, cursors, ledgerToken }: {
     project: GraphProjectRef;
     notes: Read<'readNotesBuffer'> | undefined;
     walk: ProjectWalkResult;
     agentLabels: Record<string, string>;
     openNotes: Read<'readOpenNotes'>;
     figureIndex: Read<'readFigureIndex'>;
-    personPerspective: Read<'readPersonPerspective'>;
     pendingOperations: PendingManagedOperation[];
     cursors: ReturnType<WorkGraphSqliteStore['listCursors']>;
     ledgerToken: string;
@@ -64,7 +63,7 @@ export function graphFingerprint(
     contentSignature(harnessTurns), contentSignature(mcpTurns),
     contentSignature([!!project.workspace, ...(project.sources ?? [])]), contentSignature(openNotes),
     contentSignature([figureIndex.changeMarker, figureIndex.entries]),
-    contentSignature([personPerspective]), contentSignature(pendingOperations), ledgerToken,
+    contentSignature(pendingOperations), ledgerToken,
   ]);
 }
 

@@ -71,8 +71,8 @@ export class HotWorkGraph {
     };
   }
   readonly graph: any;
-  private index?: MiniSearch<SearchDoc>;
-  readonly searchDocs = new Map<string, SearchDoc>();
+  private readonly search: { docs: Map<string, SearchDoc>; index?: MiniSearch<SearchDoc> };
+  get searchDocs() { return this.search.docs; }
   readonly revision: string;
   readonly openNotes: ReadonlyArray<OpenAnnotationSummary>;
   readonly figureRevisions: ReadonlyArray<FigureIndexEntry>;
@@ -96,7 +96,8 @@ export class HotWorkGraph {
     readonly layers: WorkLayers,
     revisionSeed: string,
     readonly projectPaths?: GraphProjectPathInput,
-    extras: HotGraphExtras = {},
+    private readonly extras: HotGraphExtras = {},
+    reuse?: HotWorkGraph,
   ) {
     this.revision = shortHash8(revisionSeed);
     this.openNotes = extras.openNotes ?? [];
@@ -112,9 +113,15 @@ export class HotWorkGraph {
     this.truncatedDirs = extras.truncatedDirs ? [...extras.truncatedDirs] : [];
     this.scratchFiles = extras.scratchFiles ? [...extras.scratchFiles] : [];
     this.lastAccessedAt = Date.now();
-    this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
-    this.populate();
-    this.warmSearch(extras.maxEagerSearchChars ?? 8 * 1024 * 1024);
+    if (reuse && reuse.layers === layers && reuse.projectId === projectId) {
+      this.graph = reuse.graph;
+      this.search = reuse.search;
+    } else {
+      this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
+      this.search = { docs: new Map() };
+      this.populate();
+      this.warmSearch(extras.maxEagerSearchChars ?? 8 * 1024 * 1024);
+    }
     const unconsumed = this.hasExternalPipelineFiles() ? [] : this.unconsumedInputDataFiles();
     this.perspective = buildPerspectiveSummary({
       layers: this.layers,
@@ -131,6 +138,13 @@ export class HotWorkGraph {
     this.impactTriage = this.perspective.impactTriage!;
   }
 
+  // Each reader keeps its own revision and viewport. Share only the indexes
+  // built from the same immutable work, including a search warmed on demand.
+  withPerson(revisionSeed: string, personPerspective: HotGraphExtras['personPerspective']) {
+    return new HotWorkGraph(this.projectId, this.projectName, this.layers, revisionSeed,
+      this.projectPaths, { ...this.extras, personPerspective }, this);
+  }
+
   // Keep small histories ready for interactive search. Larger ones only pay
   // the indexing cost on the first search, without dropping any documents.
   private warmSearch(remaining: number) {
@@ -142,7 +156,7 @@ export class HotWorkGraph {
   }
 
   get searchIndex(): MiniSearch<SearchDoc> {
-    if (this.index) return this.index;
+    if (this.search.index) return this.search.index;
     const index = new MiniSearch<SearchDoc>({
       fields: ['title', 'path', 'claim', 'said', 'body'],
       storeFields: ['id', 'docKind', 'title', 'path', 'lineId', 'at'],
@@ -156,7 +170,7 @@ export class HotWorkGraph {
       },
     });
     index.addAll([...this.searchDocs.values()]);
-    this.index = index;
+    this.search.index = index;
     return index;
   }
 

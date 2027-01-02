@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type RefObject } from 'react';
 import type { WorkLayers } from '../src/work-layers.js';
 import type { HandoffStatus, SceneSignals, WriteReceipt } from '../src/graph/coordination-store.js';
 import {
@@ -12,6 +12,7 @@ import {
 import { agentDisplayName, BrandMark, brandOf } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { uiText } from './i18n/messages.js';
+import { useLanguage } from './i18n/index.js';
 import { clock } from './timeline-kinds.js';
 import './graph-swimlane.css';
 
@@ -428,9 +429,9 @@ function SwimlaneHandoffOverlay({ lanes, handoffs, laneIndex, geom, totalHeight,
   </>;
 }
 
-function SwimlaneEventButton({ ev, lane, x, cy, nudgeY, futureCls, selected, showConflictText, handoffs, onSelectEvent, onSelectArc }: {
+const SwimlaneEventButton = memo(function SwimlaneEventButton({ ev, lane, x, cy, nudgeY, futureCls, selected, conflictText, handoffs, onSelectEvent, onSelectArc }: {
   ev: SessionEvent; lane: CoordinationLane; x: number; cy: number; nudgeY: number; futureCls: string;
-  selected: boolean; showConflictText: boolean; handoffs: readonly FileHandoffArc[];
+  selected: boolean; conflictText: string; handoffs: readonly FileHandoffArc[];
   onSelectEvent: (event: SessionEvent, lane: CoordinationLane) => void; onSelectArc: (arc: FileHandoffArc) => void;
 }) {
   const tip = `${clock(ev.at, true)} · ${ev.label}${ev.path ? ' · ' + ev.path : ''}`;
@@ -438,7 +439,7 @@ function SwimlaneEventButton({ ev, lane, x, cy, nudgeY, futureCls, selected, sho
     return <button
       type="button" className={'gsw-cap gsw-cap-conflict' + futureCls} style={{ left: x, top: cy }}
       data-coord-event={ev.key} data-coord-kind="conflict" aria-pressed={selected} title={tip} onClick={() => onSelectEvent(ev, lane)}
-    ><span>⊗</span>{showConflictText && <span>{uiText("Conflict")}</span>}</button>;
+    ><span>⊗</span>{conflictText && <span>{conflictText}</span>}</button>;
   }
   if (ev.kind === 'edit' || (ev.kind === 'note' && ev.touch?.makes)) {
     return <button
@@ -465,7 +466,7 @@ function SwimlaneEventButton({ ev, lane, x, cy, nudgeY, futureCls, selected, sho
     type="button" className={'gsw-cap gsw-cap-quiet' + futureCls} style={{ left: x, top: cy + nudgeY }}
     data-coord-event={ev.key} data-coord-kind="read" aria-pressed={selected} aria-label={tip} title={tip} onClick={() => onSelectEvent(ev, lane)}
   />;
-}
+});
 
 function SwimlaneTrackCapsules({
   lanes, handoffs, arcReceiptIds, retriesByLane, heldByLane, geom, playheadMs, selectedEventKey, onSelectEvent, onSelectArc,
@@ -476,6 +477,7 @@ function SwimlaneTrackCapsules({
   onSelectEvent: (event: SessionEvent, lane: CoordinationLane) => void; onSelectArc: (arc: FileHandoffArc) => void;
 }) {
   const wide = geom.trackWidth >= 420;
+  const conflictLabel = wide ? uiText("Conflict") : '';
   return <div className="gsw-overlay">
     {lanes.map((lane, laneIdx) => {
       const cy = laneIdx * LANE_HEIGHT + LANE_HEIGHT / 2;
@@ -522,7 +524,7 @@ function SwimlaneTrackCapsules({
           return <SwimlaneEventButton
             key={ev.key} ev={ev} lane={lane} x={drawX} cy={cy} nudgeY={nudgeY}
             futureCls={playheadMs !== null && ev.at > playheadMs ? ' future' : ''}
-            selected={selectedEventKey === ev.key} showConflictText={wide && !crowded}
+            selected={selectedEventKey === ev.key} conflictText={ev.kind === 'conflict' && !crowded ? conflictLabel : ''}
             handoffs={handoffs} onSelectEvent={onSelectEvent} onSelectArc={onSelectArc}
           />;
         })}
@@ -579,13 +581,14 @@ function SwimlaneSvgLayer({ lanes, handoffs, ticks, heldByLane, retriesByLane, g
   </svg>;
 }
 
-function SwimlaneCanvas({ model, geom, tracksRef, playheadMs, selection, onSelectLane, onSelectEvent, onSelectArc }: {
+const SwimlaneCanvas = memo(function SwimlaneCanvas({ model, geom, tracksRef, playheadMs, selection, onSelectLane, onSelectEvent, onSelectArc }: {
   model: CoordinationSwimlaneModel; geom: TrackGeom; tracksRef: RefObject<HTMLDivElement | null>;
   playheadMs: number | null; selection: SwimlaneSelection | null;
   onSelectLane: (lane: CoordinationLane) => void;
   onSelectEvent: (event: SessionEvent, lane: CoordinationLane) => void;
   onSelectArc: (arc: FileHandoffArc) => void;
 }) {
+  useLanguage();
   const { lanes, handoffs } = model;
   const totalHeight = Math.max(LANE_HEIGHT, lanes.length * LANE_HEIGHT);
   const ticks = useMemo<AxisTick[]>(() => {
@@ -634,7 +637,7 @@ function SwimlaneCanvas({ model, geom, tracksRef, playheadMs, selection, onSelec
       </div>
     </div>
   </div>;
-}
+});
 
 function EventInspectorBody({ event, lane, layers, model, domainStart, onSelectEvent }: {
   event: SessionEvent; lane: CoordinationLane; layers: WorkLayers; model: CoordinationSwimlaneModel;
@@ -862,7 +865,7 @@ function useSwimlanePlayback(hasData: boolean, domainStart: number, domainEnd: n
 
 const ARC_PALETTE = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#0284c7', '#4f46e5'] as const;
 
-function ArcDiagramRibbon({
+const ArcDiagramRibbon = memo(function ArcDiagramRibbon({
   model,
   selection,
   onSelectLane,
@@ -873,6 +876,7 @@ function ArcDiagramRibbon({
   onSelectLane: (lane: CoordinationLane) => void;
   onSelectArc: (arc: FileHandoffArc) => void;
 }) {
+  useLanguage();
   const lanes = model.lanes;
   if (lanes.length < 2) return null;
 
@@ -1035,7 +1039,7 @@ function ArcDiagramRibbon({
       </svg>
     </div>
   );
-}
+});
 
 export function GraphSwimlane({ layers, sceneSignals, initialPath, onRevealNode, onOpenFile, onSwitchLens }: GraphSwimlaneProps): JSX.Element {
   const [filterPath, setFilterPath] = useState<string | null>(initialPath ?? null);
@@ -1079,24 +1083,25 @@ export function GraphSwimlane({ layers, sceneSignals, initialPath, onRevealNode,
   }, [selection]);
 
   const applyFilter = (next: string | null) => { setFilterPath(next); playback.reset(); };
-  const handleSelectEvent = (event: SessionEvent, lane: CoordinationLane) => {
+  const handleSelectLane = useCallback((lane: CoordinationLane) => setSelection({ kind: 'lane', lane }), []);
+  const handleSelectArc = useCallback((arc: FileHandoffArc) => setSelection({ kind: 'handoff', arc }), []);
+  const handleSelectEvent = useCallback((event: SessionEvent, lane: CoordinationLane) => {
     const arc = findMatchingArc(model, event);
     setSelection(arc ? { kind: 'handoff', arc } : { kind: 'event', event, lane });
-  };
+  }, [model]);
 
   return <section className="gsw-root" aria-label={uiText("Parallel swimlane" as UiMessage)}>
     <SwimlaneHeader options={fileOptions} filterPath={filterPath} onFilter={applyFilter} telemetry={telemetry} />
     {hasData && <ArcDiagramRibbon
       model={model}
       selection={selection}
-      onSelectLane={lane => setSelection({ kind: 'lane', lane })}
-      onSelectArc={arc => setSelection({ kind: 'handoff', arc })}
+      onSelectLane={handleSelectLane}
+      onSelectArc={handleSelectArc}
     />}
     <div className="gsw-body">
       {hasData ? <SwimlaneCanvas
         model={model} geom={geom} tracksRef={tracksRef} playheadMs={playback.playheadMs} selection={selection}
-        onSelectLane={lane => setSelection({ kind: 'lane', lane })} onSelectEvent={handleSelectEvent}
-        onSelectArc={arc => setSelection({ kind: 'handoff', arc })}
+        onSelectLane={handleSelectLane} onSelectEvent={handleSelectEvent} onSelectArc={handleSelectArc}
       /> : <div className="gsw-empty">
         <span className="gsw-empty-icon"><Icon name="layers" size={22} stroke={1.5} /></span>
         <h3>{filterPath ? uiText("No activity recorded for {0}" as UiMessage, filterPath) : uiText("No parallel sessions recorded yet" as UiMessage)}</h3>

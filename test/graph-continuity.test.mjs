@@ -74,6 +74,44 @@ const ownedId = 'c-0000000000000208';
 const ownedTurn = { id: 't1', by: 'browser:local', text: 'Owned message', sentAt: at(0),
   startedAt: at(0), endedAt: at(5), state: 'completed', steps: [], omitted: 0 };
 
+test('a viewport heartbeat updates unseen outputs without reindexing work history', async t => {
+  const { project, open } = await fixture(t);
+  const service = open(), output = path.join(project.root, 'sample.csv');
+  await fs.writeFile(output, 'x\n1\n');
+  await fs.utimes(output, new Date(at(10)), new Date(at(10)));
+  const turn = { ...ownedTurn, steps: [{ kind: 'tool', id: 'w', tool: 'Write',
+    at: at(2), detail: output, outcome: 'returned' }] };
+  let time = 5;
+  const ports = {
+    readConversations: async () => [{ id: ownedId, agent: 'Codex', title: 'Results', turns: [turn] }],
+    readPersonPerspective: () => time === null ? null : { connected: true, page: 'graph',
+      updatedAt: at(time), updatedAtMs: Date.parse(at(time)), panes: [], workspace: null, activeViewId: null },
+  };
+  const read = () => service.syncProject(project, ports);
+  const first = await read(), index = first.hot.searchIndex;
+  time = 15;
+  const next = await read();
+  assert.notEqual(next.projection.revision, first.projection.revision);
+  assert.equal(next.projection.perspective.person.updatedAt, at(15));
+  assert.deepEqual(next.projection.perspective.person.unseenOutputs, []);
+  assert.deepEqual(first.hot.perspective.person.unseenOutputs, ['sample.csv']);
+  assert.equal(first.hot.perspective.person.updatedAt, at(5));
+  assert.ok(next.hot.graph === first.hot.graph, 'the relationship graph was rebuilt');
+  assert.ok(next.hot.searchIndex === index, 'the search index was rebuilt');
+  assert.equal(next.projection.turns, first.projection.turns);
+  assert.equal((await read()).projection, next.projection);
+  const cold = await open().syncProject(project, ports);
+  assert.deepEqual(next.projection, cold.projection);
+  time = null;
+  const disconnected = await read();
+  assert.equal(disconnected.projection.perspective.person.connected, false);
+  assert.equal(disconnected.hot.searchIndex, index);
+  turn.text = 'Changed message';
+  const edited = await read();
+  assert.notEqual(edited.hot.graph, first.hot.graph);
+  assert.notEqual(edited.hot.searchIndex, index);
+});
+
 async function rollout(project, sources, id, text, parent) {
   const dir = path.join(sources.codexHome, 'sessions', '2026', '12', '15');
   await fs.mkdir(dir, { recursive: true });

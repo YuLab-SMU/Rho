@@ -197,11 +197,16 @@ interface ProjectCacheEntry {
   hot: HotWorkGraph | null;
   projection: ProjectGraphProjection | null;
   fingerprint: string;
+  revisionFingerprint: string;
   coldConvStatSig: string;
   coldConvs: GraphConversation[];
   lastNativeDiscoveryAt: number;
   knownNativeFiles: NativeSessionFileEntry[];
   evictTimer?: ReturnType<typeof setTimeout>;
+}
+
+function revisionSeed(fingerprint: string, claims: Pick<ProjectGraphProjection, 'claimsRevisionSig' | 'checkSig'>) {
+  return `${fingerprint}\0${claims.claimsRevisionSig ?? ''}${claims.checkSig ?? ''}`;
 }
 
 function coordinationFingerprint(events: readonly CoordinationEvent[], truncated: boolean): string {
@@ -257,7 +262,7 @@ export class WorkLayersService {
         listings: new Map(), watch: new ProjectWatch(projectId, this.options),
         fileHashCache: new Map(), tableProfileCache: new Map(), workbookProfileCache: new Map(),
         upstreamInputs: new Set(), depsByClaimId: new Map(), principalCache: new Map(),
-        hot: null, projection: null, fingerprint: '', coldConvStatSig: '', coldConvs: [],
+        hot: null, projection: null, fingerprint: '', revisionFingerprint: '', coldConvStatSig: '', coldConvs: [],
         lastNativeDiscoveryAt: 0, knownNativeFiles: [],
       };
       this.entries.set(projectId, entry);
@@ -496,7 +501,7 @@ export class WorkLayersService {
     const turnInputs = { ownedConvs, parentBySource, harnessTurns, mcpTurns, rawCells, nbNames, history };
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
     const baseFingerprint = graphFingerprint(turnInputs, {
-      project, notes, walk, agentLabels, openNotes, figureIndex, personPerspective, pendingOperations,
+      project, notes, walk, agentLabels, openNotes, figureIndex, pendingOperations,
       cursors: store.listCursors(), ledgerToken: ledger.token,
     });
     // Scratch is outside the regular file walk. Adding or removing a control changes
@@ -505,7 +510,21 @@ export class WorkLayersService {
     const fingerprint = coordSig || scratchFiles.length || nativeTails.length
       ? contentSignature([baseFingerprint, coordSig, scratchFiles, nativeTails.sort()]) : baseFingerprint;
 
+    // A viewport heartbeat changes the revision, unseen outputs and digest, but
+    // has no effect on the underlying relationships or search documents.
+    const revisionFingerprint = contentSignature([fingerprint, personPerspective]);
     if (!observationIssues.length && entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
+      if (entry.revisionFingerprint !== revisionFingerprint) {
+        const hot = entry.hot.withPerson(revisionSeed(revisionFingerprint, entry.projection), personPerspective);
+        attachHotClaimExtras(hot, { depsByClaimId: entry.depsByClaimId, claimTableTransitions: hot.claimTableTransitions });
+        entry.projection = {
+          ...entry.projection, revision: hot.revision, perspective: hot.perspective,
+          agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, hot.openNotes, undefined, observationIssues),
+        };
+        entry.hot = hot;
+        entry.revisionFingerprint = revisionFingerprint;
+        entry.principalCache.clear();
+      }
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
     }
     store.rebuiltOnOpen = false;
@@ -764,7 +783,7 @@ export class WorkLayersService {
         return this.syncOnce(project, ports, retries - 1, canPublish);
       }
     }
-    const postFingerprint = observationIssues.length ? contentSignature([fingerprint, observationIssues]) : fingerprint;
+    const postFingerprint = observationIssues.length ? contentSignature([revisionFingerprint, observationIssues]) : revisionFingerprint;
     const { hot, projection, depsByClaimId } = await this.assembleHotProjection({
       project, paths, walkedFiles, finalLayers, scriptAst, contentHashMap, diskSigMap, diskModifiedMap,
       figureIndex, openNotes, pendingOperations, coordination, tableProfiles, workbookProfiles, recordedBaselines,
@@ -773,7 +792,11 @@ export class WorkLayersService {
     });
     entry.depsByClaimId = depsByClaimId;
     if (!observationIssues.length) {
-      entry.hot = hot; entry.projection = projection; entry.fingerprint = postFingerprint; entry.principalCache.clear();
+      entry.hot = hot; entry.projection = projection; entry.fingerprint = fingerprint;
+      entry.revisionFingerprint = revisionFingerprint; entry.principalCache.clear();
+    } else {
+      // Dependencies from a partial read cannot be applied to a cached graph.
+      entry.fingerprint = '';
     }
     return { hot, projection, store, l2Hit: false };
   }
@@ -870,7 +893,7 @@ export class WorkLayersService {
     const { scratchFiles } = ctx;
     const hot = new HotWorkGraph(
       ctx.project.id, ctx.project.name ?? path.basename(ctx.project.root), ctx.finalLayers,
-      `${ctx.postFingerprint}\0${depSummary.claimsRevisionSig}${depSummary.checkSig}`,
+      revisionSeed(ctx.postFingerprint, depSummary),
       { root: ctx.project.root, workspace: ctx.project.workspace, sources: ctx.project.sources },
       {
         openNotes: ctx.openNotes, figureRevisions: ctx.figureIndex.entries, maxEagerSearchChars: this.options.maxEagerSearchChars,
