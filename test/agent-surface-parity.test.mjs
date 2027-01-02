@@ -167,13 +167,15 @@ test('Upgrade continuity: existing default grants reconcile new methods without 
   }
 });
 
-test('Runtime regressions: oneOf split error ranking, nullable props.notebook, missing-root project detection & doctor skill refresh', async () => {
+test('Runtime regressions: oneOf split error ranking, nullable props.notebook, missing-root project detection & doctor skill refresh', async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-regressions-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const home = path.join(dir, 'home');
   const projectsRoot = path.join(dir, 'projects');
-  const paths = foundationPaths({ ...process.env, RHO_HOME: home, RHO_PROJECTS_DIR: projectsRoot });
+  // Inherited AppData, XDG or Rho overrides can point doctor and remove --missing at the user's registry.
+  const paths = foundationPaths({ RHO_HOME: home, RHO_PROJECTS_DIR: projectsRoot });
+  for (const folder of [paths.state, paths.config, paths.hosts]) assert.ok(folder.startsWith(home + path.sep));
   await fs.mkdir(path.join(projectsRoot, 'live-proj'), { recursive: true });
-  await fs.mkdir(path.join(projectsRoot, 'doomed-proj'), { recursive: true });
   await fs.mkdir(paths.state, { recursive: true });
 
   // 1. Installed Agent-local Skill staleness detection & repair via doctorFoundation / repairFoundation.
@@ -209,11 +211,28 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
   assert.equal(repaired.report.checks.find(c => c.id === 'agent-skills')?.state, 'ok');
 
   // 2. Service regressions: oneOf error ranking, nullable props.notebook, and missing-root projects.
-  const service = await new RhoService({ root: projectsRoot, stateDir: paths.state, coreBinary: '/missing', rscript: '/missing', example: false }).start();
+  const start = () => new RhoService({ root: projectsRoot, stateDir: paths.state, coreBinary: '/missing', rscript: '/missing', example: false }).start();
+  // Windows keeps SQLite files locked until the owning service closes. Register both
+  // folders first, then move them offline while preserving the registry and databases.
+  const folders = ['doomed-proj', 'doomed-proj-2'];
+  const registered = [];
+  const initial = await start();
+  try {
+    const admin = new RhoClient({ url: initial.url, token: initial.adminToken });
+    for (const name of folders) {
+      await fs.mkdir(path.join(projectsRoot, name));
+      registered.push(await admin.call('project.open', { path: name }));
+    }
+  } finally {
+    await initial.close();
+  }
+  for (const name of folders) await fs.rename(path.join(projectsRoot, name), path.join(dir, name));
+  const [doomed] = registered;
+
+  const service = await start();
   try {
     const admin = new RhoClient({ url: service.url, token: service.adminToken });
     const live = await admin.call('project.open', { path: 'live-proj' });
-    const doomed = await admin.call('project.open', { path: 'doomed-proj' });
 
     // Fix 1: single-child split presentation must NOT report misleading `Remove "axis"` from `tabs` branch.
     const invalidSplit = {
@@ -264,13 +283,14 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
     assert.equal(varsNode.props.notebook, null);
     assert.equal(plotsNode.props.notebook, 'scratch-1');
 
-    // Fix 2 & Fix 3: deleting a registered project's disk folder marks `missingRoot: true` in `project.list`,
-    // triggers `doctor` warning, keeps `conversation.list` honestly returning `not_found`, and makes `rho capture`
-    // fail upfront before launching a browser.
-    await fs.rm(doomed.root, { recursive: true, force: true });
+    // Both missing folders stay listed until explicit removal. Reads must not recreate them.
     const listed = await admin.call('project.list', {});
     assert.equal(listed.find(p => p.id === live.id)?.missingRoot, undefined);
-    assert.equal(listed.find(p => p.id === doomed.id)?.missingRoot, true);
+    for (const project of registered) assert.equal(listed.find(p => p.id === project.id)?.missingRoot, true);
+    await assert.rejects(
+      admin.call('conversation.list', { projectId: doomed.id }),
+      err => err?.error?.kind === 'not_found' && err?.error?.details?.missingRoot === true,
+    );
 
     const doctorAfterDelete = await doctorFoundation(paths);
     const projectsCheck = doctorAfterDelete.checks.find(c => c.id === 'projects');
@@ -299,7 +319,7 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
     try {
       const shotByUrlOnly = await runRho(
         ['capture', 'shot', '--url', service.url, '--project-id', doomed.id, '--out', path.join(dir, 'nope3.png')],
-        { ...process.env, RHO_RUNNING_DIR: runningDir },
+        { ...process.env, RHO_RUNNING_DIR: runningDir, RHO_STATE_DIR: path.join(dir, 'unused-default') },
       );
       assert.notEqual(shotByUrlOnly.code, 0);
       assert.match(shotByUrlOnly.stderr, /missing folder on disk/i);
@@ -384,16 +404,10 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
     assert.ok(typeof smallPayload.value.next === 'string' && smallPayload.value.next.length > 0);
 
     // Batch 2 (P2): `rho remove --missing` cleans all missing-root projects in one pass, and multi-folder remove works.
-    await fs.mkdir(path.join(projectsRoot, 'doomed-proj-2'), { recursive: true });
-    const doomed2 = await admin.call('project.open', { path: 'doomed-proj-2' });
-    await fs.rm(doomed2.root, { recursive: true, force: true });
-
     const removeMissing = await runRho(['remove', '--missing', '--state-dir', paths.state, '--json']);
     assert.equal(removeMissing.code, 0, removeMissing.stderr);
     const removedMissingJson = JSON.parse(removeMissing.stdout);
-    const removedIds = new Set(removedMissingJson.removed.map(r => r.projectId));
-    assert.ok(removedIds.has(doomed.id) && removedIds.has(doomed2.id), 'remove --missing removes every deleted project');
-    assert.ok(!removedIds.has(live.id), 'remove --missing leaves existing projects untouched');
+    assert.deepEqual(removedMissingJson.removed.map(r => r.projectId).sort(), registered.map(p => p.id).sort());
 
     // Re-running `--missing` when none are missing succeeds with empty list.
     const removeMissingAgain = await runRho(['remove', '--missing', '--state-dir', paths.state, '--json']);
@@ -413,6 +427,5 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
     assert.deepEqual(remaining.map(p => p.id), [live.id]);
   } finally {
     await service.close();
-    await fs.rm(dir, { recursive: true, force: true });
   }
 });

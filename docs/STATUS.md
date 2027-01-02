@@ -1,6 +1,6 @@
 # Rho status
 
-Updated 2027-01-01.
+Updated 2027-01-02.
 
 People and Agents can resume work in the same project, inspect the evidence
 behind a result and leave a question on a specific version. For setup or a
@@ -62,6 +62,10 @@ under `work/verification/<commit>/`, with skipped and failed checks separate.
   archive. [Desktop 0.5.55](../desktop/package.json) selects that version.
   A compatible service already running can still serve an earlier WebUI.
   Check the bundled and connected versions in the desktop menu.
+- The [Windows missing-folder check](records/ENGINEERING-REPAIRS.md#missing-project-folders-on-windows)
+  now releases SQLite before moving two test projects. All 19 contract tests
+  passed. The installed CLI removed only the two missing registrations and
+  left both databases intact across two restarts.
 - In the [restart exercise](records/AGENT-EVIDENCE-REVIEW.md#finding-an-editors-comment),
   all 130 final files across 24 project copies kept their hashes and modification
   times. No computation was running during those restarts.
@@ -74,8 +78,8 @@ under `work/verification/<commit>/`, with skipped and failed checks separate.
   being sliced into `EXPLORATION` scratch alerts, and zero-defect QA counters
   (`n_zero_*`, `n_missing_*`) triggering `all-0` preprocessing warnings—were
   fixed and regression-tested before the 0.5.52 release.
-- The [source CI run for c95ee4ca](https://github.com/YuLab-SMU/Rho/actions/runs/52831499679)
-  passed the documentation and Linux jobs. The [Windows job](https://github.com/YuLab-SMU/Rho/actions/runs/52831499679/job/163542191669)
+- [Source CI for 17104488](https://github.com/YuLab-SMU/Rho/actions/runs/53173119473)
+  passed. An [earlier Windows job](https://github.com/YuLab-SMU/Rho/actions/runs/52831499679/job/163542191669)
   failed the effort setting test after a simulated HTTP 400 response.
 
 The [December snapshot](https://github.com/YuLab-SMU/Rho/blob/c95ee4ca7d68515c8296f92ef8e5c2d99a74ecde/docs/STATUS.md)

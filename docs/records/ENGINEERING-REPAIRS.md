@@ -28,6 +28,31 @@ pixels below the top of the viewport. Reserving their space kept the
 heading at 134 pixels in Chrome at both 1440 and 390 pixels wide, including
 a replay with delayed image responses.
 
+## Missing project folders on Windows
+
+On 2027-01-02 the [runtime regression](../../test/agent-surface-parity.test.mjs)
+failed on Windows x64 at service shutdown. An earlier diagnostic exposed
+the first error. The test tried to delete `records.sqlite-shm` while SQLite
+still held it open. Windows returned `EBUSY`. The partially deleted project
+then failed record verification during shutdown.
+
+The test now registers two projects, closes its service, moves the folders
+and starts a new service against the same registry. It derives state, config
+and host paths from the temporary home. Previously the inherited Windows
+AppData path let the test change the caller's registrations. A repeat run
+left a separate outer registry unchanged and removed its temporary folders.
+Both missing projects stayed listed until explicit removal. A conversation
+read returned `not_found` and capture refused the missing folder.
+
+All 19 contract tests passed. Project removal, record storage and CLI
+checks passed 23 cases and skipped one requiring a pseudo-terminal.
+With the global npm CLI upgraded from 0.5.7 to 0.5.53, `rho remove --missing`
+removed two registrations, then zero. Across two restarts the live project
+kept its ID and Chinese CSV content, the sample remained listed and the
+two moved SQLite databases kept their SHA-256 hashes. The local Windows
+Desktop 0.5.64 preview showed bundled 0.5.60 and connected 0.5.53. Closing
+the window left the CLI service running with the same process ID.
+
 ## Local MCP configuration
 
 On 2026-12-28, disabling a test server removed its startup timeout and the
