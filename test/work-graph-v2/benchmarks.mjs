@@ -11,9 +11,43 @@ import { buildWorkLayers, talksOf } from '../../dist/work-layers.js';
 import { resolveQuoteLine } from '../../dist/graph/hash.js';
 import { parseScriptAstLineage } from '../../dist/graph/ast-lineage.js';
 import { reconcileNotesLedger } from '../../dist/graph/notes-ledger.js';
+import { mergeGraphTurns } from '../../dist/graph/graph-inputs.js';
+import { pairCompatibilityScore } from '../../dist/graph/clustering.js';
 import { WorkLayersService } from '../../dist/graph/service.js';
 import { WorkGraphSqliteStore, workGraphCachePath } from '../../dist/graph/sqlite-store.js';
 import { isoAt } from './fixtures.mjs';
+
+test('disjoint work lines do not enumerate the larger write set', () => {
+  let enumerated = 0;
+  class Writes extends Map {
+    *[Symbol.iterator]() {
+      for (const entry of super[Symbol.iterator]()) { enumerated++; yield entry; }
+    }
+  }
+  const a = { writes: new Map([['unrelated.csv', 1]]) };
+  const b = { writes: new Writes(Array.from({ length: 100 }, (_, i) => ['result-' + i + '.csv', 1])) };
+  assert.equal(pairCompatibilityScore(a, b), null);
+  assert.equal(pairCompatibilityScore(b, a), null);
+  assert.equal(enumerated, 0);
+});
+
+test('native reuse checks the whole row and rebinds children without changing previous observations', () => {
+  const read = (text, parent, previous) => {
+    const turn = { conversationId: 'child', subagent: true, turn: { id: 't', steps: [], text } };
+    return mergeGraphTurns({
+      ownedConvs: [], parentBySource: new Map([['s', parent]]), rawCells: [], nbNames: {},
+      harnessTurns: [], mcpTurns: [], history: { terminal: [], commands: [] },
+    }, [{ sourceKey: 's', turnJson: JSON.stringify(turn) }], String, 0, previous);
+  };
+  const original = read('一', 'parent');
+  const edited = read('二', 'parent', original);
+  const rebound = read('二', 'continued', edited);
+  assert.equal(original[0].turn.text, '一');
+  assert.equal(edited[0].turn.text, '二');
+  assert.equal(edited[0].parentConversationId, 'parent');
+  assert.equal(rebound[0].parentConversationId, 'continued');
+  assert.equal(read('二', 'continued', rebound)[0], rebound[0]);
+});
 
 test('native history refreshes inside a running turn and keeps stopped turns at their original ordinal', async t => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-append-')));
@@ -43,10 +77,12 @@ test('native history refreshes inside a running turn and keeps stopped turns at 
   assert.equal(refreshed.l2Hit, true);
   assert.ok(refreshed.hot.layers.touches.some(t => t.path === 'sample.csv' && !t.makes));
   await fs.appendFile(file, line({ type: 'turn_aborted' }));
-  assert.equal((await svc.projection(project)).turns[0].turn.state, 'stopped');
+  const stopped = (await svc.projection(project)).turns[0];
+  assert.equal(stopped.turn.state, 'stopped');
   await fs.appendFile(file, line({ type: 'user_message', message: '继续' }) + line({ type: 'task_complete' }));
   const last = await svc.projection(project);
   assert.deepEqual(last.turns.map(t => [t.turn.id, t.turn.text]), [['turn-1', '查找文件'], ['turn-2', '继续']]);
+  assert.equal(last.turns[0], stopped, 'appending another turn reuses unchanged native history');
 });
 
 test('a history above the eager budget defers full-text indexing and reuses it within a revision', async t => {

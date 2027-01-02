@@ -3,9 +3,11 @@ import { refreshKey, graphEvents } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
-import type { GraphFile, GraphTurn, KernelCellFiles, ScriptAstSummary } from '../src/work-graph.js';
+import { buildWorkGraph, GraphAnalysis, graphScopeKey, type GraphFile, type GraphTurn, type KernelCellFiles, type ScriptAstSummary, type WorkGraph } from '../src/work-graph.js';
+import { kindOf, type ProjectFiles } from './sources.js';
 import type { PerspectiveSummary } from '../src/perspective.js';
 import type { CoordinationEvent, SceneSignals } from '../src/graph/coordination-store.js';
+import { computeBrowserGrantFingerprint } from '../src/graph/evidence-deps.js';
 
 // Optional coverage from the local projection. Older servers omit it.
 export type ServerGraphProjection = Extract<RhoOutput<'project.graph.read'>, { turns: unknown }> & {
@@ -70,6 +72,7 @@ export interface ServerGraphOverviewSummary {
 }
 
 export interface BrowserGraphProjectionState {
+  grantKey: string;
   supported: boolean;
   graphReadSupported: boolean;
   loading: boolean;
@@ -92,6 +95,38 @@ export interface BrowserGraphProjectionState {
   sceneSignals: SceneSignals | null;
 }
 
+// The overview strip and the full graph observe the same inputs. Snapshot
+// objects also change on unrelated activity such as selecting a conversation.
+export function useWorkGraph(
+  snapshot: WorkspaceSnapshot, files: ProjectFiles, projection: BrowserGraphProjectionState, turns: GraphTurn[],
+  fold?: (graph: WorkGraph) => WorkGraph,
+) {
+  const { grantKey, supported, cells, scriptAst } = projection;
+  const scope = graphScopeKey(snapshot.project);
+  const project = useMemo(() => ({ root: snapshot.project.root, sources: snapshot.project.sources }), [scope]);
+  const analysis = useMemo(() => new GraphAnalysis(), [grantKey, project]);
+  const graphFiles = useMemo(() => supported && projection.files.length ? projection.files
+    : files.files.map(({ path, bytes, modifiedAt, category }) => ({ path, bytes, modifiedAt, category })), [supported, projection.files, files.files]);
+  return useMemo(() => {
+    const now = Date.now();
+    const graph = buildWorkGraph({ turns, files: graphFiles, project, kindOf, analysis, now, ...(supported ? { cells, scriptAst } : {}) });
+    return { graph: fold ? fold(graph) : graph, graphFiles, project, analysis, now };
+  }, [turns, graphFiles, project, analysis, supported, cells, scriptAst, fold]);
+}
+
+const empty: never[] = [];
+
+// The revision also covers non-graph information (e.g. pane visibility).
+// Compare only the small wire metadata. Never serialize the turn history.
+function retainInputs(previous: ServerGraphProjection, next: ServerGraphProjection) {
+  if (next.turns.length === previous.turns.length && next.turns.every((t, i) => t === previous.turns[i])) {
+    next.turns = previous.turns;
+  }
+  for (const key of ['files', 'cells', 'scriptAst', 'claims', 'coordinationEvents', 'sceneSignals'] as const) {
+    if (JSON.stringify(previous[key]) === JSON.stringify(next[key])) Object.assign(next, { [key]: previous[key] });
+  }
+}
+
 // Single-request homogeneous browser graph loader (`project.graph.read`).
 // Replaces N+1 `conversation.read` / `agent.sessions.read` / `kernel.read` / `console.terminal.commands`
 // pagination waterfalls with one server-computed projection, refreshing on SSE snapshot cursor updates.
@@ -108,14 +143,18 @@ export function useGraphProjection(
   const graphReadSupported = snapshot.catalog.operations.some(
     o => o.method === 'graph.read' && o.authorized && o.state === 'available',
   );
-  const [data, setData] = useState<{ projectId: string; value: ServerGraphProjection } | null>(null);
+  const grant = useMemo(() => computeBrowserGrantFingerprint(snapshot), [snapshot]);
+  const scope = useMemo(() => ({ client, grant, supported }), [client, grant, supported]);
+  const [data, setData] = useState<{ scope: typeof scope; value: ServerGraphProjection } | null>(null);
   const [problem, setProblem] = useState('');
-  const requestRefreshRef = useRef<(() => void) | null>(null);
+  const requestRefreshRef = useRef<((periodic?: boolean) => void) | null>(null);
   const lastCursorRef = useRef<number | undefined>(undefined);
 
   // Project-scoped request loop: survives SSE cursor updates so an in-flight initial load
   // renders immediately on arrival and reliably drains any coalesced pending refresh.
   useEffect(() => {
+    setProblem('');
+    setData(null);
     if (!supported) {
       requestRefreshRef.current = null;
       return;
@@ -124,12 +163,16 @@ export function useGraphProjection(
     let inFlight = false;
     let pendingRefresh = false;
     let knownRevision: string | undefined;
+    let previous: ServerGraphProjection | undefined;
     let turnsByDigest = new Map<string, ServerGraphProjection['turns'][number]>();
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const projectId = snapshot.project.id;
 
-    const scheduleRefresh = () => {
+    const scheduleRefresh = (periodic = false) => {
       if (!alive) return;
+      // Slow reads may span multiple ticks. Only a new cursor warrants
+      // another request immediately after the current one settles.
+      if (periodic && (inFlight || retryTimer)) return;
       if (inFlight) {
         pendingRefresh = true;
         return;
@@ -164,7 +207,10 @@ export function useGraphProjection(
           if (value.turnOrder && index !== value.turns.length) throw Error(uiText("Unexpected graph history."));
           turnsByDigest = retained;
           knownRevision = value.revision;
-          setData({ projectId, value: { ...value, turns } });
+          const next = { ...value, turns };
+          if (previous) retainInputs(previous, next);
+          previous = next;
+          setData({ scope, value: next });
         }
         setProblem('');
       } catch (err) {
@@ -191,7 +237,7 @@ export function useGraphProjection(
       if (retryTimer) clearTimeout(retryTimer);
       if (requestRefreshRef.current === scheduleRefresh) requestRefreshRef.current = null;
     };
-  }, [client, supported, snapshot.project.id]);
+  }, [scope]);
 
   // Cursor invalidation trigger: pokes the active project loop without tearing down in-flight loads.
   useEffect(() => {
@@ -208,12 +254,12 @@ export function useGraphProjection(
     if (!supported || !poll) return;
     const intervalMs = agentRunning ? 1200 : 4000;
     const timer = setInterval(() => {
-      if (!document.hidden) requestRefreshRef.current?.();
+      if (!document.hidden) requestRefreshRef.current?.(true);
     }, intervalMs);
     return () => clearInterval(timer);
   }, [supported, agentRunning, poll]);
 
-  const current = data?.projectId === snapshot.project.id ? data.value : null;
+  const current = data?.scope === scope ? data.value : null;
 
   const scriptAst = useMemo(() => {
     const map = new Map<string, ScriptAstSummary>();
@@ -223,9 +269,9 @@ export function useGraphProjection(
       }
     }
     return map;
-  }, [current?.revision]);
+  }, [current?.scriptAst]);
 
-  const claims = useMemo(() => ((current?.claims ?? []) as unknown as ServerClaimSummary[]), [current?.revision]);
+  const claims = (current?.claims ?? empty) as unknown as ServerClaimSummary[];
 
   const claimsById = useMemo(() => {
     const map = new Map<string, ServerClaimSummary>();
@@ -236,24 +282,25 @@ export function useGraphProjection(
   }, [claims]);
 
   return {
+    grantKey: grant,
     supported,
     graphReadSupported,
     loading: supported && current === null && !problem,
     problem,
     revision: current?.revision ?? '',
-    turns: (current?.turns ?? []) as unknown as GraphTurn[],
-    files: (current?.files ?? []) as unknown as GraphFile[],
+    turns: (current?.turns ?? empty) as unknown as GraphTurn[],
+    files: (current?.files ?? empty) as unknown as GraphFile[],
     observationIssues: current?.observationIssues ?? [],
     truncationDetails: current?.truncationDetails,
     partialFolders: current?.filesTruncated ? current.truncatedDirs ?? [] : null,
-    cells: (current?.cells ?? []) as unknown as KernelCellFiles[],
+    cells: (current?.cells ?? empty) as unknown as KernelCellFiles[],
     scriptAst,
     notesText: current?.notesText ?? '',
     claims,
     claimsById,
     perspective: ((current as any)?.perspective ?? null) as PerspectiveSummary | null,
     agentDigest: typeof (current as any)?.agentDigest === 'string' ? (current as any).agentDigest : '',
-    coordinationEvents: Array.isArray((current as any)?.coordinationEvents) ? ((current as any).coordinationEvents as CoordinationEvent[]) : [],
+    coordinationEvents: Array.isArray(current?.coordinationEvents) ? current.coordinationEvents as CoordinationEvent[] : empty,
     coordinationTruncated: Boolean((current as any)?.coordinationTruncated),
     sceneSignals: ((current as any)?.sceneSignals ?? null) as SceneSignals | null,
   };

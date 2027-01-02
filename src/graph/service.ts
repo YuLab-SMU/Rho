@@ -34,6 +34,7 @@ import type { ConsoleCommandRecord, TerminalCommandRecord } from '../terminal-wo
 import {
   buildWorkGraph,
   foldVersions,
+  GraphAnalysis,
   type GraphFile,
   type GraphTurn,
   type KernelCellFiles,
@@ -182,6 +183,7 @@ export interface ProjectGraphProjection {
 }
 
 interface ProjectCacheEntry {
+  analysis: GraphAnalysis;
   store: WorkGraphSqliteStore;
   ledger: ClaimsLedgerStore;
   listings: Map<string, DirectoryListing>;
@@ -249,6 +251,7 @@ export class WorkLayersService {
     }
     if (!entry) {
       entry = {
+        analysis: new GraphAnalysis(),
         store: new WorkGraphSqliteStore(projectRoot),
         ledger: new ClaimsLedgerStore(projectRoot, this.options.ledgerLimits, directory, projectId),
         listings: new Map(), watch: new ProjectWatch(projectId, this.options),
@@ -522,7 +525,7 @@ export class WorkLayersService {
       }
     }
 
-    const mergedWithTerminal = mergeGraphTurns(turnInputs, store.getAllNormalizedTurns(), principalName, nowMs);
+    const mergedWithTerminal = mergeGraphTurns(turnInputs, store.normalizedTurnJson(), principalName, nowMs, entry.projection?.turns);
 
     const covered = new Set(walkedFiles.map(w => w.path));
     for (const cache of [entry.fileHashCache, entry.tableProfileCache, entry.workbookProfileCache]) {
@@ -539,6 +542,7 @@ export class WorkLayersService {
 
     // 6. Build behaviour graph -> preliminary touches -> reconcile notes ledger -> build WorkLayers -> build HotWorkGraph
     const rawGraph = foldVersions(buildWorkGraph({
+      analysis: entry.analysis,
       turns: mergedWithTerminal,
       files: graphFiles,
       project,
@@ -550,11 +554,14 @@ export class WorkLayersService {
 
     // Preliminary pass for exact maker touches & historical captured versions
     const prelimLayers = buildWorkLayers({
+      analysis: entry.analysis,
       turns: mergedWithTerminal,
       graph: rawGraph,
       project,
       meanings: [],
       scriptAst,
+      projectFiles: graphFiles,
+      coordinationEvents: coordination.events,
       now: nowMs,
     });
 
@@ -687,7 +694,9 @@ export class WorkLayersService {
         if (!file.later) { file.later = 'unverified'; file.boundSha256 = null; }
       }
     }
-    const finalLayers = buildWorkLayers({
+    // Claim metadata only participates when there are interpreted notes.
+    const finalLayers = !reconciled.meanings.length ? prelimLayers : buildWorkLayers({
+      analysis: entry.analysis,
       turns: mergedWithTerminal,
       graph: rawGraph,
       project,

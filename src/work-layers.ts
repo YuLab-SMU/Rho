@@ -1,6 +1,6 @@
-import { conversationBlocks, type Activity, type ActivityOutcome, type ConversationStep } from './conversation-presentation.js';
+import type { Activity, ActivityOutcome, ConversationStep } from './conversation-presentation.js';
 import { askedAbout, plainAsk } from './asking.js';
-import { projectPath, type Basis, type FileKind, type GraphFile, type GraphNode, type GraphTurn, type PathScope, type ScriptAstSummary, type WorkGraph } from './work-graph.js';
+import { GraphAnalysis, projectPath, type Basis, type FileKind, type GraphFile, type GraphNode, type GraphTurn, type PathScope, type ScriptAstSummary, type WorkGraph } from './work-graph.js';
 import type {
   CheckedAssertionRef,
   CheckedTargetRef,
@@ -139,6 +139,7 @@ export interface WorkLayers { root: string; nodes: Map<string, WorkNode>; touche
   coordinationEvents?: CoordinationEvent[] }
 export interface LayersInput {
   turns: GraphTurn[];
+  analysis?: GraphAnalysis;
   // The behaviour graph of the same turns (work-graph.ts), folded or not.
   graph: WorkGraph; project: PathScope;
   projectId?: string;
@@ -303,7 +304,9 @@ export function buildWorkLayers(input: LayersInput, coordinationEvents?: readonl
   const asks: WorkNode[] = [], toolStep = new Map<string, string>(), notesSteps = new Map<string, Array<{ id: string; at: number }>>();
   // The conversations that have written in the notes, and what each message's record says happened to a file on disk.
   const begun = new Set<string>(), changes = new Map<string, 'added' | 'modified' | 'removed'>();
-  for (const { conversationId, conversationTitle, agent, turn: message, observation, terminal, person, subagent, parentConversationId, agentRole } of ordered) {
+  const analysis = input.analysis ?? new GraphAnalysis();
+  for (const record of ordered) {
+    const { conversationId, conversationTitle, agent, turn: message, terminal, person, subagent, parentConversationId, agentRole } = record;
     const turn = conversationId + '/' + message.id, question = byId.get('q:' + turn);
     const sent = time(message.sentAt) ?? input.now, start = time(message.startedAt) ?? sent, running = message.state === 'running';
     const end = time(message.endedAt) ?? (running ? input.now : start);
@@ -312,7 +315,7 @@ export function buildWorkLayers(input: LayersInput, coordinationEvents?: readonl
     nodes.set(ask.id, ask); asks.push(ask);
     for (const file of message.files?.changed ?? []) changes.set(ask.id + '\n' + file.path, file.change);
     const raws: Raw[] = [];
-    for (const block of conversationBlocks({ ...message, id: turn }, observation ?? null, project.root)) {
+    for (const block of analysis.blocks(record, project.root)) {
       if (block.kind !== 'activity') { raws.push({ id: stepId(turn, block.key), key: block.key, at: time(block.step.at) ?? start, from: time(block.step.at) ?? start, tool: false, text: block.step.text ?? '', error: block.kind === 'error', step: block.step, path: null, mode: null, edit: false, script: null }); continue; }
       for (const activity of block.activities) {
         const id = stepId(turn, activity.key), step = activity.step, at = time(step.at) ?? start;
@@ -1118,10 +1121,9 @@ export function lineExploration(layers: WorkLayers, lineId: string): LineExplora
       for (const p of extractScratchPaths(detail, project)) scratchSet.add(p);
     }
   }
-  for (const t of layers.touches) {
-    if (lineOf(layers, t.work) !== lineId) continue;
-    if (SCRATCH_PATH_RE.test(t.path)) scratchSet.add(t.path);
-    if (t.makes && !isNotes(t.path)) madeSet.add(t.path);
+  for (const [path, touches] of lineFileIndex(layers).byLine.get(lineId) ?? []) {
+    if (SCRATCH_PATH_RE.test(path)) scratchSet.add(path);
+    if (touches.some(t => t.makes)) madeSet.add(path);
   }
   const discardedOutputs: string[] = [];
   for (const p of madeSet) {

@@ -383,19 +383,17 @@ export class WorkGraphSqliteStore {
     });
   }
 
-  getAllNormalizedTurns(): NormalizedTurnRow[] {
+  // Compare the persisted bytes before decoding. Stream the rows so an
+  // incremental graph refresh doesn't allocate another whole transcript.
+  normalizedTurnJson(): Iterable<{ sourceKey: string; turnJson: string | Uint8Array }> {
     const db = this.ensureHealthy();
     if (!db) {
       return [...this.memTurns.values()].sort((a, b) => a.sentAt - b.sentAt || a.ordinal - b.ordinal);
     }
     return db.prepare(`
-      SELECT turn_pk AS turnPk, source_key AS sourceKey, conversation_id AS conversationId,
-             conversation_title AS conversationTitle, agent, turn_id AS turnId, ordinal,
-             sent_at AS sentAt, ended_at AS endedAt, state, prompt_text AS promptText,
-             reply_text AS replyText, turn_json AS turnJson
-      FROM normalized_turns
-      ORDER BY sent_at ASC, ordinal ASC
-    `).all() as unknown as NormalizedTurnRow[];
+      SELECT source_key AS sourceKey, CAST(turn_json AS BLOB) AS turnJson
+      FROM normalized_turns ORDER BY sent_at ASC, ordinal ASC
+    `).iterate() as Iterable<{ sourceKey: string; turnJson: Uint8Array }>;
   }
 
   lastTurnForSource(sourceKey: string): Pick<NormalizedTurnRow, 'ordinal' | 'state'> | undefined {

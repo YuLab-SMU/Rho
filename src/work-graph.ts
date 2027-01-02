@@ -11,6 +11,7 @@ import { isIgnoredProjectPath } from './project-ignore.js';
 // produced a file; a change seen while it ran is labelled as exactly that.
 
 export interface PathScope { root: string; sources?: ReadonlyArray<{ id: string; root: string }> | null }
+export const graphScopeKey = (project: PathScope) => JSON.stringify([project.root, project.sources?.map(s => [s.id, s.root])]);
 // A path the Agent reported, as the project names it: relative inside the project folder,
 // @<sourceId>/… inside a source folder, nothing anywhere else or in internal state.
 // A Windows path is absolute from its drive (C:\… or, in Git Bash, /c/…), and a folder there is
@@ -80,8 +81,33 @@ export interface ScriptAstSummary {
   staticReads: readonly string[];
   staticWrites: readonly string[];
 }
+
+// Only opt in for immutable snapshots. A delta replaces edited turns even
+// when their IDs stay the same. Keep no reference to dropped history.
+export class GraphAnalysis {
+  private readonly parsed = new WeakMap<GraphTurn, { root: string; blocks: ReturnType<typeof conversationBlocks> }>();
+  private readonly commands = new WeakMap<ConversationStep, { scope: string; command: string; ran: Set<string>; named: string[] }>();
+
+  blocks(record: GraphTurn, root: string) {
+    const prior = this.parsed.get(record);
+    if (prior?.root === root) return prior.blocks;
+    const blocks = conversationBlocks(record.turn, record.observation, root);
+    this.parsed.set(record, { root, blocks });
+    return blocks;
+  }
+
+  paths(step: ConversationStep, command: string, project: PathScope, scope: string) {
+    const prior = this.commands.get(step);
+    if (prior?.scope === scope && prior.command === command) return prior;
+    const paths = { scope, command, ran: ranFiles(command, project), named: commandFiles(command, project) };
+    this.commands.set(step, paths);
+    return paths;
+  }
+}
+
 export interface GraphInput {
   turns: GraphTurn[]; files: GraphFile[]; project: PathScope;
+  analysis?: GraphAnalysis;
   // The kind of a file the last walk did not see, from its name.
   kindOf: (path: string) => FileKind;
   // Optional live/persisted kernel cell records so cell steps receive true runtime `observed` vs static `named` file edges.
@@ -140,9 +166,13 @@ export const consoleRun = (node: GraphNode) => node.kind === 'run' && (!node.too
 export const shortCommand = (command: string, max = 72) => { const text = command.replace(/\s+/g, ' ').trim(); return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text; };
 
 export function buildWorkGraph(input: GraphInput): WorkGraph {
+  const analysis = input.analysis ?? new GraphAnalysis(), scope = graphScopeKey(input.project);
   const ordered = [...input.turns].sort((a, b) => (time(a.turn.sentAt) ?? 0) - (time(b.turn.sentAt) ?? 0));
   const nodes = new Map<string, GraphNode>(), edges = new Map<string, GraphEdge>(), events: GraphEvent[] = [], spans: GraphTurnSpan[] = [];
   const files = new Map(input.files.map(f => [f.path, f]));
+  // Keep walk order for ties. Parsing dates inside every turn's time window
+  // costs a full pass over all project paths for every historical prompt.
+  const disk = input.files.map(f => ({ path: f.path, at: time(f.modifiedAt), removed: false }));
   // Every path a step has touched so far, whichever version of it a node stands for.
   const touched = new Set<string>();
   let live = null as WorkGraph['live'], inTurn = '';
@@ -175,7 +205,8 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
   };
   const note = (node: GraphNode, event: Omit<GraphEvent, 'node'>) => { const full = { ...event, node: node.id }; node.events.push(full); events.push(full); node.at = Math.min(node.at, event.at); };
 
-  ordered.forEach(({ conversationId, conversationTitle, agent, turn: message, observation, sessionId, where, external, terminal, person, kernelCells, reportedResults }, position) => {
+  ordered.forEach((record, position) => {
+    const { conversationId, conversationTitle, agent, turn: message, sessionId, where, external, terminal, person, kernelCells, reportedResults } = record;
     // Message identities are per conversation; the graph names each by both.
     const turn = { ...message, id: conversationId + '/' + message.id };
     inTurn = turn.id; evidence = turn.evidence;
@@ -190,7 +221,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     if (!terminal && !person) note(q, { key: turn.id + ':ask', at: sent, turn: turn.id, action: 'ask', label: 'Asked' });
     spans.push({ id: turn.id, conversationId, ...(sessionId ? { sessionId } : {}), ...(where ? { where } : {}), title: conversationTitle, agent, start: sent, end: Math.max(end, sent), running, ...(terminal ? { terminal: true } : {}), ...(person ? { person: true } : {}) });
 
-    const blocks = conversationBlocks(turn, observation ?? null, input.project.root);
+    const blocks = analysis.blocks(record, input.project.root);
     const stepIndices = new Map(turn.steps.map((step, i) => [step, i]));
     const activities = blocks.flatMap(block => block.kind === 'activity' ? block.activities : []);
     const changed = new Set<string>(), byStep = new Map<string, string>();
@@ -209,7 +240,8 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
       if (activity.action === 'execute') {
         // A command is drawn from the start of its window, so what it made follows it in a replay.
         const command = activity.step.detailCut ? 'a command' : activity.step.detail || activity.target || 'a command', from = window.from, step = activity.step;
-        const run: GraphNode = { id: 'r:' + turn.id + ':' + (step.seq ?? index), kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
+        const displayed = displayCommand(command);
+        const run: GraphNode = { id: 'r:' + turn.id + ':' + (step.seq ?? index), kind: 'run', title: shortCommand(displayed), command: displayed, ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
           end: commandEnd(step), durationMs: stepDuration(step), ...(step.output ? { output: { text: step.output.text, lines: step.output.lines, cut: step.output.cut } } : {}), ...(step.terminal ? { terminal: step.terminal } : {}), events: [] };
         run.stepIndex = step.seq ?? stepIndices.get(step);
         if (step.detailCut) { run.gap = 'Command details incomplete'; delete run.ran; delete run.command; }
@@ -234,8 +266,8 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         // A command names the script it runs and sometimes the files it reads or writes. A script
         // given to a program that runs things is run; which of the other files it reads or writes
         // a command line does not say, unless the file changed while it ran.
-        const ran = ranFiles(command, input.project);
-        for (const path of commandFiles(command, input.project)) {
+        const { ran, named } = analysis.paths(step, command, input.project, scope);
+        for (const path of named) {
           if (!files.has(path) && !touched.has(path)) continue;
           const modified = time(files.get(path)?.modifiedAt), code = (files.get(path)?.category ?? input.kindOf(path)) === 'code';
           // A file that changed while the command ran is drawn as changing then, below.
@@ -369,13 +401,15 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     const seen = (recorded?.changed ?? [])
       .filter(f => !isIgnoredProjectPath(f.path))
       .map(f => ({ path: f.path, at: f.change === 'removed' ? end : time(f.modifiedAt), removed: f.change === 'removed' }));
-    if (!recorded || recorded.partial || recorded.omitted) for (const file of input.files) {
-      const modified = time(file.modifiedAt);
-      if (modified !== null && modified >= start && modified <= Math.min(end + settleMs, next) && !seen.some(f => f.path === file.path)) seen.push({ path: file.path, at: modified, removed: false });
+    if (!recorded || recorded.partial || recorded.omitted) {
+      const until = Math.min(end + settleMs, next);
+      for (const file of disk) {
+        if (file.at !== null && file.at >= start && file.at <= until && !seen.some(f => f.path === file.path)) seen.push(file);
+      }
     }
     for (const { path, at: modified, removed } of seen) {
       if (modified === null || changed.has(path)) continue;
-      const during = removed ? undefined : [...runs].reverse().find(run => modified >= run.from && modified <= run.to + settleMs);
+      const during = removed ? undefined : runs.findLast(run => modified >= run.from && modified <= run.to + settleMs);
       // Typing in a terminal is not a message: only what changed while one of its commands ran is its.
       if (terminal && !during) continue;
       const node = fileNode(path, modified), verb = removed ? 'Removed' : 'Changed';

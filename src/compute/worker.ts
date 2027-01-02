@@ -44,6 +44,9 @@ async function table({ project, task, input: b, resources }: any, layout?: Recor
   return result;
 }
 
+// Digest the final, caller-visible object. Rebinding a subagent or adding
+// terminal actions yields a new object, even for identical native bytes.
+const turnDigests = new WeakMap<ProjectGraphProjection['turns'][number], string>();
 function projectView(projection: ProjectGraphProjection, b: any) {
   if (!b) return projection;
   const { revision, claims, observationIssues, filesTruncated, truncatedDirs } = projection;
@@ -51,7 +54,13 @@ function projectView(projection: ProjectGraphProjection, b: any) {
   if (b.claimsOnly) return { revision, claimsOnly: true, claims, review: projection.review, observationIssues, filesTruncated, truncatedDirs };
   if (!b.knownTurns) return projection;
   const known = new Set(b.knownTurns);
-  const turnOrder = projection.turns.map(turn => digest(JSON.stringify(turn)));
+  const turnOrder = projection.turns.map(turn => {
+    const knownDigest = turnDigests.get(turn);
+    if (knownDigest) return knownDigest;
+    const key = digest(JSON.stringify(turn));
+    turnDigests.set(turn, key);
+    return key;
+  });
   return { ...projection, turnOrder, turns: projection.turns.filter((_, i) => !known.has(turnOrder[i])) };
 }
 

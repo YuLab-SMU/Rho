@@ -197,6 +197,15 @@ export function buildConversationFootprints(
 export function pairCompatibilityScore(a: ConversationFootprint, b: ConversationFootprint): number | null {
   if (!a.writes.size || !b.writes.size) return null;
 
+  // Most pairs share no outputs. Probe the smaller set before summing
+  // weights, keeping the original summation order for candidate pairs.
+  const [small, large] = a.writes.size <= b.writes.size ? [a, b] : [b, a];
+  let shared = false;
+  for (const path of small.writes.keys()) {
+    if (large.writes.has(path)) { shared = true; break; }
+  }
+  if (!shared) return null;
+
   let sumA = 0, sumB = 0, interW = 0;
   let sharedNonUtilityWrite = false;
   let aHasNonUtilityWrite = false;
@@ -204,16 +213,16 @@ export function pairCompatibilityScore(a: ConversationFootprint, b: Conversation
 
   for (const [p, wa] of a.writes) {
     sumA += wa;
-    if (utilityWeightFactor(p) >= 1.0) aHasNonUtilityWrite = true;
+    if (!aHasNonUtilityWrite && utilityWeightFactor(p) >= 1.0) aHasNonUtilityWrite = true;
     const wb = b.writes.get(p);
     if (wb !== undefined) {
       interW += Math.min(wa, wb);
-      if (utilityWeightFactor(p) >= 1.0) sharedNonUtilityWrite = true;
+      if (!sharedNonUtilityWrite && utilityWeightFactor(p) >= 1.0) sharedNonUtilityWrite = true;
     }
   }
   for (const [p, wb] of b.writes) {
     sumB += wb;
-    if (utilityWeightFactor(p) >= 1.0) bHasNonUtilityWrite = true;
+    if (!bHasNonUtilityWrite && utilityWeightFactor(p) >= 1.0) bHasNonUtilityWrite = true;
   }
 
   if (interW <= 0) return null;

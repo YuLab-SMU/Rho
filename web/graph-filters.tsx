@@ -1,9 +1,9 @@
 import { uiLocale, uiText } from './i18n/messages.js';
-import { type GraphNode, buildWorkGraph } from '../src/work-graph.js';
+import type { GraphNode } from '../src/work-graph.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { useState, useMemo } from 'react';
-import { type ProjectFiles, kindOf } from './sources.js';
-import { useGraphProjection } from './use-graph-projection.js';
+import type { ProjectFiles } from './sources.js';
+import { useGraphProjection, useWorkGraph } from './use-graph-projection.js';
 import { useTurns } from './work-turns.js';
 import { useTerminalTurns } from './terminal-turns.js';
 import { useNotebookTurns } from './kernel-turns.js';
@@ -47,15 +47,7 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
   const loading = serverProj.supported ? serverProj.loading : (fallbackLoading || notebook.loading);
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
   const marks = useMemo(() => withoutGraphMarks(allMarks, turns), [allMarks, turns]);
-  const stripFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
-  const graph = useMemo(() => buildWorkGraph({
-    turns,
-    files: stripFiles,
-    project: snapshot.project,
-    kindOf,
-    ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
-    now: Date.now(),
-  }), [turns, stripFiles, snapshot.project, serverProj.supported, serverProj.revision]);
+  const { graph } = useWorkGraph(snapshot, files, serverProj, turns);
   if (loading) return null;
   if (!graph.events.length && !marks.length) return null;
   const files_ = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'edit' || e.action === 'write' || e.action === 'changed')).length;

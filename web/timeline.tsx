@@ -90,6 +90,16 @@ export function Timeline({ graph, marks = [], milestones = [], selectedMilestone
     return () => observer.disconnect();
   }, []);
 
+  // Advance live bands locally. A wall-clock tick carries no new file or tool evidence.
+  const live = !collapsed && running && graph.turns.some(t => t.running);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!live) return;
+    setNow(Date.now());
+    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+  const liveAt = live ? now : 0;
   // One track per conversation, and one for each other doer the plugins name (the person's cells
   // and commands, a connected Agent's): its messages, or its events when it has none.
   const tracks = useMemo((): TimelineTrack[] => {
@@ -97,7 +107,7 @@ export function Timeline({ graph, marks = [], milestones = [], selectedMilestone
     for (const t of [...graph.turns].sort((a, b) => a.start - b.start)) {
       const who: Who = t.person || t.terminal && t.conversationId === 'terminal:' + personPrincipal ? 'person' : 'conversation';
       const track = out.get(t.conversationId) ?? { id: t.conversationId, title: plainTitle(t.title), agent: t.agent, who, bands: [] };
-      track.bands.push({ id: t.id, start: t.start, end: t.end, running: t.running, message: !t.terminal && !t.person });
+      track.bands.push({ id: t.id, start: t.start, end: t.running ? Math.max(t.end, liveAt) : t.end, running: t.running, message: !t.terminal && !t.person });
       out.set(t.conversationId, track);
     }
     for (const m of marks) {
@@ -106,7 +116,7 @@ export function Timeline({ graph, marks = [], milestones = [], selectedMilestone
       out.set(m.lane, track);
     }
     return [...out.values()];
-  }, [graph.turns, marks]);
+  }, [graph.turns, marks, liveAt]);
   // Every step, oldest first: the conversations' and the plugins'.
   const blocks = useMemo((): Block[] => {
     const trackOf = new Map(graph.turns.map(t => [t.id, t.conversationId]));
@@ -217,7 +227,7 @@ export function Timeline({ graph, marks = [], milestones = [], selectedMilestone
   const chosenSpan = chosen?.span && chosenBand ? (() => { const piece = pieces.find(p => p.bands.includes(chosenBand))!, x = scale.toX(chosen.span!.start); return { x, width: Math.max(3, scale.toX(chosen.span!.end) - x), top: piece.row * sizes.row + sizes.barTop + sizes.bar + 2 }; })() : null;
 
   const nodes = useMemo(() => new Map(graph.nodes.map(n => [n.id, n])), [graph.nodes]);
-  const duration = graph.turns.reduce((sum, t) => sum + (t.end - t.start), 0);
+  const duration = graph.turns.reduce((sum, t) => sum + (t.running ? Math.max(t.end, liveAt) : t.end) - t.start, 0);
   const counts = timelineKinds.map(k => ({ ...k, count: blocks.filter(b => b.kind === k.key).length })).filter(k => k.count > 0 && (compact || (k.key !== 'ask' && k.key !== 'answer')));
   const answered = blocks.filter(b => b.kind === 'answer').length;
   const refused = blocks.filter(b => b.failed).length, conversations = tracks.filter(t => t.who === 'conversation' && t.bands.some(b => b.message)).length;

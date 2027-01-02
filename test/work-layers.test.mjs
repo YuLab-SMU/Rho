@@ -41,6 +41,8 @@ test('looking up files across work lines visits each touch once per projection',
   for (const line of lines) {
     assert.equal(lineFiles(l, line).made.length, 1);
     assert.equal(lineFiles(l, line).used[0].path, 'shared.csv');
+    assert.equal(lineExploration(l, line).readSteps, 1);
+    assert.equal(lineExploration(l, line).editSteps, 1);
   }
   const history = fileHistoryIndex(l);
   assert.equal(history.lineForPath('shared.csv'), lines[0]);

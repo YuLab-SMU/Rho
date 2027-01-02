@@ -1,8 +1,8 @@
 import { useMapNotes } from './graph-notes.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import { type ProjectFiles, kindOf } from './sources.js';
+import type { ProjectFiles } from './sources.js';
 import type { AgentNow } from './agent-now.js';
-import { useGraphProjection, type ServerClaimSummary } from './use-graph-projection.js';
+import { useGraphProjection, useWorkGraph, type ServerClaimSummary } from './use-graph-projection.js';
 import { useContext, useMemo, useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { ShellContext } from './shell-services.js';
 import { canCapture } from './canvas.js';
@@ -14,10 +14,10 @@ import { useNotebookTurns } from './kernel-turns.js';
 import { withActiveTurn, graphUpdates } from '../src/graph-updates.js';
 import { useEventMarks } from './timeline-events.js';
 import { withoutGraphMarks } from '../src/timeline-events.js';
-import { foldVersions, buildWorkGraph } from '../src/work-graph.js';
+import { foldVersions } from '../src/work-graph.js';
 import { useMeaning } from './meaning.js';
 import { buildWorkLayers, type WorkNode, fileHistoryIndex } from '../src/work-layers.js';
-import { computeBrowserGrantFingerprint, overlayServerClaimsStrict } from '../src/graph/evidence-deps.js';
+import { overlayServerClaimsStrict } from '../src/graph/evidence-deps.js';
 import { lineName, isPicture } from './graph-text.js';
 import { layoutLayers, readingPositions } from '../src/layers-layout.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -42,33 +42,22 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
   const marks = useMemo(() => withoutGraphMarks(allMarks, turns), [allMarks, turns]);
   const graphProblem = serverProj.supported ? serverProj.problem : (problem || notebook.problem);
   const issues = serverProj.observationIssues;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { if (!agentNow?.running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [agentNow?.running]);
-  const graphFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
+  const { graph: process, graphFiles, project, analysis, now } = useWorkGraph(snapshot, files, serverProj, turns, foldVersions);
   const effectiveNotes = serverProj.supported && serverProj.revision ? serverProj.notesText : (notesText || serverProj.notesText);
-  // The behaviour graph: every recorded action and file version. The levels are built on it.
-  const process = useMemo(() => foldVersions(buildWorkGraph({
-    turns,
-    files: graphFiles,
-    project: snapshot.project,
-    kindOf,
-    ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
-    now: agentNow?.running ? now : Date.now(),
-  })), [turns, graphFiles, snapshot.project, serverProj.supported, serverProj.revision, agentNow?.running ? now : 0]);
-  const grantKey = useMemo(() => computeBrowserGrantFingerprint(snapshot), [snapshot.project.id, snapshot.catalog.operations]);
+  const grantKey = serverProj.grantKey;
   const meaning = useMeaning(client, snapshot, process, graphFiles, effectiveNotes, turns, !serverProj.supported);
   const layers = useMemo(() => {
     const built = buildWorkLayers({
       turns,
       graph: process,
-      project: snapshot.project,
+      project, analysis,
       projectId: snapshot.project.id,
       meanings: meaning.meanings,
       traces: meaning.traces,
       projectFiles: graphFiles,
       ...(serverProj.supported ? { scriptAst: serverProj.scriptAst } : {}),
       coordinationEvents: serverProj.coordinationEvents,
-      now: agentNow?.running ? now : Date.now(),
+      now,
     });
     // Strict canonical claimId / ClaimSelector alignment (never silently binds ambiguous or edited quotes).
     if (serverProj.supported && serverProj.claims.length > 0) {
@@ -78,7 +67,7 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
       });
     }
     return built;
-  }, [turns, process, graphFiles, snapshot.project, effectiveNotes, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.coordinationEvents]);
+  }, [turns, process, graphFiles, project, analysis, now, snapshot.project.id, effectiveNotes, meaning.meanings, meaning.traces, serverProj.supported, serverProj.scriptAst, serverProj.claims, serverProj.coordinationEvents]);
   const lines = useMemo(() => layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!), [layers]);
   const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
   const [smartFold, setSmartFold] = useState(true);

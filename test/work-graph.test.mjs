@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWorkGraph, foldVersions, lineage, projectPath } from '../dist/work-graph.js';
+import { buildWorkGraph, foldVersions, GraphAnalysis, lineage, projectPath } from '../dist/work-graph.js';
 
 const root = '/work/project';
 const kindOf = path => /\.R$/.test(path) ? 'code' : /\.svg$/.test(path) ? 'figures' : /^results\//.test(path) ? 'results' : /\.csv$/.test(path) ? 'data' : /\.md$/.test(path) ? 'notes' : null;
@@ -8,6 +8,35 @@ const at = s => new Date(Date.UTC(2026, 9, 27, 10, 0, s)).toISOString();
 const tool = (id, tool, s, detail, outcome = 'returned') => ({ kind: 'tool', id, tool, at: at(s), detail, outcome });
 const turn = (id, text, sent, ended, steps, state = 'completed') => ({ id, by: 'local', text, sentAt: at(sent), startedAt: at(sent), endedAt: ended === null ? null : at(ended), state, steps, model: 'sonnet' });
 const input = (turns, files) => ({ turns: turns.map(t => ({ conversationId: 'c1', conversationTitle: 'Ozone', agent: 'Claude Code', turn: t })), files, project: { root }, kindOf, now: Date.parse(at(200)) });
+
+test('disk change windows read each file timestamp once and preserve walk order', () => {
+  let reads = 0;
+  const files = ['b.csv', 'a.csv', 'old.csv'].map((path, i) => ({
+    path, get modifiedAt() { reads++; return at(i === 2 ? -100 : 2); },
+  }));
+  const graph = buildWorkGraph(input(Array.from({ length: 40 }, (_, i) =>
+    turn('t' + i, 'check', i * 10, i * 10 + 5, [])), files));
+  assert.deepEqual(graph.events.filter(e => e.action === 'changed').map(e => e.node), ['f:b.csv', 'f:a.csv']);
+  // A file included in the graph also exposes its original timestamp on its node.
+  assert.ok(reads <= files.length + 2, `read ${reads} timestamps`);
+});
+
+test('command analysis follows source roots and replaced steps with unchanged IDs', () => {
+  const analysis = new GraphAnalysis();
+  const build = (source, step) => {
+    const data = input([turn('t', 'run', 0, 10, [step])], [
+      { path: '@code/fit.R', category: 'code' }, { path: 'fresh.R', category: 'code' },
+    ]);
+    data.project.sources = [{ id: 'code', root: source }];
+    const graph = buildWorkGraph({ ...data, analysis });
+    assert.deepEqual(graph, buildWorkGraph(data));
+    return graph.edges.filter(e => e.label === 'runs').map(e => e.from);
+  };
+  const first = tool('id', 'Bash', 1, 'Rscript /shared/fit.R');
+  assert.deepEqual(build('/shared', first), ['f:@code/fit.R']);
+  assert.deepEqual(build('/other', first), []);
+  assert.deepEqual(build('/other', { ...first, detail: 'Rscript fresh.R' }), ['f:fresh.R']);
+});
 
 test('a Windows path the Agent reports names the project file, in either case and as Git Bash writes it', () => {
   const project = { root: 'C:\\Users\\Ana\\Ozone Study', sources: [{ id: 'raw', root: 'D:\\Data\\raw' }] };
