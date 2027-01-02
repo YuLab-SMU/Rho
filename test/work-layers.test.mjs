@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildWorkGraph, foldVersions, ranFiles } from '../dist/work-graph.js';
-import { ancestors, buildWorkLayers, flows, lineCoordination, lineExploration, lineFiles, links, shownAs, support, trajectory, talksOf } from '../dist/work-layers.js';
+import { ancestors, buildWorkLayers, fileHistoryIndex, flows, lineCoordination, lineExploration, lineFiles, links, shownAs, support, trajectory, talksOf } from '../dist/work-layers.js';
 import { layoutLayers } from '../dist/layers-layout.js';
 import { notesMeaning } from '../dist/notes-meaning.js';
 
@@ -21,6 +21,59 @@ function layers(turns, { files = [], notes = '', traces } = {}) {
   return { graph, meanings, layers: buildWorkLayers({ turns, graph, project: { root }, meanings, traces: traces?.(meanings), now: Date.parse(at(900)) }) };
 }
 const level = (l, name) => [...l.nodes.values()].filter(n => n.level === name);
+
+test('looking up files across work lines visits each touch once per projection', () => {
+  const turns = Array.from({ length: 16 }, (_, i) => of('c' + i, [
+    turn('t', 'Task ' + i, 10 * i, 10 * i + 5, [
+      tool('r', 'Read', 10 * i + 1, root + '/shared.csv'),
+      tool('w', 'Write', 10 * i + 2, root + '/out-' + i + '.csv'),
+    ]),
+  ])).flat();
+  const { layers: l } = layers(turns);
+  const lines = l.nodes.get(l.root).children;
+  assert.equal(lines.length, 16);
+  let visits = 0;
+  const touches = l.touches;
+  l.touches = new Proxy(touches, { get(target, key, receiver) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) visits++;
+    return Reflect.get(target, key, receiver);
+  } });
+  for (const line of lines) {
+    assert.equal(lineFiles(l, line).made.length, 1);
+    assert.equal(lineFiles(l, line).used[0].path, 'shared.csv');
+  }
+  const history = fileHistoryIndex(l);
+  assert.equal(history.lineForPath('shared.csv'), lines[0]);
+  for (const line of lines) assert.equal(history.lineForPath(lineFiles(l, line).made[0].path), line);
+  assert.equal(visits, touches.length);
+  const next = { ...l, touches: [] };
+  assert.deepEqual(lineFiles(next, lines[0]), { used: [], made: [] });
+});
+
+test('file history chooses the first maker in display order independently of the latest writer', () => {
+  const lines = ['reader', 'maker', 'editor'];
+  const nodes = new Map([['root', { children: lines }], ...lines.map(id => [id, { id, level: 'line' }])]);
+  const touches = [
+    { work: 'reader', path: 'input.csv', at: 1, makes: false },
+    { work: 'editor', path: 'input.csv', at: 4, makes: true },
+    { work: 'maker', path: 'input.csv', at: 2, makes: true },
+    { work: 'maker', path: 'input.csv', at: 4, makes: true },
+    { work: 'maker', path: 'other.csv', at: 5, makes: false, verb: 'concurrent_changed' },
+  ];
+  const claims = [
+    { line: 'editor', paths: ['cited.csv', 'cited.csv'] },
+    { line: 'maker', paths: ['cited.csv'] },
+    { line: 'reader', paths: ['other.csv'] },
+  ];
+  const history = fileHistoryIndex({ root: 'root', nodes, touches, changes: new Map(), claims });
+  assert.equal(history.lineForPath('input.csv'), 'maker');
+  assert.equal(history.latestWrite.get('input.csv'), touches[1]);
+  assert.equal(history.lineForPath('other.csv'), 'maker');
+  assert.equal(history.latestWrite.get('other.csv'), touches[4]);
+  assert.equal(history.lineForPath('cited.csv'), 'maker');
+  assert.deepEqual(history.claims.get('cited.csv'), claims.slice(0, 2));
+  assert.equal(history.lineForPath('unlinked.csv'), 'reader');
+});
 
 test('a command runs the script it gives to a program, and only names one it reads', () => {
   const project = { root };
@@ -197,6 +250,7 @@ test('coordination receipts synthesize inter-line conflict/takeover flows and ex
   // Write-accepted coordination receipts attribute handoff.md as a made file on Writer-A and Writer-B.
   assert.ok(lineFiles(l, lineA.id).made.some(f => f.path === 'handoff.md'));
   assert.ok(lineFiles(l, lineB.id).made.some(f => f.path === 'handoff.md'));
+  assert.equal(fileHistoryIndex(l).lineForPath('handoff.md'), lineA.id);
   // Inter-line flows synthesize real conflict and takeover edges without cycles.
   const fl = flows(l);
   const conflictEdge = fl.find(f => f.from === lineA.id && f.to === lineB.id);

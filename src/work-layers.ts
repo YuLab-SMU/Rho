@@ -1146,24 +1146,53 @@ export function lineExploration(layers: WorkLayers, lineId: string): LineExplora
   return stats;
 }
 
-export function lineFiles(layers: WorkLayers, line: string): LineFiles {
-  const mine = new Map<string, Touch[]>(), makers = new Map<string, Array<{ at: number; line: string }>>();
+// WorkLayers is a snapshot. Layout, history and inspectors all read the same
+// touches, often once for every line on screen. Keep their order within a path.
+interface LineFileIndex {
+  byLine: Map<string, Map<string, Touch[]>>;
+  makers: Map<string, Array<{ at: number; line: string }>>;
+  latestWrite: Map<string, Touch>;
+}
+const lineFileIndexes = new WeakMap<WorkLayers, LineFileIndex>();
+
+function lineFileIndex(layers: WorkLayers): LineFileIndex {
+  const cached = lineFileIndexes.get(layers);
+  if (cached) return cached;
+  const index: LineFileIndex = { byLine: new Map(), makers: new Map(), latestWrite: new Map() };
+  function addMaker(path: string, at: number, line: string) {
+    const list = index.makers.get(path);
+    if (list) list.push({ at, line });
+    else index.makers.set(path, [{ at, line }]);
+  }
   for (const t of layers.touches) {
     if (isNotes(t.path)) continue;
-    const home = lineOf(layers, t.work);
-    if (t.makes && home) makers.set(t.path, [...(makers.get(t.path) ?? []), { at: t.at, line: home }]);
-    if (home === line) mine.set(t.path, [...(mine.get(t.path) ?? []), t]);
-  }
-  const coordIndex = buildLineCoordIndex(layers);
-  for (const [lid, writes] of coordIndex.acceptedByLine) {
-    for (const w of writes) {
-      makers.set(w.path, [...(makers.get(w.path) ?? []), { at: w.at, line: lid }]);
+    if (t.makes || t.verb === 'concurrent_changed') {
+      const latest = index.latestWrite.get(t.path);
+      if (!latest || latest.at < t.at) index.latestWrite.set(t.path, t);
     }
+    const home = lineOf(layers, t.work);
+    if (!home) continue;
+    if (t.makes) addMaker(t.path, t.at, home);
+    let files = index.byLine.get(home);
+    if (!files) index.byLine.set(home, files = new Map());
+    const list = files.get(t.path);
+    if (list) list.push(t);
+    else files.set(t.path, [t]);
   }
+  for (const [lid, writes] of buildLineCoordIndex(layers).acceptedByLine) {
+    for (const w of writes) addMaker(w.path, w.at, lid);
+  }
+  lineFileIndexes.set(layers, index);
+  return index;
+}
+
+export function lineFiles(layers: WorkLayers, line: string): LineFiles {
+  const { byLine, makers } = lineFileIndex(layers);
+  const coordIndex = buildLineCoordIndex(layers);
   const used: LineFiles['used'] = [], made: LineFiles['made'] = [];
   const seenMade = new Set<string>(), seenUsed = new Set<string>();
-  for (const [path, list] of mine) {
-    const firstAt = list[0]!.at, from = [...(makers.get(path) ?? [])].reverse().find(m => m.line !== line && m.at <= firstAt)?.line ?? null;
+  for (const [path, list] of byLine.get(line) ?? []) {
+    const firstAt = list[0]!.at, from = makers.get(path)?.findLast(m => m.line !== line && m.at <= firstAt)?.line ?? null;
     const maker = list.find(t => t.makes);
     if (maker) {
       // It was there before: another line made it, the message's record says it was modified, or
@@ -1183,7 +1212,7 @@ export function lineFiles(layers: WorkLayers, line: string): LineFiles {
   // even when the Agent's shell command did not emit a separate editor touch.
   for (const w of coordIndex.acceptedByLine.get(line) ?? []) {
     if (seenMade.has(w.path)) continue;
-    const from = [...(makers.get(w.path) ?? [])].reverse().find(m => m.line !== line && m.at <= w.at)?.line ?? null;
+    const from = makers.get(w.path)?.findLast(m => m.line !== line && m.at <= w.at)?.line ?? null;
     made.push({ path: w.path, existing: Boolean(from || seenUsed.has(w.path)), from, at: w.at });
     seenMade.add(w.path);
     if (seenUsed.has(w.path)) {
@@ -1192,6 +1221,34 @@ export function lineFiles(layers: WorkLayers, line: string): LineFiles {
     }
   }
   return { used: used.sort((a, b) => a.at - b.at), made: made.sort((a, b) => a.at - b.at) };
+}
+
+// History opens the first line in display order that made the file, then
+// one that touched it, then one that cited it. The latest edit can be elsewhere.
+export function fileHistoryIndex(layers: WorkLayers) {
+  const lines = layers.nodes.get(layers.root)!.children;
+  const made = new Map<string, string>(), touched = new Map<string, string>();
+  for (const line of lines) {
+    const files = lineFiles(layers, line);
+    for (const f of files.made) if (!made.has(f.path)) made.set(f.path, line);
+    for (const f of files.used) if (!touched.has(f.path)) touched.set(f.path, line);
+  }
+  const claims = new Map<string, Claim[]>(), cited = new Map<string, string>();
+  const rank = new Map(lines.map((line, i) => [line, i]));
+  for (const claim of layers.claims) {
+    for (const path of new Set(claim.paths)) {
+      const list = claims.get(path);
+      if (list) list.push(claim);
+      else claims.set(path, [claim]);
+      const prior = cited.get(path);
+      if (rank.has(claim.line) && (!prior || rank.get(claim.line)! < rank.get(prior)!)) cited.set(path, claim.line);
+    }
+  }
+  const { latestWrite } = lineFileIndex(layers);
+  return {
+    lineForPath: (path: string) => made.get(path) ?? touched.get(path) ?? cited.get(path) ?? lines[0] ?? '',
+    claims, latestWrite,
+  };
 }
 // One line of work building on another: artifact lineage, shared-file co-writes, CAS conflicts, and handoff takeovers.
 export function flows(layers: WorkLayers): Flow[] {

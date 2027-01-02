@@ -16,7 +16,7 @@ import { useEventMarks } from './timeline-events.js';
 import { withoutGraphMarks } from '../src/timeline-events.js';
 import { foldVersions, buildWorkGraph } from '../src/work-graph.js';
 import { useMeaning } from './meaning.js';
-import { buildWorkLayers, type WorkNode, ancestors, lineFiles } from '../src/work-layers.js';
+import { buildWorkLayers, type WorkNode, fileHistoryIndex } from '../src/work-layers.js';
 import { computeBrowserGrantFingerprint, overlayServerClaimsStrict } from '../src/graph/evidence-deps.js';
 import { lineName, isPicture } from './graph-text.js';
 import { layoutLayers, readingPositions } from '../src/layers-layout.js';
@@ -79,7 +79,7 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
     }
     return built;
   }, [turns, process, graphFiles, snapshot.project, effectiveNotes, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.coordinationEvents]);
-  const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
+  const lines = useMemo(() => layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!), [layers]);
   const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
   const [smartFold, setSmartFold] = useState(true);
   const updates = useMemo(() => graphUpdates(layers), [layers]);
@@ -87,6 +87,7 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
   const activeReview = Array.isArray(reviews) && snapshot.catalog.operations.some(op => op.method === 'annotation.read' && op.authorized && op.state === 'available')
     ? reviews.at(-1)
     : undefined;
+  const history = useMemo(() => fileHistoryIndex(layers), [layers]);
   const historyFiles = useMemo(() => {
     const resourceGroups = observations(snapshot.resources);
     const byPath = new Map<string, {
@@ -101,18 +102,10 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
       canCompare: boolean;
       claimCount: number;
     }>();
-    const lineForPath = (path: string) => {
-      const made = lines.find(l => lineFiles(layers, l.id).made.some(f => f.path === path));
-      if (made) return made.id;
-      const touched = lines.find(l => layers.touches.some(t => t.path === path && ancestors(layers, t.work).includes(l.id)));
-      if (touched) return touched.id;
-      const claimed = lines.find(l => layers.claims.some(c => c.line === l.id && c.paths.includes(path)));
-      return claimed?.id ?? lines[0]?.id ?? '';
-    };
     const candidatePaths = new Set<string>();
     for (const p of layers.artifacts.keys()) candidatePaths.add(p);
     for (const p of resourceGroups.keys()) candidatePaths.add(p);
-    for (const c of layers.claims) for (const p of c.paths) candidatePaths.add(p);
+    for (const p of history.claims.keys()) candidatePaths.add(p);
     for (const p of candidatePaths) {
       if (!p || p === 'project-notes.md' || p.startsWith('.rho/')) continue;
       const artifact = layers.artifacts.get(p);
@@ -126,20 +119,19 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
         versions.add(entry.version);
         latestAt = Math.max(latestAt, observed(entry));
       }
-      const touches = layers.touches.filter(t => t.path === p);
-      const writes = touches.filter(t => t.makes || t.verb === 'concurrent_changed').sort((a, b) => b.at - a.at);
-      if (writes[0]) latestAt = Math.max(latestAt, writes[0].at);
-      const linkedClaims = layers.claims.filter(c => c.paths.includes(p));
+      const write = history.latestWrite.get(p);
+      if (write) latestAt = Math.max(latestAt, write.at);
+      const linkedClaims = history.claims.get(p) ?? [];
       const updatedClaim = linkedClaims.find(c => c.trace?.files.some(f => f.path === p && f.later));
       const traceFile = updatedClaim?.trace?.files.find(f => f.path === p && f.later);
       const srv = updatedClaim ? serverProj.claimsById.get(updatedClaim.id) : undefined;
       const tableDiff = srv ? staleTable(srv, snapshot) : null;
       const canCompare = !!(tableDiff && !tableDiff.problem && tableDiff.path === p && shell?.compareStaleClaim);
-      const stepId = traceFile?.changedByStep?.stepId ?? writes[0]?.work;
-      const stepTitle = traceFile?.changedByStep?.title ?? (writes[0] ? layers.nodes.get(writes[0].work)?.title : undefined);
-      const lineId = lineForPath(p);
+      const stepId = traceFile?.changedByStep?.stepId ?? write?.work;
+      const stepTitle = traceFile?.changedByStep?.title ?? (write ? layers.nodes.get(write.work)?.title : undefined);
+      const lineId = history.lineForPath(p);
       if (!lineId) continue;
-      if (versions.size > 1 || !!updatedClaim || writes.length > 0) {
+      if (versions.size > 1 || !!updatedClaim || write) {
         byPath.set(p, {
           path: p,
           lineId,
@@ -160,7 +152,7 @@ export function useGraphData(client: BrowserClient, snapshot: WorkspaceSnapshot,
       || b.versionCount - a.versionCount
       || b.latestAt - a.latestAt
       || a.path.localeCompare(b.path));
-  }, [layers, lines, snapshot, serverProj.claimsById, shell?.compareStaleClaim]);
+  }, [layers, history, snapshot, serverProj.claimsById, shell?.compareStaleClaim]);
   const openTodos = useMemo(() => {
     const out: Array<{ lineId: string; lineTitle: string; text: string }> = [];
     for (const l of lines) {
