@@ -54,10 +54,40 @@ rendered 192 nodes and 128 relationships. Searching for a result opened
 its file details. Injecting a timeout on reload reproduced the error
 screen. The next successful read restored all 192 nodes automatically.
 
+## Desktop rendering
+
+On 2027-01-02 both installed Mac apps still bundled services built before
+the fix. A local build from `89024e38` restored the selected conversation,
+but the graph stayed at zero nodes while the renderer used one CPU core.
+A separate read of the same project returned 441 turns and 29,781 steps
+in 4.26 seconds. A generated 64-session project had already passed on
+that build. Its files were spread across far fewer paths.
+
+The [history panel](../../web/use-graph-data.ts) looked for the first
+work line that made each file. On a local replay, 1,721 paths and 61
+lines required 81,835 calls to `lineFiles`. Each call scanned 19,295
+file touches. The [new index](../../src/work-layers.ts) groups touches
+once per snapshot. History still prefers the first maker in display
+order, then the first line that touched the file, then one that cited it.
+It tracks the latest edit separately.
+
+The [regression](../../test/work-layers.test.mjs) counted 1,024 visits
+to 32 touches before the fix and 32 after it. On the captured projection,
+the ordered file lists matched across builds. All 1,721 paths kept their
+line and most recent write. The history lookup table took 4 ms to build
+after line indexing. That timing excludes network transfer and drawing.
+
+The local Apple Silicon build from `df9a67ef` passed all 33 Desktop
+checks. Opening the original project from its desktop shortcut showed
+64 sessions and 3,046 writes in the timeline alongside the restored
+conversation. File history opened with 741 entries and closed again.
+The running service reported the same source commit and plugin
+`6a9ef712`. The local build used an ad hoc signature and no update feed.
+
 ## Not run
 
-The installed Desktop application and the running project service were
-left untouched. This replay covers a local disk and one history sample.
+The Desktop follow-up covers a single Mac and one large local project.
+Windows rendering and remote disks were not measured.
 The first full response still carries the retained turn details, about
 103 MB in the generated browser case. Slower disks, larger histories or
 concurrent reads may still exceed the unchanged request deadline.
